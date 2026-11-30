@@ -239,8 +239,9 @@ Quran.ws publishes its data under CC BY 4.0 with a permanent attribution waiver 
 inside an application; attribution is required when the data is republished as data. The
 underlying artwork is the Complex's, published by it for free use in personal, institutional,
 digital and software works. `LICENSE` at the repository root carries the full notice,
-including the Complex's own terms and the note on printed copies in the Kingdom of Saudi
-Arabia. GitHub reports the repository licence as "Other" because that notice is a
+including the Complex's own terms. Those terms state one restriction: printing muṣḥafs
+inside the Kingdom of Saudi Arabia anywhere other than the Complex, and importing them
+into the Kingdom for commercial sale, are prohibited. GitHub reports the repository licence as "Other" because that notice is a
 composite; this is deliberate.
 
 Errors in the text or the rendering are corrected over time: report one to
