@@ -125,8 +125,10 @@ jobs:
         env:
           QURANLAB_WEB_KEY: ${{ secrets.QURANLAB_WEB_KEY }}
         run: |
-          # The Hafs font for a word of the Quran outside the page: the one quran.ws serves.
-          curl -fsSL https://quran.ws/demo/fonts/hafs.woff2 -o "$RUNNER_TEMP/hafs.woff2"
+          # The Hafs font for a word of the Quran outside the page: KFGQPC's, as quran-text ships it.
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/quran-ws/quran-text/93be069c9134a547824862e6f4ec66a8aeeab95d/data/fonts/UthmanicHafs-v-3.0.ttf -o "$RUNNER_TEMP/hafs.ttf"
+          echo "5c47602425fb4190327ab9e1a2e8ed2f53dceaf595d8ccc29ac32b8b209ad398  $RUNNER_TEMP/hafs.ttf" | sha256sum -c -
+          "$RUNNER_TEMP/fonttools/bin/fonttools" ttLib.woff2 compress -o "$RUNNER_TEMP/hafs.woff2" "$RUNNER_TEMP/hafs.ttf"
           if [ -n "$QURANLAB_WEB_KEY" ]; then
             printf 'window.QVP_DEMO = { quranlabKey: %s };\n' "$(python3 -c 'import json, os; print(json.dumps(os.environ["QURANLAB_WEB_KEY"]))')" > "$RUNNER_TEMP/config.js"
           else

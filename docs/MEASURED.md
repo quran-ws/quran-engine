@@ -1,7 +1,7 @@
 # Measured, and the rough edges
 
 Numbers you can reproduce on your own hardware, and the things that are known to be wrong.
-What the engine *is* and how to use it lives on <https://quran.ws/docs/reference/quran-engine>;
+What the engine *is* and how to use it is in [`README.md`](../README.md);
 this file is for people working on the engine itself.
 
 ## Measured

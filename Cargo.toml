@@ -7,7 +7,7 @@ version = "0.11.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/quran-ws/quran-engine"
-homepage = "https://quran.ws/blocks/quran-engine"
+homepage = "https://engine.quran.ws"
 
 # The internal crates. A crate names them with `workspace = true`. The version here must
 # equal `[workspace.package] version`: `scripts/set-version.sh` rewrites it and
