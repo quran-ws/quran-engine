@@ -77,11 +77,11 @@ jobs:
             pages
             pages-letters
             index
-          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v0.5.0' }}-${{ vars.QVP_SVG_TAG || 'v2.0.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}-${{ vars.QVP_SVG_TAG || 'v2.0.1' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       - name: Fetch the page source
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.5.0' }}
-          QVP_SVG_TAG: ${{ vars.QVP_SVG_TAG || 'v2.0.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}
+          QVP_SVG_TAG: ${{ vars.QVP_SVG_TAG || 'v2.0.1' }}
           QVP_SYNC: letters
         run: scripts/sync-test-data.sh
 

@@ -20,6 +20,14 @@ All notable changes to the engine and its packages. The format follows
   `Passage::dress`, `Passage::undress` and `Passage::dress_of` return a `PassageDress`.
 - `conformance/scenarios/dress.json` has five dressed passages, which every wrapper replays.
 
+### Fixed
+- The surah names of النساء, الإسراء and سبأ have their final hamzah again (#219). The
+  default page data is now `data-v0.8.0`, built from quran-svg-elements v2.0.1, which files
+  those contours with the surah name instead of the basmalah below it. The test scripts and
+  workflows default to `data-v0.8.0` and v2.0.1, and the ornament set comes from
+  `data-v0.8.0`. Page 17 no longer carries its page number and running heads, which lay
+  outside the page and showed between the lines of a reflowed page.
+
 ## [0.11.0] - 2026-11-24
 
 ### Added

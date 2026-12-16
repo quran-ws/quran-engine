@@ -57,9 +57,9 @@ const ALL_INK_POINTS: usize = 39_674_994;
 const ALL_SEAM_HITS: usize = 23_379;
 /// Grid points on word ink under the reflow at `REFLOW_ZOOM`, through the view call, the
 /// seam hits among them, and the points the round trip through the view moves off the ink.
-const ALL_REFLOW_POINTS: usize = 39_674_298;
-const ALL_REFLOW_SEAM_HITS: usize = 23_333;
-const ALL_REFLOW_LOST: usize = 696;
+const ALL_REFLOW_POINTS: usize = 39_674_300;
+const ALL_REFLOW_SEAM_HITS: usize = 23_334;
+const ALL_REFLOW_LOST: usize = 694;
 /// Counters (a nested subpath of a body member that the member does not fill) hit at a
 /// point inside them, and those with no point clear of all ink at the scan's resolution.
 const ALL_COUNTERS: usize = 104_835;

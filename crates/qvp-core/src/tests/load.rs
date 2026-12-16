@@ -61,8 +61,12 @@ fn decorations_follow_their_line() {
 /// A page's viewBox is what the page is, and ink outside it gets no outline to draw.
 ///
 /// p17 of the Hafs KFGQPC mushaf is the only page of 604 whose artwork draws anything outside
-/// the box: a page number below it and a running head above it, four paths in all. The record
-/// and the box stay — a crop still has them — but there is nothing for a host to stroke.
+/// the box: a page number below it and a running head above it, four paths in all. Up to
+/// data-v0.7.0 the page carries them, and they load with no outline: the record and the box
+/// stay — a crop still has them — but there is nothing for a host to stroke. From data-v0.8.0
+/// (quran-svg-elements v2.0.1) the page no longer carries them, so every path of p17 is on
+/// the page and has its outline. `a_letter_drawn_off_the_page_has_no_ink` keeps the rule for
+/// ink outside the box tested without them.
 ///
 /// Needs dist/pages from scripts/sync-test-data.sh, and is skipped without it unless
 /// QVP_REQUIRE_DATA is set.
@@ -92,7 +96,7 @@ fn ink_outside_the_page_box_gets_no_outline() {
             assert!(g.op_count > 0, "path {i} is on the page and lost its outline");
         }
     }
-    assert_eq!(off_page, 4, "p17 carries its page number and its running head outside the box");
+    assert_eq!(off_page, 0, "p17 carries no ink outside the box from data-v0.8.0");
     // the paths are still there to be counted, cropped and exported
     assert_eq!(p.geom.table.len(), p.data.paths.len());
 }

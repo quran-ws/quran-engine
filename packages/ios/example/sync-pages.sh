@@ -16,7 +16,7 @@ cd "$(dirname "$0")"
 ROOT=$(cd ../../.. && pwd)
 
 REPO="${QVP_DATA_REPO:-quran-ws/quran-engine}"
-TAG="${QVP_DATA_TAG:-data-v0.5.0}"
+TAG="${QVP_DATA_TAG:-data-v0.8.0}"
 ASSET=quran-engine-pages-hafs-kfgqpc.tar.gz
 BASE="https://github.com/$REPO/releases/download/$TAG"
 SRC="${QVP_PAGES:-$ROOT/dist/pages}"
@@ -25,7 +25,7 @@ LETTERS="${QVP_LETTERS:-$ROOT/dist/letters}"
 # The ornament set for the dress panel. It is optional: the demo works without it.
 # dist/pages has it from scripts/sync-test-data.sh. The data tarball of an older release has
 # the font markers only, so a set that this script downloads comes from its own release.
-ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v0.7.0}"
+ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v0.8.0}"
 copy_ornaments() {
   if [ -f "$1/.ornaments-tag" ] || [ -n "${QVP_PAGES:-}" ]; then
     if [ -f "$1/ornaments.qvo" ]; then cp "$1/ornaments.qvo" pages/; fi
