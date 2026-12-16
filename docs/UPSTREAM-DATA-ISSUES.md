@@ -69,6 +69,20 @@ Two things that look wrong and are not, both documented in the bundle's
   floats into the gap toward the next word. Word bounding boxes therefore
   overlap. Ownership is the enclosing `g.word`, never proximity.
 
+## Fixed in quran-svg-elements v2.0.1
+
+- p77, p282 and p428: the final hamzah of the surah names النساء, الإسراء and سبأ (4, 3 and 1
+  contours) was in the `basmalah` group below the name, so the surah-name assets built from
+  v2.0.0 lacked it (#219). v1.1.2 had this right; the v2.0.0 build did not carry that fix.
+- p17: the page number and running heads lay wholly outside the 345 by 550 viewBox. A
+  reflowed page does not clip to the viewBox, and drew them between the lines. The production
+  pages no longer carry them (quran-ws/quran-svg-elements#46).
+
+Against data-v0.7.0, data-v0.8.0 differs only in pages 017, 077, 282 and 428 (`.qvp` and
+`.qvl`), surah names 004, 017 and 034 and the combined surah-name assets. Two pinned totals of
+`a_letter_hit_prefers_ink` move: on p77 two fewer reflowed ink points leave the ink in the
+round trip through the view, and on p282 one more is a seam hit.
+
 ## Fixed in quran-svg-elements v2.0.0
 
 The words archive of v2.0.0 fixes ink that v1.1.2 filed with the wrong word. Upstream

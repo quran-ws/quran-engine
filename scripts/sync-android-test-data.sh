@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag="${QVP_DATA_TAG:-data-v0.5.0}"
+tag="${QVP_DATA_TAG:-data-v0.8.0}"
 destination="packages/android/qvp/src/androidTest/assets"
 mkdir -p "$destination"
 
@@ -62,7 +62,7 @@ import pathlib
 import sys
 
 root = pathlib.Path(sys.argv[1])
-expected = {
+v05 = {
     "001.qvp": "2792ceab5f3cfaa0d86d09a8ca11c80e49b2692de384705b57225c9e3899940a",
     "002.qvp": "2d6b34293a3884739001de8d89b9ae2a89779095992d1ba5cc2031687d142e08",
     "003.qvp": "c3a9db527d962203b993097ac307ae123d2af524edf2af7a16b6771139eafca5",
@@ -72,16 +72,28 @@ expected = {
     "598.qvp": "e381d05d13f3e374f4148d8c5a5b6a610e3b9f2576e9cb255191a2af0cfe7fdf",
     "604.qvp": "3c4cab0889bd6a850a403b1e41a58f0e2546f0da41376880f6a35229cd053ec3",
 }
-# The digests are those of data-v0.4.0 and data-v0.5.0, whose pages are byte-identical.
+v08 = {
+    "001.qvp": "2792ceab5f3cfaa0d86d09a8ca11c80e49b2692de384705b57225c9e3899940a",
+    "002.qvp": "6da1553c73b27e59c4889078e96e24d5c190ff9821ca28cb897ae7f0a1f9e242",
+    "003.qvp": "e5be1a17b663be1ad6f3a052b1d4b5926b8566bbebef68656433c0eab5e73a7a",
+    "042.qvp": "0d83138ce6e92119da1b3e2ba4f8edc98c2bae91541d0dc7dd9a6d1a204c238e",
+    "048.qvp": "7b94e3822ebb2bdfb9be4cb4bde8663e7a9ab40ee0ccbb29b1652a8cf5ca3a83",
+    "272.qvp": "4bfa53d34e212be03e907ff9a14c179ed77737ed44c4105e9084b9a49af40e48",
+    "598.qvp": "3193acea2c32f99362d120110c6526ed07d5c9d59ef3f4b7d9a645e9757249a1",
+    "604.qvp": "3c4cab0889bd6a850a403b1e41a58f0e2546f0da41376880f6a35229cd053ec3",
+}
+# v05 has the digests of data-v0.4.0 and data-v0.5.0, whose pages are byte-identical.
 # 001 and 042 are byte-identical in the two releases before them.
 # Nobody checked the other pages there.
+# v08 has the digests of data-v0.8.0.
 # A page the table does not list is copied unchecked.
-checked = {
-    "data-v0.5.0": set(expected),
-    "data-v0.4.0": set(expected),
-    "data-v0.3.0": {"001.qvp", "042.qvp"},
-    "data-v0.2.0": {"001.qvp", "042.qvp"},
-}.get(sys.argv[2], set())
+expected, checked = {
+    "data-v0.8.0": (v08, set(v08)),
+    "data-v0.5.0": (v05, set(v05)),
+    "data-v0.4.0": (v05, set(v05)),
+    "data-v0.3.0": (v05, {"001.qvp", "042.qvp"}),
+    "data-v0.2.0": (v05, {"001.qvp", "042.qvp"}),
+}.get(sys.argv[2], ({}, set()))
 for name in sorted(checked):
     if not (root / name).exists():
         continue

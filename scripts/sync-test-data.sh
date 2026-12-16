@@ -11,11 +11,11 @@
 #                 schema/FORMAT.md. It unpacks to 614 MB. Only QVP_SYNC=letters fetches it.
 #
 # Environment:
-#   QVP_DATA_TAG   data release tag (default data-v0.5.0)
+#   QVP_DATA_TAG   data release tag (default data-v0.8.0)
 #   QVP_ORNAMENTS_TAG  data release that dist/pages/ornaments.qvo comes from (default
-#                  data-v0.7.0, the first with the ornaments of the mushafs). An ornament set
+#                  data-v0.8.0; data-v0.7.0 was the first with the ornaments of the mushafs). An ornament set
 #                  does not depend on the page files, so its release can be newer than theirs.
-#   QVP_SVG_TAG    quran-svg-elements release tag (default v2.0.0)
+#   QVP_SVG_TAG    quran-svg-elements release tag (default v2.0.1)
 #   QVP_KEEP_PAGES keep dist/pages as it is, whatever built it
 #   QVP_SYNC       what to fetch: `all` (default), `pages` or `letters`. `pages` fetches the
 #                  data release and leaves pages/ and index/ alone. A job that reads dist/pages
@@ -32,7 +32,7 @@ case "$sync" in
   *) echo "error: QVP_SYNC must be all, pages or letters, not '$sync'" >&2; exit 2 ;;
 esac
 
-svg_tag="${QVP_SVG_TAG:-v2.0.0}"
+svg_tag="${QVP_SVG_TAG:-v2.0.1}"
 # Stop before a download when the letters archive cannot exist.
 if [ "$sync" = letters ]; then
   case "$svg_tag" in
@@ -40,7 +40,7 @@ if [ "$sync" = letters ]; then
   esac
 fi
 
-tag="${QVP_DATA_TAG:-data-v0.5.0}"
+tag="${QVP_DATA_TAG:-data-v0.8.0}"
 asset="quran-engine-pages-hafs-kfgqpc.tar.gz"
 base="https://github.com/quran-ws/quran-engine/releases/download/$tag"
 
@@ -61,7 +61,7 @@ else
 fi
 
 # The ornament set, from its own release. It replaces the copy in the data tarball.
-orn_tag="${QVP_ORNAMENTS_TAG:-data-v0.7.0}"
+orn_tag="${QVP_ORNAMENTS_TAG:-data-v0.8.0}"
 orn_url="https://github.com/quran-ws/quran-engine/releases/download/$orn_tag/ornaments.qvo"
 if [ -n "${QVP_KEEP_PAGES:-}" ] && [ -f dist/pages/atlas.qva ]; then
   echo "skipped  dist/pages/ornaments.qvo (QVP_KEEP_PAGES is set)"
