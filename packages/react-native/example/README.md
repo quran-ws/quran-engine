@@ -18,6 +18,12 @@ letter or mark of the page that is the same. "Clear letters" removes the letter 
 shows the last hit. The view attaches `NNN.qvl` from the pages folder. When the page has no
 letter layer, or the engine refuses it, the controls are disabled.
 
+The Tajweed panel colours the page as the Dar al-Maarifa mushaf prints it. The scheme
+`dar-al-maarifa.qtd` is loaded once and serves every page. The "Tajweed" toggle is on when the
+scheme is present. Each legend entry turns its classes on or off; the page has one style rule a
+class. A tap on a letter shows its class. The colours need the page's letter layer. "Mark colours"
+stays a separate toggle.
+
 ## Data
 
 The package ships no page data. The example copies a subset from `dist/pages` (built by
@@ -25,7 +31,13 @@ The package ships no page data. The example copies a subset from `dist/pages` (b
 `android/app/src/main/assets/pages/` and `ios/QvpExample/pages/` (both gitignored): pages 001–021, 440–445, 582, 604 (`.qvp` +
 `.words.json`, and `.qvl` when `dist/letters` has the page's letter layer), `atlas.qva` and
 `ornaments.qvo` when the release has one.
-`scripts/sync-example-data.sh react-native` copies them to both. The iOS project bundles
+`scripts/sync-example-data.sh react-native` copies them to both. The Tajweed panel reads
+`dar-al-maarifa.qtd` from the same folder. `scripts/sync-tajweed.sh` fetches it into
+`dist/tajweed/` from npm `@quran.ws/tajweed-schemes`. Copy it to both pages folders:
+
+```sh
+for d in android/app/src/main/assets/pages ios/QvpExample/pages; do cp ../../../dist/tajweed/dar-al-maarifa.qtd $d/; done
+``` The iOS project bundles
 `ios/QvpExample/pages` as a folder, so `asset://pages/001.qvp` names the same file on both
 platforms. The dress panel works without the ornament set.
 

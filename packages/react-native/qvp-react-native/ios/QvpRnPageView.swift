@@ -392,17 +392,21 @@ final class QvpRnPageView: UIView {
         for (id, e) in want {
             if let o = old[id], same(o.entry, e) { next.append((id, o)); continue }
             let hide = QvpRnMarshal.isTrue(e["hide"])
-            if let o = old[id], !hide, same(o.entry["selector"], e["selector"]), same(o.entry["letters"], e["letters"]), same(o.entry["target"], e["target"]),
-               same(o.entry["layer"], e["layer"]), same(o.entry["hide"], e["hide"]) {
+            let tajweed = QvpRnMarshal.some(e["tajweed"]) != nil
+            // A tajweed rule with no colour has each class's own, which a recolour cannot give back: it is added again.
+            if let o = old[id], !hide, !tajweed, QvpRnMarshal.some(o.entry["tajweed"]) == nil, same(o.entry["selector"], e["selector"]),
+               same(o.entry["letters"], e["letters"]), same(o.entry["target"], e["target"]), same(o.entry["layer"], e["layer"]), same(o.entry["hide"], e["hide"]) {
                 p.recolorStyle(o.handle, QvpRnMarshal.color(e["color"], 0), transitionMs: QvpRnMarshal.num(e["ms"]) ?? 0)
                 next.append((id, Rule(handle: o.handle, entry: e))); continue
             }
             if let o = old[id] { p.removeStyle(o.handle); old[id] = nil }
             let ms = QvpRnMarshal.num(e["ms"]) ?? 0
-            let layer = QvpRnMarshal.num(e["layer"]) ?? QvpLayer.BASE
+            let layer = QvpRnMarshal.num(e["layer"]) ?? (tajweed ? QvpLayer.THEME : QvpLayer.BASE)
             let color = QvpRnMarshal.color(e["color"], 0)
             var h = 0
-            if hide { h = QvpRnMarshal.selector(e["selector"]).map { p.hide($0) } ?? 0 }
+            // a scheme that is freed, or that the module never loaded, adds no rule, as a bad selector does
+            if tajweed { h = QvpTajweedSchemes.get(QvpRnMarshal.num(e["tajweed"])).map { p.styleTajweed($0, classIndex: QvpRnMarshal.num(e["classIndex"]), rgba: color == 0 ? nil : color, transitionMs: ms, layer: layer) } ?? 0 }
+            else if hide { h = QvpRnMarshal.selector(e["selector"]).map { p.hide($0) } ?? 0 }
             else if QvpRnMarshal.some(e["selector"]) != nil { h = QvpRnMarshal.selector(e["selector"]).map { p.style($0, color, transitionMs: ms, layer: layer) } ?? 0 }
             // a query whose text is not one character adds no rule, as a bad selector does
             else if QvpRnMarshal.some(e["letters"]) != nil { h = (try? QvpRnMarshal.letterQuery(e["letters"], p)).map { p.styleLetters($0, color, transitionMs: ms, layer: layer) } ?? 0 }

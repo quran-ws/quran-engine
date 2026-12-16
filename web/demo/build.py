@@ -9,11 +9,12 @@
 Inputs: web/qvp.js, web/qvp_ffi.wasm (cargo build for wasm32, then copy), the pages in
 dist/pages/ and the letter layers in dist/letters/ (docs/DATA.md). QVP_PAGES_DIR and
 QVP_LETTERS_DIR name other directories, and QVP_ORNAMENTS names an ornament set (.qvo) for
-the dress scene, and QVP_TAJWID a file of tajwid rulings (uthmani-hafs.json of
-quran-tajweed) in the place of the published package. QVP_FONT_QURAN names a .woff2 file: the typeface for a word of the Quran
+the dress scene. The tajweed scene reads the tajweed schemes (NNN.qtd) in dist/tajweed/, which
+scripts/sync-tajweed.sh fetches from the latest @quran.ws/tajweed-schemes; QVP_TAJWEED_DIR
+names another directory. QVP_FONT_QURAN names a .woff2 file: the typeface for a word of the Quran
 outside the page. The page falls back to a web font without it. QVP_FONT_QPC names a directory of QPC page fonts, which the
 comparison measures. A layer attaches only to the page file it was built
-with, so take the pages and the layers from the same build. The tajwid and recitation
+with, so take the pages and the layers from the same build. The tajweed and recitation
 scenes need the layers.
 
 web/demo/config.local.js is optional and git-ignored: it holds the keys of this machine
@@ -29,6 +30,7 @@ dist = os.path.join(root, 'dist')
 out = os.path.abspath(os.environ.get('QVP_DEMO_OUT') or os.path.join(dist, 'demo'))
 pages_dir = os.path.abspath(os.environ.get('QVP_PAGES_DIR') or os.path.join(dist, 'pages'))
 letters_dir = os.path.abspath(os.environ.get('QVP_LETTERS_DIR') or os.path.join(dist, 'letters'))
+tajweed_dir = os.path.abspath(os.environ.get('QVP_TAJWEED_DIR') or os.path.join(dist, 'tajweed'))
 
 
 def link(target, at):
@@ -65,12 +67,9 @@ if os.path.lexists(orn):
     os.remove(orn)
 if os.environ.get('QVP_ORNAMENTS'):
     os.symlink(os.path.abspath(os.environ['QVP_ORNAMENTS']), orn)
-# QVP_TAJWID names a file of tajwid rulings to use in the place of the published package
-tj = os.path.join(out, 'tajwid.json')
-if os.path.lexists(tj):
-    os.remove(tj)
-if os.environ.get('QVP_TAJWID'):
-    shutil.copy(os.path.expanduser(os.environ['QVP_TAJWID']), tj)
+# the tajweed scene's schemes; an older build's file of rulings goes
+if os.path.lexists(os.path.join(out, 'tajweed.json')):
+    os.remove(os.path.join(out, 'tajweed.json'))
 # The font of this machine for a word of the Quran. The repository does not hold it.
 fonts = os.path.join(out, 'fonts')
 shutil.rmtree(fonts, ignore_errors=True)
@@ -96,6 +95,7 @@ if os.environ.get('QVP_FONT_QPC'):
         print('skipped  QVP_FONT_QPC: fontTools is not installed (pip install fonttools brotli)')
 link(pages_dir, os.path.join(out, 'pages'))
 link(letters_dir, os.path.join(out, 'letters'))
+link(tajweed_dir, os.path.join(out, 'tajweed'))
 # the page SVGs, for the comparison's measure: the engine's own source (scripts/sync-test-data.sh)
 svg_dir = os.path.abspath(os.environ.get('QVP_SVG_DIR') or os.path.join(root, 'pages'))
 link(svg_dir if os.path.exists(os.path.join(svg_dir, '003.svg')) else '', os.path.join(out, 'svg'))

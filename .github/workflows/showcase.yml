@@ -4,11 +4,14 @@
 # stage before it: the page data is not in the repository, so the job converts it first.
 #
 #   push main -> convert 604 pages and their letter layers from quran-svg-elements
+#             -> fetch the latest tajweed schemes (scripts/sync-tajweed.sh)
 #             -> build the wasm engine and the page (web/demo/build.py)
 #             -> build the image -> push to GHCR
 #             -> open an image-bump PR in the infra repo (auto-merge), which deploys it
 #
 # The image is built on a GitHub runner: the job needs Rust, and nothing of the server.
+# A release of @quran.ws/tajweed-schemes reaches the site with the next build: run the
+# workflow by hand (workflow_dispatch) to take one at once.
 #
 # Requires (one-time, by a person):
 #   - infra/sites/engine/site.yaml in the infra repo: an image-bump PR only rewrites the
@@ -31,6 +34,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "scripts/sync-test-data.sh"
+      - "scripts/sync-tajweed.sh"
       - ".github/workflows/showcase.yml"
   workflow_dispatch:
 
@@ -102,6 +106,11 @@ jobs:
       - name: Build the ornament set
         run: cargo run -p qvp-convert --release -- ornaments quran-assets dist/site-pages/ornaments.qvo --redistributable
 
+      # The tajweed scene's schemes: the latest @quran.ws/tajweed-schemes, so the page has every
+      # fix of quran-ws/quran-tajweed.
+      - name: Fetch the tajweed schemes
+        run: scripts/sync-tajweed.sh
+
       - name: Build the wasm engine
         run: |
           cargo build -p qvp-ffi --profile dist --target wasm32-unknown-unknown
@@ -142,6 +151,7 @@ jobs:
           cp -rL dist/site web/demo/site/public
           test -f web/demo/site/public/pages/604.qvp
           test -f web/demo/site/public/letters/604.qvl
+          test -f web/demo/site/public/tajweed/dar-al-maarifa.qtd
           test -f web/demo/site/public/svg/052.svg
           test -f web/demo/site/public/fonts/qpc-052.woff2
           test -f web/demo/site/public/fonts/qpc-052.json

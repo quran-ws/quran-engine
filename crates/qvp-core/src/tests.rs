@@ -9,5 +9,6 @@ mod load;
 mod memorize;
 mod reflow;
 mod style;
+mod tajweed;
 mod text;
 mod view;

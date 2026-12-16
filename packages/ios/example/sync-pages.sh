@@ -2,7 +2,8 @@
 # Fill example/pages/ with the complete mushaf (604 × .qvp + .words.json, plus atlas.qva, plus
 # ornaments.qvo when the source has one), which the app bundles as a folder reference. example/pages/ is a build artefact (gitignored); the Swift
 # package ships no data.
-# The letter layers (NNN.qvl) come from $QVP_LETTERS, else dist/letters, when there are any.
+# The letter layers (NNN.qvl) come from $QVP_LETTERS, else dist/letters, else the page source
+# (data-v0.8.0 ships them beside the pages), when there are any.
 # They are optional: without them the letter controls of the app are disabled. A layer
 # attaches only to the page file it was built with (docs/EXAMPLE-APP.md).
 #
@@ -10,6 +11,9 @@
 #   $QVP_PAGES     — a directory of converter output (dist/pages) to use as-is
 #   dist/pages     — already unpacked at the repo root
 #   the release    — downloaded and cached in dist/ (no Rust, no source SVGs needed)
+# One tajweed scheme, dist/tajweed/dar-al-maarifa.qtd (scripts/sync-tajweed.sh), is copied too
+# when it is there. It is optional: without it the Tajweed control is disabled. An app ships
+# only the scheme it offers. $QVP_TAJWEED names another file.
 # Set QVP_DATA_TAG to pin a different release, QVP_FORCE_SYNC=1 to re-copy an up-to-date bundle.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -41,20 +45,30 @@ copy_ornaments() {
 # the layers that $LETTERS has now and no others.
 copy_letters() {
   rm -f pages/*.qvl
-  if [ -d "$LETTERS" ]; then
-    find "$LETTERS" -maxdepth 1 -name '[0-9][0-9][0-9].qvl' -exec cp {} pages/ \;
+  local from="$LETTERS"
+  [ -d "$from" ] || from="$1"
+  if [ -d "$from" ]; then
+    find "$from" -maxdepth 1 -name '[0-9][0-9][0-9].qvl' -exec cp {} pages/ \;
   fi
+}
+
+# The tajweed scheme. Copy it again on each run, so the bundle has it only while the source does.
+TAJWEED="${QVP_TAJWEED:-$ROOT/dist/tajweed/dar-al-maarifa.qtd}"
+copy_tajweed() {
+  rm -f pages/*.qtd
+  if [ -f "$TAJWEED" ]; then cp "$TAJWEED" pages/dar-al-maarifa.qtd; fi
 }
 
 letter_count() { find pages -maxdepth 1 -name '*.qvl' | wc -l | tr -d ' '; }
 
-# 604 pages + 604 sidecars + atlas.qva. The letter layers do not count.
+# 604 pages + 604 sidecars + atlas.qva. The letter layers and the scheme do not count.
 want=1209
-have=$( (ls pages 2>/dev/null || true) | grep -vc '\.qvl$' || true)
+have=$( (ls pages 2>/dev/null || true) | grep -vEc '\.(qvl|qtd)$' || true)
 if [ "$have" -ge "$want" ] && [ -f pages/atlas.qva ] && [ -z "${QVP_FORCE_SYNC:-}" ] \
    && [ "$(cat pages/.tag 2>/dev/null)" = "$TAG" ]; then
   copy_ornaments "$SRC"
-  copy_letters
+  copy_letters "$SRC"
+  copy_tajweed
   echo "demo pages already synced ($have files, $TAG, $(letter_count) letter layers)"; exit 0
 fi
 
@@ -94,7 +108,8 @@ for n in $(seq 1 604); do
 done
 cp "$SRC/atlas.qva" pages/
 copy_ornaments "$SRC"
-copy_letters
+copy_letters "$SRC"
+copy_tajweed
 # Record where the bundle came from: the tag its source directory records, or "local"
 # for page data built on this machine. A mismatch makes the next run re-sync.
 cat "$SRC/.tag" 2>/dev/null > pages/.tag || echo local > pages/.tag

@@ -233,6 +233,15 @@ internal object QvpNative {
     @JvmStatic external fun passageDressGeomOps(h: Long): ByteArray
     @JvmStatic external fun passageDressGeomPts(h: Long): FloatArray
     @JvmStatic external fun passageDressGeomTable(h: Long): IntArray
+    // tajweed: a scheme is its own handle. A class index of -1 is QVP_NONE (every class); a colour of 0 keeps
+    // each class's own. tajweedClassAt answers -1 when no class colours the character.
+    @JvmStatic external fun tajweedLoad(bytes: ByteArray): Long
+    @JvmStatic external fun tajweedFree(h: Long)
+    @JvmStatic external fun tajweedHeader(h: Long): String
+    @JvmStatic external fun tajweedClassCount(h: Long): Int
+    @JvmStatic external fun tajweedClassColor(h: Long, i: Int): Int
+    @JvmStatic external fun tajweedClassAt(h: Long, tajweed: Long, w: Int, at: Int): Int
+    @JvmStatic external fun styleAddTajweed(h: Long, layer: Int, tajweed: Long, classIndex: Int, rgba: Int, ms: Int): Int
     // names
     @JvmStatic external fun markName(m: Int): String
     @JvmStatic external fun familyName(f: Int): String

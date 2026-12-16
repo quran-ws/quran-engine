@@ -21,5 +21,8 @@ flutter:
   uses-material-design: true
   # Page data is bundled with the EXAMPLE only (the plugin ships no data):
   # dist/pages 001–021, 440–445, 582, 604 (.qvp + .words.json) and atlas.qva.
+  # One tajweed scheme, the one the app offers: dar-al-maarifa.qtd from dist/tajweed
+  # (scripts/sync-tajweed.sh). The scheme is optional; without it the Tajweed panel says so.
   assets:
     - assets/pages/
+    - assets/tajweed/

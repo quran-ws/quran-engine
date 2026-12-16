@@ -19,6 +19,16 @@ All notable changes to the engine and its packages. The format follows
   behind the ink. React Native's `<QvpPassageView />` takes a `dress` prop. In Rust,
   `Passage::dress`, `Passage::undress` and `Passage::dress_of` return a `PassageDress`.
 - `conformance/scenarios/dress.json` has five dressed passages, which every wrapper replays.
+- Tajweed colours: a page takes the colours of a printed tajweed mushaf. A scheme file
+  (`QTD1`, `docs/FORMAT.md`) is published per mushaf in `@quran.ws/tajweed-schemes`:
+  Dar al-Maʿrifa (the default in the examples), its memorisation edition, two Indo-Pak
+  prints and Quran.com. An app ships only the scheme it uses, or none.
+  `qvp_tajweed_load` reads one; `qvp_style_add_tajweed` colours a page with every class or
+  one, under one handle; `qvp_tajweed_class_at` gives the class of a tapped character;
+  `qvp_tajweed_header`, `qvp_tajweed_class_count` and `qvp_tajweed_class_color` give the
+  legend. The page needs its letter layer. Bound in every wrapper as `loadTajweed`,
+  `styleTajweed` and `tajweedClassAt`. `scripts/sync-tajweed.sh` fetches the latest
+  schemes, and the showcase takes them on each build.
 
 ### Fixed
 - The surah names of النساء, الإسراء and سبأ have their final hamzah again (#219). The
@@ -164,7 +174,7 @@ All notable changes to the engine and its packages. The format follows
 - The web example shows one topic at a time in its side panel, and a strip under the page
   shows each call that the app makes to the engine, as source text to copy.
 - A showcase in Arabic and English, `web/demo/`: live scenes on one page. They show a page that
-  writes itself, tajwid rulings coloured on their own letters, a player whose highlight
+  writes itself, tajweed rulings coloured on their own letters, a player whose highlight
   follows the reciter by word or by letter, memorisation, zoom with reflow, and the
   ornaments of another mushaf. A comparison sets the engine against SVG, images, page fonts
   and the Hafs font with text, and measures each on the reader's device. `web/demo/README.md`

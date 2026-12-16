@@ -283,7 +283,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 ## Matrix
 
 <!-- parity:begin -->
-191 symbols in the header, 191 Rust exports. web: 190 bound, android: 188 bound, flutter: 182 bound, ios: 185 bound, react-native: 104 bound.
+198 symbols in the header, 198 Rust exports. web: 197 bound, android: 195 bound, flutter: 189 bound, ios: 192 bound, react-native: 111 bound.
 
 | symbol | web | android | flutter | ios | react-native |
 |---|---|---|---|---|---|
@@ -432,6 +432,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_sideways_drag` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_style_add` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
 | `qvp_style_add_letters` | yes | yes | yes | yes | gap (declarative: the `styles` prop takes a rule with `letters`) |
+| `qvp_style_add_tajweed` | yes | yes | yes | yes | yes |
 | `qvp_style_add_target` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
 | `qvp_style_clear` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
 | `qvp_style_clear_layer` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
@@ -446,6 +447,12 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_surah_headers` | yes | yes | yes | yes | yes |
 | `qvp_surah_headers_view` | yes | yes | yes | yes | yes |
 | `qvp_swipe_pages` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
+| `qvp_tajweed_class_at` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_class_color` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_class_count` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_free` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_header` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_load` | yes | yes | yes | yes | yes |
 | `qvp_target_words` | yes | yes | yes | yes | yes |
 | `qvp_text` | yes | yes | yes | yes | yes |
 | `qvp_theme` | yes | yes | yes | yes | yes |

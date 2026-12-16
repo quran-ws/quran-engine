@@ -57,6 +57,7 @@ extern "C" {
 typedef struct QvpPage QvpPage;
 typedef struct QvpAtlas QvpAtlas;
 typedef struct QvpOrnaments QvpOrnaments;
+typedef struct QvpTajweed QvpTajweed;
 typedef struct QvpPassage QvpPassage;
 typedef struct { const uint8_t* ptr; uint32_t len; } QvpStr;
 
@@ -474,6 +475,19 @@ int       qvp_dress_info(const QvpPage*, QvpDressInfo* out);               /* 0 
 void      qvp_dress_geometry(const QvpPage*, QvpDressGeometry* out);       /* paint it BEHIND the page ink; valid until the next dress, undress or layout */
 void      qvp_dress_clamp(const QvpPage*, const QvpView*, float viewport_w, float viewport_h, QvpView* out);   /* qvp_view_clamp for the content plus the dress overflow: a drag reaches the border, never past it */
 void      qvp_dress_view(const QvpPage*, float scale, float viewport_w, QvpView* out, float* out_size /* w, h */);   /* a host that scrolls the page: the dressed box at scale, centred across viewport_w (x = 0 when wider), top at y = 0; out_size is its size. scale <= 0 fits the box to viewport_w: min(1, viewport_w / dressed width) */
+
+/* tajweed: a printed mushaf's colour scheme (draws/<scheme>.qtd of @quran.ws/tajweed-schemes) */
+/* Optional, as the letter layer is: the rules take letters, so they select nothing until the page has its layer. */
+QvpTajweed* qvp_tajweed_load(const uint8_t* bytes, size_t len);   /* NULL on error; the bytes are copied; share it between pages */
+void      qvp_tajweed_free(QvpTajweed*);
+void      qvp_tajweed_header(const QvpTajweed*, QvpStr* out);     /* JSON: the scheme, the text its offsets count in, the classes with labels and colours, the legend */
+uint32_t  qvp_tajweed_class_count(const QvpTajweed*);
+uint32_t  qvp_tajweed_class_color(const QvpTajweed*, uint32_t class_index);   /* 0xRRGGBBAA; 0 = no such class */
+uint32_t  qvp_tajweed_class_at(const QvpPage*, const QvpTajweed*, uint32_t word, uint32_t at);   /* the class that colours qpc character `at` of a word, or QVP_NONE */
+uint32_t  qvp_style_add_tajweed(QvpPage*, int32_t layer, const QvpTajweed*, uint32_t class_index /* QVP_NONE = every class */,
+                                uint32_t rgba /* 0 = each class's own colour */, uint32_t transition_ms);
+/* → one handle for the scheme's colours on this page; 0 for a class the scheme lacks. qvp_style_remove takes it back,
+   qvp_style_recolor gives it one colour. A word finds its colours by its surah, ayah and word number. */
 
 /* atlas (cross-page lookup; atlas.qva from the converter) -------------------------------- */
 QvpAtlas* qvp_atlas_load(const uint8_t* bytes, size_t len);

@@ -196,11 +196,11 @@ class _ReaderPageState extends State<ReaderPage>
       hlAyah = 0,
       hlSearch = 0,
       hlPlay = 0,
-      tajwidHandle = 0,
+      tajweedHandle = 0,
       hideHandle = 0,
       ayahMarksHandle = 0;
   final Map<int, int> pathHandles = {};
-  bool tajwid = false, hideMarks = false, goldAyahMarks = false;
+  bool tajweed = false, hideMarks = false, goldAyahMarks = false;
   bool playing = false;
   int playIdx = 0;
   Timer? playTimer;
@@ -237,8 +237,15 @@ class _ReaderPageState extends State<ReaderPage>
   String letterTarget = 'word', letterColor = kLetterColors.first;
   final List<int> letterHandles = [];
   String letterInfo = '';
+  // ── tajweed: the optional scheme assets/tajweed/dar-al-maarifa.qtd ──
+  QvpTajweed? tajweedScheme;
+  bool tajweedOn = true;
+  // the legend entries turned off, as indices of tajweedScheme.legend
+  final Set<int> tajweedOff = {};
+  final List<int> tajweedHandles = [];
+  String tajweedInfo = '';
   Offset? tapAt; // where the last tap went up, in the page view's local space
-  late final TabController tabs = TabController(length: 10, vsync: this);
+  late final TabController tabs = TabController(length: 11, vsync: this);
 
   Palette get pal => widget.palette;
 
@@ -272,10 +279,21 @@ class _ReaderPageState extends State<ReaderPage>
       } catch (_) {
         o = null;
       }
+      // The tajweed scheme is optional too. An app bundles only the scheme it offers.
+      QvpTajweed? t;
+      try {
+        t = e.loadTajweed(
+          (await rootBundle.load('assets/tajweed/dar-al-maarifa.qtd')).buffer
+              .asUint8List(),
+        );
+      } catch (_) {
+        t = null;
+      }
       setState(() {
         engine = e;
         atlas = a;
         ornaments = o;
+        tajweedScheme = t;
       });
       await loadPage(kPages.first);
     } catch (err, st) {
@@ -289,6 +307,7 @@ class _ReaderPageState extends State<ReaderPage>
     playTimer?.cancel();
     page?.dispose();
     ornaments?.dispose();
+    tajweedScheme?.dispose();
     atlas?.dispose();
     engine?.dispose();
     tabs.dispose();
@@ -346,12 +365,14 @@ class _ReaderPageState extends State<ReaderPage>
       pathHandles.clear();
       revealOn = false;
       revealPos = -1;
-      tajwidHandle = hideHandle = ayahMarksHandle = 0;
+      tajweedHandle = hideHandle = ayahMarksHandle = 0;
       cropInfo = null;
       // the rules of the old page go with it
       hasLetterLayer = letters;
       letterHandles.clear();
       letterInfo = '';
+      tajweedHandles.clear();
+      tajweedInfo = '';
       pageCtl.text = '$target';
     });
     if (old != null) {
@@ -359,6 +380,7 @@ class _ReaderPageState extends State<ReaderPage>
     }
     _applyTheme();
     _applyToggles();
+    _applyTajweed();
     _applyDress();
     runSearch();
   }
@@ -671,12 +693,12 @@ class _ReaderPageState extends State<ReaderPage>
   void _applyToggles() {
     final p = page;
     if (p == null) return;
-    if (tajwidHandle != 0) {
-      p.removeStyle(tajwidHandle);
-      tajwidHandle = 0;
+    if (tajweedHandle != 0) {
+      p.removeStyle(tajweedHandle);
+      tajweedHandle = 0;
     }
-    if (tajwid) {
-      tajwidHandle = p.theme(
+    if (tajweed) {
+      tajweedHandle = p.theme(
         QvpTheme(
           diacritics: kPalette[QvpCategory.harakah],
           dots: kPalette[QvpCategory.letterDot],
@@ -708,17 +730,19 @@ class _ReaderPageState extends State<ReaderPage>
 
   void clearAll() {
     final p = page!;
-    tajwid = hideMarks = goldAyahMarks = false;
+    tajweed = hideMarks = goldAyahMarks = tajweedOn = false;
     p.clearStyles();
     p.clearHighlights();
     p.unmask();
     p.revealStop();
     viewKey.currentState?.clearSelection();
     hlSel = hlAyah = hlSearch = hlPlay = 0;
-    tajwidHandle = hideHandle = ayahMarksHandle = 0;
+    tajweedHandle = hideHandle = ayahMarksHandle = 0;
     pathHandles.clear();
     letterHandles.clear();
     letterInfo = '';
+    tajweedHandles.clear();
+    tajweedInfo = '';
     selWord = -1;
     selAyah = null;
     revealOn = false;
@@ -735,6 +759,61 @@ class _ReaderPageState extends State<ReaderPage>
     final p = page;
     if (p == null) return;
     p.setDefaultColor(ink);
+    setState(() {});
+  }
+
+  // ── tajweed: the engine finds the letters each class colours. This code only says which. ──
+  bool get _tajweedShown =>
+      tajweedScheme != null && tajweedOn && hasLetterLayer && page != null;
+
+  /// Colours the page with the legend entries that are on. Every entry on is one handle for
+  /// every class; otherwise one handle for each class of each entry that is on.
+  void _applyTajweed() {
+    final p = page, t = tajweedScheme;
+    if (p == null) return;
+    for (final h in tajweedHandles) {
+      p.removeStyle(h);
+    }
+    tajweedHandles.clear();
+    if (t != null && tajweedOn && hasLetterLayer) {
+      if (tajweedOff.isEmpty) {
+        tajweedHandles.add(p.styleTajweed(t, ms: 200));
+      } else {
+        for (var i = 0; i < t.legend.length; i++) {
+          if (tajweedOff.contains(i)) continue;
+          for (final c in t.legend[i].classes) {
+            final h = p.styleTajweed(t, classIndex: c, ms: 200);
+            if (h != 0) tajweedHandles.add(h);
+          }
+        }
+      }
+    }
+    setState(() {});
+  }
+
+  /// The name of a class: its Arabic label, and its English one when the scheme has it.
+  static String _tajweedLabel(Map<String, String> label) {
+    final ar = label['ar'] ?? '', en = label['en'];
+    return en == null || en.isEmpty ? ar : '$ar · $en';
+  }
+
+  /// Says which class colours the letter under the last tap.
+  void _tajweedTap() {
+    final p = page, t = tajweedScheme, at = tapAt;
+    if (!_tajweedShown || at == null) return;
+    final v = view.toView(at);
+    final h = p!.hitTestLetterView(
+      v.dx,
+      v.dy,
+      const QvpHitOptions(maxDistance: QvpDefaults.tapDistance),
+    );
+    final c = h == null || h.at < 0 ? null : p.tajweedClassAt(t!, h.word, h.at);
+    tajweedInfo = h == null
+        ? ''
+        : c == null
+        ? '${h.wordKey}: no tajweed class here'
+        : '${h.wordKey}: ${_tajweedLabel(t!.classes[c].label)}';
+    if (c != null) _snack(tajweedInfo);
     setState(() {});
   }
 
@@ -895,6 +974,7 @@ class _ReaderPageState extends State<ReaderPage>
               onWordTap: (w, hit) {
                 lastHitUs =
                     hit.distance; // distance in page units of the gap-aware hit
+                _tajweedTap();
                 _letterTaps ? _letterTap() : selectWord(w.index);
               },
               onDecorationTap: (d, _) {
@@ -1040,6 +1120,7 @@ class _ReaderPageState extends State<ReaderPage>
       ('Selection', _selectionSection),
       ('Highlights', _highlightSection),
       ('Styling', _stylingSection),
+      ('Tajweed', _tajweedSection),
       ('Memorise', _memoSection),
       ('Layout', _layoutSection),
       ('Dress', _dressSection),
@@ -1412,8 +1493,8 @@ class _ReaderPageState extends State<ReaderPage>
           spacing: 6,
           runSpacing: 4,
           children: [
-            toggle('Mark colours', tajwid, () {
-              tajwid = !tajwid;
+            toggle('Mark colours', tajweed, () {
+              tajweed = !tajweed;
               _applyToggles();
             }),
             toggle('Hide marks', hideMarks, () {
@@ -1496,6 +1577,86 @@ class _ReaderPageState extends State<ReaderPage>
               ),
           ],
         ),
+      ],
+    );
+  }
+
+  // ── Tajweed ──
+  Widget _tajweedSection() {
+    final t = tajweedScheme;
+    if (t == null) {
+      return KeyedSubtree(
+        key: const ValueKey('tajweed'),
+        child: _hint(
+          'no tajweed scheme bundled (assets/tajweed/dar-al-maarifa.qtd)',
+        ),
+      );
+    }
+    final on = tajweedOn && hasLetterLayer;
+    return Column(
+      key: const ValueKey('tajweed'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilterChip(
+              label: const Text('Tajweed'),
+              selected: tajweedOn,
+              onSelected: (v) {
+                tajweedOn = v;
+                _applyTajweed();
+              },
+            ),
+            // the scheme's name, {ar, en} in its header
+            _hint(
+              _tajweedLabel({
+                for (final MapEntry(:key, :value)
+                    in ((t.header['name'] as Map?) ?? {'ar': t.scheme}).entries)
+                  if (value is String) key as String: value,
+              }),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (!hasLetterLayer)
+          _hint('tajweed needs the letter layer, and this page has none')
+        else ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (var i = 0; i < t.legend.length; i++)
+                FilterChip(
+                  avatar: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: QvpColor.toColor(t.legend[i].color),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  label: Text(_tajweedLabel(t.legend[i].label)),
+                  selected: !tajweedOff.contains(i),
+                  showCheckmark: false,
+                  onSelected: on
+                      ? (v) {
+                          v ? tajweedOff.remove(i) : tajweedOff.add(i);
+                          _applyTajweed();
+                        }
+                      : null,
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _hint(
+            tajweedInfo.isNotEmpty
+                ? tajweedInfo
+                : 'tap a letter to see its tajweed class',
+          ),
+        ],
       ],
     );
   }

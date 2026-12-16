@@ -23,6 +23,7 @@ on:
       - "scripts/check-darwin-engine-symbols.sh"
       - "scripts/sync-example-data.sh"
       - "scripts/sync-test-data.sh"
+      - "scripts/sync-tajweed.sh"
   push:
     branches: [main]
   workflow_dispatch:
@@ -58,6 +59,9 @@ jobs:
           QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
+      # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
+      - name: Fetch the tajweed schemes
+        run: scripts/sync-tajweed.sh
       - name: Build the host engine library
         run: cargo build -p qvp-ffi --release
       # The web engine assets are not tracked. `flutter test` and the example build bundle
@@ -175,6 +179,9 @@ jobs:
           QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
+      # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
+      - name: Fetch the tajweed schemes
+        run: scripts/sync-tajweed.sh
       - name: Example assets (the example's pubspec declares the pages directory)
         run: scripts/sync-example-data.sh flutter
       # The plugin's Android module ships src/main/jniLibs/<abi>/libqvp_ffi.so and builds
@@ -230,6 +237,9 @@ jobs:
           QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
+      # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
+      - name: Fetch the tajweed schemes
+        run: scripts/sync-tajweed.sh
       - name: Build the host engine library
         run: cargo build -p qvp-ffi --release
       # The native suite does not read the web engine assets, so this job does not build

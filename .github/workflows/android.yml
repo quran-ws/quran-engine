@@ -13,6 +13,7 @@ on:
       - "scripts/check-android-page-size.sh"
       - "scripts/package-android.sh"
       - "scripts/sync-android-test-data.sh"
+      - "scripts/sync-tajweed.sh"
   push:
     branches: [main]
   workflow_dispatch:
@@ -79,6 +80,7 @@ jobs:
       - name: Build engine and fetch test page
         run: |
           scripts/build-engine-android.sh
+          scripts/sync-tajweed.sh
           scripts/sync-android-test-data.sh
       - uses: reactivecircus/android-emulator-runner@v2
         with:

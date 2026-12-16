@@ -1,0 +1,4 @@
+# the scheme is a build input, as the pages are: only this file and the README are tracked
+*
+!.gitignore
+!README.md

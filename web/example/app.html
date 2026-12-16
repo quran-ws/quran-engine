@@ -194,11 +194,20 @@
       <section data-tab="colour">
         <h2>Marks <code>page.theme()</code></h2>
         <div class="row">
-          <button id="tajwid">Mark colours</button>
+          <button id="tajweed">Mark colours</button>
           <button id="hideMarks">Hide marks</button>
           <button id="ayahMarks">Gold ayah markers</button>
         </div>
         <div class="row" id="legend"></div>
+      </section>
+      <section data-tab="colour">
+        <h2>Tajweed <code>page.styleTajweed()</code></h2>
+        <div class="row">
+          <button id="tajweedOn" class="on">Tajweed colours</button>
+          <select id="tajweedScheme" title="the printed mushaf whose colours the page takes"></select>
+        </div>
+        <div class="row" id="tajweedLegend"></div>
+        <p class="hint" id="tajweedNote"></p>
       </section>
       <section data-tab="colour">
         <h2>Theme <code>page.setDefaultColor()</code></h2>

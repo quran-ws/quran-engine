@@ -16,6 +16,7 @@ on:
       - "scripts/package-ios.sh"
       - "scripts/set-xcframework.sh"
       - "scripts/sync-test-data.sh"
+      - "scripts/sync-tajweed.sh"
   push:
     branches: [main]
   workflow_dispatch:
@@ -71,6 +72,9 @@ jobs:
           QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
+      # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
+      - name: Fetch the tajweed schemes
+        run: scripts/sync-tajweed.sh
       - name: Build QvpEngine.xcframework
         run: scripts/build-engine-ios.sh
       - name: Swift tests (macOS slice)

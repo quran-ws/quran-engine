@@ -38,6 +38,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import org.json.JSONObject
 import ws.quran.qvp.*
 import ws.quran.qvp.Target
 
@@ -49,6 +50,8 @@ class MainActivity : AppCompatActivity() {
     private var atlas: QvpAtlas? = null
     /** The ornaments of other mushafs and fonts, when the data folder has ornaments.qvo. */
     private var ornaments: QvpOrnaments? = null
+    /** The one tajweed scheme the example ships, when the data folder has dar-al-maarifa.qtd. */
+    private var tajweedScheme: QvpTajweed? = null
     private var loadMs = 0.0; private var pageBytes = 0
 
     private lateinit var view: QvpPageView
@@ -75,7 +78,7 @@ class MainActivity : AppCompatActivity() {
     private var selWordIdx = -1; private var selAyah: Pair<Int, Int>? = null
     private var hlSel = 0; private var hlAyah = 0; private var hlSearch = 0; private var hlPlay = 0
     private val pathHandles = HashMap<Int, Int>()
-    private var tajwid = 0; private var hideMarksH = 0; private var ayahMarksH = 0
+    private var markColorsH = 0; private var hideMarksH = 0; private var ayahMarksH = 0
     private var playing = false; private var playIdx = 0
     private var theme = "light"; private var hlMode = HighlightMode.BOTH; private var hlMs = 250; private var revealOn = false
     private val handler = Handler(Looper.getMainLooper())
@@ -91,6 +94,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dressInfo: TextView
     private lateinit var dressMarkSlider: Slider
     private lateinit var dressMarkValue: TextView
+
+    // tajweed: the scheme's legend, which entries are on, and the handle of each class it coloured
+    private class LegendEntry(val label: String, val rgba: Int, val classes: IntArray)
+    private var tajweedLegend = emptyList<LegendEntry>()
+    private var tajweedClassLabels = emptyList<String>()
+    private var tajweedOn = false
+    private var legendOn = BooleanArray(0)
+    private val tajweedHandles = ArrayList<Int>()
+    private val tajweedControls = ArrayList<View>()
+    private lateinit var tajweedInfo: TextView
+    private var tajweedToggle: MaterialButton? = null
 
     // letters: what a tap colours, in which colour, and the handle of each rule it added
     private var letterTarget = LetterTarget.WORD
@@ -119,6 +133,9 @@ class MainActivity : AppCompatActivity() {
         atlas = runCatching { QvpAtlas(assets.open("pages/atlas.qva").readBytes()) }.getOrNull()
         // the demo works without the ornament set: the dress panel then says where to put it
         ornaments = runCatching { QvpOrnaments(assets.open("pages/ornaments.qvo").use { it.readBytes() }) }.getOrNull()
+        // and without the tajweed scheme: an app ships only the scheme it offers, or none
+        tajweedScheme = runCatching { QvpTajweed(assets.open("pages/dar-al-maarifa.qtd").use { it.readBytes() }) }.getOrNull()
+            ?.let { t -> if (runCatching { readTajweedHeader(t) }.isSuccess) t else { t.close(); null } }
 
         val scaffold = CoordinatorLayout(this)
 
@@ -153,7 +170,7 @@ class MainActivity : AppCompatActivity() {
         // the page: everything under the app bar, with the sheet floating over it
         view = QvpPageView(this).apply {
             padTop = dp(12).toFloat(); padBottom = dp(12).toFloat(); padSide = dp(8).toFloat()
-            onWordTap = { w, _ -> if (letterMode()) letterTap() else selectWord(w.index) }
+            onWordTap = { w, _ -> if (letterMode()) letterTap() else { selectWord(w.index); tajweedTap() } }
             onDecorationTap = { dec, _ -> if (letterMode()) letterTap() else if (dec.ayah != 0) selectAyah(dec.surah, dec.ayah) }
             onEmptyTap = { if (!chromeOn) setChrome(true) else if (letterMode()) letterTap() else selectWord(-1) }
             // only note where the finger went. The view still handles every gesture.
@@ -245,14 +262,19 @@ class MainActivity : AppCompatActivity() {
 
         // styling
         panel.addSpaced(divider()); panel.addSpaced(section("Styling (each toggle is one engine handle)"))
-        val bTaj = toggleButton("Mark colours") { on -> page?.let { p -> if (tajwid != 0) { p.removeStyle(tajwid); tajwid = 0 }; if (on) tajwid = p.theme(QvpTheme(diacritics = 0x1a73e8ff.toInt(), dots = 0xc62828ff.toInt(), waqf = 0x0a7d32ff.toInt(), sifr = 0xef6c00ff.toInt(), transitionMs = 200)); view.invalidate() } }
+        val bTaj = toggleButton("Mark colours") { on -> page?.let { p -> if (markColorsH != 0) { p.removeStyle(markColorsH); markColorsH = 0 }; if (on) markColorsH = p.theme(QvpTheme(diacritics = 0x1a73e8ff.toInt(), dots = 0xc62828ff.toInt(), waqf = 0x0a7d32ff.toInt(), sifr = 0xef6c00ff.toInt(), transitionMs = 200)); view.invalidate() } }
         val bHide = toggleButton("Hide marks") { on -> page?.let { p -> if (hideMarksH != 0) { p.removeStyle(hideMarksH); hideMarksH = 0 }; if (on) hideMarksH = p.hide(Selector.kind(QvpKind.MARK)); view.invalidate() } }
         val bMk = toggleButton("Gold ayah marks") { on -> page?.let { p -> if (ayahMarksH != 0) { p.removeStyle(ayahMarksH); ayahMarksH = 0 }; if (on) ayahMarksH = p.style(Selector.decoration(QvpDecorationKind.AYAH_MARK), 0xb8860bff.toInt(), 300, QvpLayer.THEME + 1); view.invalidate() } }
         panel.addSpaced(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row(bTaj, bHide, bMk)) })
         panel.addSpaced(menuBox("Paper", listOf("Light", "Sepia", "Dark")) { pos -> setPaper(listOf("light", "sepia", "dark")[pos]) })
         panel.addSpaced(row(textButton("Clear all") {
             clearAll(); listOf(bTaj, bHide, bMk, playBtn).forEach { it.isChecked = false }
+            tajweedToggle?.isChecked = false
         }))
+
+        // tajweed
+        panel.addSpaced(divider()); panel.addSpaced(section("Tajweed (a printed mushaf's colours)"))
+        buildTajweedPanel(panel)
 
         // dress
         panel.addSpaced(divider()); panel.addSpaced(section("Dress (another mushaf's ornaments)"))
@@ -748,6 +770,98 @@ class MainActivity : AppCompatActivity() {
         showLetters(null); view.invalidate()
     }
 
+    // ---- tajweed: a printed mushaf's colours on the letters --------------------------------
+    // The engine finds the letters of each class and colours them. This panel only says which
+    // classes are on, and reads the labels and colours from the scheme's header.
+
+    /** The legend and the class labels, from the header JSON. A label is the Arabic, with the
+     * English beside it when the scheme has one. */
+    private fun readTajweedHeader(t: QvpTajweed) {
+        val header = JSONObject(t.headerJson)
+        fun label(o: JSONObject?): String {
+            val ar = o?.optString("ar").orEmpty(); val en = o?.optString("en").orEmpty()
+            return if (en.isEmpty()) ar else "$ar · $en"
+        }
+        val classes = header.getJSONArray("classes")
+        tajweedClassLabels = List(classes.length()) { label(classes.getJSONObject(it).optJSONObject("label")) }
+        val legend = header.getJSONArray("legend")
+        tajweedLegend = List(legend.length()) { i ->
+            val e = legend.getJSONObject(i)
+            val ks = e.getJSONArray("classes")
+            LegendEntry(label(e.optJSONObject("label")), QvpColor.parse(e.getString("color")), IntArray(ks.length()) { ks.getInt(it) })
+        }
+        legendOn = BooleanArray(tajweedLegend.size) { true }
+        tajweedOn = true
+    }
+
+    private fun buildTajweedPanel(panel: LinearLayout) {
+        val t = tajweedScheme
+        if (t == null) {
+            panel.addSpaced(hint("No scheme in this build. scripts/sync-example-data.sh android copies dar-al-maarifa.qtd into the assets when dist/tajweed/ has it."))
+            return
+        }
+        panel.addSpaced(body(JSONObject(t.headerJson).optJSONObject("name")?.let { it.optString("en").ifEmpty { it.optString("ar") } }.orEmpty()))
+        val toggle = toggleButton("Tajweed") { on -> tajweedOn = on; applyTajweed() }
+        toggle.isChecked = tajweedOn
+        tajweedToggle = toggle; tajweedControls.add(toggle)
+        panel.addSpaced(row(toggle))
+        // one chip per legend entry: an entry turns its classes on and off together
+        val chipsBox = ChipGroup(this)
+        tajweedLegend.forEachIndexed { i, e ->
+            val chip = Chip(this).apply {
+                text = e.label; textDirection = View.TEXT_DIRECTION_RTL
+                isCheckable = true; isChecked = legendOn[i]
+                chipIcon = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(QvpColor.argb(e.rgba)); setStroke(dp(1), Color.GRAY) }
+                isChipIconVisible = true
+                setOnCheckedChangeListener { _, on -> legendOn[i] = on; applyTajweed() }
+            }
+            chipsBox.addView(chip); tajweedControls.add(chip)
+        }
+        panel.addSpaced(chipsBox)
+        tajweedInfo = body("")
+        panel.addSpaced(tajweedInfo)
+    }
+
+    /** Colour the page as the scheme does: one handle per class of each entry that is on. The
+     * handles of the last call go first, so a call after a page turn or a legend change starts
+     * clean. The colours take letters, so a page with no letter layer gets none. */
+    private fun applyTajweed() {
+        val p = page ?: return
+        val t = tajweedScheme ?: return
+        tajweedHandles.forEach { p.removeStyle(it) }; tajweedHandles.clear()
+        if (tajweedOn && p.hasLetters()) {
+            tajweedLegend.forEachIndexed { i, e ->
+                if (legendOn[i]) e.classes.forEach { k -> p.styleTajweed(t, classIndex = k, transitionMs = 200).let { if (it != 0) tajweedHandles.add(it) } }
+            }
+        }
+        showTajweed(null)
+        view.invalidate()
+    }
+
+    /** Enable the legend when the page has a layer, and show the last tap's class. */
+    private fun showTajweed(text: String?) {
+        if (tajweedScheme == null) return
+        val on = page?.hasLetters() == true
+        tajweedControls.forEach { it.isEnabled = on }
+        tajweedInfo.text = when {
+            !on -> "no letter layer for this page: tajweed colours single letters"
+            !tajweedOn -> "off"
+            else -> text ?: "tap a coloured letter for its rule"
+        }
+    }
+
+    /** The class of the letter under the finger: the engine's letter hit test, then the scheme. */
+    private fun tajweedTap() {
+        val p = page ?: return
+        val t = tajweedScheme ?: return
+        if (!tajweedOn || !p.hasLetters()) return
+        val hit = view.letterAt(tapX, tapY)?.takeIf { it.at >= 0 } ?: return
+        val k = p.tajweedClassAt(t, hit.word, hit.at)
+        val label = k?.let { tajweedClassLabels.getOrNull(it) }
+        showTajweed(label?.let { "${p.words[hit.word].wordKey}: $it" } ?: "${p.words[hit.word].wordKey}: no tajweed rule here")
+        if (label != null) say(label)
+    }
+
     private fun stepPage(dir: Int) {
         val i = pages.indexOf(pageNo)
         pages.getOrNull(i + dir)?.let { turnDir = dir; loadPage(it) }
@@ -819,11 +933,12 @@ class MainActivity : AppCompatActivity() {
         stopPlay(); page?.close(); page = p; pageNo = target
         pageField.setText("$target")
         toolbar.title = "Page $target"
-        selWordIdx = -1; selAyah = null; hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; pathHandles.clear(); tajwid = 0; hideMarksH = 0; ayahMarksH = 0; revealOn = false; revealSeek.isEnabled = false
+        selWordIdx = -1; selAyah = null; hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; pathHandles.clear(); markColorsH = 0; hideMarksH = 0; ayahMarksH = 0; revealOn = false; revealSeek.isEnabled = false
         p.setDefaultColor(themes[theme]!!.first)
         view.page = p
         applyDress()
         letterHandles.clear(); showLetters(null)
+        tajweedHandles.clear(); applyTajweed()
         showSelection(); showMeta(); runSearch()
         slideIn(); prepareNeighbours()
     }
@@ -920,7 +1035,7 @@ class MainActivity : AppCompatActivity() {
     private fun clearAll() {
         val p = page ?: return
         p.clearStyles(); p.clearHighlights(); p.unmask(); p.revealStop(); view.clearSelection()
-        hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; tajwid = 0; hideMarksH = 0; ayahMarksH = 0; pathHandles.clear(); letterHandles.clear(); selWordIdx = -1; selAyah = null; revealOn = false; revealSeek.isEnabled = false
+        hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; markColorsH = 0; hideMarksH = 0; ayahMarksH = 0; pathHandles.clear(); letterHandles.clear(); tajweedHandles.clear(); selWordIdx = -1; selAyah = null; revealOn = false; revealSeek.isEnabled = false
         searchField.setText(""); stopPlay(); showSelection(); view.invalidate()
     }
     private fun startPlay() {
@@ -955,6 +1070,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         stopPlay(); page?.close()
         ready.values.forEach { it?.close() }; ready.clear()
-        atlas?.close(); ornaments?.close(); super.onDestroy()
+        atlas?.close(); ornaments?.close(); tajweedScheme?.close(); super.onDestroy()
     }
 }

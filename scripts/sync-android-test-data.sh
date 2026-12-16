@@ -33,10 +33,15 @@ have_all() {
   for p in "${pages[@]}"; do [ -f "$1/$p.qvp" ] || return 1; done
 }
 
+# The tajweed tests colour 042 with its letter layer, which must come from the same build as
+# the page: it is taken from wherever 042.qvp is, and left out when that has none.
+rm -f "$destination/042.qvl"
 if [ -n "${QVP_PAGES:-}" ] && have_all "$QVP_PAGES"; then
   for p in "${pages[@]}"; do cp "$QVP_PAGES/$p.qvp" "$destination/"; done
+  if [ -f "$QVP_PAGES/042.qvl" ]; then cp "$QVP_PAGES/042.qvl" "$destination/"; fi
 elif have_all dist/pages; then
   for p in "${pages[@]}"; do cp "dist/pages/$p.qvp" "$destination/"; done
+  if [ -f dist/pages/042.qvl ]; then cp dist/pages/042.qvl "$destination/"; fi
 else
   archive="$(mktemp -t qvp-pages.XXXXXX)"
   trap 'rm -f "$archive"' EXIT
@@ -46,7 +51,11 @@ else
   for p in "${pages[@]}"; do
     tar -xOf "$archive" "quran-engine-pages-hafs-kfgqpc/$p.qvp" > "$destination/$p.qvp"
   done
+  tar -xOf "$archive" quran-engine-pages-hafs-kfgqpc/042.qvl > "$destination/042.qvl" 2>/dev/null || rm -f "$destination/042.qvl"
 fi
+# one tajweed scheme (scripts/sync-tajweed.sh); the tests that need it skip without it
+rm -f "$destination"/*.qtd
+if [ -f dist/tajweed/dar-al-maarifa.qtd ]; then cp dist/tajweed/dar-al-maarifa.qtd "$destination/"; fi
 cp conformance/scenarios/passage.json "$destination/passage.json"
 cp conformance/scenarios/zoom.json "$destination/zoom.json"
 cp conformance/scenarios/hit.json "$destination/hit.json"
@@ -101,4 +110,4 @@ for name in sorted(checked):
     if actual != expected[name]:
         raise SystemExit(f"{name} checksum mismatch: {actual}")
 PY
-echo "Android test data ready: $destination/{$(IFS=,; echo "${pages[*]}")}.qvp, passage.json, zoom.json, hit.json, ink-band.json, dress.json, qvo1-dress.hex, letters.json and the letter fixtures"
+echo "Android test data ready: $destination/{$(IFS=,; echo "${pages[*]}")}.qvp, passage.json, zoom.json, hit.json, ink-band.json, dress.json, qvo1-dress.hex, letters.json and the letter fixtures, and 042.qvl and dar-al-maarifa.qtd when there"

@@ -272,111 +272,82 @@
     write();
   });
 
-  // ── 2. tajwid: each ruling on its own letters ──
-  // The colour classes of quranpedia.net (resources/css/pages/tajweed.css), and the rulings
-  // of quran-tajweed that go under each. A ruling goes under a class only when the class
-  // names it. So `madd_al_iwad`, which is read at a stop only, and `madd_al_badal` are not under
-  // the natural madd, and they keep the page's ink. A tap still names each of them.
-  const TAJWID = [
-    ['ghn', tr('غنّة'), '#FF7E1E', ['noon-mushaddadah', 'meem-mushaddadah']],
-    ['qlq', tr('قلقلة'), '#DD0008', ['qalqalah-']],
-    ['idgh_ghn', tr('إدغام بغنّة'), '#169200', ['idgham-bi-ghunnah']],
-    ['idgh_w_ghn', tr('إدغام بغير غنّة'), '#0E6B00', ['idgham-bila-ghunnah']],
-    ['iqlb', tr('إقلاب'), '#26BFFD', ['iqlab-']],
-    ['ikhf', tr('إخفاء'), '#9400A8', ['ikhfa-haqiqi', 'ikhfa-ghunnah']],
-    ['ikhf_shfw', tr('إخفاء شفوي'), '#D500B7', ['ikhfa-shafawi', 'mutajanisain-ikhfa-shafawi']],
-    ['idghm_shfw', tr('إدغام شفوي'), '#58B800', ['idgham-shafawi']],
-    ['madda_necessary', tr('مدّ لازم'), '#000EBC', ['madd-lazim']],
-    ['madda_obligatory', tr('مدّ واجب متّصل'), '#2144C1', ['madd-muttasil']],
-    ['madda_permissible', tr('مدّ جائز'), '#4050FF', ['madd-munfasil', 'madd-arid', 'madd-silah-kubra']],
-    ['madda_normal', tr('مدّ طبيعي'), '#537FFF', ['madd-tabee']],
-    ['idgh_mus', tr('إدغام متماثلين ومتجانسين'), '#A1A1A1', ['mutamathilain-idgham', 'mutajanisain-idgham']],
-  ];
-  // quran-ws/quran-tajweed at the commit that gave each span its focus: the letters that the
-  // ruling is about. The npm package 0.1.0 is older and has no focus.
-  const TAJWID_AT = 'https://cdn.jsdelivr.net/gh/quran-ws/quran-tajweed@b8e45f4e0a10fc72ffb31568db0e0309d5195c05/packages/';
-  const TAJWID_DATA = TAJWID_AT + 'annotations/uthmani-hafs.json';
-  const TAJWID_RULINGS = TAJWID_AT + 'rules/rules.json';
-  scene('tajwid', async () => {
-    const off = new Set(); let marks = [], handles = new Map(), picked = 0;
-    // The build can name another file of rulings (QVP_TAJWID). A span covers the letter and
-    // its condition, and its focus is the letters that the ruling is about. The scene colours
-    // the focus.
-    const [ann, rules] = await Promise.all([json('tajwid.json').catch(() => json(TAJWID_DATA)), json(TAJWID_RULINGS).catch(() => null)]);
-    const family = ann.ruleIds.map(id => TAJWID.findIndex(f => f[3].some(start => id.startsWith(start))));
-    const label = new Map((rules && rules.rules || []).map(r => [r.id, r.label && r.label.ar]));
-    // the corpus's own name of each ruling: the card shows it, so a ruling is never renamed here
-    const rulingName = new Map((rules && rules.hukums || []).map(h => [h.id, h.label && h.label.ar]));
+  // ── 2. tajweed: a printed mushaf's colours, on the letters it colours ──
+  // A scheme is one file of @quran.ws/tajweed-schemes (draws/<scheme>.qtd), from
+  // quran-ws/quran-tajweed: which letters of which word each colour of the printed legend takes.
+  // The build fetches the latest release (scripts/sync-tajweed.sh), so the page has its fixes.
+  // The engine colours the letters; this scene picks the scheme and the legend entries.
+  const SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'indo-pak', 'indo-pak-16-line', 'qurancom'];
+  scene('tajweed', async () => {
+    const loaded = new Map();
+    let tajweed = null, off = new Set(), handles = [], picked = 0;
+    // a label of the scheme's legend, in the page's language when the scheme has one
+    const say = label => (LANG === 'en' && label.en) || label.ar;
     const st = new Stage($('tjStage'), {
-      onLoad: p => {
-        marks = [];
+      onLoad: () => {
+        handles = [];
         if (!st.letters) { $('tjStage').appendChild(el('div', 'hint', tr('لا تتوفر طبقة الحروف لهذه الصفحة، ولا يمكن تلوين الحروف منفردة.'))); return; }
-        const { list } = wordIndex(p), ayahs = new Map();
-        for (const w of list) { const k = `${w.surah}:${w.ayah}`; if (!ayahs.has(k)) ayahs.set(k, []); ayahs.get(k).push(w); }
-        for (const [key, ws] of ayahs) {
-          const [s, a] = key.split(':').map(Number);
-          // the spans count code points from the start of the ayah, so the ayah must be whole
-          if (!p.ayahWordCount(s, a).isComplete || !ann.spans[key]) continue;
-          let at = 0; const starts = ws.map(w => { const from = at; at += [...w.qpc].length + 1; return from; });
-          for (const [start, end, rule, fs = start, fe = end] of ann.spans[key]) {
-            ws.forEach((w, i) => {
-              const from = Math.max(fs, starts[i]) - starts[i], to = Math.min(fe, starts[i] + [...w.qpc].length) - 1 - starts[i];
-              if (from <= to) marks.push({ word: w.index, from, to, rule, fam: family[rule] });
-            });
-          }
-        }
-        // The corpus marks the natural madd on every madd letter, also where another madd
-        // applies to the same letter, such as `madd_munfasil` or `madd_muttasil`. The other
-        // madd is the ruling of that letter, so the natural madd gives way to it.
-        const isMadd = m => ann.ruleIds[m.rule].startsWith('madd-'), natural = m => ann.ruleIds[m.rule].startsWith('madd-tabee');
-        const others = marks.filter(m => isMadd(m) && !natural(m));
-        marks = marks.filter(m => !(natural(m) && others.some(o => o.word === m.word && o.from <= m.to && o.to >= m.from)));
         paint();
       },
       onTap: (x, y) => {
         const p = st.page, h = p.hitTestLetterView(x, y, { maxDistance: 6 });
         if (picked) { p.removeHighlight(picked); picked = 0; }
-        const here = h && h.at >= 0 ? marks.filter(m => m.word === h.word && h.at >= m.from && h.at <= m.to) : [];
-        if (!here.length) { card('tjCard', '', h ? tr('لا يوجد حكم ملوّن على هذا الحرف.') : tr('اضغط على حرف ملوّن لعرض حكمه.')); st.draw(); return; }
-        // the ruling that has a colour first, then the others on the same letter
-        here.sort((a, b) => (b.fam >= 0) - (a.fam >= 0));
-        const m = here[0], id = ann.ruleIds[m.rule];
+        const c = h && h.at >= 0 && tajweed ? p.tajweedClassAt(tajweed, h.word, h.at) : null;
+        const entry = c === null ? null : tajweed.header.legend.findIndex(e => e.classes.includes(c));
+        if (c === null || off.has(entry)) { card('tjCard', '', h ? tr('لا يوجد حكم ملوّن على هذا الحرف.') : tr('اضغط على حرف ملوّن لعرض حكمه.')); st.draw(); return; }
         picked = p.highlight(T.word(h.word), { mode: 'band', band: rgba('#c9a44c', 0.2), radius: 1.5, ms: 180 });
-        const inWords = r => ann.ruleIds[r].split('.')[0].replace(/-/g, ' ');
-        const nameOf = x => (LANG === 'en' ? (x.fam >= 0 ? TAJWID[x.fam][1] : inWords(x.rule)) : rulingName.get(ann.ruleIds[x.rule].split('.')[0]));
-        const own = nameOf(m) || (m.fam >= 0 ? TAJWID[m.fam][1] : tr('حكم'));
-        // the other rulings on the same letter, by name
-        const more = [...new Set(here.slice(1).map(nameOf).filter(Boolean))].filter(x => x !== own);
-        card('tjCard', '', label.get(id) || '', [tr('الكلمة: '), p.wordForm(h.word, 'qpc')], more.length ? tr('أحكام أخرى على الحرف: ') + more.join('، ') : '');
-        $('tjCard').prepend(el('div', 'name', own));
+        const k = tajweed.header.classes[c], printed = tajweed.header.printed.filter(l => l !== LANG && k.label[l]);
+        card('tjCard', say(k.label), [tr('الكلمة: '), p.wordForm(h.word, 'qpc')], ...printed.map(l => tt`في المصحف: ${k.label[l]}`));
+        $('tjCard').firstChild.style.color = k.color;
         st.draw();
       },
     });
+    // The engine adds each legend entry's classes under handles of their own, so an entry
+    // turns off without the rest moving.
     function paint() {
       const p = st.page;
-      for (const hs of handles.values()) for (const h of hs) p.removeStyle(h);
-      handles = new Map();
-      for (const m of marks) {
-        if (m.fam < 0 || off.has(m.fam)) continue;
-        const h = p.style(Sel.wordChars(m.word, m.from, m.to), TAJWID[m.fam][2], { ms: 260, layer: LAYER.THEME });
-        if (!handles.has(m.fam)) handles.set(m.fam, []);
-        handles.get(m.fam).push(h);
-      }
-      for (const c of $('tjLegend').children) c.classList.toggle('off', off.has(+c.dataset.fam));
+      if (!p || !st.letters || !tajweed) return;
+      for (const h of handles) p.removeStyle(h);
+      handles = [];
+      tajweed.header.legend.forEach((entry, i) => {
+        if (off.has(i)) return;
+        for (const c of entry.classes) handles.push(p.styleTajweed(tajweed, { classIndex: c, ms: 260 }));
+      });
+      for (const c of $('tjLegend').children) c.classList.toggle('off', off.has(+c.dataset.entry));
       st.draw();
     }
-    TAJWID.forEach(([, name, colour], i) => {
-      const c = el('button', 'chip'); c.dataset.fam = i; c.append(el('i'), name); c.firstChild.style.background = colour;
-      c.onclick = () => { if (off.has(i)) off.delete(i); else off.add(i); paint(); };
-      $('tjLegend').append(c);
-    });
+    async function use(id) {
+      if (!loaded.has(id)) loaded.set(id, engine.loadTajweed(await bytes(`tajweed/${id}.qtd`)));
+      tajweed = loaded.get(id); off = new Set();
+      for (const c of $('tjSchemes').children) c.classList.toggle('off', c.dataset.scheme !== id);
+      const legend = $('tjLegend'); legend.textContent = '';
+      tajweed.header.legend.forEach((entry, i) => {
+        const c = el('button', 'chip'); c.dataset.entry = i; c.append(el('i'), say(entry.label)); c.firstChild.style.background = entry.color;
+        c.onclick = () => { if (off.has(i)) off.delete(i); else off.add(i); paint(); };
+        legend.append(c);
+      });
+      for (const gap of tajweed.header.missing) legend.append(el('span', 'chip off', tt`غير مغطّى: ${say(gap.label || { ar: gap.class })}`));
+      $('tjSource').textContent = say(tajweed.header.name);
+      card('tjCard', '', tr('اضغط على حرف ملوّن لعرض حكمه.'));
+      paint();
+    }
+    // the schemes this build has; Dar al-Maʿrifa first, the default
+    const have = (await Promise.all(SCHEMES.map(async id => (await fetch(`tajweed/${id}.qtd`, { method: 'HEAD' }).then(r => r.ok, () => false)) ? id : null))).filter(Boolean);
+    if (!have.length) { card('tjCard', '', tr('لا توجد ملفات التجويد في هذه النسخة (scripts/sync-tajweed.sh).')); await st.load(440); return; }
+    for (const id of have) {
+      const c = el('button', 'chip'); c.dataset.scheme = id;
+      c.onclick = () => use(id).catch(e => card('tjCard', '', tr('تعذّر تحميل هذا القسم: ') + e.message));
+      c.textContent = { 'dar-al-maarifa': tr('دار المعرفة'), 'dar-al-maarifa-tahfeez': tr('دار المعرفة: التحفيظ'), 'indo-pak': tr('الهندي الباكستاني'), 'indo-pak-16-line': tr('ستة عشر سطرًا'), qurancom: 'Quran.com' }[id];
+      $('tjSchemes').append(c);
+    }
     $('tjAll').onclick = () => { off.clear(); paint(); };
-    $('tjNone').onclick = () => { TAJWID.forEach((_, i) => off.add(i)); paint(); };
+    $('tjNone').onclick = () => { if (tajweed) tajweed.header.legend.forEach((_, i) => off.add(i)); paint(); };
+    await use(have[0]);
     await st.load(440);
   });
 
   // ── 3. recitation: the page follows the reciter ──
-  const API = CFG.mp3quran || 'https://api-staging.mp3quran.net';
+  const API = CFG.mp3quran || 'https://api.mp3quran.net';
   const SURAH = 36;
   scene('listen', async () => {
     const audio = new Audio(); audio.preload = 'none';

@@ -169,7 +169,7 @@
 <header class="top">
   <a class="brand" href="#hero">Quran Engine</a>
   <nav class="rail" id="rail" aria-label="أقسام العرض">
-    <a href="#hero">مقدمة</a><a href="#tajwid">التجويد</a><a href="#listen">التلاوة</a><a href="#hifz">الحفظ</a><a href="#read">القراءة</a><a href="#dress">الزخرفة</a><a href="#compare">المقارنة</a><a href="#platforms">المنصات</a>
+    <a href="#hero">مقدمة</a><a href="#tajweed">التجويد</a><a href="#listen">التلاوة</a><a href="#hifz">الحفظ</a><a href="#read">القراءة</a><a href="#dress">الزخرفة</a><a href="#compare">المقارنة</a><a href="#platforms">المنصات</a>
   </nav>
   <div class="tools">
     <a id="langSwitch" href="?lang=en" lang="en" dir="ltr">English</a>
@@ -182,7 +182,7 @@
     <span class="kicker">عرض تفاعلي</span>
     <h1>محرّك عرض صفحات المصحف</h1>
     <p>يرسم المحرّك صفحات مصحف المدينة من نسخته الأصلية، ويحدّد كل كلمة وحرف وعلامة فيها. الصفحات في هذا العرض يرسمها المحرّك في متصفحك.</p>
-    <div class="ctl"><a class="btn cta" href="https://github.com/quran-ws/quran-engine#platforms">البدء بالاستخدام</a><a class="btn" href="#tajwid">بدء الجولة</a></div>
+    <div class="ctl"><a class="btn cta" href="https://github.com/quran-ws/quran-engine#platforms">البدء بالاستخدام</a><a class="btn" href="#tajweed">بدء الجولة</a></div>
     <div class="ctl"><button id="heroWrite">إعادة رسم الصفحة</button></div>
     <div class="card" id="heroCard"><div class="sub">اضغط على كلمة لعرض بياناتها.</div></div>
     <p class="fine">للتكبير: استخدم إصبعين، أو أزرار التكبير، أو Ctrl مع عجلة الفأرة.</p>
@@ -190,15 +190,16 @@
   <div class="stage" id="heroStage"></div>
 </section>
 
-<section class="scene" id="tajwid">
+<section class="scene" id="tajweed">
   <div class="say">
     <span class="kicker">التجويد</span>
-    <h2>تلوين أحكام التجويد</h2>
-    <p>يلوّن المحرّك كل حكم على حرفه.</p>
+    <h2>ألوان مصاحف التجويد</h2>
+    <p>يلوّن المحرّك الحروف كما يلوّنها مصحف تجويد مطبوع. اختر المصحف:</p>
+    <div class="chips" id="tjSchemes"></div>
     <div class="chips" id="tjLegend"></div>
     <div class="ctl"><button id="tjAll">إظهار الكل</button><button id="tjNone">إخفاء الكل</button></div>
     <div class="card" id="tjCard"><div class="sub">اضغط على حرف ملوّن لعرض حكمه.</div></div>
-    <p class="fine">مصدر الأحكام: مشروع <a href="https://github.com/quran-ws/quran-tajweed">quran-tajweed</a>. الألوان مطابقة لألوان موقع قرآنبيديا.</p>
+    <p class="fine">المصحف: <span id="tjSource"></span>. الأحكام والألوان من مشروع <a href="https://github.com/quran-ws/quran-tajweed">quran-tajweed</a>، وكل لون مطابق لمصحفه المطبوع.</p>
   </div>
   <div class="stage" id="tjStage"></div>
 </section>
@@ -216,7 +217,7 @@
     </div>
     <div class="ctl"><span class="lab">التمييز</span><button id="plByWord" class="on">بالكلمة</button><button id="plByLetter">بالحرف</button><button id="plRepeat">تكرار الآية</button></div>
     <div class="card" id="plCard"><div class="sub">سورة يس.</div></div>
-    <p class="fine">مصدر الصوت وتوقيت الكلمات والحروف: <a href="https://docs-staging.mp3quran.net/">واجهة MP3Quran</a>.</p>
+    <p class="fine">مصدر الصوت وتوقيت الكلمات والحروف: <a href="https://docs.mp3quran.net/">واجهة MP3Quran</a>.</p>
   </div>
   <div class="stage" id="plStage"></div>
 </section>

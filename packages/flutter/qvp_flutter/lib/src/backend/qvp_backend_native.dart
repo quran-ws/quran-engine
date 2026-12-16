@@ -56,6 +56,12 @@ final class NativeOrnamentsHandle implements OrnamentsHandle {
   ffi.Pointer<QvpOrnamentsC> pointer;
 }
 
+/// Native tajweed scheme handle wrapping a C pointer.
+final class NativeTajweedHandle implements TajweedHandle {
+  NativeTajweedHandle(this.pointer);
+  ffi.Pointer<QvpTajweedC> pointer;
+}
+
 /// Native backend implementation of [QvpBackend] over `dart:ffi`.
 class QvpNativeBackend implements QvpBackend {
   /// [scratchBytes] sizes the buffer every array result is read into first. A result
@@ -208,6 +214,11 @@ class QvpNativeBackend implements QvpBackend {
   ffi.Pointer<QvpOrnamentsC> _ornaments(OrnamentsHandle h) {
     _live();
     return _open((h as NativeOrnamentsHandle).pointer, 'QvpOrnaments');
+  }
+
+  ffi.Pointer<QvpTajweedC> _tajweed(TajweedHandle h) {
+    _live();
+    return _open((h as NativeTajweedHandle).pointer, 'QvpTajweed');
   }
 
   static ffi.Pointer<N> _open<N extends ffi.NativeType>(
@@ -2311,6 +2322,77 @@ class QvpNativeBackend implements QvpBackend {
         style,
         (p, n) => b.ornamentFind(_ornaments(handle), kind, p, n),
       );
+
+  // ── Tajweed ──
+
+  @override
+  TajweedHandle tajweedLoad(Uint8List bytes) {
+    _live();
+    final h = _withBytes(bytes, (p, n) => b.tajweedLoad(p, n));
+    if (h == ffi.nullptr) {
+      throw const FormatException(
+        'qvp_tajweed_load failed: not a QTD1 file, or a damaged one',
+      );
+    }
+    return NativeTajweedHandle(h);
+  }
+
+  @override
+  void tajweedFree(TajweedHandle handle) {
+    // the raw pointer, not _tajweed(): a second free finds null and does nothing
+    final h = handle as NativeTajweedHandle;
+    if (h.pointer != ffi.nullptr) {
+      b.tajweedFree(h.pointer);
+      h.pointer = ffi.nullptr;
+    }
+  }
+
+  @override
+  String tajweedHeader(TajweedHandle handle) {
+    b.tajweedHeader(_tajweed(handle), _str);
+    return _s();
+  }
+
+  @override
+  int tajweedClassCount(TajweedHandle handle) =>
+      b.tajweedClassCount(_tajweed(handle));
+
+  @override
+  int tajweedClassColor(TajweedHandle handle, int classIndex) =>
+      b.tajweedClassColor(_tajweed(handle), _index(classIndex));
+
+  @override
+  int? tajweedClassAt(
+    PageHandle page,
+    TajweedHandle tajweed,
+    int word,
+    int at,
+  ) {
+    final c = b.tajweedClassAt(
+      _page(page),
+      _tajweed(tajweed),
+      _index(word),
+      _index(at),
+    );
+    return c == qvpNone ? null : c;
+  }
+
+  @override
+  int styleTajweed(
+    PageHandle page,
+    TajweedHandle tajweed, {
+    int? classIndex,
+    int color = 0,
+    int ms = 0,
+    int layer = 0,
+  }) => b.styleAddTajweed(
+    _page(page),
+    layer,
+    _tajweed(tajweed),
+    classIndex == null ? qvpNone : _index(classIndex),
+    color,
+    ms,
+  );
 
   // ── Struct encoders & decoders ──
 

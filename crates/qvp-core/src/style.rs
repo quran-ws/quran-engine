@@ -49,6 +49,13 @@ pub enum Selector {
     /// draws takes the body. A word-level mark is taken by its own offset. A character with
     /// no ink, or a mark with no offset, is never taken.
     WordChars(u32, u16, u16),
+    /// The marks of a word's `qpc` characters, by code-point offset: (word, from, to),
+    /// both ends in. A path whose own offset is in the range is taken, as `WordChars` takes
+    /// it. Unlike `WordChars`, a body is never taken for another character it draws, and a
+    /// cut path and its pieces are never taken: they draw a letter and its marks as one
+    /// outline. So a range of marks leaves the letter that carries them as it is. What a tajweed scheme adds for a mark coloured apart from its letter,
+    /// such as the dagger alif of ذَٰلِكَ. Not in the C ABI.
+    WordCharMarks(u32, u16, u16),
     /// Letters by what they are: the rule [`Page::style_letters`] adds.
     Letters(Box<LetterSelection>),
 }
@@ -71,7 +78,8 @@ impl Selector {
             Selector::Letter(..)
             | Selector::LetterMark(..)
             | Selector::LetterMarkNamed(..)
-            | Selector::WordChars(..) => 10,
+            | Selector::WordChars(..)
+            | Selector::WordCharMarks(..) => 10,
             Selector::Path(_) => 11,
         }
     }
@@ -299,6 +307,7 @@ impl Rule {
             | Selector::LetterMark(..)
             | Selector::LetterMarkNamed(..)
             | Selector::WordChars(..)
+            | Selector::WordCharMarks(..)
             | Selector::Letters(_) => LAYER && lx.takes(&self.sel, pi, c),
         }
     }

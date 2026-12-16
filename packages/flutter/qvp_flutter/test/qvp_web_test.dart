@@ -5,7 +5,8 @@
 //
 // Engine: assets/js/qvp.js and assets/wasm/qvp_ffi.wasm, the two files the package bundles
 // (build them with scripts/sync-flutter-web-engine.sh).
-// Data: <repo>/dist/pages/042.qvp, 042.words.json, atlas.qva,
+// Data: <repo>/dist/pages/042.qvp, 042.words.json, 042.qvl, atlas.qva,
+// <repo>/dist/tajweed/dar-al-maarifa.qtd,
 // <repo>/conformance/scenarios/layout.json, dress.json and letters.json, the ornament set
 // dress.json names and the hex fixtures that letters.json names, in <repo>/conformance/.
 //
@@ -45,6 +46,8 @@ void hybridMain(StreamChannel<Object?> channel) {
     '042.qvp': '$repo/dist/pages/042.qvp',
     '042.words.json': '$repo/dist/pages/042.words.json',
     'atlas.qva': '$repo/dist/pages/atlas.qva',
+    '042.qvl': '$repo/dist/pages/042.qvl',
+    'dar-al-maarifa.qtd': '$repo/dist/tajweed/dar-al-maarifa.qtd',
     'layout.json': '$repo/conformance/scenarios/layout.json',
     'dress.json': '$repo/conformance/scenarios/dress.json',
     'qvo1-dress.hex': '$repo/conformance/qvo1-dress.hex',
@@ -122,6 +125,9 @@ void main() {
           ? null
           : utf8.decode(files['042.words.json']!),
       atlas: files['atlas.qva'],
+      page042: files['042.qvp'],
+      letters042: files['042.qvl'],
+      tajweed: files['dar-al-maarifa.qtd'],
       layoutScenarios: utf8.decode(need('layout.json')),
       dressScenarios: utf8.decode(need('dress.json')),
       dressOrnaments: utf8.decode(need('qvo1-dress.hex')),

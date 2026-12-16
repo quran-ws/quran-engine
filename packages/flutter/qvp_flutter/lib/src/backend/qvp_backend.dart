@@ -1,7 +1,7 @@
 // QvpBackend — the call surface each platform implements, and the handles it hands back.
 // Each member is the platform half of a call that page.dart, engine.dart, atlas.dart,
-// ornaments.dart or passage.dart documents, and crates/qvp-ffi/include/qvp.h documents the C
-// call under it. A block here would repeat theirs.
+// ornaments.dart, passage.dart or tajweed.dart documents, and crates/qvp-ffi/include/qvp.h
+// documents the C call under it. A block here would repeat theirs.
 // ignore_for_file: public_member_api_docs
 import 'dart:typed_data';
 
@@ -21,6 +21,9 @@ abstract interface class PassageHandle {}
 
 /// Opaque handle representing a loaded ornaments set in backend memory.
 abstract interface class OrnamentsHandle {}
+
+/// Opaque handle representing a loaded tajweed scheme in backend memory.
+abstract interface class TajweedHandle {}
 
 /// Unpacked page data copied once upon loading.
 class QvpPageData {
@@ -461,4 +464,20 @@ abstract interface class QvpBackend {
   (OrnamentsHandle, List<QvpOrnament>) ornamentsLoad(Uint8List bytes);
   void ornamentsFree(OrnamentsHandle handle);
   int ornamentFind(OrnamentsHandle handle, int kind, String style);
+
+  // ── Tajweed ──
+  TajweedHandle tajweedLoad(Uint8List bytes);
+  void tajweedFree(TajweedHandle handle);
+  String tajweedHeader(TajweedHandle handle);
+  int tajweedClassCount(TajweedHandle handle);
+  int tajweedClassColor(TajweedHandle handle, int classIndex);
+  int? tajweedClassAt(PageHandle page, TajweedHandle tajweed, int word, int at);
+  int styleTajweed(
+    PageHandle page,
+    TajweedHandle tajweed, {
+    int? classIndex,
+    int color = 0,
+    int ms = 0,
+    int layer = 0,
+  });
 }

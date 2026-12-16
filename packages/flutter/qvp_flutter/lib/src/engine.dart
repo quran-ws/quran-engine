@@ -1,10 +1,12 @@
-// QvpEngine — the entry point: holds the backend, opens pages, atlases and ornament sets.
+// QvpEngine — the entry point: holds the backend, opens pages, atlases, ornament sets and
+// tajweed schemes.
 import 'dart:typed_data';
 
 import 'atlas.dart';
 import 'backend/qvp_backend.dart';
 import 'ornaments.dart';
 import 'page.dart';
+import 'tajweed.dart';
 import 'types.dart';
 
 export 'atlas.dart';
@@ -12,6 +14,7 @@ export 'backend/qvp_backend.dart';
 export 'ornaments.dart';
 export 'page.dart' hide pageClock, pageHasLetters;
 export 'passage.dart';
+export 'tajweed.dart';
 export 'types.dart';
 
 /// The QVP engine instance.
@@ -158,6 +161,12 @@ class QvpEngine {
     return QvpOrnaments.fromHandle(this, backend, handle, list);
   }
 
+  /// Decodes a tajweed colour scheme (`<scheme>.qtd` of `@quran.ws/tajweed-schemes`): a printed
+  /// mushaf's colours, by word and letter. Optional: load one only to colour tajweed, and only
+  /// the scheme the app offers. Throws a [FormatException] for bytes that are not a QTD1 file.
+  QvpTajweed loadTajweed(Uint8List bytes) =>
+      QvpTajweed.fromHandle(this, backend, backend.tajweedLoad(bytes));
+
   /// [view] zoomed by [factor] about a point of the viewport, with the scale held between [min]
   /// and [max]: the point under the fingers stays under them. A limit of 0 is the engine's own,
   /// and a ceiling under the floor is the floor. A host hands this the view and the focal point
@@ -200,7 +209,7 @@ class QvpEngine {
   /// Releases backend resources. Free pages and atlases first.
   ///
   /// The engine is closed after this. On a native build, any later call on the engine or on
-  /// a page, atlas, passage or ornament set it made throws `StateError('QvpEngine was
+  /// a page, atlas, passage, ornament set or tajweed scheme it made throws `StateError('QvpEngine was
   /// disposed')`, and freeing an object still works. A second `dispose` does nothing.
   void dispose() {
     if (_disposed) return;

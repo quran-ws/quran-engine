@@ -451,6 +451,37 @@ class QvpPage extends ChangeNotifier {
     return h;
   }
 
+  /// Colours the page as [tajweed] does and returns one handle; [removeStyle] takes it back and
+  /// [recolorStyle] gives it one colour. [classIndex] colours one class of
+  /// [QvpTajweed.classes], null every class; it returns 0 for a class the scheme lacks.
+  /// [color] (anything [rgba] takes) replaces the scheme's colours, for a dark theme; null keeps
+  /// each class's own. The rules take letters: with no letter layer they colour nothing until
+  /// one is attached.
+  int styleTajweed(
+    QvpTajweed tajweed, {
+    int? classIndex,
+    Object? color,
+    int ms = 0,
+    int layer = QvpLayer.theme,
+  }) {
+    final h = _backend.styleTajweed(
+      handle,
+      tajweed.handle,
+      classIndex: classIndex,
+      color: color == null ? 0 : rgba(color),
+      ms: ms,
+      layer: layer,
+    );
+    _touch();
+    return h;
+  }
+
+  /// The class of [tajweed] that colours `qpc` character [at] of word [w], as an index of
+  /// [QvpTajweed.classes], or null. With [hitTestLetterView], the class of the letter under a
+  /// finger.
+  int? tajweedClassAt(QvpTajweed tajweed, int w, int at) =>
+      _backend.tajweedClassAt(handle, tajweed.handle, w, at);
+
   /// The letter or mark under a point, page units, or null. On ink, the hit is exact and in
   /// the ink's word. Off ink, it is the nearest letter of the word [hitTest] finds with the
   /// same options, which can be far: check [QvpLetterHit.isExact] or its distance. Null

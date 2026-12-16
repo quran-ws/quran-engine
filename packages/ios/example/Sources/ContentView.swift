@@ -311,6 +311,36 @@ struct SettingsSheet: View {
         }
     }
 
+    /// A printed tajweed mushaf's colours (dar-al-maarifa.qtd, when sync-pages.sh bundled it).
+    /// Each legend entry turns its classes on and off. A long press on a letter names its class.
+    @ViewBuilder private var tajweedSection: some View {
+        Section {
+            Toggle("Tajweed", isOn: $m.tajweedOn).disabled(m.tajweedScheme == nil).accessibilityIdentifier("tajweedToggle")
+            if m.tajweedScheme == nil {
+                Text("No scheme in the app: sync-pages.sh copies dist/tajweed/dar-al-maarifa.qtd when it is there.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if m.tajweedOn {
+                if !m.lettersOn { Text(DemoModel.noLetterLayer).font(.caption).foregroundStyle(.secondary) }
+                ForEach(Array(m.tajweedLegend.enumerated()), id: \.offset) { i, e in
+                    Toggle(isOn: legendOn(i)) {
+                        HStack(spacing: 10) {
+                            Circle().fill(Color(hex: e.color)).frame(width: 14, height: 14)
+                            Text(DemoModel.bilingual(e.label)).font(.callout)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text(m.tajweedScheme?.header.map { DemoModel.bilingual($0.name) } ?? "Tajweed")
+        } footer: {
+            if m.tajweedScheme != nil { Text("Long-press a letter to see its tajweed rule.") }
+        }
+    }
+    private func legendOn(_ i: Int) -> Binding<Bool> {
+        Binding(get: { i < m.tajweedLegendOn.count && m.tajweedLegendOn[i] },
+                set: { v in if i < m.tajweedLegendOn.count { m.tajweedLegendOn[i] = v } })
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -320,6 +350,7 @@ struct SettingsSheet: View {
                     Toggle("Hide tashkil", isOn: $m.hideMarks)
                     Toggle("Gold ayah marks", isOn: $m.goldAyahMarks)
                 }
+                tajweedSection
                 Section("Pinch") {
                     Picker("Pinch", selection: $m.zoomModeIdx) { Text("Steps").tag(0); Text("Free").tag(1); Text("Magnify").tag(2) }.pickerStyle(.segmented)
                     Text(m.zoomModeIdx == 2
@@ -454,5 +485,13 @@ struct DressSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+extension Color {
+    /// A "#rrggbb" colour, as a tajweed scheme's header gives it. Grey for anything else.
+    init(hex: String) {
+        let v = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0x808080
+        self.init(red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)
     }
 }

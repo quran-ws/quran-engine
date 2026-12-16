@@ -13,6 +13,11 @@
     atlas: async () => { if (EMB) return EMB.atlas ? b64(EMB.atlas) : null; try { const r = await fetch('pages/atlas.qva'); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; } },
     pages: EMB ? Object.keys(EMB.pages).map(Number).sort((a, b) => a - b) : Array.from({ length: 604 }, (_, i) => i + 1),
     page: async n => EMB ? b64(EMB.pages[pad(n)]) : new Uint8Array(await (await fetch(`pages/${pad(n)}.qvp`)).arrayBuffer()),
+    // a tajweed scheme (NNN.qtd) is optional: build.py links tajweed/ when the schemes are there
+    tajweed: async id => {
+      if (EMB) return EMB.tajweed && EMB.tajweed[id] ? b64(EMB.tajweed[id]) : null;
+      try { const r = await fetch(`tajweed/${id}.qtd`); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
+    },
     // the letter layer of a page is optional: build.py links letters/ when the layers are built
     letters: async n => {
       if (EMB) return EMB.letters && EMB.letters[pad(n)] ? b64(EMB.letters[pad(n)]) : null;
@@ -39,7 +44,7 @@
     page: null, bytes: 0, loadMs: 0, n: src.pages[0],
     view: { scale: 1, offsetX: 0, offsetY: 0 },
     selWord: -1, selAyah: null, hlSel: 0, hlAyah: 0, hlSearch: 0, hlPlay: 0, pathHandles: new Map(),
-    hover: -1, theme: 'light', themeHandle: 0, tajwidHandle: 0, hideHandle: 0, ayahMarksHandle: 0,
+    hover: -1, theme: 'light', themeHandle: 0, tajweedHandle: 0, hideHandle: 0, ayahMarksHandle: 0,
     playing: false, playIdx: 0, lastHitUs: 0, animating: false,
     dress: { ayahMark: null, surahHeader: null, pageFrame: null, gap: 5, bandGap: 5, ayahMarkScale: 0, pageFrameScale: 1, lineArt: [], colors: [] },
     layout: { lineSpacing: 1, fillHeight: false, padTop: 24, padBottom: 24, padSide: 16, surahFrames: true },
@@ -161,9 +166,10 @@
     if (S.page) S.page.free();
     S.page = page; S.n = n; S.bytes = bytes.length; S.levels = null;
     S.selWord = -1; S.selAyah = null; S.hover = -1; S.playIdx = 0; S.hlSel = S.hlAyah = S.hlSearch = S.hlPlay = 0; S.pathHandles.clear(); S.revealOn = false;
-    S.themeHandle = S.tajwidHandle = S.hideHandle = S.ayahMarksHandle = 0;
+    S.themeHandle = S.tajweedHandle = S.hideHandle = S.ayahMarksHandle = 0;
     $('pageNo').value = n;
-    applyTheme(); applyToggles();
+    TJ.handles = [];
+    applyTheme(); applyToggles(); applyTajweed(); showTajweed();
     carryZoom();
     renderer.baseKey = '';
     applyDress(false);
@@ -420,10 +426,45 @@
   };
 
   // ── styling toggles (each is one engine handle) ──
+  // ── tajweed: the colours of a printed mushaf, one scheme at a time; the letter layer is needed ──
+  const TAJWEED_SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'indo-pak', 'indo-pak-16-line', 'qurancom'];
+  const TJ = { scheme: null, id: '', off: new Set(), handles: [] };
+  async function useTajweed(id) {
+    const bytes = await src.tajweed(id);
+    if (TJ.scheme) { for (const h of TJ.handles) S.page.removeStyle(h); TJ.handles = []; TJ.scheme.free(); TJ.scheme = null; }
+    TJ.id = id; TJ.off.clear();
+    if (bytes) { TJ.scheme = engine.loadTajweed(bytes); say(`const tajweed = engine.loadTajweed(bytes)   // ${id}.qtd, ${TJ.scheme.classCount} classes`); }
+    showTajweed(); applyTajweed();
+  }
+  function applyTajweed() {
+    const p = S.page;
+    for (const h of TJ.handles) p.removeStyle(h);
+    TJ.handles = [];
+    if (!TJ.scheme || !S.letters || !$('tajweedOn').classList.contains('on')) { draw(); return; }
+    if (!TJ.off.size) { const h = p.styleTajweed(TJ.scheme, { ms: 200 }); if (h) TJ.handles.push(h); }
+    else TJ.scheme.header.legend.forEach((e, i) => { if (!TJ.off.has(i)) for (const c of e.classes) { const h = p.styleTajweed(TJ.scheme, { classIndex: c, ms: 200 }); if (h) TJ.handles.push(h); } });
+    draw();
+  }
+  function showTajweed() {
+    const lg = $('tajweedLegend'); lg.textContent = '';
+    const s = TJ.scheme;
+    $('tajweedNote').textContent = !s ? `no ${TJ.id}.qtd: run scripts/sync-tajweed.sh` : !S.letters ? 'no letter layer for this page' : `${s.header.name.en} · ${s.classCount} classes · tap a letter to see its ruling`;
+    if (!s) return;
+    s.header.legend.forEach((e, i) => {
+      const b = document.createElement('button'); b.className = TJ.off.has(i) ? '' : 'on';
+      b.innerHTML = `<i class="sw" style="background:${e.color}"></i>`; b.append(e.label.en || e.label.ar);
+      b.onclick = () => { TJ.off.has(i) ? TJ.off.delete(i) : TJ.off.add(i); b.classList.toggle('on'); applyTajweed(); say(TJ.off.size ? `page.styleTajweed(tajweed, { classIndex: ${e.classes.join(' | ')} })   // one call for each class shown` : 'page.styleTajweed(tajweed)'); };
+      lg.append(b);
+    });
+  }
+  for (const id of TAJWEED_SCHEMES) { const o = document.createElement('option'); o.value = o.textContent = id; $('tajweedScheme').append(o); }
+  $('tajweedScheme').onchange = e => useTajweed(e.target.value);
+  $('tajweedOn').onclick = () => { const on = $('tajweedOn').classList.toggle('on'); applyTajweed(); say(on ? 'page.styleTajweed(tajweed, { ms: 200 })' : 'page.removeStyle(handle)'); };
+
   function applyToggles() {
     const p = S.page;
-    if (S.tajwidHandle) { p.removeStyle(S.tajwidHandle); S.tajwidHandle = 0; }
-    if ($('tajwid').classList.contains('on')) S.tajwidHandle = p.theme({ marks: {}, ms: 200, diacritics: PALETTE[CATEGORY.HARAKAH], dots: PALETTE[CATEGORY.LETTER_DOT], waqf: PALETTE[CATEGORY.WAQF], sifr: PALETTE[CATEGORY.DABT] });
+    if (S.tajweedHandle) { p.removeStyle(S.tajweedHandle); S.tajweedHandle = 0; }
+    if ($('tajweed').classList.contains('on')) S.tajweedHandle = p.theme({ marks: {}, ms: 200, diacritics: PALETTE[CATEGORY.HARAKAH], dots: PALETTE[CATEGORY.LETTER_DOT], waqf: PALETTE[CATEGORY.WAQF], sifr: PALETTE[CATEGORY.DABT] });
     if (S.hideHandle) { p.removeStyle(S.hideHandle); S.hideHandle = 0; }
     if ($('hideMarks').classList.contains('on')) S.hideHandle = p.hide(Sel.kind(KIND.MARK));
     if (S.ayahMarksHandle) { p.removeStyle(S.ayahMarksHandle); S.ayahMarksHandle = 0; }
@@ -431,12 +472,12 @@
     draw();
   }
   const TOGGLE_CALLS = {
-    tajwid: `page.theme({ diacritics: '${PALETTE[CATEGORY.HARAKAH]}', dots: '${PALETTE[CATEGORY.LETTER_DOT]}', waqf: '${PALETTE[CATEGORY.WAQF]}', sifr: '${PALETTE[CATEGORY.DABT]}', ms: 200 })`,
+    tajweed: `page.theme({ diacritics: '${PALETTE[CATEGORY.HARAKAH]}', dots: '${PALETTE[CATEGORY.LETTER_DOT]}', waqf: '${PALETTE[CATEGORY.WAQF]}', sifr: '${PALETTE[CATEGORY.DABT]}', ms: 200 })`,
     hideMarks: 'page.hide(Sel.kind(KIND.MARK))',
     ayahMarks: "page.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { ms: 300 })",
   };
-  for (const id of ['tajwid', 'hideMarks', 'ayahMarks']) $(id).onclick = () => { const on = $(id).classList.toggle('on'); applyToggles(); say(on ? TOGGLE_CALLS[id] : 'page.removeStyle(handle)'); };
-  $('clear').onclick = () => { for (const id of ['tajwid', 'hideMarks', 'ayahMarks']) $(id).classList.remove('on'); S.page.clearStyles(); S.page.clearHighlights(); S.page.unmask(); S.page.revealStop(); S.page.clearSelection(); S.hlSel = S.hlAyah = S.hlSearch = S.hlPlay = 0; S.themeHandle = S.tajwidHandle = S.hideHandle = S.ayahMarksHandle = 0; S.pathHandles.clear(); S.selWord = -1; S.selAyah = null; S.revealOn = false; $('revealMode').classList.remove('on'); $('revealPos').disabled = true; $('q').value = ''; $('results').innerHTML = ''; S.letterHandles = []; S.letterHit = null; stopPlay(); applyTheme(); showSelection(); showLetters(); draw(); say('page.clearStyles(); page.clearHighlights(); page.unmask(); page.revealStop(); page.clearSelection()'); };
+  for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).onclick = () => { const on = $(id).classList.toggle('on'); applyToggles(); say(on ? TOGGLE_CALLS[id] : 'page.removeStyle(handle)'); };
+  $('clear').onclick = () => { for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).classList.remove('on'); S.page.clearStyles(); S.page.clearHighlights(); S.page.unmask(); S.page.revealStop(); S.page.clearSelection(); S.hlSel = S.hlAyah = S.hlSearch = S.hlPlay = 0; S.themeHandle = S.tajweedHandle = S.hideHandle = S.ayahMarksHandle = 0; S.pathHandles.clear(); S.selWord = -1; S.selAyah = null; S.revealOn = false; $('revealMode').classList.remove('on'); $('revealPos').disabled = true; $('q').value = ''; $('results').innerHTML = ''; S.letterHandles = []; S.letterHit = null; TJ.handles = []; $('tajweedOn').classList.remove('on'); stopPlay(); applyTheme(); showSelection(); showLetters(); draw(); say('page.clearStyles(); page.clearHighlights(); page.unmask(); page.revealStop(); page.clearSelection()'); };
   function applyTheme() {
     const p = S.page; if (!p) return;
     document.body.setAttribute('data-qvp-theme', S.theme);
@@ -700,6 +741,9 @@
     const ar = document.createElement('span'); ar.className = 'ar'; ar.textContent = L.text;
     const mark = h.isExact && !h.isBody && h.mark !== 0 ? ` · ${h.markName}` : '';
     info.append(ar, `${cp} · ${h.wordKey} · letter ${L.index} · offset ${L.at} · ${L.nMarks} mark${L.nMarks === 1 ? '' : 's'}${mark} · ${h.isExact ? 'exact' : 'near'}`);
+    // the ruling the tajweed scheme colours this character with, if any
+    const tc = TJ.scheme && h.at >= 0 ? p.tajweedClassAt(TJ.scheme, h.word, h.at) : null;
+    if (tc !== null) { const k = TJ.scheme.classes[tc]; info.append(` · tajweed: ${k.label.en || k.label.ar}`); }
   }
   for (const c of LETTER_COLORS) {
     const b = document.createElement('button'); b.dataset.color = c; b.style.background = c; b.title = c.toUpperCase();
@@ -736,6 +780,7 @@
   if (prefersDark) { S.theme = 'dark'; $('theme').value = 'dark'; $('ink').value = INK.dark; }
   themeToggleLabel();
   window.addEventListener('resize', resize);
+  await useTajweed(TAJWEED_SCHEMES[0]);
   await loadPage(src.pages[0]);
   resize();
   const q = new URLSearchParams(location.search).get('p'); if (q) loadPage(+q);
