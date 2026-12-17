@@ -360,7 +360,7 @@ impl Page {
                     x1: ox + b.x1 * scale,
                     y1: oy + y1,
                     color,
-                    radius: clamp_radius(h.style.radius * scale, b.x1 - b.x0, b.y1 - b.y0, scale),
+                    radius: clamp_radius(h.style.radius * scale, b.x1 - b.x0, (y1 - y0) / scale, scale),
                 }
             }));
             let view = &mut out[start..];
