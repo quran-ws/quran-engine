@@ -828,9 +828,6 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       for (let i = 0; i < n; i++) out[i] = { word: v[i * 2], letter: v[i * 2 + 1] };
       return out;
     }
-    /** Colour the letters a query finds (see `findLetters`), and of each the query's `part`.
-     * Returns one handle, or 0 for a bad query. With no layer the rule selects nothing until one
-     * is attached, and it takes a second layer too. */
     /** Colour the page as a tajweed scheme does, under one handle. `classIndex` is one class of
      * `tajweed.classes`, or null for every class; `color` replaces the scheme's colour (a dark theme
      * gives its own, one class at a time). The rules take letters: attach the letter layer. Returns
@@ -841,6 +838,9 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     /** The tajweed class that colours `qpc` character `at` of word `w`, as an index of
      * `tajweed.classes`, or null. With `hitTestLetterView`: the class of the letter under a finger. */
     tajweedClassAt(tajweed, w, at) { const c = this.e.ex.qvp_tajweed_class_at(this.h, tajweed.h, w, at) >>> 0; return c === NONE ? null : c; }
+    /** Colour the letters a query finds (see `findLetters`), and of each the query's `part`.
+     * Returns one handle, or 0 for a bad query. With no layer the rule selects nothing until one
+     * is attached, and it takes a second layer too. */
     styleLetters(query, color, { ms = 0, layer = LAYER.BASE } = {}) { return this.e._withInputs(() => this.e.ex.qvp_style_add_letters(this.h, layer, this._letterQuery(query), rgba(color), ms)); }
     /** the one shape of a letter hit: indices -1 for none, the mark as its id and its name, and the word's key */
     _letterHit(s) {
@@ -1397,6 +1397,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
 
   /** A tajweed colour scheme, loaded by `engine.loadTajweed(bytes)`. Share one between pages. */
   class QvpTajweed {
+    /** Wrap the scheme behind `handle`; use `engine.loadTajweed` rather than this. */
     constructor(engine, handle) {
       this.e = engine; this._h = handle;
       engine.ex.qvp_tajweed_header(handle, engine.scratch);
@@ -1408,6 +1409,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       this.classes = Array.from({ length: this.classCount }, (_, i) => ({ ...this.header.classes[i], index: i, rgba: engine.ex.qvp_tajweed_class_color(handle, i) >>> 0 }));
       engine._live.add(this);
     }
+    /** the engine handle; throws once the scheme is freed */
     get h() { if (!this._h) throw new Error('QvpTajweed was freed'); return this._h; }
     /** the scheme's id, such as 'dar-al-maarifa' */
     get scheme() { return this.header.scheme; }

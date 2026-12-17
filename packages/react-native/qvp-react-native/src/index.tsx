@@ -687,10 +687,13 @@ export const Qvp = {
   ornamentFind: (id: number, kind: OrnamentKind, style: string): Promise<number> => M.ornamentFind(id, kind, style),
 
   // tajweed schemes (draws/<scheme>.qtd of @quran.ws/tajweed-schemes)
+  /** Load a scheme (.qtd) from `uri`; resolves to its handle. `QvpTajweed.load` wraps it. */
   loadTajweed: (uri: string): Promise<number> => M.loadTajweed(uri),
+  /** Free the scheme behind handle `id`. */
   freeTajweed: (id: number): Promise<void> => M.freeTajweed(id),
   /** The scheme's header as the JSON the engine gives; `QvpTajweed.load` parses it. */
   tajweedHeader: (id: number): Promise<string> => M.tajweedHeader(id),
+  /** How many colour classes the scheme has. */
   tajweedClassCount: (id: number): Promise<number> => M.tajweedClassCount(id),
   /** The colour of class `index`, 0xRRGGBBAA; 0 when the scheme has no such class. */
   tajweedClassColor: (id: number, index: number): Promise<number> => M.tajweedClassColor(id, index),
