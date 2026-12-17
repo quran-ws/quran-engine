@@ -10,7 +10,7 @@ const QVP = globalThis.QVP;
 if (!QVP) throw new Error('@quran.ws/engine: qvp.js did not define globalThis.QVP');
 
 export const {
-  QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, CanvasRenderer,
+  QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer,
   Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, FORM, LAYER, NAMES_TABLE, DEFAULTS, NONE,
   css, rgba, parseTarget,
 } = QVP;

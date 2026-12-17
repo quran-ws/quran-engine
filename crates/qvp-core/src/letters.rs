@@ -367,6 +367,10 @@ impl LetterView<'_> {
         let Some(lt) = self.letters else { return false };
         let Some(m) = lt.path_letter.get(pi as usize) else { return false };
         let (first, n) = m.pieces;
+        if matches!(sel, Selector::WordCharMarks(..)) && (n > 0 || m.source != pi) {
+            // a cut path and its pieces draw a letter and its marks as one outline
+            return false;
+        }
         if n > 0 {
             // a cut path is taken when every piece is: a rule over the whole outline draws
             // it whole
@@ -407,6 +411,11 @@ pub(crate) fn member_matches(lt: &Letters, sel: &Selector, c: &PathCtx, m: &Path
                     .letters
                     .get(m.letter as usize)
                     .is_some_and(|l| l.more_at.iter().any(|&a| inside(lt.checked(*w, a))))
+        }
+        // a member at an offset in the range, and not the other characters a body draws;
+        // `LetterView::takes` leaves out cut paths and their pieces
+        Selector::WordCharMarks(w, from, to) => {
+            m.word != NONE && m.word == *w && m.at != NO_AT && *from <= m.at && m.at <= *to
         }
         Selector::Letters(q) => {
             m.letter != NONE

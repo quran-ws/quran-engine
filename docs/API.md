@@ -722,7 +722,7 @@ and the marks of each letter. Where one outline of the page joins two or more le
 layer holds that outline cut into pieces, one piece for each letter. The outline is a *cut
 path*, and each part of it is a *piece*.
 
-Attach a layer when the app colours, reads or taps single letters: a tajwid colour on one
+Attach a layer when the app colours, reads or taps single letters: a tajweed colour on one
 letter, the letter under a finger, the ink of a range of characters. A page with no layer does
 everything else on this page, and it draws, colours and hit-tests exactly as it did before
 letters existed.
@@ -1169,6 +1169,64 @@ of the assets whose licence is confirmed (`docs/DATA.md`). A fuller set is built
 can say so on screen. Read it before you publish a dressed page. The terms of the mushaf
 ornaments do not cover printing, and `redistributable` does not say so.
 
+## Tajweed (a printed mushaf's colours)
+
+A tajweed scheme colours the letters of a page as one printed tajweed mushaf does: Dar
+al-Maʿrifa, Lafz-e-Noor or Quran.com, for example. `quran-ws/quran-tajweed` publishes one
+file for each scheme in the npm package `@quran.ws/tajweed-schemes`, as
+`draws/<scheme>.qtd` (QTD1, `docs/FORMAT.md`). The same files are on the CDN, with a
+manifest that names each scheme: `https://cdn.quran.ws/tajweed/<version>/<scheme>.qtd`, and
+`https://cdn.quran.ws/tajweed/latest.json` names the current version (`docs/CDN.md`). Each release of that
+package carries the fixes of its rules and schemes. A file says which characters of which
+word of an ayah take which class of the scheme. It holds no Quranic text.
+
+| Scheme | Short name | The print |
+| --- | --- | --- |
+| `dar-al-maarifa` | Dar al-Maʿrifa | Dar al-Maʿrifa, Damascus: the default in the examples |
+| `dar-al-maarifa-tahfeez` | Dar al-Maʿrifa: Tajweed and Memorisation | its memorisation edition, which also colours the heavy letters |
+| `lafz-e-noor` | Lafz-e-Noor, 13 lines | a 13-line Indo-Pak print |
+| `tajweed-quran-16-line` | 16 Line Tajweed Quran | a 16-line Indo-Pak print |
+| `qurancom` | Quran.com | the tajweed classes of Quran.com |
+
+Before schemes 0.3, `lafz-e-noor` was `indo-pak` and `tajweed-quran-16-line` was
+`indo-pak-16-line`. Show `header.shortName` in a list or on a button, and `header.name` as the
+title. Every class on each print's legend is coloured: `header.missing` is empty in 0.3.
+
+The scheme is optional. An app that does not colour tajweed loads no file, and an app that
+offers one scheme ships one file of 140 to 340 KiB. The colours take single letters, so the
+page needs its letter layer ("Letters" above). With no layer, the rules select nothing
+until one is attached.
+
+```js
+const tajweed = engine.loadTajweed(await fetchBytes('https://cdn.quran.ws/tajweed/v0.3.0/dar-al-maarifa.qtd'));
+tajweed.header.name.ar          // the mushaf's name; header.classes and header.legend are its legend
+tajweed.header.shortName.en     // its short name, for a button or a list (schemes 0.3 and later)
+page.attachLetters(await fetchBytes('letters/042.qvl'));
+const all = page.styleTajweed(tajweed);                     // every class in its own colour
+page.removeStyle(all);
+const one = page.styleTajweed(tajweed, {classIndex: 3});    // one class: a legend that turns classes on and off
+page.styleTajweed(tajweed, {classIndex: 3, color: '#7fd1ff'});   // the same class in a dark theme's colour
+const hit = page.hitTestLetterView(x, y);
+if (hit) page.tajweedClassAt(tajweed, hit.word, hit.at);    // the class of the letter under a finger, or null
+```
+
+- `styleTajweed` adds the rules on `LAYER.THEME` by default, under one handle.
+  `removeStyle(handle)` takes them back. `recolorStyle(handle, colour)` gives them one
+  colour.
+- A record covers whole letters with their marks, or marks alone. Marks alone, such as the
+  dagger alif of ذَٰلِكَ, leave the letter that carries them in its own colour. A mark
+  that the page draws in one outline with its letter cannot be coloured alone, and keeps
+  the ink.
+- Waqf and sajdah signs keep the ink, as the printed mushafs do.
+- A word finds its colours by its surah, ayah and word number. The file counts the words
+  of the KFGQPC text that `quran-svg-elements` draws, and its header names that text by
+  its digest. Use it with the pages of this repository.
+- Free a scheme with `tajweed.free()`. One scheme serves every page.
+- In the «الله» ligature, the letter layer does not yet give the two tall strokes to their
+  lāms, so a scheme that colours the lām of Allah (`dar-al-maarifa-tahfeez`,
+  `tajweed-quran-16-line`) colours its lower part and marks only
+  ([quran-svg-elements#49](https://github.com/quran-ws/quran-svg-elements/issues/49)).
+
 ## Atlas (cross-page)
 
 `atlas.pageOf(s,a)`, `pageRange(page)`, `surah(n)`, `surahs()`, `pageOfSurah(n)`,
@@ -1442,6 +1500,13 @@ function in the header has no row here, or a row names a function the header lac
 | dress | `qvp_dress_geometry` | `page.dressGeometry()` | Return the ornament display list, with a layout placement on each draw. |
 | dress | `qvp_dress_clamp` | `page.dressClamp(view, viewportW, viewportH)` | Clamp a view to the content plus the dress overflow, so a drag reaches the border and stops there. |
 | dress | `qvp_dress_view` | `page.dressView(scale, viewportW)` | Return `{view, width, height}` for a host that scrolls the page: the dressed box at `scale`, centred, with its top at 0, and its size. A `scale` of 0 fits the box to `viewportW`, never above 1. |
+| tajweed | `qvp_tajweed_load` | `engine.loadTajweed(bytes)` | Decode a tajweed scheme (`draws/<scheme>.qtd`); null on a malformed file; the bytes are copied. |
+| tajweed | `qvp_tajweed_free` | `tajweed.free()` | Free the scheme. |
+| tajweed | `qvp_tajweed_header` | `tajweed.header` | Return the header JSON: the scheme, the text its offsets count in, and the classes with their labels and colours. |
+| tajweed | `qvp_tajweed_class_count` | `tajweed.classCount` | Return how many classes the scheme has. |
+| tajweed | `qvp_tajweed_class_color` | `tajweed.classColor(i)` | Return the colour of a class, or 0 for a class the scheme lacks. |
+| tajweed | `qvp_tajweed_class_at` | `page.tajweedClassAt(tajweed, w, at)` | Return the class that colours one `qpc` character of a word, or none. |
+| tajweed | `qvp_style_add_tajweed` | `page.styleTajweed(tajweed, {classIndex, color, ms, layer})` | Colour the page as the scheme does, under one handle: every class or one, in the scheme's colours or one colour. Returns 0 for a class the scheme lacks. |
 | atlas | `qvp_atlas_load` | `engine.loadAtlas(bytes)` | Decode the atlas file; null on a malformed file. |
 | atlas | `qvp_atlas_free` | `atlas.free()` | Free the atlas. |
 | atlas | `qvp_atlas_page_of` | `atlas.pageOf(surah, ayah)` | Return the page an ayah is on. |

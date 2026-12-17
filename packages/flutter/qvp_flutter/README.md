@@ -202,6 +202,24 @@ set.dispose();                                            // after the pages dre
 
 Each ornament carries its `licence`. Read it before you publish a dressed page.
 
+## Tajweed
+
+A tajweed scheme (`<scheme>.qtd` of `@quran.ws/tajweed-schemes`) colours a page as a printed
+mushaf does, by word and letter. The scheme is optional: bundle only the one the app offers.
+The rules take letters, so the page needs its letter layer (`NNN.qvl`).
+
+```dart
+final tajweed = engine.loadTajweed(bytes);                // dar-al-maarifa.qtd; FormatException when not QTD1
+page.attachLetters(qvl);
+final all = page.styleTajweed(tajweed);                   // one handle, every class in its own colour
+final madd = page.styleTajweed(tajweed, classIndex: 0, color: '#ffffff');   // one class, one colour; 0 for a class the scheme lacks
+for (final e in tajweed.legend) { /* e.label['ar'], e.label['en'], e.color, e.classes */ }
+final hit = page.hitTestLetterView(x, y);
+final cls = hit == null ? null : page.tajweedClassAt(tajweed, hit.word, hit.at);   // an index of tajweed.classes, or null
+page.removeStyle(all);
+tajweed.dispose();                                        // a page coloured from it keeps its colours
+```
+
 ## Bindings
 
 `package:ffigen` generates `lib/src/bindings.dart` from `crates/qvp-ffi/include/qvp.h`.
@@ -246,8 +264,11 @@ builds run once with Swift Package Manager and once with CocoaPods.
 surah name, `juz N`), search, selection panel with per-path chips, copy with
 citation, crop → SVG, highlight modes + fade, follow-words, mark colours /
 hide marks / gold markers, themes, memorisation (mask, reveal, greyed page),
-layout controls, a dress panel (another mushaf's ornaments), page metadata and engine stats. It bundles pages 001–021,
-440–445, 582, 604, `atlas.qva` and `ornaments.qvo` (when present) as its own assets (copy from `dist/pages`).
+layout controls, a dress panel (another mushaf's ornaments), a tajweed panel (the scheme's
+colours, with a legend whose entries turn each colour on and off), page metadata and engine
+stats. It bundles pages 001–021, 440–445, 582, 604, `atlas.qva` and `ornaments.qvo` (when
+present) as its own assets (copy from `dist/pages`), and one tajweed scheme,
+`assets/tajweed/dar-al-maarifa.qtd` (copy from `dist/tajweed`).
 
 ```sh
 bash scripts/build-engine-android.sh

@@ -1,10 +1,10 @@
-# The page, atlas, ornament and letter formats
+# The page, atlas, ornament, letter and tajweed formats
 
-This page specifies the four binary formats the engine reads, byte by byte, so that a
+This page specifies the five binary formats the engine reads, byte by byte, so that a
 decoder can be written from it without the Rust source. The reference implementation is
 `crates/qvp-format/src/codec.rs` (pages), `crates/qvp-format/src/atlas.rs` (atlas),
-`crates/qvp-format/src/ornaments.rs` (ornaments) and `crates/qvp-format/src/letters.rs`
-(letter layers);
+`crates/qvp-format/src/ornaments.rs` (ornaments), `crates/qvp-format/src/letters.rs`
+(letter layers) and `crates/qvp-format/src/tajweed.rs` (tajweed schemes);
 `conformance/qvp1-lite.hex` is a small page written by the encoder, and
 `web/lite.mjs` is a second decoder written against this specification. For letter layers,
 `scripts/gen-conformance.sh` writes synthetic layers, `conformance/qvl1-letters*.hex`, for
@@ -872,3 +872,55 @@ is attached. A second attach removes the pieces of the first and numbers the new
 A reader rejects every version other than 1. Any change to this layout is a new version:
 a field, a section, an operation, the split rule, the rounding, or the digest. A writer
 does not change the meaning of a version-1 file.
+
+## QTD1: a tajweed scheme
+
+A tajweed scheme holds the colours of one printed tajweed mushaf, for every word of the
+Quran. It gives, for each ayah, the characters of each word that the mushaf colours and the
+class of each. It holds no Quran text. The words and characters are those of the `qpc`
+text of the words sidecar (`NNN.words.json`), so one scheme serves every page of that
+text. The writer is `drawEdition` in `@quran.ws/tajweed` (the `quran-ws/quran-tajweed`
+repository), and `@quran.ws/tajweed-schemes` publishes one file per scheme in `draws/`.
+The reader is `crates/qvp-format/src/tajweed.rs`.
+
+| offset | field | type |
+|---|---|---|
+| 0 | magic | `QTD1` |
+| 4 | version | u8, 1 |
+| 5 | class count | u8, at most 127 |
+| 6 | surah count | u16 |
+| 8 | record count | u32 |
+| 12 | header length | u32, a multiple of 4 |
+| 16 | header | UTF-8 JSON, padded with spaces to its length |
+
+Then, in order:
+
+1. **Colours**: one u32 per class, `0xRRGGBBAA`.
+2. **Ayah counts**: one u16 per surah, padded with zeros to a multiple of 4 bytes.
+3. **Ayah starts**: one u32 per ayah, in mushaf order, then one more: the index of the
+   first record of each ayah, then the record count. They start at 0 and never fall.
+4. **Records**: 4 bytes each, in word order within an ayah.
+
+| byte | field |
+|---|---|
+| 0 | word: its number in the ayah, from 1. A ۞ or ۩ that stands alone is not counted. |
+| 1 | first: the first character, a code-point offset in the word's `qpc` text |
+| 2 | last: the last character, inclusive |
+| 3 | class, in the low 7 bits. The high bit (`0x80`) marks a record that colours the marks of those characters only, not a letter. |
+
+The header gives the scheme's `scheme` id, `name`, `riwayah`, the corpus version it was
+built from, the `edition` text and its SHA-256, the `classes` (`id`, `label` by language,
+`color`, `priority`), the `legend` as the mushaf prints it (`label`, `color`, and the
+indices of its `classes`), and `missing`, the legend entries the scheme cannot colour. The
+engine passes the header through and does not read it.
+
+### What a reader rejects
+
+A file over 16 MiB, a wrong magic or version, more than 127 classes, a header length that
+is not a multiple of 4 or is not UTF-8, ayah starts that do not begin at 0, end at the
+record count and never fall, a length other than the sum of the parts, and a record with
+word 0, `first` after `last`, or a class not below the class count.
+
+### Versions
+
+A reader rejects every version other than 1. Any change to this layout is a new version.

@@ -70,6 +70,11 @@ final class WebOrnamentsHandle implements OrnamentsHandle {
   JSObject js;
 }
 
+final class WebTajweedHandle implements TajweedHandle {
+  WebTajweedHandle(this.js);
+  JSObject js;
+}
+
 // ── Extension types for direct zero-copy JS object access ──
 
 extension type JSQvpWord(JSObject _) implements JSObject {
@@ -302,6 +307,7 @@ class QvpWebBackend implements QvpBackend {
   JSObject _atlas(AtlasHandle h) => (h as WebAtlasHandle).js;
   JSObject _passage(PassageHandle h) => (h as WebPassageHandle).js;
   JSObject _ornaments(OrnamentsHandle h) => (h as WebOrnamentsHandle).js;
+  JSObject _tajweed(TajweedHandle h) => (h as WebTajweedHandle).js;
 
   JSObject _targetToJs(QvpTarget t) {
     final res = JSObject()
@@ -2507,5 +2513,83 @@ class QvpWebBackend implements QvpBackend {
       style.toJS,
     );
     return res == null ? qvpNone : (res['index'] as JSNumber).toDartInt;
+  }
+
+  // ── Tajweed ──
+  // qvp.js holds the scheme: loadTajweed calls qvp_tajweed_load, its header and classColor call
+  // qvp_tajweed_header and qvp_tajweed_class_color, styleTajweed calls qvp_style_add_tajweed
+  // and tajweedClassAt calls qvp_tajweed_class_at.
+
+  @override
+  TajweedHandle tajweedLoad(Uint8List bytes) {
+    try {
+      return WebTajweedHandle(
+        js.callMethod<JSObject>('loadTajweed'.toJS, bytes.toJS),
+      );
+    } catch (_) {
+      // the native backend's error, so an app catches one type on both
+      throw const FormatException(
+        'qvp_tajweed_load failed: not a QTD1 file, or a damaged one',
+      );
+    }
+  }
+
+  @override
+  void tajweedFree(TajweedHandle handle) =>
+      _tajweed(handle).callMethod('free'.toJS);
+
+  @override
+  String tajweedHeader(TajweedHandle handle) {
+    final json = globalContext['JSON'] as JSObject;
+    return json
+        .callMethod<JSString>('stringify'.toJS, _tajweed(handle)['header'])
+        .toDart;
+  }
+
+  @override
+  int tajweedClassCount(TajweedHandle handle) =>
+      (_tajweed(handle)['classCount'] as JSNumber).toDartInt;
+
+  @override
+  int tajweedClassColor(TajweedHandle handle, int classIndex) => (_tajweed(
+    handle,
+  ).callMethod<JSNumber>('classColor'.toJS, _index(classIndex).toJS)).toDartInt;
+
+  @override
+  int? tajweedClassAt(
+    PageHandle page,
+    TajweedHandle tajweed,
+    int word,
+    int at,
+  ) {
+    final c = _page(page).callMethod<JSNumber?>(
+      'tajweedClassAt'.toJS,
+      _tajweed(tajweed),
+      _index(word).toJS,
+      _index(at).toJS,
+    );
+    return c?.toDartInt;
+  }
+
+  @override
+  int styleTajweed(
+    PageHandle page,
+    TajweedHandle tajweed, {
+    int? classIndex,
+    int color = 0,
+    int ms = 0,
+    int layer = 0,
+  }) {
+    final opt = JSObject()
+      ..['ms'] = ms.toJS
+      ..['layer'] = layer.toJS;
+    if (classIndex != null) opt['classIndex'] = _index(classIndex).toJS;
+    // qvp.js reads a null colour as each class's own; a number is used as 0xRRGGBBAA
+    if (color != 0) opt['color'] = color.toJS;
+    return (_page(page).callMethod<JSNumber>(
+      'styleTajweed'.toJS,
+      _tajweed(tajweed),
+      opt,
+    )).toDartInt;
   }
 }

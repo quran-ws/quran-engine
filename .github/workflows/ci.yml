@@ -87,6 +87,9 @@ jobs:
           QVP_SVG_TAG: ${{ vars.QVP_SVG_TAG || 'v2.0.1' }}
           QVP_SYNC: letters
         run: scripts/sync-test-data.sh
+      # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
+      - name: Fetch the tajweed schemes
+        run: scripts/sync-tajweed.sh
       - name: Identity gate (8 pages), letter gate, ABI test, conformance, web replays
         run: scripts/check.sh gates
 
@@ -152,6 +155,9 @@ jobs:
           QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
+      # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
+      - name: Fetch the tajweed schemes
+        run: scripts/sync-tajweed.sh
       - name: Install Playwright
         working-directory: web/example
         run: npm ci --no-audit --no-fund

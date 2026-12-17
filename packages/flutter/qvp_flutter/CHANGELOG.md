@@ -1,6 +1,12 @@
 ## Unreleased
 
 ### Added
+- Flutter: tajweed. `engine.loadTajweed(bytes)` loads a scheme (`<scheme>.qtd` of
+  `@quran.ws/tajweed-schemes`) as a `QvpTajweed`: its `header`, `classes`, `legend`,
+  `classCount` and `classColor(i)`. `page.styleTajweed(tajweed, {classIndex, color, ms,
+  layer})` colours a page that has its letter layer under one handle, and
+  `page.tajweedClassAt(tajweed, word, at)` names the class of a letter, on both backends. The
+  example bundles `dar-al-maarifa.qtd` and has a Tajweed panel with the scheme's legend.
 - Flutter: `QvpPassage.dress(set, [spec])` and `undress()` put the ayah medallion of another
   mushaf on a passage, from the `QvpDressSpec` a page takes, on both backends.
   `QvpPassageLayout.ornaments` are the medallions of the layout, and `paintPassage` paints them

@@ -106,8 +106,11 @@ jobs:
           maven=https://repo1.maven.org/maven2/ws/quran/qvp-android
           v="$(node -p "require('../../qvp-react-native/package.json').version")"
           override=""
-          if ! curl -fsSI "$maven/$v/qvp-android-$v.pom" >/dev/null; then
-            v="$(curl -fsS "$maven/maven-metadata.xml" | sed -n 's|.*<release>\(.*\)</release>.*|\1|p')"
+          # Maven Central rate-limits shared runners (HTTP 429): retry, so a busy minute is not a
+          # missing version
+          retry=(--retry 6 --retry-delay 10 --retry-max-time 180)
+          if ! curl -fsSI "${retry[@]}" "$maven/$v/qvp-android-$v.pom" >/dev/null; then
+            v="$(curl -fsS "${retry[@]}" "$maven/maven-metadata.xml" | sed -n 's|.*<release>\(.*\)</release>.*|\1|p')"
             echo "::notice::qvp-android $v is the latest on Maven Central; the package version is not published yet"
             override="-PqvpVersion=$v"
           fi

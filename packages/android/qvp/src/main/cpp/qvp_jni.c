@@ -860,6 +860,28 @@ jbyteArray FN(passageDressGeomOps)(JNIEnv* env, jclass c, jlong h) { QvpDressGeo
 jfloatArray FN(passageDressGeomPts)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_passage_dress_geometry(PS(h), &g); return floats(env, g.pts, (jsize)g.pts_len); }
 jintArray FN(passageDressGeomTable)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_passage_dress_geometry(PS(h), &g); return ints(env, (const jint*)g.table, (jsize)(g.n_draws * 9)); }
 
+/* ───────── tajweed: a printed mushaf's colour scheme ───────── */
+/* A scheme is its own handle. A class index of -1 is QVP_NONE, which takes every class; the class under
+   a character comes back as -1 when there is none. Colours stay 0xRRGGBBAA. */
+#define TJ(h) ((const QvpTajweed*)(intptr_t)(h))
+jlong FN(tajweedLoad)(JNIEnv* env, jclass c, jbyteArray bytes) {
+    jsize n = (*env)->GetArrayLength(env, bytes); jbyte* p = (*env)->GetByteArrayElements(env, bytes, NULL);
+    QvpTajweed* t = qvp_tajweed_load((const uint8_t*)p, (size_t)n);
+    (*env)->ReleaseByteArrayElements(env, bytes, p, JNI_ABORT);
+    return (jlong)(intptr_t)t;
+}
+void FN(tajweedFree)(JNIEnv* env, jclass c, jlong h) { qvp_tajweed_free((QvpTajweed*)(intptr_t)h); }
+jstring FN(tajweedHeader)(JNIEnv* env, jclass c, jlong h) { QvpStr s = {0}; qvp_tajweed_header(TJ(h), &s); return qstr(env, s); }
+jint FN(tajweedClassCount)(JNIEnv* env, jclass c, jlong h) { return (jint)qvp_tajweed_class_count(TJ(h)); }
+jint FN(tajweedClassColor)(JNIEnv* env, jclass c, jlong h, jint i) { return (jint)qvp_tajweed_class_color(TJ(h), (uint32_t)i); }
+jint FN(tajweedClassAt)(JNIEnv* env, jclass c, jlong h, jlong t, jint w, jint at) {
+    uint32_t k = qvp_tajweed_class_at(PG(h), TJ(t), (uint32_t)w, (uint32_t)at);
+    return k == QVP_NONE ? -1 : (jint)k;
+}
+jint FN(styleAddTajweed)(JNIEnv* env, jclass c, jlong h, jint layer, jlong t, jint classIndex, jint rgba, jint ms) {
+    return (jint)qvp_style_add_tajweed(PG(h), layer, TJ(t), (uint32_t)classIndex, (uint32_t)rgba, (uint32_t)ms);
+}
+
 /* ───────── names ───────── */
 jstring FN(markName)(JNIEnv* env, jclass c, jint m) { QvpStr s; qvp_mark_name((uint8_t)m, &s); return qstr(env, s); }
 jstring FN(familyName)(JNIEnv* env, jclass c, jint f) { QvpStr s; qvp_family_name((uint8_t)f, &s); return qstr(env, s); }

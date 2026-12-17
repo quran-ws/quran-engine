@@ -1,7 +1,7 @@
 # The showcase
 
 One page, in Arabic and English, that shows what the engine can do. Each scene is a live
-mushaf page that the engine draws: tajwid colours, a recitation player, memorisation by
+mushaf page that the engine draws: tajweed colours, a recitation player, memorisation by
 voice, zoom with reflow, ornaments, a comparison with other ways to show a page, and the
 platforms.
 
@@ -28,14 +28,18 @@ The repository holds no data, no font and no key. `build.py` reads these variabl
 | `QVP_ORNAMENTS` | an ornament set (`.qvo`) | the set beside the pages |
 | `QVP_FONT_QURAN` | a `.woff2` font for a word of the Quran outside the page | a web font |
 | `QVP_FONT_QPC`, `QVP_SVG_DIR` | QPC page fonts and page SVGs, for the comparison | those two rows show no measure |
-| `QVP_TAJWID` | a file of tajwid rulings | `quran-ws/quran-tajweed` at a fixed commit |
+| `QVP_TAJWEED_DIR` | the tajweed schemes (`<scheme>.qtd`) of the tajweed scene | `dist/tajweed`, from `scripts/sync-tajweed.sh` |
 | `QVP_DEMO_CONFIG`, `QVP_DEMO_OUT` | a config file and an output directory, for a build to share | `config.local.js`, `dist/demo` |
 
 A build can hold some pages only. Then `pages/index.json` lists them, as `{"pages": [1, 3, 42]}`,
 and each scene stays inside the list.
 
-At run time the page reads tajwid rulings from a public CDN, audio and timings from the
-MP3Quran API, and the text of the Quran from `text.quran.ws`.
+The tajweed scene offers the five schemes of `@quran.ws/tajweed-schemes` (`docs/API.md`,
+"Tajweed"), Dar al-Maʿrifa first. The build carries them: `scripts/sync-tajweed.sh` takes the
+latest release, so each build of the site has the fixes of quran-ws/quran-tajweed.
+
+At run time the page reads audio and timings from the MP3Quran API, and the text of the
+Quran from `text.quran.ws`.
 
 ## The reader's voice
 
@@ -72,15 +76,14 @@ does not let anyone charge for a feature that it powers.
 `.github/workflows/showcase.yml` builds the showcase as an image and deploys it to
 `engine.quran.ws`, on each push to `main` that changes the engine or the page. The job
 converts all 604 pages and their letter layers from `quran-svg-elements`, builds the page,
-and makes an nginx image from `web/demo/site/`. An image-bump pull request in the server's
-repository then deploys it, as for the other sites of quran.ws.
+and makes an nginx image from `web/demo/site/`, which is deployed as the other sites of
+quran.ws are.
 
 The site's dress scene shows the ornaments of the Madinah mushafs. The job builds that
 set from a fixed commit of `quran-ws/quran-assets`, the one that `data-v0.7.0` names. The King
 Fahd Complex permits reuse for any purpose other than printing (`docs/DATA.md`).
 
-The site's key of Quran Lab is the repository secret `QURANLAB_WEB_KEY`. Its one allowed
-origin is `https://engine.quran.ws`.
+The site uses a Quran Lab web key that works only on the site's own origin.
 
 ## Languages
 

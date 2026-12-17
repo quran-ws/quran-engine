@@ -127,8 +127,17 @@ pieces in its place, each in its own colour, and goes back to the whole path whe
 agree again. The draw list says which to draw. A number, the draw revision, changes each time
 the engine swaps, so an app that keeps its draw list knows when to ask again.
 
-Mark colouring for tajwid-style display is one such rule set: colour the diacritics blue,
-the dots red, the pause marks green.
+Mark colouring is one such rule set: colour the diacritics blue, the dots red, the pause
+marks green.
+
+**Tajweed colours** are another. A printed tajweed mushaf, such as the one of Dar
+al-Maʿrifa, colours the letters of each ruling in its own colours. A scheme file (`.qtd`)
+holds those colours for one mushaf: for each word of the Quran, which characters each colour
+takes. It holds no Quranic text. quran-tajweed builds the schemes from its rule corpus and
+publishes them on npm and on `cdn.quran.ws/tajweed/`. The engine reads a scheme once and
+turns it into letter rules for any page, under one handle. Removing the handle restores the
+ink. A mark that the mushaf colours apart from its letter, such as a dagger alef, takes its
+colour alone. An app that does not show tajweed loads no scheme. See `API.md`, "Tajweed".
 
 ### Following a recitation
 
@@ -198,4 +207,5 @@ or the colour of an outline.
 | cut path | a page path that joins several letters in one outline. The letter layer divides it into pieces |
 | piece | the part of a cut path that draws one letter. The engine numbers the pieces after the page's own paths |
 | counter | the hole inside the body of a letter, such as the loop of a waw or a meem |
+| tajweed scheme | the colours of one printed tajweed mushaf, as a `.qtd` file: for each word, the characters each colour takes |
 | draw revision | a number that changes when the draw list changes while the layout stays the same, such as when a cut path starts or stops drawing its pieces |

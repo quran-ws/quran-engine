@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upload objects to cdn.quran.ws (Cloudflare R2). Sourced by the publishers, not run.
+# Upload objects to cdn.quran.ws. Sourced by the publishers, not run.
 #
 # One host carries every published artefact of the stack, each family in its own folder and
 # each folder on its own version line:
@@ -16,11 +16,10 @@
 # cache purge. Five minutes costs one request per POP per five minutes and keeps it fixable.
 #
 # Needs: curl (>= 7.75, for --aws-sigv4), jq, sha256sum/shasum.
-# Credentials come from the environment: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
-# R2_SECRET_ACCESS_KEY, and optionally R2_BUCKET (default: cdn-quran-ws).
+# Credentials come from the environment the publishing workflows set.
 
 CDN_HOST="${CDN_HOST:-cdn.quran.ws}"
-BUCKET="${R2_BUCKET:-cdn-quran-ws}"
+BUCKET="${R2_BUCKET:-}"
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
@@ -29,7 +28,8 @@ sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -
 cdn_version() { echo "${1#data-}"; }
 
 cdn_init() {
-  : "${R2_ACCOUNT_ID:?}" "${R2_ACCESS_KEY_ID:?}" "${R2_SECRET_ACCESS_KEY:?}"
+  : "${R2_ACCOUNT_ID:?}" "${R2_ACCESS_KEY_ID:?}" "${R2_SECRET_ACCESS_KEY:?}" "${R2_BUCKET:?}"
+  BUCKET="$R2_BUCKET"
   ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
   export ENDPOINT BUCKET CDN_HOST R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
 }

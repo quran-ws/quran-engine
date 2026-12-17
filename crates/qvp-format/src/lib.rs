@@ -12,6 +12,7 @@ pub mod atlas;
 pub mod codec;
 pub mod letters;
 pub mod ornaments;
+pub mod tajweed;
 mod validate;
 
 use std::fmt;

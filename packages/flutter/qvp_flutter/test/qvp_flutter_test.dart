@@ -3,8 +3,9 @@
 // Library: $QVP_LIB, else <repo>/target/release/libqvp_ffi.so, or libqvp_ffi.dylib on
 // macOS (build with `cargo build -p qvp-ffi --release`). On Windows the probe also
 // accepts <repo>/target/dist/qvp_ffi.dll and the plugin directory's copy.
-// Data: <repo>/dist/pages/042.qvp, 042.words.json, atlas.qva
-// (`cargo run -p qvp-convert --release -- batch pages dist/pages`).
+// Data: <repo>/dist/pages/042.qvp, 042.words.json, 042.qvl, atlas.qva
+// (`cargo run -p qvp-convert --release -- batch pages dist/pages`), and
+// <repo>/dist/tajweed/dar-al-maarifa.qtd (scripts/sync-tajweed.sh).
 //
 // The letter replay reads <repo>/conformance/scenarios/letters.json and its hex fixtures.
 //
@@ -97,6 +98,13 @@ void main() {
           : null,
       atlas: File(atlasPath).existsSync()
           ? File(atlasPath).readAsBytesSync()
+          : null,
+      page042: File(pagePath).readAsBytesSync(),
+      letters042: File('$repo/dist/pages/042.qvl').existsSync()
+          ? File('$repo/dist/pages/042.qvl').readAsBytesSync()
+          : null,
+      tajweed: File('$repo/dist/tajweed/dar-al-maarifa.qtd').existsSync()
+          ? File('$repo/dist/tajweed/dar-al-maarifa.qtd').readAsBytesSync()
           : null,
       layoutScenarios: File('$repo/conformance/scenarios/layout.json')
           .readAsStringSync(),

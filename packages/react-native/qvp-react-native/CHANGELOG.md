@@ -7,6 +7,11 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 ### Added
 - React Native: `<QvpPassageView />` takes a `dress` prop, the page view's, and draws the
   medallion it names on every ring of the passage, behind the ink.
+- React Native: tajweed. `QvpTajweed.load(uri)` loads a scheme (`.qtd`) and reads its header,
+  classes and legend. A `styles` rule with `tajweed` (and `classIndex`, `color`) colours the page as
+  the scheme does. `tajweedClassAt(tag, tajweed, word, at)` names the class of a letter. The module
+  adds `loadTajweed`, `freeTajweed`, `tajweedHeader`, `tajweedClassCount` and `tajweedClassColor`.
+  The Android and iOS modules have the same method names and result shapes.
 
 ## [0.11.0] - 2026-11-24
 

@@ -19,6 +19,9 @@ class ApiFixture {
     required this.dressOrnaments,
     this.words042,
     this.atlas,
+    this.page042,
+    this.letters042,
+    this.tajweed,
   });
 
   final QvpEngine engine;
@@ -40,6 +43,13 @@ class ApiFixture {
 
   /// atlas.qva, when the data has it.
   final Uint8List? atlas;
+
+  /// 042.qvp and its letter layer 042.qvl, when the data has them. The tajweed case loads a
+  /// page of its own, so the letter layer does not change [page].
+  final Uint8List? page042, letters042;
+
+  /// dist/tajweed/dar-al-maarifa.qtd, when the data has it.
+  final Uint8List? tajweed;
 }
 
 /// Registers the shared cases. [load] runs once, before the first of them.
@@ -372,6 +382,86 @@ void apiCases(FutureOr<ApiFixture> Function() load) {
     expect(atlas.juzOf(2, 255), 3);
     expect(atlas.pageRange(42)!.first.$1, 2);
     atlas.dispose();
+  });
+
+  test('tajweed: dar-al-maarifa colours page 042 by class, and removeStyle takes it back', () {
+    final bytes = fixture.tajweed,
+        qvp = fixture.page042,
+        qvl = fixture.letters042;
+    if (bytes == null || qvp == null || qvl == null) return;
+    expect(
+      () => engine.loadTajweed(Uint8List.fromList([1, 2, 3, 4, 5])),
+      throwsFormatException,
+    );
+    final t = engine.loadTajweed(bytes);
+    expect(t.scheme, 'dar-al-maarifa');
+    expect(jsonDecode(t.headerJson), t.header);
+    expect(t.classCount, greaterThan(0));
+    expect(t.classes.length, t.classCount);
+    final headerClasses = t.header['classes']! as List;
+    for (final c in t.classes) {
+      expect(c.id, (headerClasses[c.index] as Map)['id']);
+      expect(c.label['ar'], isNotEmpty);
+      expect(c.color, t.classColor(c.index));
+      expect(c.color, rgba((headerClasses[c.index] as Map)['color'] as String));
+    }
+    expect(t.classColor(t.classCount), 0);
+    expect(t.legend, isNotEmpty);
+    for (final e in t.legend) {
+      expect(e.label['ar'], isNotEmpty);
+      expect(e.classes, everyElement(lessThan(t.classCount)));
+    }
+
+    final p = engine.loadPage(qvp);
+    expect(p.attachLetters(qvl), isTrue);
+    List<int> colours() => [for (var i = 0; i < p.nPaths; i++) p.colorOf(i)];
+
+    // a character the scheme colours, and none for a word past the page
+    int? cls;
+    for (var w = 0; w < p.nWords && cls == null; w++) {
+      for (var at = 0; at < 40 && cls == null; at++) {
+        cls = p.tajweedClassAt(t, w, at);
+      }
+    }
+    expect(cls, isNotNull);
+    expect(cls, lessThan(t.classCount));
+    expect(p.tajweedClassAt(t, p.nWords + 5, 0), isNull);
+
+    final before = colours();
+    final all = p.styleTajweed(t);
+    expect(all, isNot(0));
+    expect(p.styleHandles(), contains(all));
+    final styled = colours();
+    final classColours = {for (final c in t.classes) c.color};
+    var changed = 0;
+    for (var i = 0; i < styled.length; i++) {
+      if (styled[i] != before[i]) {
+        changed++;
+        expect(classColours, contains(styled[i]));
+      }
+    }
+    expect(changed, greaterThan(0));
+
+    // a class the scheme lacks gives no handle; one class in one colour of its own
+    expect(p.styleTajweed(t, classIndex: t.classCount), 0);
+    final one = p.styleTajweed(
+      t,
+      classIndex: cls,
+      color: '#123456',
+      layer: QvpLayer.highlight,
+    );
+    expect(one, isNot(0));
+    expect(colours(), contains(0x123456ff));
+
+    expect(p.removeStyle(one), greaterThan(0));
+    expect(p.removeStyle(all), greaterThan(0));
+    expect(colours(), before);
+
+    p.dispose();
+    t.free();
+    t.free();
+    expect(t.isDisposed, isTrue);
+    expect(() => t.classColor(0), throwsStateError);
   });
 
   test('dressed passages match the engine (conformance/scenarios/dress.json passages)', () {

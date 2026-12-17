@@ -19,3 +19,9 @@ val hit = page.hitTestView(x, y)                 // tap: the word under the fing
 The Letters section colours one letter or one mark per tap. It needs the page's letter
 layer, `NNN.qvl`, which the sync script copies when `dist/letters/` has it. A layer attaches
 only to its own page file. Without a layer, the app disables the controls.
+
+The Tajweed section colours the page as the Dar al-Maʿrifa tajweed mushaf does. The scheme,
+`dar-al-maarifa.qtd`, goes in `src/main/assets/pages` beside the pages, from `dist/tajweed/`
+(`scripts/sync-tajweed.sh`). The example ships this one scheme. Without it, the section says
+so and the app works as before. The colours need the page's letter layer. Each legend entry
+turns its classes on and off, and a tap on a letter shows its class.

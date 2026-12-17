@@ -3135,6 +3135,42 @@ class QvpBindings {
         )
       >();
 
+  int styleAddTajweed(
+    ffi.Pointer<QvpPageC> arg0,
+    int layer,
+    ffi.Pointer<QvpTajweedC> arg2,
+    int classIndex,
+    int rgba,
+    int transitionMs,
+  ) {
+    return _styleAddTajweed(arg0, layer, arg2, classIndex, rgba, transitionMs);
+  }
+
+  late final _styleAddTajweedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Uint32 Function(
+            ffi.Pointer<QvpPageC>,
+            ffi.Int32,
+            ffi.Pointer<QvpTajweedC>,
+            ffi.Uint32,
+            ffi.Uint32,
+            ffi.Uint32,
+          )
+        >
+      >('qvp_style_add_tajweed');
+  late final _styleAddTajweed = _styleAddTajweedPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<QvpPageC>,
+          int,
+          ffi.Pointer<QvpTajweedC>,
+          int,
+          int,
+          int,
+        )
+      >();
+
   int styleAddTarget(
     ffi.Pointer<QvpPageC> arg0,
     int layer,
@@ -3386,6 +3422,96 @@ class QvpBindings {
       >('qvp_swipe_pages');
   late final _swipePages = _swipePagesPtr
       .asFunction<int Function(double, double, double, double)>();
+
+  int tajweedClassAt(
+    ffi.Pointer<QvpPageC> arg0,
+    ffi.Pointer<QvpTajweedC> arg1,
+    int word,
+    int at,
+  ) {
+    return _tajweedClassAt(arg0, arg1, word, at);
+  }
+
+  late final _tajweedClassAtPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Uint32 Function(
+            ffi.Pointer<QvpPageC>,
+            ffi.Pointer<QvpTajweedC>,
+            ffi.Uint32,
+            ffi.Uint32,
+          )
+        >
+      >('qvp_tajweed_class_at');
+  late final _tajweedClassAt = _tajweedClassAtPtr
+      .asFunction<
+        int Function(ffi.Pointer<QvpPageC>, ffi.Pointer<QvpTajweedC>, int, int)
+      >();
+
+  int tajweedClassColor(ffi.Pointer<QvpTajweedC> arg0, int classIndex) {
+    return _tajweedClassColor(arg0, classIndex);
+  }
+
+  late final _tajweedClassColorPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Uint32 Function(ffi.Pointer<QvpTajweedC>, ffi.Uint32)
+        >
+      >('qvp_tajweed_class_color');
+  late final _tajweedClassColor = _tajweedClassColorPtr
+      .asFunction<int Function(ffi.Pointer<QvpTajweedC>, int)>();
+
+  int tajweedClassCount(ffi.Pointer<QvpTajweedC> arg0) {
+    return _tajweedClassCount(arg0);
+  }
+
+  late final _tajweedClassCountPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Uint32 Function(ffi.Pointer<QvpTajweedC>)>
+      >('qvp_tajweed_class_count');
+  late final _tajweedClassCount = _tajweedClassCountPtr
+      .asFunction<int Function(ffi.Pointer<QvpTajweedC>)>();
+
+  void tajweedFree(ffi.Pointer<QvpTajweedC> arg0) {
+    return _tajweedFree(arg0);
+  }
+
+  late final _tajweedFreePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<QvpTajweedC>)>>(
+        'qvp_tajweed_free',
+      );
+  late final _tajweedFree = _tajweedFreePtr
+      .asFunction<void Function(ffi.Pointer<QvpTajweedC>)>();
+
+  void tajweedHeader(ffi.Pointer<QvpTajweedC> arg0, ffi.Pointer<QvpStrC> out) {
+    return _tajweedHeader(arg0, out);
+  }
+
+  late final _tajweedHeaderPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(ffi.Pointer<QvpTajweedC>, ffi.Pointer<QvpStrC>)
+        >
+      >('qvp_tajweed_header');
+  late final _tajweedHeader = _tajweedHeaderPtr
+      .asFunction<
+        void Function(ffi.Pointer<QvpTajweedC>, ffi.Pointer<QvpStrC>)
+      >();
+
+  ffi.Pointer<QvpTajweedC> tajweedLoad(ffi.Pointer<ffi.Uint8> bytes, int len) {
+    return _tajweedLoad(bytes, len);
+  }
+
+  late final _tajweedLoadPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<QvpTajweedC> Function(ffi.Pointer<ffi.Uint8>, ffi.Size)
+        >
+      >('qvp_tajweed_load');
+  late final _tajweedLoad = _tajweedLoadPtr
+      .asFunction<
+        ffi.Pointer<QvpTajweedC> Function(ffi.Pointer<ffi.Uint8>, int)
+      >();
 
   int targetWords(
     ffi.Pointer<QvpPageC> arg0,
@@ -5962,6 +6088,8 @@ final class QvpSurahHeaderC extends ffi.Struct {
     ..ref.titleX1 = titleX1
     ..ref.titleY1 = titleY1;
 }
+
+final class QvpTajweedC extends ffi.Opaque {}
 
 final class QvpTargetC extends ffi.Struct {
   @ffi.Uint8()

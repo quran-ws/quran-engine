@@ -358,6 +358,17 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       // a set the engine loaded but refuses to describe is freed, not leaked
       try { return new QvpOrnaments(this, h); } catch (e) { this.ex.qvp_ornaments_free(h); throw e; }
     }
+    /** A tajweed colour scheme (`draws/<scheme>.qtd` of @quran.ws/tajweed-schemes): a printed
+     * mushaf's colours, by word and letter. Optional: load one only to colour tajweed, and only the
+     * scheme the app offers. `page.styleTajweed(tajweed)` colours a page that has its letter layer. */
+    loadTajweed(bytes) {
+      const p = this.ex.qvp_alloc(bytes.length);
+      new Uint8Array(this.mem.buffer, p, bytes.length).set(bytes);
+      const h = this.ex.qvp_tajweed_load(p, bytes.length);
+      this.ex.qvp_dealloc(p, bytes.length);
+      if (!h) throw new Error('qvp_tajweed_load failed: not a QTD1 file, or a damaged one');
+      return new QvpTajweed(this, h);
+    }
     /** Load the ayahs `from` to `to` of `surah` from the pages that print them, in any order.
      * The passage copies what it needs, so the pages can be freed after this. Throws when an
      * ayah is missing or incomplete, a page is given twice, or the range has over 4,096 words. */
@@ -817,6 +828,16 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       for (let i = 0; i < n; i++) out[i] = { word: v[i * 2], letter: v[i * 2 + 1] };
       return out;
     }
+    /** Colour the page as a tajweed scheme does, under one handle. `classIndex` is one class of
+     * `tajweed.classes`, or null for every class; `color` replaces the scheme's colour (a dark theme
+     * gives its own, one class at a time). The rules take letters: attach the letter layer. Returns
+     * 0 for a class the scheme lacks. `removeStyle(handle)` takes the colours back. */
+    styleTajweed(tajweed, { classIndex = null, color = null, ms = 0, layer = LAYER.THEME } = {}) {
+      return this.e.ex.qvp_style_add_tajweed(this.h, layer, tajweed.h, classIndex === null ? NONE : classIndex, color === null ? 0 : rgba(color), ms);
+    }
+    /** The tajweed class that colours `qpc` character `at` of word `w`, as an index of
+     * `tajweed.classes`, or null. With `hitTestLetterView`: the class of the letter under a finger. */
+    tajweedClassAt(tajweed, w, at) { const c = this.e.ex.qvp_tajweed_class_at(this.h, tajweed.h, w, at) >>> 0; return c === NONE ? null : c; }
     /** Colour the letters a query finds (see `findLetters`), and of each the query's `part`.
      * Returns one handle, or 0 for a bad query. With no layer the rule selects nothing until one
      * is attached, and it takes a second layer too. */
@@ -1374,6 +1395,30 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
   }
 
+  /** A tajweed colour scheme, loaded by `engine.loadTajweed(bytes)`. Share one between pages. */
+  class QvpTajweed {
+    /** Wrap the scheme behind `handle`; use `engine.loadTajweed` rather than this. */
+    constructor(engine, handle) {
+      this.e = engine; this._h = handle;
+      engine.ex.qvp_tajweed_header(handle, engine.scratch);
+      /** the header: {scheme, name, riwayah, corpusVersion, printed, edition: {id, sha256},
+       * classes: [{id, label, color, priority}], legend: [{label, color, classes}], missing} */
+      this.header = JSON.parse(engine.qstr(engine.scratch));
+      this.classCount = engine.ex.qvp_tajweed_class_count(handle);
+      /** each class with its colour as the engine reads it (0xRRGGBBAA): {index, id, label, colour} */
+      this.classes = Array.from({ length: this.classCount }, (_, i) => ({ ...this.header.classes[i], index: i, rgba: engine.ex.qvp_tajweed_class_color(handle, i) >>> 0 }));
+      engine._live.add(this);
+    }
+    /** the engine handle; throws once the scheme is freed */
+    get h() { if (!this._h) throw new Error('QvpTajweed was freed'); return this._h; }
+    /** the scheme's id, such as 'dar-al-maarifa' */
+    get scheme() { return this.header.scheme; }
+    /** the colour of a class, 0xRRGGBBAA, or 0 */
+    classColor(i) { return this.e.ex.qvp_tajweed_class_color(this.h, i) >>> 0; }
+    /** Free the scheme. Safe to call more than once. */
+    free() { if (this._h) { this.e.ex.qvp_tajweed_free(this._h); this._h = 0; this.e._live.delete(this); } }
+  }
+
   /**
    * Canvas2D host renderer. Order: highlight bands → base ink (cached) → styled ink → mask boxes.
    * Call `page.tick(performance.now())` before `draw` each frame; keep drawing while it returns true.
@@ -1589,5 +1634,5 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
   }
 
-  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, FORM, LAYER, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
+  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, FORM, LAYER, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
 })(typeof window !== 'undefined' ? window : globalThis);

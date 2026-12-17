@@ -19,6 +19,7 @@ pub mod reflow;
 pub mod selection;
 mod sidecar;
 pub mod style;
+pub mod tajweed;
 pub mod target;
 pub mod text;
 pub mod view;
@@ -43,11 +44,13 @@ pub use passage::{
 pub use qvp_format;
 pub use qvp_format::atlas::Atlas;
 pub use qvp_format::ornaments::{Lineage, Ornament, OrnamentKind, OrnamentSet};
+pub use qvp_format::tajweed::TajweedDraw;
 pub use reflow::{Breaks, Fill, GapMode, Placement, ReflowSpec, Reflowed};
 pub use selection::Selection;
 pub use style::{
     Handle, Paint, Selector, StyleEngine, Theme, LAYER_BASE, LAYER_HIGHLIGHT, LAYER_SELECTION, LAYER_THEME, LAYER_TOP,
 };
+pub use tajweed::Tajweed;
 pub use target::Target;
 pub use text::{
     fold, is_mark, loose_key, normalize_query, parse_words_sidecar, search_key, search_variants, strip_marks, Form,

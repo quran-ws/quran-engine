@@ -112,6 +112,12 @@ final class QvpModule: NSObject {
             return try block(s)
         }
     }
+    private func withTajweed(_ id: NSNumber, _ resolve: @escaping RCTPromiseResolveBlock, _ reject: @escaping RCTPromiseRejectBlock, _ block: @escaping (QvpTajweed) throws -> Any?) {
+        ui(resolve, reject) {
+            guard let t = QvpTajweedSchemes.get(id.intValue) else { throw QvpRnError("no tajweed scheme \(id)") }
+            return try block(t)
+        }
+    }
     private func opt(_ m: NSDictionary?) -> [String: Any] { (m as? [String: Any]) ?? [:] }
     private func ints(_ a: NSArray?) -> [Int] { QvpRnMarshal.ints(a as? [Any]) }
     private func hitOptions(_ o: [String: Any]) -> QvpHitOptions {
@@ -522,6 +528,40 @@ final class QvpModule: NSObject {
         withPage(tag, resolve, reject) { _, p in p.dressRevision() }
     }
 
+    // ── tajweed ──
+    // A scheme is held here by id, like an ornament set, on the main thread. The C calls behind
+    // each method: qvp_tajweed_load, qvp_tajweed_free, qvp_tajweed_header, qvp_tajweed_class_count,
+    // qvp_tajweed_class_color, then on the page qvp_tajweed_class_at. A `styles` entry with
+    // `tajweed` reaches qvp_style_add_tajweed through QvpRnPageView.
+    @objc func loadTajweed(_ uri: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        ui(resolve, reject) {
+            let bytes = try QvpRnBytes.read(uri)
+            let t: QvpTajweed
+            do { t = try QvpTajweed(bytes: bytes) } catch { throw QvpRnError("not a tajweed scheme: \(uri) (QvpError.\(error))") }
+            return QvpTajweedSchemes.add(t)
+        }
+    }
+    @objc func freeTajweed(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        ui(resolve, reject) { QvpTajweedSchemes.free(id.intValue); return nil }
+    }
+    @objc func tajweedHeader(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withTajweed(id, resolve, reject) { $0.headerJson }
+    }
+    @objc func tajweedClassCount(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withTajweed(id, resolve, reject) { $0.classCount }
+    }
+    @objc func tajweedClassColor(_ id: NSNumber, index: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withTajweed(id, resolve, reject) { Double($0.classColor(index.intValue)) }
+    }
+    /// The class that colours qpc character `at` of word `word`, or nil. In order with the
+    /// letter calls: the classes read the letter layer.
+    @objc func tajweedClassAt(_ tag: NSNumber, id: NSNumber, word: NSNumber, at: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        inOrder(tag, resolve, reject) { _, p in
+            guard let t = QvpTajweedSchemes.get(id.intValue) else { throw QvpRnError("no tajweed scheme \(id)") }
+            return p.tajweedClassAt(t, word: word.intValue, at: at.intValue)
+        }
+    }
+
     // ── names ──
     @objc func markName(_ m: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         off(resolve, reject) { QvpEngine.markName(m.intValue) }
@@ -550,7 +590,7 @@ final class QvpModule: NSObject {
     @objc func invalidate() {
         // The atlases belong to the query queue: free them there, after the queries already queued.
         queries.async { self.atlases.values.forEach { $0.close() }; self.atlases = [:]; self.atlasByUri = [:] }
-        DispatchQueue.main.async { QvpOrnamentSets.clear() }
+        DispatchQueue.main.async { QvpOrnamentSets.clear(); QvpTajweedSchemes.clear() }
     }
 }
 
@@ -564,6 +604,17 @@ enum QvpOrnamentSets {
     static func get(_ id: Int?) -> QvpOrnaments? { id.flatMap { sets[$0] } }
     static func free(_ id: Int) { sets.removeValue(forKey: id)?.close() }
     static func clear() { sets.values.forEach { $0.close() }; sets = [:] }
+}
+
+/// Tajweed schemes by id, shared by the module and the views: a `styles` entry names its scheme by
+/// this id. A page keeps the colours it has when its scheme is freed. Touched only on the main thread.
+enum QvpTajweedSchemes {
+    private static var schemes: [Int: QvpTajweed] = [:]
+    private static var next = 1
+    static func add(_ t: QvpTajweed) -> Int { let id = next; next += 1; schemes[id] = t; return id }
+    static func get(_ id: Int?) -> QvpTajweed? { id.flatMap { schemes[$0] } }
+    static func free(_ id: Int) { schemes.removeValue(forKey: id)?.close() }
+    static func clear() { schemes.values.forEach { $0.close() }; schemes = [:] }
 }
 
 extension QvpModule: RCTInvalidating {}

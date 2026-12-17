@@ -9,6 +9,9 @@ object QvpEngine {
     /** The page format version the engine reads. */
     fun formatVersion() = QvpNative.formatVersion()
     fun engineName() = QvpNative.engineName()
+    /** A tajweed colour scheme (a QTD1 file), as `engine.loadTajweed` in web/qvp.js: the same as
+     * `QvpTajweed(bytes)`. Throws [IllegalArgumentException] for bytes that are no scheme. */
+    fun loadTajweed(bytes: ByteArray) = QvpTajweed(bytes)
     fun markName(m: Int) = QvpNative.markName(m)
     fun familyName(f: Int) = QvpNative.familyName(f)
     fun kindName(k: Int) = QvpNative.kindName(k)
@@ -452,6 +455,17 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
      * rule waits for one. 0 for a bad query (a part above 2, a text that is no Unicode scalar). */
     fun styleLetters(query: QvpLetterQuery, rgba: Int, transitionMs: Int = 0, layer: Int = QvpLayer.BASE): Int =
         QvpNative.styleAddLetters(h, layer, query.ints(), rgba, transitionMs).also { touch() }
+    /** Colour the page as a tajweed scheme does, under one handle: [removeStyle] takes it back and
+     * [recolorStyle] gives it one colour. [classIndex] is one class of the scheme, null for every
+     * class; [rgba] replaces the scheme's colour (a dark theme's, say), null keeps each class's own.
+     * The rules take letters, so they select nothing until the page has its letter layer. 0 for a
+     * class the scheme lacks. */
+    fun styleTajweed(tajweed: QvpTajweed, classIndex: Int? = null, rgba: Int? = null, transitionMs: Int = 0, layer: Int = QvpLayer.THEME): Int =
+        QvpNative.styleAddTajweed(h, layer, tajweed.handle, classIndex ?: NONE, rgba ?: 0, transitionMs).also { touch() }
+    /** The tajweed class that colours `qpc` character [at] of word [word], as an index of the
+     * scheme's classes, or null. With [hitTestLetterView]: the class of the letter under a finger. */
+    fun tajweedClassAt(tajweed: QvpTajweed, word: Int, at: Int): Int? =
+        QvpNative.tajweedClassAt(h, tajweed.handle, word, at).let { if (it == NONE) null else it }
     fun removeStyle(handle: Int) = QvpNative.styleRemove(h, handle).also { touch() }
     fun recolorStyle(handle: Int, rgba: Int, transitionMs: Int = 0) = QvpNative.styleRecolor(h, handle, rgba, transitionMs).also { touch() }
     fun hide(sel: Selector): Int = QvpNative.hide(h, sel.arr).also { touch() }

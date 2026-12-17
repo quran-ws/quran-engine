@@ -135,4 +135,57 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
   });
+
+  // With the scheme bundled and a letter layer, the page opens coloured by tajweed under one
+  // handle, and turning a legend entry off swaps it for one handle per class still on. Without
+  // either, the panel says so. The bundled data decides which case runs.
+  testWidgets('the tajweed panel follows the scheme and the letter layer', (
+    tester,
+  ) async {
+    final p = await openApp(tester);
+    final section = find.byKey(const ValueKey('tajweed'));
+    await tester.scrollUntilVisible(
+      section,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('panel')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final toggle = find.descendant(
+      of: section,
+      matching: find.byType(FilterChip),
+    );
+    if (toggle.evaluate().isEmpty) {
+      expect(
+        find.text(
+          'no tajweed scheme bundled (assets/tajweed/dar-al-maarifa.qtd)',
+        ),
+        findsOneWidget,
+      );
+    } else if (!p.hasLetters()) {
+      expect(
+        find.text('tajweed needs the letter layer, and this page has none'),
+        findsOneWidget,
+      );
+    } else {
+      final before = p.styleHandles().length;
+      expect(before, greaterThan(0), reason: 'tajweed is on by default');
+      final entry = toggle;
+      // the first chip is the toggle; the second is the legend's first entry
+      await tester.ensureVisible(entry.at(1));
+      await tester.pump();
+      await tester.tap(entry.at(1));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(p.styleHandles().length, isNot(before));
+      await tester.ensureVisible(entry.at(0));
+      await tester.pump();
+      await tester.tap(entry.at(0));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(p.styleHandles(), hasLength(before - 1));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 }

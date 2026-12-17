@@ -206,8 +206,17 @@ export interface AtlasRubuAlHizb { rubuAlHizb: number; surah: number; ayah: numb
 export interface HighlightStyle { mode?: HighlightMode; ink?: Color; band?: Color; height?: 'lineSpacing' | 'ink'; padX?: number; padY?: number; radius?: number; seam?: number; ms?: number; layer?: number }
 /** One declarative highlight; the native side keeps id → handle and calls highlight / moveHighlight / restyleHighlight / removeHighlight on diff. */
 export interface Highlight { id: string; target: Target; style?: HighlightStyle }
-/** One declarative style rule: `selector` (→ page.style), `letters` (→ page.styleLetters) or `target` (→ page.styleTarget); `hide` → page.hide(selector). */
-export interface StyleRule { id: string; selector?: Selector; letters?: LetterQuery; target?: Target; color?: Color; ms?: number; layer?: number; hide?: boolean }
+/**
+ * One declarative style rule: `selector` (→ page.style), `letters` (→ page.styleLetters), `target` (→ page.styleTarget)
+ * or `tajweed` (→ page.styleTajweed); `hide` → page.hide(selector). A `tajweed` rule colours the page as a scheme does:
+ * `classIndex` is one class of the scheme, left out for every class, and `color` replaces the scheme's colours, left
+ * out for each class's own. Its `layer` defaults to `LAYER.THEME`; the other rules' to `LAYER.BASE`. Its colours take
+ * letters, so it selects nothing until the page has its letter layer (`lettersUri`). A rule that names a freed scheme adds nothing.
+ */
+export interface StyleRule {
+  id: string; selector?: Selector; letters?: LetterQuery; target?: Target; tajweed?: QvpTajweed | number; classIndex?: number;
+  color?: Color; ms?: number; layer?: number; hide?: boolean;
+}
 /** Colours by mark family, and by mark name in `marks`. A colour left out keeps what the page has. */
 export interface Theme { ink?: Color; diacritics?: Color; dots?: Color; waqf?: Color; sifr?: Color; ayahMark?: Color; numeral?: Color; headers?: Color; marks?: Record<string, Color>; ms?: number }
 /** `from` masks every word from that index to the end of the page instead of `target`. */
@@ -253,6 +262,19 @@ export interface DressInfo {
 }
 /** The `dress` prop: a spec plus the ornament set it names. */
 export interface Dress extends DressSpec { ornaments: QvpOrnaments | number }
+
+// ── tajweed: a printed mushaf's colour scheme ──
+/** A label in each language the scheme has, by language code ('ar', 'en', ...). */
+export type TajweedLabel = Record<string, string>;
+/** One class of a scheme, as its header gives it, with its `index` and the colour the engine reads (`rgba`, 0xRRGGBBAA). */
+export interface TajweedClass { index: number; id: string; label: TajweedLabel; color: string; priority: number; rgba: number }
+/** One entry of the printed legend: one colour, and the indexes of the classes it stands for. */
+export interface TajweedLegendEntry { label: TajweedLabel; color: string; classes: number[] }
+/** The header of a scheme file. `classes` and `legend` are as the file has them; `QvpTajweed.classes` adds the index and the colour. */
+export interface TajweedHeader {
+  format: string; scheme: string; name: TajweedLabel; /** For a button or a list; absent before schemes 0.3. */ shortName?: TajweedLabel; riwayah: string; corpusVersion: string; printed: unknown;
+  edition: { id: string; sha256: string } | null; classes: Omit<TajweedClass, 'index' | 'rgba'>[]; legend: TajweedLegendEntry[]; missing: unknown;
+}
 
 // ── the view ─────────────────────────────────────────────────────────────────────────────────
 /** How the words are broken onto rows. */
@@ -352,7 +374,8 @@ export const QvpPageView = forwardRef<QvpPageViewHandle, QvpPageViewProps>(funct
   const tag = () => findNodeHandle(native.current) ?? -1;
   useImperativeHandle(ref, () => ({ tag, ...bindPage(tag) }), []);
   const nTheme = useMemo(() => (theme ? normColors(theme) : null), [theme]);
-  const nStyles = useMemo(() => (styles ? normColors(styles) : []), [styles]);
+  // a tajweed rule names its scheme by the native id
+  const nStyles = useMemo(() => (styles ? normColors(styles.map(r => (r.tajweed == null ? r : { ...r, tajweed: tajweedId(r.tajweed) }))) : []), [styles]);
   const nHighlights = useMemo(() => (highlights ? normColors(highlights) : []), [highlights]);
   const nMask = useMemo(() => (mask ? normColors(mask) : null), [mask]);
   const nReveal = useMemo(() => (reveal ? normColors(reveal) : null), [reveal]);
@@ -615,6 +638,9 @@ export const Qvp = {
   hitTestLetter: (tag: number, x: number, y: number, opts?: HitOptions): Promise<LetterHit | null> => M.hitTestLetter(tag, x, y, opts ?? null),
   /** The same for a point in view dp (points on iOS), as `hitTestView` takes it. */
   hitTestLetterView: (tag: number, x: number, y: number, opts?: HitOptions): Promise<LetterHit | null> => M.hitTestLetterView(tag, x, y, opts ?? null),
+  /** The class of a tajweed scheme that colours `qpc` character `at` of word `word`, as an index of `classes`, or null.
+   * With `hitTestLetterView`: the class of the letter under a finger (`hit.word`, `hit.at`). */
+  tajweedClassAt: (tag: number, tajweed: QvpTajweed | number, word: number, at: number): Promise<number | null> => M.tajweedClassAt(tag, tajweedId(tajweed), word, at),
 
   // engine-wide
   strip: (s: string): Promise<string> => M.arabic('strip', s),
@@ -659,6 +685,18 @@ export const Qvp = {
   ornamentList: (id: number): Promise<Ornament[]> => M.ornamentList(id),
   /** The index of the ornament of `kind` in `style`, or -1. */
   ornamentFind: (id: number, kind: OrnamentKind, style: string): Promise<number> => M.ornamentFind(id, kind, style),
+
+  // tajweed schemes (draws/<scheme>.qtd of @quran.ws/tajweed-schemes)
+  /** Load a scheme (.qtd) from `uri`; resolves to its handle. `QvpTajweed.load` wraps it. */
+  loadTajweed: (uri: string): Promise<number> => M.loadTajweed(uri),
+  /** Free the scheme behind handle `id`. */
+  freeTajweed: (id: number): Promise<void> => M.freeTajweed(id),
+  /** The scheme's header as the JSON the engine gives; `QvpTajweed.load` parses it. */
+  tajweedHeader: (id: number): Promise<string> => M.tajweedHeader(id),
+  /** How many colour classes the scheme has. */
+  tajweedClassCount: (id: number): Promise<number> => M.tajweedClassCount(id),
+  /** The colour of class `index`, 0xRRGGBBAA; 0 when the scheme has no such class. */
+  tajweedClassColor: (id: number, index: number): Promise<number> => M.tajweedClassColor(id, index),
 };
 
 /** Cross-page lookup (atlas.qva). `const atlas = await QvpAtlas.load('asset://pages/atlas.qva')`. */
@@ -740,6 +778,45 @@ export class QvpOrnaments {
   }
 }
 const ornamentsId = (set: QvpOrnaments | number) => (typeof set === 'number' ? set : set.id);
+
+/**
+ * A tajweed colour scheme: the classes of one printed tajweed mushaf, with their labels and colours. It holds no
+ * Quranic text, and one scheme serves every page. Optional: load one only to colour tajweed.
+ * `const tajweed = await QvpTajweed.load('asset://pages/dar-al-maarifa.qtd')`, then a `styles` rule `{ id, tajweed }`.
+ */
+export class QvpTajweed {
+  private constructor(public readonly id: number, public readonly headerJson: string, public readonly header: TajweedHeader,
+                      public readonly classCount: number, public readonly classes: TajweedClass[]) {}
+  private freed = false;
+  /** Load a scheme from a URI (the same schemes as `pageUri`; `base64:…` for bytes in hand). */
+  static async load(uri: string): Promise<QvpTajweed> {
+    const id = await Qvp.loadTajweed(uri);
+    try {
+      const [json, count] = await Promise.all([Qvp.tajweedHeader(id), Qvp.tajweedClassCount(id)]);
+      const header = JSON.parse(json) as TajweedHeader;
+      if (!header || !Array.isArray(header.classes)) throw new Error('@quran.ws/qvp-react-native: the tajweed header has no classes');
+      const colors = await Promise.all(Array.from({ length: count }, (_, i) => Qvp.tajweedClassColor(id, i)));
+      const classes = colors.map((rgba, index) => ({ ...header.classes[index], index, rgba }));
+      return new QvpTajweed(id, json, header, count, classes);
+    } catch (e) {
+      // nobody holds the id yet, so nobody else could free it
+      await Qvp.freeTajweed(id).catch(() => {});
+      throw e;
+    }
+  }
+  /** The scheme's id, such as 'dar-al-maarifa'. */
+  get scheme(): string { return this.header.scheme; }
+  /** The printed legend: one entry a colour, with the classes it stands for. */
+  get legend(): TajweedLegendEntry[] { return this.header.legend ?? []; }
+  /** The colour of class `index` as the engine reads it, 0xRRGGBBAA; 0 when the scheme has no such class. Rejects once freed. */
+  async classColor(index: number): Promise<number> {
+    if (this.freed) throw new Error('QvpTajweed was freed');
+    return Qvp.tajweedClassColor(this.id, index);
+  }
+  /** Free the native scheme. A second call does nothing. A page keeps the colours it has; `header` and `classes` stay readable. */
+  async free(): Promise<void> { if (this.freed) return; this.freed = true; await Qvp.freeTajweed(this.id); }
+}
+const tajweedId = (t: QvpTajweed | number) => (typeof t === 'number' ? t : t.id);
 /** A spec as the native side reads it: ornaments as indices or style names, colours as '#rrggbbaa'. */
 function dressSpec(spec: DressSpec): object {
   const ref = (v: OrnamentRef | undefined) => (v == null ? null : typeof v === 'object' ? v.index : v);
@@ -760,7 +837,7 @@ function dressSpec(spec: DressSpec): object {
 }
 
 type Tail<F> = F extends (tag: number, ...rest: infer R) => infer Ret ? (...rest: R) => Ret : never;
-const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordForm', 'hasForm', 'attachWords', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressClamp', 'dressView', 'dressInfo', 'dressRevision', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView'] as const;
+const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordForm', 'hasForm', 'attachWords', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressClamp', 'dressView', 'dressInfo', 'dressRevision', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
 type PageMethod = (typeof pageMethods)[number];
 /** The page-bound part of `Qvp`, with the tag already bound. */
 export type PageApi = { [K in PageMethod]: Tail<(typeof Qvp)[K]> };

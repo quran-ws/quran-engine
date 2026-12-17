@@ -9,7 +9,7 @@ The page looks as it does in print, and the app can act on every word, letter an
 
 <a href="https://engine.quran.ws/?lang=en"><img alt="Open the live demo" src="https://img.shields.io/badge/Open_the_live_demo_%E2%86%92-D4A94E?style=for-the-badge&labelColor=102F29" height="54"></a>
 
-<a href="https://engine.quran.ws/?lang=en"><img src=".github/showcase.png" alt="The live demo: a mushaf page with tajwid colours on each letter" width="820"></a>
+<a href="https://engine.quran.ws/?lang=en"><img src=".github/showcase.png" alt="The live demo: a mushaf page with tajweed colours on each letter" width="820"></a>
 
 [العرض بالعربية](https://engine.quran.ws/) · [npm](https://www.npmjs.com/package/@quran.ws/engine)
 
@@ -21,7 +21,7 @@ The page looks as it does in print, and the app can act on every word, letter an
 
 | | |
 |---|---|
-| **Tajwid colours** | Colour each ruling on its own letter. |
+| **Tajweed colours** | Colour each ruling on its own letter. |
 | **Recitation** | Highlight the word, or the letter, that the reciter says. |
 | **Memorisation** | Hide ayahs and show them word by word, by touch or by voice. |
 | **Reading** | Zoom, reflow the lines for a small screen, and change paper and ink. |

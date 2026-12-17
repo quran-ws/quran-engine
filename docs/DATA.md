@@ -230,6 +230,11 @@ that naming) and is never rewritten; a correction is a new version.
   `https://cdn.quran.ws/qvp/<version>/surah-names/qvp/NNN.qvp` (or the matching SVG,
   combined asset or font), immutable per version, with a
   `manifest.json` of digests (`docs/CDN.md`).
+- The tajweed schemes are separate from the page data: one `.qtd` file per printed mushaf,
+  released by quran-ws/quran-tajweed as the npm package `@quran.ws/tajweed-schemes` and
+  mirrored to `https://cdn.quran.ws/tajweed/<version>/` (`docs/CDN.md`). They key on the
+  `qpc` text of the words sidecars, so one scheme serves every page. `scripts/sync-tajweed.sh`
+  fetches them into `dist/tajweed/`.
 - `scripts/sync-test-data.sh` fetches the release into `dist/pages/` for development and
   tests; `scripts/sync-example-data.sh` copies the 29-page example set into an example app.
 

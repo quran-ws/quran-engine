@@ -22,6 +22,15 @@ individual QVP or SVG titles, either combined sheet, or the WOFF2 font without l
 full page. The atlas supplies aggregate lookup and search metadata. A service worker can prefetch a juz from the manifest. Nothing needs the
 whole data set up front.
 
+The tajweed schemes (`docs/API.md`, "Tajweed") are served the same way, one file per printed
+mushaf. An app fetches only the scheme it offers:
+
+```
+https://cdn.quran.ws/tajweed/<version>/manifest.json
+https://cdn.quran.ws/tajweed/<version>/dar-al-maarifa.qtd
+https://cdn.quran.ws/tajweed/latest.json
+```
+
 A data release serves letter layers (`NNN.qvl`, `docs/DATA.md`) only when its `VERSION.json`
 and its manifest list them. `data-v0.6.0` is the first that does: `qvp/v0.6.0/042.qvl` is the
 layer of `qvp/v0.6.0/042.qvp`. The layers are single objects and are not in the bundle.
@@ -43,6 +52,9 @@ cdn.quran.ws/
 │   └── elements/           element SVG and index, from quran-svg-elements
 │       ├── v0.4.0/
 │       └── latest.json
+├── tajweed/                tajweed schemes (.qtd), from quran-tajweed's npm releases
+│   ├── v0.3.0/
+│   └── latest.json
 └── engine/
     ├── wasm/v0.2.1/        qvp_ffi.wasm
     ├── apple/v0.2.1/       QvpEngine.xcframework.zip and its checksum
@@ -106,59 +118,19 @@ scripts/publish-cdn.sh v0.2.0 --from-release --stage-only  # stage, upload nothi
 `.github/workflows/publish-cdn.yml` runs the first form when a release is published, then
 checks a page against its manifest digest before the run is allowed to pass.
 
-`scripts/cdn-put.sh` holds what every publisher needs: the signed upload, the content types,
+`scripts/cdn-put.sh` holds what every publisher needs: the upload, the content types,
 the cache headers, the already-published guard and the `latest.json` update. It is sourced,
 not run.
 
-### Publishing from another repository
+The tajweed schemes are released in quran-ws/quran-tajweed as the npm package
+`@quran.ws/tajweed-schemes`. `scripts/publish-cdn-tajweed.sh <version>` takes one release from
+npm, checks its integrity, and publishes its schemes to `tajweed/v<version>/` with a manifest
+that gives each file's size, sha256, scheme id, title, short name and riwayah. The folder takes the
+package's version. `.github/workflows/publish-cdn-tajweed.yml` looks for a new release once a
+day and can be run by hand.
 
-Each repository publishes its own folder. To add one:
-
-1. Create a `cdn` environment in the repository and give it the three R2 secrets.
-2. Copy `scripts/cdn-put.sh` into the repository. It is small and has no dependencies beyond
-   curl and jq, which is why each repository carries a copy instead of calling a shared
-   action.
-3. Write a publisher that stages the files, writes a `manifest.json` listing each file with
-   its size and sha256, then calls `cdn_guard`, `cdn_put` and `cdn_latest`.
-4. Trigger it from `release: [published]`, and check one file against its manifest digest
-   over HTTPS before the run passes.
-
-| repository | folder |
-|---|---|
-| quran-engine | `qvp/`, `engine/wasm/`, `engine/apple/`, `engine/android/` |
-| quran-svg | `svg/pages/` |
-| quran-svg-elements | `svg/elements/` |
-
-## Infrastructure
-
-Cloudflare R2 bucket `cdn-quran-ws`, with `cdn.quran.ws` as its custom domain. Serving this
-data needs control of compression and cache headers, and every immutable data version needs
-room to grow.
-
-Zone settings these URLs depend on, all on `quran.ws`:
-
-| setting | value | why |
-|---|---|---|
-| Compression Rule `cdn` | host, excluding `.tar.br` → zstd, brotli, gzip | Cloudflare does not compress `application/octet-stream` by default. The bundle is excluded because it is already brotli-11; re-encoding it at the edge spends CPU and makes it bigger. |
-| Cache Rule `cdn` | same match → eligible for cache, edge and browser TTL respect origin | the objects carry `immutable`; this stops a zone-wide rule overriding them |
-| Tiered Cache | Smart topology | POPs fill from a regional parent instead of each hitting R2 |
-| HTTP/3, 0-RTT | on | a reader fetches many small files at once, and returns often |
-| WAF skip rule for this hostname | bot checks, browser integrity, hotlink protection, security level, rate limiting | these challenge or block non-browser clients. Without the skip, `URLSession`, OkHttp and Dart break while a browser keeps working, and a service worker prefetching a juz looks like abuse. |
-| CORS policy on the bucket | `*`, `GET`/`HEAD`, `Range` | R2 sends no CORS headers otherwise, which is the reason this CDN exists |
-
-Two rules remain on the old hostname. A Redirect Rule sends `qvp.quran.ws/<path>` to
-`https://cdn.quran.ws/qvp/<path>` with a 301, preserving the query string. The WAF skip rule
-stays with it: the firewall phase runs before the redirect phase, so a challenged client
-never reaches the 301, and `URLSession`, OkHttp and Dart would break on the old URLs while a
-browser kept working. The compression and cache rules for that hostname were removed, since
-it no longer serves a body.
-
-The credentials are an R2 API token scoped to **Object Read & Write on this bucket only**,
-held as secrets on the `cdn` GitHub environment (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
-`R2_SECRET_ACCESS_KEY`) rather than as repository secrets, so only an approved,
-tag-triggered run can read them. The three publishing repositories share one token. The
-token does not restrict which folder a run may write, so that discipline lives in the
-publishers.
+The other repositories of the stack publish their own folders the same way, each from its
+own release.
 
 The upstream rights notice travels with the data: `README.md` and `VERSION.json` are
 published alongside the pages at every version prefix.

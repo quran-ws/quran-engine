@@ -265,14 +265,19 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
         for ((id, e) in want) {
             val old = styleHandles[id]
             if (old != null && old.entry == e) continue
-            val sameShape = old != null && old.entry["selector"] == e["selector"] && old.entry["letters"] == e["letters"] && old.entry["target"] == e["target"] &&
-                old.entry["layer"] == e["layer"] && old.entry["hide"] == e["hide"] && e["hide"] != true
+            val tajweed = e["tajweed"] != null
+            // A tajweed rule with no colour has each class's own, which a recolour cannot give back: it is added again.
+            val sameShape = old != null && !tajweed && old.entry["tajweed"] == null && old.entry["selector"] == e["selector"] && old.entry["letters"] == e["letters"] &&
+                old.entry["target"] == e["target"] && old.entry["layer"] == e["layer"] && old.entry["hide"] == e["hide"] && e["hide"] != true
             if (sameShape) { p.recolorStyle(old!!.handle, Marshal.color(e["color"], 0), (e["ms"] as? Number)?.toInt() ?: 0); styleHandles[id] = Rule(old.handle, e); continue }
             if (old != null) p.removeStyle(old.handle)
             val ms = (e["ms"] as? Number)?.toInt() ?: 0
-            val layer = (e["layer"] as? Number)?.toInt() ?: QvpLayer.BASE
+            val layer = (e["layer"] as? Number)?.toInt() ?: if (tajweed) QvpLayer.THEME else QvpLayer.BASE
             val color = Marshal.color(e["color"], 0)
             val h = when {
+                // a scheme that is freed, or that the module never loaded, adds no rule, as a bad selector does
+                tajweed -> QvpTajweedSchemes.get((e["tajweed"] as? Number)?.toInt())?.let {
+                    p.styleTajweed(it, (e["classIndex"] as? Number)?.toInt(), if (color == 0) null else color, ms, layer) } ?: 0
                 e["hide"] == true -> Marshal.selector(e["selector"])?.let { p.hide(it) } ?: 0
                 e["selector"] != null -> Marshal.selector(e["selector"])?.let { p.style(it, color, ms, layer) } ?: 0
                 // a query whose text is not one character adds no rule, as a bad selector does

@@ -21,6 +21,8 @@ final class DemoModel: ObservableObject {
     private(set) var atlas: QvpAtlas?
     /// The ornament set beside the pages (ornaments.qvo), when the sync script found one.
     private(set) var ornaments: QvpOrnaments?
+    /// The one tajweed scheme the app ships (dar-al-maarifa.qtd), when the sync script found it.
+    private(set) var tajweedScheme: QvpTajweed?
 
     @Published var pageNo = 1
     @Published var pageField = "1"
@@ -33,7 +35,7 @@ final class DemoModel: ObservableObject {
     @Published var hlModeIdx = 0 { didSet { if hlModeIdx != oldValue, selWordIdx >= 0 { let i = selWordIdx; selWordIdx = -1; selectWord(i) } } }
     @Published var hlMs: Double = 250
     @Published var playing = false { didSet { if playing != oldValue { playing ? startPlay() : stopPlay() } } }
-    @Published var markColours = false { didSet { if markColours != oldValue { toggleTajwid(markColours) } } }
+    @Published var markColours = false { didSet { if markColours != oldValue { toggleTajweed(markColours) } } }
     @Published var hideMarks = false { didSet { if hideMarks != oldValue { toggleHideMarks(hideMarks) } } }
     @Published var goldAyahMarks = false { didSet { if goldAyahMarks != oldValue { toggleAyahMarks(goldAyahMarks) } } }
     @Published var theme = "light" { didSet { if theme != oldValue { applyTheme() } } }
@@ -95,10 +97,19 @@ final class DemoModel: ObservableObject {
     /// A tap goes to the letter hit test, not to the word hit test.
     private var letterTapsOn: Bool { lettersOn && letterTarget != 0 }
 
+    // ── tajweed: a printed mushaf's colours on the letters. The engine picks the letters and
+    // their colours; the example only says which legend entries are on. ──
+    /// On by default when the scheme is bundled. The colours need the page's letter layer.
+    @Published var tajweedOn = false { didSet { if tajweedOn != oldValue { applyTajweed() } } }
+    /// One switch per entry of the scheme's legend.
+    @Published var tajweedLegendOn: [Bool] = [] { didSet { if tajweedLegendOn != oldValue { applyTajweed() } } }
+    /// The handles of the tajweed rules on this page.
+    private var tajweedHandles: [Int] = []
+
     private var loadMs = 0.0, pageBytes = 0
     private var selWordIdx = -1, selAyah: (Int, Int)?
     private var hlSel = 0, hlAyah = 0, hlSearch = 0, hlPlay = 0
-    private var tajwid = 0, hideMarksH = 0, ayahMarksH = 0
+    private var tajweed = 0, hideMarksH = 0, ayahMarksH = 0
     private var playIdx = 0
     private var playTimer: Timer?, hudTimer: Timer?, toastTimer: Timer?
     private var hlMode: HighlightMode { [.both, .band, .ink][hlModeIdx] }
@@ -108,6 +119,9 @@ final class DemoModel: ObservableObject {
     init() {
         if let u = Bundle.main.url(forResource: "atlas", withExtension: "qva", subdirectory: "pages"), let d = try? Data(contentsOf: u) { atlas = try? QvpAtlas(bytes: d) }
         if let u = Bundle.main.url(forResource: "ornaments", withExtension: "qvo", subdirectory: "pages") { ornaments = try? QvpOrnaments(path: u.path) }
+        // the scheme is optional: with none the Tajweed control is disabled
+        if let u = Bundle.main.url(forResource: "dar-al-maarifa", withExtension: "qtd", subdirectory: "pages") { tajweedScheme = try? QvpTajweed(path: u.path) }
+        if let t = tajweedScheme { tajweedLegendOn = Array(repeating: true, count: t.legend.count); tajweedOn = true }
         view.padTop = 12; view.padBottom = 12; view.padSide = 8; view.fillHeight = true
         view.onSwipe = { [weak self] dir in self?.flip(dir) }   // mushaf order: finger right → next page
         view.isAccessibilityElement = true; view.accessibilityIdentifier = "qvpPage"; view.accessibilityLabel = "mushaf page"
@@ -115,6 +129,7 @@ final class DemoModel: ObservableObject {
         view.onWordTap = { [weak self] w, _ in if self?.letterTapsOn == false { self?.selectWord(w.index) } }
         view.onDecorationTap = { [weak self] d, _ in if d.ayah != 0, self?.letterTapsOn == false { self?.selectAyah(d.surah, d.ayah) } }
         view.onEmptyTap = { [weak self] in if self?.letterTapsOn == false { self?.selectWord(-1) } }
+        view.onLongPressAt = { [weak self] pt, _ in self?.showTajweedClass(at: pt) }
         let tapper = LetterTapper { [weak self] pt in self?.tapLetter(pt) }
         tapper.attach(to: view)
         letterTapper = tapper
@@ -128,7 +143,8 @@ final class DemoModel: ObservableObject {
     /// `-qvpPinch 0|1|2` picks steps / free / magnify; `-qvpZoom 2` opens at that zoom step;
     /// `-qvpScroll 900` scrolls that many points down a reflowed page; `-qvpTurns 6` turns
     /// that many pages forward, to check what a page turn keeps. `-qvpLetters 1|2` makes a tap
-    /// take a letter or a mark, when the page has a letter layer.
+    /// take a letter or a mark, when the page has a letter layer. `-qvpTajweed 0` starts with the
+    /// tajweed colours off.
     private func applyLaunchArguments() {
         let d = UserDefaults.standard
         if let t = d.string(forKey: "qvpTheme"), Self.themes[t] != nil { theme = t }
@@ -138,6 +154,7 @@ final class DemoModel: ObservableObject {
         if let a = d.string(forKey: "qvpAyah") { let g = a.split(separator: ":").compactMap { Int($0) }; if g.count == 2 { selectAyah(g[0], g[1]) } }
         if let w = d.string(forKey: "qvpWord").flatMap(Int.init) { selectWord(w) }
         if d.bool(forKey: "qvpMarks") { markColours = true }
+        if d.object(forKey: "qvpTajweed") != nil { tajweedOn = d.bool(forKey: "qvpTajweed") && tajweedScheme != nil }
         if d.bool(forKey: "qvpGold") { goldAyahMarks = true }
         if d.bool(forKey: "qvpMask") { maskModeIdx = 1; maskAyah() }
         if d.object(forKey: "qvpFill") != nil { fillHeight = d.bool(forKey: "qvpFill") }
@@ -199,10 +216,13 @@ final class DemoModel: ObservableObject {
         stopPlay(); playing = false; page?.close(); page = p; pageNo = target
         pageField = "\(target)"
         selWordIdx = -1; selAyah = nil; hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0
-        tajwid = 0; hideMarksH = 0; ayahMarksH = 0; markColours = false; hideMarks = false; goldAyahMarks = false; revealOn = false
+        tajweed = 0; hideMarksH = 0; ayahMarksH = 0; markColours = false; hideMarks = false; goldAyahMarks = false; revealOn = false
         letterRules = []; lettersOn = hasLetters; letterInfo = hasLetters ? "" : Self.noLetterLayer
         if !hasLetters { letterTarget = 0 }
         p.setDefaultColor(themeSpec.ink)
+        // the rules belong to the page that closed: colour the new one
+        tajweedHandles = []
+        applyTajweed(p)
         view.page = p
         applyDress()
         announce(); showMeta(); showTitle(); runSearch(); hud()
@@ -294,10 +314,10 @@ final class DemoModel: ObservableObject {
     }
 
     // ── styling ──
-    private func toggleTajwid(_ on: Bool) {
+    private func toggleTajweed(_ on: Bool) {
         guard let p = page else { return }
-        if tajwid != 0 { p.removeStyle(tajwid); tajwid = 0 }
-        if on { tajwid = p.theme(QvpTheme(diacritics: 0x1a73e8ff, dots: 0xc62828ff, waqf: 0x0a7d32ff, sifr: 0xef6c00ff, transitionMs: 200)) }
+        if tajweed != 0 { p.removeStyle(tajweed); tajweed = 0 }
+        if on { tajweed = p.theme(QvpTheme(diacritics: 0x1a73e8ff, dots: 0xc62828ff, waqf: 0x0a7d32ff, sifr: 0xef6c00ff, transitionMs: 200)) }
         view.setNeedsDisplay()
     }
     private func toggleHideMarks(_ on: Bool) {
@@ -319,7 +339,8 @@ final class DemoModel: ObservableObject {
     func clearAll() {
         guard let p = page else { return }
         p.clearStyles(); p.clearHighlights(); p.unmask(); p.revealStop()
-        hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; tajwid = 0; hideMarksH = 0; ayahMarksH = 0; selWordIdx = -1; selAyah = nil; letterRules = []
+        hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; tajweed = 0; hideMarksH = 0; ayahMarksH = 0; selWordIdx = -1; selAyah = nil; letterRules = []
+        tajweedHandles = []; tajweedOn = false
         markColours = false; hideMarks = false; goldAyahMarks = false; revealOn = false; playing = false
         searchField = ""; stopPlay(); announce(); view.setNeedsDisplay()
     }
@@ -339,6 +360,7 @@ final class DemoModel: ObservableObject {
         var info = "\(l.text) " + String(format: "U+%04X", l.codePoint) + " · \(p.wordKey(h.word)) · letter \(l.index) · at \(l.at) · marks \(l.nMarks)"
         if onMark { info += " · \(h.markName)" }
         letterInfo = info + (h.isExact ? " · exact" : " · near")
+        if tajweedOn, let t = tajweedScheme, let c = p.tajweedClassAt(t, word: h.word, at: h.at) { letterInfo += " · " + tajweedLabel(t, c) }
 
         let rgba = Self.letterColors[letterColorIdx]
         var rule = 0
@@ -363,6 +385,44 @@ final class DemoModel: ObservableObject {
         for h in letterRules { p.removeStyle(h) }
         letterRules = []
         view.setNeedsDisplay()
+    }
+
+    // ── tajweed ──
+    /// The legend entries of the scheme, in the printed order. Empty with no scheme.
+    var tajweedLegend: [TajweedLegendEntry] { tajweedScheme?.legend ?? [] }
+    /// A label in Arabic, with the English after it when the scheme has one.
+    static func bilingual(_ label: [String: String]) -> String {
+        let ar = label["ar"] ?? "", en = label["en"] ?? ""
+        return ar.isEmpty ? en : en.isEmpty ? ar : "\(ar) — \(en)"
+    }
+    private func tajweedLabel(_ t: QvpTajweed, _ c: Int) -> String {
+        c < t.classes.count ? Self.bilingual(t.classes[c].label) : "class \(c)"
+    }
+    /// Take the page's tajweed rules off and add the ones the switches ask for: one handle for
+    /// every class when the whole legend is on, else one handle per class of each entry on.
+    private func applyTajweed(_ on: QvpPage? = nil) {
+        guard let p = on ?? page, p.isOpen else { return }
+        for h in tajweedHandles { p.removeStyle(h) }
+        tajweedHandles = []
+        if tajweedOn, let t = tajweedScheme {
+            if tajweedLegendOn.allSatisfy({ $0 }) {
+                tajweedHandles = [p.styleTajweed(t, transitionMs: 200)]
+            } else {
+                for (e, entryOn) in zip(t.legend, tajweedLegendOn) where entryOn {
+                    tajweedHandles += e.classes.map { p.styleTajweed(t, classIndex: $0, transitionMs: 200) }
+                }
+            }
+            tajweedHandles.removeAll { $0 == 0 }
+        }
+        if on == nil { view.setNeedsDisplay() }
+    }
+    /// A long press on the page: the tajweed class of the letter under the finger.
+    func showTajweedClass(at pt: CGPoint) {
+        guard tajweedOn, let t = tajweedScheme, let p = page, p.isOpen else { return }
+        guard lettersOn else { showToast(Self.noLetterLayer); return }
+        guard let h = view.letterAt(pt), h.word >= 0, h.at >= 0 else { showToast("No letter under the finger"); return }
+        if let c = p.tajweedClassAt(t, word: h.word, at: h.at) { showToast("\(p.wordKey(h.word)) · " + tajweedLabel(t, c)) }
+        else { showToast("\(p.wordKey(h.word)) · no tajweed class") }
     }
 
     // ── dress ──

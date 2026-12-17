@@ -233,6 +233,45 @@ await qvp.attachLetters('asset://pages/042.qvl');    // when you do not use the 
 - The native view keys its draw list on the engine's draw revision. A page with no layer
   draws as before.
 
+## Tajweed
+
+A tajweed scheme (`draws/<scheme>.qtd` of `@quran.ws/tajweed-schemes`) holds the colours of one
+printed tajweed mushaf: its classes, their labels and colours, and the printed legend. It holds
+no Quranic text. One scheme serves every page. The colours take letters, so a page needs its
+letter layer (`lettersUri`).
+
+```tsx
+const tajweed = await QvpTajweed.load('asset://pages/dar-al-maarifa.qtd');
+tajweed.header.name;                                 // {ar, en}
+tajweed.header.shortName;                            // {ar, en}, for a button or a list
+tajweed.classes;                                     // [{index, id, label: {ar, en}, color, priority, rgba}]
+tajweed.legend;                                      // [{label, color, classes: [class index]}]
+
+<QvpPageView
+  ref={qvp.ref}
+  pageUri="asset://pages/042.qvp"
+  lettersUri="asset://pages/042.qvl"
+  styles={[
+    { id: 'tajweed', tajweed },                                        // every class in its own colour
+    // or one rule a class: { id: `tajweed:${c}`, tajweed, classIndex: c }
+    // or another colour, for a dark theme: { id: 'q', tajweed, classIndex: 2, color: '#ff8a80' }
+  ]}
+/>
+
+const hit = await qvp.hitTestLetterView(x, y);
+const c = hit && hit.at >= 0 ? await qvp.tajweedClassAt(tajweed, hit.word, hit.at) : null;   // a class index, or null
+await tajweed.free();
+```
+
+- A rule with `tajweed` and no `color` gives each class the scheme's colour. Its `layer` is
+  `LAYER.THEME` when you leave it out; other rules take `LAYER.BASE`.
+- A change to a tajweed rule removes the rule and adds it again. Other rules are recoloured in place.
+- A rule that names a freed scheme adds nothing. A page keeps the colours it has when you free
+  the scheme.
+- The module forms take the scheme's id: `Qvp.loadTajweed(uri)`, `Qvp.tajweedHeader(id)` (the
+  JSON), `Qvp.tajweedClassCount(id)`, `Qvp.tajweedClassColor(id, index)` (0xRRGGBBAA, 0 when
+  there is no such class) and `Qvp.freeTajweed(id)`.
+
 ## The module
 
 Everything takes the view's react tag (`findNodeHandle`) — or use the bound forms:
@@ -315,6 +354,6 @@ ios/
   QvpRnBytes.swift      the bytes a URI names, and each word's record, built once per page
   QvpRnCodes.swift      QVP_TARGET_* and QVP_SELECTOR_* by name (scripts/gen-rn-enums.py writes it)
   vendor-qvpkit.sh      copies QvpKit's sources and the XCFramework's URL and checksum into ios/vendor (prepack)
-src/index.tsx                              typed API: <QvpPageView/>, <QvpPassageView/>, useQvp(), Qvp, QvpAtlas, QvpOrnaments, Sel, T, constants
+src/index.tsx                              typed API: <QvpPageView/>, <QvpPassageView/>, useQvp(), Qvp, QvpAtlas, QvpOrnaments, QvpTajweed, Sel, T, constants
 src/codes.ts                               the same codes for T and Sel (scripts/gen-rn-enums.py writes it)
 ```

@@ -267,6 +267,22 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
     @ReactMethod fun dressInfo(tag: Int, promise: Promise) = withPage(tag, promise) { _, p -> p.dressInfo()?.let { Marshal.dressInfo(it) } }
     @ReactMethod fun dressRevision(tag: Int, promise: Promise) = withPage(tag, promise) { _, p -> p.dressRevision() }
 
+    // ── tajweed ──
+    // A scheme is held here by id, like an ornament set, on the UI thread. The C calls behind each
+    // method: qvp_tajweed_load, qvp_tajweed_free, qvp_tajweed_header, qvp_tajweed_class_count,
+    // qvp_tajweed_class_color, then on the page qvp_tajweed_class_at. A `styles` entry with
+    // `tajweed` reaches qvp_style_add_tajweed through QvpRnPageView.
+    private fun withTajweed(id: Int, promise: Promise, block: (QvpTajweed) -> Any?) { ui(promise) { block(QvpTajweedSchemes.get(id) ?: throw IllegalStateException("no tajweed scheme $id")) } }
+    @ReactMethod fun loadTajweed(uri: String, promise: Promise) = ui(promise) { QvpTajweedSchemes.add(QvpTajweed(QvpRnBytes.read(ctx, uri))) }
+    @ReactMethod fun freeTajweed(id: Int, promise: Promise) = ui(promise) { QvpTajweedSchemes.free(id); null }
+    @ReactMethod fun tajweedHeader(id: Int, promise: Promise) = withTajweed(id, promise) { it.headerJson }
+    @ReactMethod fun tajweedClassCount(id: Int, promise: Promise) = withTajweed(id, promise) { it.classCount }
+    /** 0xRRGGBBAA as an unsigned number, as iOS sends it. */
+    @ReactMethod fun tajweedClassColor(id: Int, index: Int, promise: Promise) = withTajweed(id, promise) { (it.classColor(index).toLong() and 0xffffffffL).toDouble() }
+    /** In order with the letter calls: the classes read the letter layer. */
+    @ReactMethod fun tajweedClassAt(tag: Int, id: Int, word: Int, at: Int, promise: Promise) = inOrder(tag, promise) { _, p ->
+        p.tajweedClassAt(QvpTajweedSchemes.get(id) ?: throw IllegalStateException("no tajweed scheme $id"), word, at) }
+
     // ── names ──
     @ReactMethod fun markName(m: Int, promise: Promise) = off(promise) { QvpEngine.markName(m) }
     @ReactMethod fun markFromName(s: String, promise: Promise) = off(promise) { QvpEngine.markFromName(s) }
@@ -285,7 +301,7 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
         // The atlases belong to the query thread: free them there, after the queries already queued.
         runCatching { queries.execute { atlases.values.forEach { it.close() }; atlases.clear(); atlasByUri.clear() } }
         queries.shutdown()
-        QvpOrnamentSets.clear(); super.invalidate()
+        QvpOrnamentSets.clear(); QvpTajweedSchemes.clear(); super.invalidate()
     }
     companion object { const val NAME = "QvpModule" }
 }
@@ -299,4 +315,15 @@ object QvpOrnamentSets {
     fun get(id: Int?): QvpOrnaments? = id?.let { sets[it] }
     fun free(id: Int) { sets.remove(id)?.close() }
     fun clear() { sets.values.forEach { it.close() }; sets.clear() }
+}
+
+/** Tajweed schemes by id, shared by the module and the views: a `styles` entry names its scheme by this id.
+ * A page keeps the colours it has when its scheme is freed. */
+object QvpTajweedSchemes {
+    private val schemes = HashMap<Int, QvpTajweed>()
+    private var next = 1
+    fun add(t: QvpTajweed): Int { val id = next++; schemes[id] = t; return id }
+    fun get(id: Int?): QvpTajweed? = id?.let { schemes[it] }
+    fun free(id: Int) { schemes.remove(id)?.close() }
+    fun clear() { schemes.values.forEach { it.close() }; schemes.clear() }
 }

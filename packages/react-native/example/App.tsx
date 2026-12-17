@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  QvpPageView, QvpAtlas, QvpOrnaments, Qvp, useQvp, Sel, T, KIND, DECORATION, LAYER, LETTER_PART, DEFAULTS, rgba,
+  QvpPageView, QvpAtlas, QvpOrnaments, QvpTajweed, Qvp, useQvp, Sel, T, KIND, DECORATION, LAYER, LETTER_PART, DEFAULTS, rgba,
   type Dress, type LetterHit, type DressInfo, type Ornament, type OrnamentKind,
   type Word, type Deco, type Highlight, type StyleRule, type Theme, type Mask, type Reveal, type Match, type SelectionInfo, type PageInfo, type Stats, type HighlightMode, type Selector,
 } from '@quran.ws/qvp-react-native';
@@ -29,6 +29,10 @@ type TapTarget = 'word' | 'letter' | 'mark';
 const LETTER_COLORS = ['#c62828', '#1a73e8', '#0a7d32', '#ef6c00'];
 const NO_LETTERS = 'no letter layer for this page';
 const partColor = (rgbaValue: number) => '#' + (rgbaValue >>> 8).toString(16).padStart(6, '0');
+/** The one tajweed scheme the example bundles, beside the pages (`asset://pages/`). */
+const TAJWEED_URI = 'asset://pages/dar-al-maarifa.qtd';
+/** A scheme's label in English, else Arabic, else the fallback. */
+const say = (label: Record<string, string> | undefined, fallback = '') => label?.en || label?.ar || fallback;
 
 // ── tiny UI atoms ──
 const FgCtx = React.createContext('#444');
@@ -84,7 +88,7 @@ function Demo() {
   const [pathOn, setPathOn] = useState<Map<number, Selector>>(new Map());
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<Match[]>([]);
-  const [tajwid, setTajwid] = useState(false);
+  const [markColors, setMarkColors] = useState(false);
   const [hideMarks, setHideMarks] = useState(false);
   const [gold, setGold] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -119,6 +123,11 @@ function Demo() {
   const [letterRules, setLetterRules] = useState<StyleRule[]>([]);
   const [letterLine, setLetterLine] = useState(NO_LETTERS);
   const letterRuleNo = useRef(0);
+  // tajweed: the scheme, on by default when the example has it, the legend entries the reader turned off, and the last tap
+  const [tajweed, setTajweed] = useState<QvpTajweed | null>(null);
+  const [tajweedOn, setTajweedOn] = useState(true);
+  const [legendOff, setLegendOff] = useState<Set<number>>(new Set());
+  const [tajweedLine, setTajweedLine] = useState('');
   const shownPage = useRef(PAGES[0]);
   // The native view sends no point with a tap, so the example keeps the last touch point (view dp).
   const touchAt = useRef<{ x: number; y: number } | null>(null);
@@ -129,6 +138,12 @@ function Demo() {
   useEffect(() => { QvpAtlas.load('asset://pages/atlas.qva').then(setAtlas).catch(e => setNote('no atlas: ' + e.message)); }, []);
   // The ornament set sits beside the pages when the sync script found one; the demo works without it.
   useEffect(() => { QvpOrnaments.load('asset://pages/ornaments.qvo').then(setOrnaments).catch(() => setOrnaments(null)); }, []);
+  // The tajweed scheme sits beside the pages when the data was synced; the demo works without it.
+  useEffect(() => {
+    let live = true, held: QvpTajweed | null = null;
+    QvpTajweed.load(TAJWEED_URI).then(t => { held = t; if (live) setTajweed(t); else t.free(); }).catch(() => live && setTajweed(null));
+    return () => { live = false; held?.free(); };
+  }, []);
   useEffect(() => { const id = setInterval(() => qvp.stats().then(s => s && setStats(s)).catch(() => {}), 1000); return () => clearInterval(id); }, [qvp]);
   const flash = (s: string) => { setNote(s); setTimeout(() => setNote(''), 3000); };
 
@@ -185,6 +200,15 @@ function Demo() {
     }
     if (rule) { const r = rule; setLetterRules(prev => [...prev, { id: `letter:${++letterRuleNo.current}`, ...r, color: letterColor, ms: 200, layer: LAYER.TOP }]); }
   };
+  // ── tajweed: the engine finds the letter and its class; the example shows the class's label ──
+  const tajweedTap = async () => {
+    const pt = touchAt.current;
+    if (!tajweed || !tajweedOn || !hasLetters || !pt) return;
+    const hit: LetterHit | null = await qvp.hitTestLetterView(pt.x, pt.y).catch(() => null);
+    const c = hit && hit.at >= 0 ? await qvp.tajweedClassAt(tajweed, hit.word, hit.at).catch(() => null) : null;
+    const k = c === null ? null : tajweed.classes[c];
+    setTajweedLine(k ? `${say(k.label, k.id)}${k.label.ar && k.label.en ? ' · ' + k.label.ar : ''} · word ${hit!.word}, offset ${hit!.at}` : 'no Tajweed class on this letter');
+  };
   // In letter and mark mode a tap goes to the letter hit test, not to the word.
   const lettersTakeTap = hasLetters && tapTarget !== 'word';
 
@@ -197,7 +221,7 @@ function Demo() {
     t += '\nayahs: ' + keys.map(k => k.ayahKey).join(' ');
     setMeta(t);
     // The view attaches NNN.qvl before it reports the load. A missing or refused layer leaves none.
-    setLetterRules([]);
+    setLetterRules([]); setTajweedLine('');
     const letters = await qvp.hasLetters().catch(() => false);
     setHasLetters(letters); setLetterLine(letters ? 'tap a letter or a mark' : NO_LETTERS);
     if (!letters) setTapTarget('word');
@@ -241,10 +265,16 @@ function Demo() {
     if (hideMarks) out.push({ id: 'hide-marks', selector: Sel.kind(KIND.MARK), hide: true });
     if (gold) out.push({ id: 'ayahMarks', selector: Sel.decoration(DECORATION.AYAH_MARK), color: '#b8860b', ms: 300, layer: LAYER.THEME + 1 });
     for (const [i, selector] of pathOn) out.push({ id: `path:${i}`, selector, color: '#ef6c00', ms: 200, layer: LAYER.TOP });
+    // one rule a class, for each legend entry the reader left on
+    if (tajweed && tajweedOn) {
+      tajweed.legend.forEach((entry, i) => {
+        if (!legendOff.has(i)) for (const c of entry.classes) out.push({ id: `tajweed:${c}`, tajweed, classIndex: c, ms: 260 });
+      });
+    }
     out.push(...letterRules);
     return out;
-  }, [hideMarks, gold, pathOn, letterRules]);
-  const markTheme = useMemo<Theme | null>(() => (tajwid ? { diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', sifr: '#ef6c00', ms: 200 } : null), [tajwid]);
+  }, [hideMarks, gold, pathOn, letterRules, tajweed, tajweedOn, legendOff]);
+  const markTheme = useMemo<Theme | null>(() => (markColors ? { diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', sifr: '#ef6c00', ms: 200 } : null), [markColors]);
   const reveal = useMemo<Reveal | null>(() => (revealOn ? { lit: 2, grey: theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: th.ink, ms: 150, at: revealPosition } : null), [revealOn, revealPosition, theme, th.ink]);
   const dress = useMemo<Dress | null>(() => {
     if (!ornaments || (dressPick.ayahMark === null && dressPick.surahHeader === null && dressPick.pageFrame === null)) return null;
@@ -304,7 +334,7 @@ function Demo() {
     if (svg && box) flash(`SVG ${(svg.length / 1024).toFixed(0)} KB · box ${(box.x1 - box.x0).toFixed(0)}×${(box.y1 - box.y0).toFixed(0)} units · ayahMark ${box.ayahMarkDecoration >= 0 ? 'kept' : 'no'}`);
   };
   const clearAll = () => {
-    setTajwid(false); setHideMarks(false); setGold(false); setPlaying(false); setMask(null); setRevealOn(false); setRevealAt(-1);
+    setMarkColors(false); setHideMarks(false); setGold(false); setPlaying(false); setMask(null); setRevealOn(false); setRevealAt(-1);
     setQuery(''); setMatches([]); selectWord(null);
   };
   const leadingToFill = async () => {
@@ -353,7 +383,7 @@ function Demo() {
         onDressChanged={e => setDressInfo(e.info)}
         onPageLoad={onPageLoad}
         onTouchStart={e => (touchAt.current = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY })}
-        onWordTap={e => (lettersTakeTap ? letterTap() : selectWord(e.word))}
+        onWordTap={e => { tajweedTap(); if (lettersTakeTap) letterTap(); else selectWord(e.word); }}
         onDecorationTap={(e: { decoration: Deco }) => { if (lettersTakeTap) letterTap(); else if (e.decoration.ayah) selectAyah(e.decoration.surah, e.decoration.ayah); }}
         onEmptyTap={() => (lettersTakeTap ? letterTap() : selectWord(null))}
         onSelectionChanged={e => { setSelection(e); if (e.words.length > 1) { setSelWord(null); setSelAyah(null); setAyahInfo(null); } }}
@@ -394,7 +424,7 @@ function Demo() {
 
         <Section title="Styling (each toggle is one engine handle)" fg={th.fg} />
         <View style={st.row}>
-          <Btn label="Mark colours" on={tajwid} onPress={() => setTajwid(!tajwid)} />
+          <Btn label="Mark colours" on={markColors} onPress={() => setMarkColors(!markColors)} />
           <Btn label="Hide marks" on={hideMarks} onPress={() => setHideMarks(!hideMarks)} />
           <Btn label="Gold ayah marks" on={gold} onPress={() => setGold(!gold)} />
         </View>
@@ -403,6 +433,25 @@ function Demo() {
           {(Object.keys(THEMES) as ThemeName[]).map(t => <Btn key={t} small label={t} on={theme === t} onPress={() => setTheme(t)} />)}
           <Btn label="Clear all" onPress={clearAll} />
         </View>
+
+        <Section title="Tajweed" fg={th.fg} />
+        {tajweed ? (<>
+          <View style={st.row}>
+            <Btn label="Tajweed" on={tajweedOn} onPress={() => setTajweedOn(!tajweedOn)} />
+            <Text style={[st.small, { color: th.fg }]}>{say(tajweed.header.name, tajweed.scheme)}</Text>
+          </View>
+          <View style={st.row}>
+            {tajweed.legend.map((entry, i) => (
+              <Pressable key={i} accessibilityLabel={`Tajweed legend ${say(entry.label, String(i))}`} disabled={!tajweedOn}
+                onPress={() => setLegendOff(prev => { const next = new Set(prev); if (next.has(i)) next.delete(i); else next.add(i); return next; })}
+                style={[st.well, (!tajweedOn || legendOff.has(i)) && { opacity: 0.35 }]}>
+                <View style={[st.wellSwatch, { backgroundColor: entry.color, borderColor: th.line }]} />
+                <Text style={[st.small, { color: th.fg }]}>{say(entry.label)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={[st.small, { color: th.fg, opacity: 0.8 }]}>{!hasLetters ? 'the colours need the page letter layer' : tajweedLine || 'tap a letter to see its class'}</Text>
+        </>) : <Text style={[st.small, { color: th.fg, opacity: 0.8 }]}>no Tajweed scheme (put dar-al-maarifa.qtd beside the pages)</Text>}
 
         <Section title="Letters" fg={th.fg} />
         <View style={st.row}>
