@@ -22,7 +22,8 @@ All notable changes to the engine and its packages. The format follows
 - Tajweed colours: a page takes the colours of a printed tajweed mushaf. A scheme file
   (`QTD1`, `docs/FORMAT.md`) is published per mushaf in `@quran.ws/tajweed-schemes`:
   Dar al-Maʿrifa (the default in the examples), its memorisation edition, two Indo-Pak
-  prints and Quran.com. An app ships only the scheme it uses, or none.
+  prints (Lafz-e-Noor and the 16 Line Tajweed Quran) and Quran.com; each header gives the
+  scheme's `shortName` for a button or a list. An app ships only the scheme it uses, or none.
   `qvp_tajweed_load` reads one; `qvp_style_add_tajweed` colours a page with every class or
   one, under one handle; `qvp_tajweed_class_at` gives the class of a tapped character;
   `qvp_tajweed_header`, `qvp_tajweed_class_count` and `qvp_tajweed_class_color` give the

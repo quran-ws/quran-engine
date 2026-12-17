@@ -272,7 +272,7 @@ export interface TajweedClass { index: number; id: string; label: TajweedLabel; 
 export interface TajweedLegendEntry { label: TajweedLabel; color: string; classes: number[] }
 /** The header of a scheme file. `classes` and `legend` are as the file has them; `QvpTajweed.classes` adds the index and the colour. */
 export interface TajweedHeader {
-  format: string; scheme: string; name: TajweedLabel; riwayah: string; corpusVersion: string; printed: unknown;
+  format: string; scheme: string; name: TajweedLabel; /** For a button or a list; absent before schemes 0.3. */ shortName?: TajweedLabel; riwayah: string; corpusVersion: string; printed: unknown;
   edition: { id: string; sha256: string } | null; classes: Omit<TajweedClass, 'index' | 'rgba'>[]; legend: TajweedLegendEntry[]; missing: unknown;
 }
 

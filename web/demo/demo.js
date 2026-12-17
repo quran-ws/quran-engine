@@ -277,7 +277,7 @@
   // quran-ws/quran-tajweed: which letters of which word each colour of the printed legend takes.
   // The build fetches the latest release (scripts/sync-tajweed.sh), so the page has its fixes.
   // The engine colours the letters; this scene picks the scheme and the legend entries.
-  const SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'indo-pak', 'indo-pak-16-line', 'qurancom'];
+  const SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'lafz-e-noor', 'tajweed-quran-16-line', 'qurancom'];
   scene('tajweed', async () => {
     const loaded = new Map();
     let tajweed = null, off = new Set(), handles = [], picked = 0;
@@ -337,7 +337,8 @@
     for (const id of have) {
       const c = el('button', 'chip'); c.dataset.scheme = id;
       c.onclick = () => use(id).catch(e => card('tjCard', '', tr('تعذّر تحميل هذا القسم: ') + e.message));
-      c.textContent = { 'dar-al-maarifa': tr('دار المعرفة'), 'dar-al-maarifa-tahfeez': tr('دار المعرفة: التحفيظ'), 'indo-pak': tr('الهندي الباكستاني'), 'indo-pak-16-line': tr('ستة عشر سطرًا'), qurancom: 'Quran.com' }[id];
+      // each scheme's shortName, so the chips have names before any file is fetched
+      c.textContent = { 'dar-al-maarifa': tr('دار المعرفة'), 'dar-al-maarifa-tahfeez': tr('دار المعرفة: التجويد والتحفيظ'), 'lafz-e-noor': tr('لفظ نور، ١٣ سطرًا'), 'tajweed-quran-16-line': tr('مصحف التجويد، ١٦ سطرًا'), qurancom: 'Quran.com' }[id];
       $('tjSchemes').append(c);
     }
     $('tjAll').onclick = () => { off.clear(); paint(); };

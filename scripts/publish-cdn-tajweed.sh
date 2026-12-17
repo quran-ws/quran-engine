@@ -7,16 +7,16 @@
 # This script takes one release from npm, checks its integrity (scripts/sync-tajweed.sh), and
 # puts its schemes under a folder named after the package version:
 #
-#   cdn.quran.ws/tajweed/v0.2.0/manifest.json
-#   cdn.quran.ws/tajweed/v0.2.0/dar-al-maarifa.qtd
+#   cdn.quran.ws/tajweed/v0.3.0/manifest.json
+#   cdn.quran.ws/tajweed/v0.3.0/dar-al-maarifa.qtd
 #   cdn.quran.ws/tajweed/latest.json
 #
 # A version folder is written once and served forever (scripts/cdn-put.sh). A scheme is a few
 # hundred KiB and an app takes one, so there is no bundle.
 #
-#   scripts/publish-cdn-tajweed.sh 0.2.0               # publish that release
+#   scripts/publish-cdn-tajweed.sh 0.3.0               # publish that release
 #   scripts/publish-cdn-tajweed.sh latest              # the newest release on npm
-#   scripts/publish-cdn-tajweed.sh 0.2.0 --stage-only  # write the manifest, upload nothing
+#   scripts/publish-cdn-tajweed.sh 0.3.0 --stage-only  # write the manifest, upload nothing
 #
 # Needs: curl (>= 7.75), jq, openssl, python3, sha256sum/shasum. Credentials: scripts/cdn-put.sh.
 set -euo pipefail
@@ -57,7 +57,7 @@ for p in sorted(paths):
     n = struct.unpack_from('<I', b, 12)[0]
     h = json.loads(b[16:16 + n].decode('utf-8'))
     files.append({'name': os.path.basename(p), 'bytes': len(b), 'sha256': hashlib.sha256(b).hexdigest(),
-                  'scheme': h['scheme'], 'title': h.get('name', {}), 'riwayah': h.get('riwayah'),
+                  'scheme': h['scheme'], 'title': h.get('name', {}), 'shortName': h.get('shortName'), 'riwayah': h.get('riwayah'),
                   'classes': len(h.get('classes', []))})
 print(json.dumps({
     'version': version, 'base': base, 'encoding': 'identity',

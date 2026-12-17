@@ -427,7 +427,7 @@
 
   // ── styling toggles (each is one engine handle) ──
   // ── tajweed: the colours of a printed mushaf, one scheme at a time; the letter layer is needed ──
-  const TAJWEED_SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'indo-pak', 'indo-pak-16-line', 'qurancom'];
+  const TAJWEED_SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'lafz-e-noor', 'tajweed-quran-16-line', 'qurancom'];
   const TJ = { scheme: null, id: '', off: new Set(), handles: [] };
   async function useTajweed(id) {
     const bytes = await src.tajweed(id);

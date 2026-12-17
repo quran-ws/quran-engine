@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetch the tajweed schemes into dist/tajweed/: one file a printed mushaf's colour scheme,
-# NNN.qtd (docs/API.md "Tajweed"), from the npm package @quran.ws/tajweed-schemes.
+# <scheme>.qtd (docs/API.md "Tajweed"), from the npm package @quran.ws/tajweed-schemes.
 #
 # The package is built from quran-ws/quran-tajweed. Each release carries the fixes of its
 # rules and schemes, so a build takes the latest release unless it names one. The files

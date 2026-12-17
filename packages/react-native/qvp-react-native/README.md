@@ -243,6 +243,7 @@ letter layer (`lettersUri`).
 ```tsx
 const tajweed = await QvpTajweed.load('asset://pages/dar-al-maarifa.qtd');
 tajweed.header.name;                                 // {ar, en}
+tajweed.header.shortName;                            // {ar, en}, for a button or a list
 tajweed.classes;                                     // [{index, id, label: {ar, en}, color, priority, rgba}]
 tajweed.legend;                                      // [{label, color, classes: [class index]}]
 

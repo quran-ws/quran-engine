@@ -125,7 +125,7 @@ not run.
 The tajweed schemes are released in quran-ws/quran-tajweed as the npm package
 `@quran.ws/tajweed-schemes`. `scripts/publish-cdn-tajweed.sh <version>` takes one release from
 npm, checks its integrity, and publishes its schemes to `tajweed/v<version>/` with a manifest
-that gives each file's size, sha256, scheme id, title and riwayah. The folder takes the
+that gives each file's size, sha256, scheme id, title, short name and riwayah. The folder takes the
 package's version. `.github/workflows/publish-cdn-tajweed.yml` looks for a new release once a
 day and can be run by hand.
 

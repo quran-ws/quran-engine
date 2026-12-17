@@ -1172,7 +1172,7 @@ ornaments do not cover printing, and `redistributable` does not say so.
 ## Tajweed (a printed mushaf's colours)
 
 A tajweed scheme colours the letters of a page as one printed tajweed mushaf does: Dar
-al-Maʿrifa, Indo-Pak or Quran.com, for example. `quran-ws/quran-tajweed` publishes one
+al-Maʿrifa, Lafz-e-Noor or Quran.com, for example. `quran-ws/quran-tajweed` publishes one
 file for each scheme in the npm package `@quran.ws/tajweed-schemes`, as
 `draws/<scheme>.qtd` (QTD1, `docs/FORMAT.md`). The same files are on the CDN, with a
 manifest that names each scheme: `https://cdn.quran.ws/tajweed/<version>/<scheme>.qtd`, and
@@ -1180,14 +1180,27 @@ manifest that names each scheme: `https://cdn.quran.ws/tajweed/<version>/<scheme
 package carries the fixes of its rules and schemes. A file says which characters of which
 word of an ayah take which class of the scheme. It holds no Quranic text.
 
+| Scheme | Short name | The print |
+| --- | --- | --- |
+| `dar-al-maarifa` | Dar al-Maʿrifa | Dar al-Maʿrifa, Damascus: the default in the examples |
+| `dar-al-maarifa-tahfeez` | Dar al-Maʿrifa: Tajweed and Memorisation | its memorisation edition, which also colours the heavy letters |
+| `lafz-e-noor` | Lafz-e-Noor, 13 lines | a 13-line Indo-Pak print |
+| `tajweed-quran-16-line` | 16 Line Tajweed Quran | a 16-line Indo-Pak print |
+| `qurancom` | Quran.com | the tajweed classes of Quran.com |
+
+Before schemes 0.3, `lafz-e-noor` was `indo-pak` and `tajweed-quran-16-line` was
+`indo-pak-16-line`. Show `header.shortName` in a list or on a button, and `header.name` as the
+title. Every class on each print's legend is coloured: `header.missing` is empty in 0.3.
+
 The scheme is optional. An app that does not colour tajweed loads no file, and an app that
 offers one scheme ships one file of 140 to 340 KiB. The colours take single letters, so the
 page needs its letter layer ("Letters" above). With no layer, the rules select nothing
 until one is attached.
 
 ```js
-const tajweed = engine.loadTajweed(await fetchBytes('https://cdn.quran.ws/tajweed/v0.2.0/dar-al-maarifa.qtd'));
+const tajweed = engine.loadTajweed(await fetchBytes('https://cdn.quran.ws/tajweed/v0.3.0/dar-al-maarifa.qtd'));
 tajweed.header.name.ar          // the mushaf's name; header.classes and header.legend are its legend
+tajweed.header.shortName.en     // its short name, for a button or a list (schemes 0.3 and later)
 page.attachLetters(await fetchBytes('letters/042.qvl'));
 const all = page.styleTajweed(tajweed);                     // every class in its own colour
 page.removeStyle(all);
@@ -1209,6 +1222,10 @@ if (hit) page.tajweedClassAt(tajweed, hit.word, hit.at);    // the class of the 
   of the KFGQPC text that `quran-svg-elements` draws, and its header names that text by
   its digest. Use it with the pages of this repository.
 - Free a scheme with `tajweed.free()`. One scheme serves every page.
+- In the «الله» ligature, the letter layer does not yet give the two tall strokes to their
+  lāms, so a scheme that colours the lām of Allah (`dar-al-maarifa-tahfeez`,
+  `tajweed-quran-16-line`) colours its lower part and marks only
+  ([quran-svg-elements#49](https://github.com/quran-ws/quran-svg-elements/issues/49)).
 
 ## Atlas (cross-page)
 

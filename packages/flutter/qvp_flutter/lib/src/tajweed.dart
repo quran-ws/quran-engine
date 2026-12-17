@@ -100,6 +100,7 @@ class QvpTajweed {
   TajweedHandle? _handle;
 
   /// The scheme's header as the engine writes it: `{format, scheme, name: {ar, en},
+  /// shortName: {ar, en} (schemes 0.3 and later),
   /// riwayah, corpusVersion, printed, edition: {id, sha256}, classes: [{id, label, color,
   /// priority}], legend: [{label, color, classes}], missing: [{class, label, reason}]}`.
   final String headerJson;

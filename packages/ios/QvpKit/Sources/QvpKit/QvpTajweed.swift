@@ -36,6 +36,8 @@ public struct TajweedHeader: Decodable, Equatable {
     public let scheme: String
     /// The mushaf's name in each language the scheme has.
     public let name: [String: String]
+    /// Its short name, for a button or a list: "ar" and "en". Nil in a file older than schemes 0.3.
+    public let shortName: [String: String]?
     public let riwayah: String
     public let classes: [TajweedClass]
     public let legend: [TajweedLegendEntry]

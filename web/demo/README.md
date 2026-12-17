@@ -28,7 +28,7 @@ The repository holds no data, no font and no key. `build.py` reads these variabl
 | `QVP_ORNAMENTS` | an ornament set (`.qvo`) | the set beside the pages |
 | `QVP_FONT_QURAN` | a `.woff2` font for a word of the Quran outside the page | a web font |
 | `QVP_FONT_QPC`, `QVP_SVG_DIR` | QPC page fonts and page SVGs, for the comparison | those two rows show no measure |
-| `QVP_TAJWEED_DIR` | the tajweed schemes (`NNN.qtd`) of the tajweed scene | `dist/tajweed`, from `scripts/sync-tajweed.sh` |
+| `QVP_TAJWEED_DIR` | the tajweed schemes (`<scheme>.qtd`) of the tajweed scene | `dist/tajweed`, from `scripts/sync-tajweed.sh` |
 | `QVP_DEMO_CONFIG`, `QVP_DEMO_OUT` | a config file and an output directory, for a build to share | `config.local.js`, `dist/demo` |
 
 A build can hold some pages only. Then `pages/index.json` lists them, as `{"pages": [1, 3, 42]}`,
