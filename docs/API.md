@@ -1035,8 +1035,10 @@ page.removeHighlight(h);               // fades out, then disappears
 ```
 
 `mode` is `ink`, `band` or `both`. A band is **one path per highlight** covering every
-printed line the words occupy, with a `seam` overlap so a six-line ayah reads as one
-shape and not six stripes; height is the line line spacing or the words' ink. Use one handle
+printed line the words occupy. Height is the line spacing or the words' ink. A line-spacing
+band fills its line's laid-out slot, so the bands of neighbouring lines meet at any line
+spacing, and a `seam` overlap hides the hairline between them. A six-line ayah fills as one
+shape. Use one handle
 and `moveHighlight` for word-by-word following.
 
 ## Selection

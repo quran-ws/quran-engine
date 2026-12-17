@@ -372,13 +372,22 @@ impl Page {
                 } else {
                     self.current_layout().and_then(|l| l.line_dy.get(b.line as usize).copied()).unwrap_or(0.0)
                 };
+                let slots: &[(f32, f32)] = match self.current_layout() {
+                    Some(l) if !reflowed => &l.line_slots,
+                    _ => &[],
+                };
+                let (y0, y1) = match height {
+                    BandHeight::LineSpacing => self.band_on_slot(slots, b.line as usize, b.y0, b.y1, scale),
+                    BandHeight::Ink => None,
+                }
+                .unwrap_or(((b.y0 + dy) * scale, (b.y1 + dy) * scale));
                 ViewBox {
                     highlight: 0,
                     line: b.line,
                     x0: ox + b.x0 * scale,
-                    y0: oy + (b.y0 + dy) * scale,
+                    y0: oy + y0,
                     x1: ox + b.x1 * scale,
-                    y1: oy + (b.y1 + dy) * scale,
+                    y1: oy + y1,
                     color: 0,
                     radius: 0.0,
                 }

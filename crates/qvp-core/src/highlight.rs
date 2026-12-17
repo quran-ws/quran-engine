@@ -325,6 +325,10 @@ impl Page {
             Some(l) => (l.scale, l.offset_x, l.offset_y, &l.line_dy),
             None => (1.0, 0.0, 0.0, &[]),
         };
+        let slots: &[(f32, f32)] = match self.current_layout() {
+            Some(l) if !reflowed => &l.line_slots,
+            _ => &[],
+        };
         for h in &self.highlights {
             // a reflowed page has rows, not printed lines: rebuild the bands from where the
             // words actually landed (they slide with the reflow, not between it and the print)
@@ -343,15 +347,20 @@ impl Page {
                 let li = b.line as usize;
                 // reflow bands are already placed; printed bands still take their line's shift
                 let d = if reflowed { 0.0 } else { dy.get(li).copied().unwrap_or(0.0) };
+                let (y0, y1) = match h.style.height {
+                    BandHeight::LineSpacing => self.band_on_slot(slots, li, b.y0, b.y1, scale),
+                    BandHeight::Ink => None,
+                }
+                .unwrap_or(((b.y0 + d) * scale, (b.y1 + d) * scale));
                 ViewBox {
                     highlight: h.handle,
                     line: b.line,
                     x0: ox + b.x0 * scale,
-                    y0: oy + (b.y0 + d) * scale,
+                    y0: oy + y0,
                     x1: ox + b.x1 * scale,
-                    y1: oy + (b.y1 + d) * scale,
+                    y1: oy + y1,
                     color,
-                    radius: clamp_radius(h.style.radius * scale, b.x1 - b.x0, b.y1 - b.y0, scale),
+                    radius: clamp_radius(h.style.radius * scale, b.x1 - b.x0, (y1 - y0) / scale, scale),
                 }
             }));
             let view = &mut out[start..];
@@ -364,6 +373,27 @@ impl Page {
                 }
             }
         }
+    }
+}
+
+impl Page {
+    /// Where a line-spacing band of printed line `li` lies in the view, before the layout's
+    /// vertical offset: on the line's laid-out slot. Slots of neighbouring lines meet, so
+    /// the bands of a highlight that spans lines meet too and fill as one shape, also when
+    /// the layout adds leading or the printed lines are not evenly spaced. A band that is
+    /// moving between lines keeps its distance from its line's own band, so it slides as
+    /// before. `None` when there is no slot for the line (no layout, or a reflowed page).
+    pub(crate) fn band_on_slot(
+        &self,
+        slots: &[(f32, f32)],
+        li: usize,
+        y0: f32,
+        y1: f32,
+        scale: f32,
+    ) -> Option<(f32, f32)> {
+        let &(top, bottom) = slots.get(li)?;
+        let (c, half) = (self.line_centre(li), self.line_spacing() / 2.0);
+        Some((top + (y0 - (c - half)) * scale, bottom + (y1 - (c + half)) * scale))
     }
 }
 

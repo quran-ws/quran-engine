@@ -170,3 +170,54 @@ fn box_corner_radius_never_exceeds_half_the_shorter_side() {
         assert!(b.radius <= half + 1e-4 && b.radius > 0.0, "{b:?}");
     }
 }
+
+/// The line-spacing bands of an ayah that spans lines meet, line to line, so a host that
+/// fills a highlight's boxes as one path draws one shape. This holds at the printed spacing,
+/// where printed lines are not evenly spaced, and when the layout adds leading. A corner
+/// radius stays within half the shorter side of the box as drawn.
+///
+/// Needs dist/pages from scripts/sync-test-data.sh, and is skipped without it unless
+/// QVP_REQUIRE_DATA is set.
+#[test]
+fn ayah_bands_meet_between_lines() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/pages");
+    if !dir.join("001.qvp").exists() {
+        assert!(
+            std::env::var("QVP_REQUIRE_DATA").is_err(),
+            "dist/pages is missing and QVP_REQUIRE_DATA is set; run scripts/sync-test-data.sh"
+        );
+        return;
+    }
+    let mut checked = 0;
+    for no in [1, 2, 50, 255, 604] {
+        let mut p = Page::load(&std::fs::read(dir.join(format!("{no:03}.qvp"))).unwrap()).unwrap();
+        for line_spacing in [1.0, 1.6] {
+            p.layout(&LayoutSpec { viewport_w: 400.0, viewport_h: 700.0, line_spacing, ..Default::default() });
+            let ayahs: Vec<(u16, u16)> = p.data.ayahs.iter().map(|a| (a.surah, a.ayah)).collect();
+            for (s, a) in ayahs {
+                p.clear_highlights();
+                p.highlight(&Target::Ayah(s, a), HighlightStyle { radius: 1000.0, ..HighlightStyle::default() });
+                let boxes = p.highlight_boxes_view();
+                for b in &boxes {
+                    let half = (b.x1 - b.x0).min(b.y1 - b.y0) / 2.0;
+                    assert!(b.radius <= half + 1e-3, "page {no}, {s}:{a}: radius {} on a box {b:?}", b.radius);
+                }
+                let words = p.highlight_words(p.highlight_handles()[0]);
+                let plain = p.word_bands_view(&words, BandHeight::LineSpacing, 0.0, 0.0);
+                for list in [boxes, plain] {
+                    for pair in list.windows(2) {
+                        assert!(
+                            pair[1].y0 <= pair[0].y1 + 1e-3,
+                            "page {no}, {s}:{a}, spacing {line_spacing}: a gap of {} px between lines {} and {}",
+                            pair[1].y0 - pair[0].y1,
+                            pair[0].line,
+                            pair[1].line
+                        );
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(checked > 0);
+}
