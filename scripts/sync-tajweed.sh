@@ -19,7 +19,7 @@ if [ -n "${QVP_TAJWEED_FROM:-}" ]; then
   rm -rf "$out" && mkdir -p "$out"
   cp "$QVP_TAJWEED_FROM"/*.qtd "$out"/
   echo "local" > "$out/.version"
-  echo "copied   $out ($(ls "$out"/*.qtd | wc -l | tr -d ' ') schemes from $QVP_TAJWEED_FROM)"
+  echo "copied   $out ($(find "$out" -maxdepth 1 -name '*.qtd' | wc -l | tr -d ' ') schemes from $QVP_TAJWEED_FROM)"
   exit 0
 fi
 
@@ -46,4 +46,4 @@ ls "$tmp"/package/draws/*.qtd >/dev/null 2>&1 || { echo "error: @quran.ws/tajwee
 rm -rf "$out" && mkdir -p "$out"
 cp "$tmp"/package/draws/*.qtd "$out"/
 echo "$version" > "$out/.version"
-echo "fetched  $out (@quran.ws/tajweed-schemes $version, integrity verified, $(ls "$out"/*.qtd | wc -l | tr -d ' ') schemes)"
+echo "fetched  $out (@quran.ws/tajweed-schemes $version, integrity verified, $(find "$out" -maxdepth 1 -name '*.qtd' | wc -l | tr -d ' ') schemes)"
