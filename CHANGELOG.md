@@ -1110,8 +1110,7 @@ All notable changes to the engine and its packages. The format follows
 - `latest.json` beside each family names its current version, so a consumer can
   resolve the newest release without knowing the tag.
 - The wasm, Apple and Android builds are published to `cdn.quran.ws/engine/`.
-- `scripts/cdn-put.sh`, the shared upload library, and
-  `scripts/migrate-cdn-prefix.sh` for the one-time move of the published data.
+- `scripts/cdn-put.sh`, the shared upload library.
 
 ### Changed
 - Page data release `data-v0.4.0` adds the surah-name assets under `surah-names/`: the 114

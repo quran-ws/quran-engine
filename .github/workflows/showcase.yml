@@ -1,27 +1,22 @@
 # Builds the showcase (web/demo) as a site and deploys it to engine.quran.ws.
 #
-# The flow is the one of quran.ws-server's docs/site-templates/_site-deploy.yml, with one
-# stage before it: the page data is not in the repository, so the job converts it first.
+# The flow is the one the other quran.ws sites deploy with, with one stage before it: the page
+# data is not in the repository, so the job converts it first.
 #
 #   push main -> convert 604 pages and their letter layers from quran-svg-elements
 #             -> fetch the latest tajweed schemes (scripts/sync-tajweed.sh)
 #             -> build the wasm engine and the page (web/demo/build.py)
 #             -> build the image -> push to GHCR
-#             -> open an image-bump PR in the infra repo (auto-merge), which deploys it
+#             -> hand the image to the deployment, which serves it
 #
 # The image is built on a GitHub runner: the job needs Rust, and nothing of the server.
 # A release of @quran.ws/tajweed-schemes reaches the site with the next build: run the
 # workflow by hand (workflow_dispatch) to take one at once.
 #
-# Requires (one-time, by a person):
-#   - infra/sites/engine/site.yaml in the infra repo: an image-bump PR only rewrites the
-#     `image:` line of a site that is there.
-#   - The repo secret INFRA_REPO_PAT: a fine-grained PAT with `Contents: write` and
-#     `Pull requests: write` on the infra repo. Without it the job builds and pushes the
-#     image, and says that it opened no PR.
-#   - The repo secret QURANLAB_WEB_KEY: a web key of Quran Lab whose one allowed origin is
-#     https://engine.quran.ws. A web key is public by design: the page holds it, and it
-#     works on that origin only. Without it the page has no recitation by voice.
+# Requires (one-time, by a maintainer): the deployment's access, and a Quran Lab web key for
+# the site's origin. A web key is public by design: the page holds it, and it works on that
+# origin only. Without the access the job builds and pushes the image and deploys nothing;
+# without the key the page has no recitation by voice.
 
 name: showcase
 

@@ -2,8 +2,8 @@
 #
 # The image has no build stage. .github/workflows/showcase.yml builds the page into
 # web/demo/site/public first (the wasm engine, 604 pages, their letter layers), and this
-# file copies the result. The shape matches the static site of quran.ws-server
-# (docs/site-templates/static): nginx on port 8080, /healthz, a read-only root filesystem.
+# file copies the result. The shape matches the other static sites of quran.ws: nginx on
+# port 8080, /healthz, a read-only root filesystem.
 FROM nginx:1.27-alpine
 
 COPY public /usr/share/nginx/html

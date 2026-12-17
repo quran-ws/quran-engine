@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish one version of the page data to cdn.quran.ws/qvp/ (Cloudflare R2).
+# Publish one version of the page data to cdn.quran.ws/qvp/.
 #
 # The host carries every artefact of the stack, so the page data lives under a folder of its
 # own; scripts/cdn-put.sh holds the layout and the upload itself.
@@ -23,11 +23,9 @@
 # iOS decodes this with COMPRESSION_BROTLI (iOS 15+). Browsers have no brotli decoder in
 # JavaScript, so a web app should fetch pages individually — 20 of them arrive in 36 ms.
 #
-# Objects are stored RAW. Compression happens at the edge: a Cloudflare Compression Rule on
-# cdn.quran.ws compresses application/octet-stream, negotiating zstd → brotli → gzip per
-# client. It also fails safely — lose the rule and clients get correct, larger bytes — and
-# what arrives
-# is the byte stream the manifest's sha256 covers.
+# Objects are stored RAW. The CDN compresses them at the edge, negotiating zstd, brotli or
+# gzip per client. It fails safely: without it clients get correct, larger bytes, and what
+# arrives is the byte stream the manifest's sha256 covers.
 #
 # Needs: curl (>= 7.75, for --aws-sigv4), brotli, tar, sha256sum/shasum, jq;
 # gh for --from-release. Credentials: see scripts/cdn-put.sh.
@@ -175,7 +173,7 @@ echo "   $(wc -l < "$STAGE/.files.tsv" | tr -d ' ') objects + manifest, $(du -sh
 cdn_init
 cdn_guard "$PREFIX" || exit 1
 
-echo "== uploading to r2://$BUCKET/$PREFIX"
+echo "== uploading to https://$CDN_HOST/$PREFIX"
 export PREFIX SRC
 # The child shell expands the exported function and environment.
 # shellcheck disable=SC2016

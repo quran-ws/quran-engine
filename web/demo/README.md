@@ -76,15 +76,14 @@ does not let anyone charge for a feature that it powers.
 `.github/workflows/showcase.yml` builds the showcase as an image and deploys it to
 `engine.quran.ws`, on each push to `main` that changes the engine or the page. The job
 converts all 604 pages and their letter layers from `quran-svg-elements`, builds the page,
-and makes an nginx image from `web/demo/site/`. An image-bump pull request in the server's
-repository then deploys it, as for the other sites of quran.ws.
+and makes an nginx image from `web/demo/site/`, which is deployed as the other sites of
+quran.ws are.
 
 The site's dress scene shows the ornaments of the Madinah mushafs. The job builds that
 set from a fixed commit of `quran-ws/quran-assets`, the one that `data-v0.7.0` names. The King
 Fahd Complex permits reuse for any purpose other than printing (`docs/DATA.md`).
 
-The site's key of Quran Lab is the repository secret `QURANLAB_WEB_KEY`. Its one allowed
-origin is `https://engine.quran.ws`.
+The site uses a Quran Lab web key that works only on the site's own origin.
 
 ## Languages
 

@@ -53,7 +53,7 @@ cdn.quran.ws/
 │       ├── v0.4.0/
 │       └── latest.json
 ├── tajweed/                tajweed schemes (.qtd), from quran-tajweed's npm releases
-│   ├── v0.2.0/
+│   ├── v0.3.0/
 │   └── latest.json
 └── engine/
     ├── wasm/v0.2.1/        qvp_ffi.wasm
@@ -118,7 +118,7 @@ scripts/publish-cdn.sh v0.2.0 --from-release --stage-only  # stage, upload nothi
 `.github/workflows/publish-cdn.yml` runs the first form when a release is published, then
 checks a page against its manifest digest before the run is allowed to pass.
 
-`scripts/cdn-put.sh` holds what every publisher needs: the signed upload, the content types,
+`scripts/cdn-put.sh` holds what every publisher needs: the upload, the content types,
 the cache headers, the already-published guard and the `latest.json` update. It is sourced,
 not run.
 

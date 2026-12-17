@@ -434,7 +434,7 @@ jobs:
     needs: [verify, xcframework, android, publish]
     if: ${{ always() && needs.verify.result == 'success' && needs.xcframework.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
-    # The R2 credentials live in this environment, not in repo secrets, so only a run
+    # The CDN credentials live in this environment, not in repo secrets, so only a run
     # started from a tag — and approved — can reach them.
     environment: cdn
     permissions:

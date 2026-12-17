@@ -47,7 +47,7 @@ jobs:
     needs: check
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    # The R2 credentials live in this environment, as for publish-cdn.yml.
+    # The CDN credentials live in this environment, as for publish-cdn.yml.
     environment: cdn
     permissions:
       contents: read

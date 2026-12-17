@@ -17,7 +17,7 @@ jobs:
     # releases (vX.Y.Z) carry the engine, not pages.
     if: ${{ inputs.version != '' || startsWith(github.event.release.tag_name, 'data-v') || github.event.release.tag_name == 'v0.1.0' }}
     runs-on: ubuntu-latest
-    # The R2 credentials live in this environment, not in repo secrets, so only a run
+    # The CDN credentials live in this environment, not in repo secrets, so only a run
     # started from a tag — and approved — can reach them.
     environment: cdn
     permissions:

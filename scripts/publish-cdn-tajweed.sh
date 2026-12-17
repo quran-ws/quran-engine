@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish one version of the tajweed schemes to cdn.quran.ws/tajweed/ (Cloudflare R2), as
+# Publish one version of the tajweed schemes to cdn.quran.ws/tajweed/, as
 # publish-cdn.sh publishes the page data to cdn.quran.ws/qvp/.
 #
 # The schemes are built in quran-ws/quran-tajweed and released as the npm package

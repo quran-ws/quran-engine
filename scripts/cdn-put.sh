@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upload objects to cdn.quran.ws (Cloudflare R2). Sourced by the publishers, not run.
+# Upload objects to cdn.quran.ws. Sourced by the publishers, not run.
 #
 # One host carries every published artefact of the stack, each family in its own folder and
 # each folder on its own version line:
@@ -16,8 +16,7 @@
 # cache purge. Five minutes costs one request per POP per five minutes and keeps it fixable.
 #
 # Needs: curl (>= 7.75, for --aws-sigv4), jq, sha256sum/shasum.
-# Credentials come from the environment: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
-# R2_SECRET_ACCESS_KEY and R2_BUCKET, all secrets of the `cdn` environment.
+# Credentials come from the environment the publishing workflows set.
 
 CDN_HOST="${CDN_HOST:-cdn.quran.ws}"
 BUCKET="${R2_BUCKET:-}"
