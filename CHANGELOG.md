@@ -32,6 +32,11 @@ All notable changes to the engine and its packages. The format follows
   schemes, and the showcase takes them on each build.
 
 ### Fixed
+- A highlight that spans lines fills as one shape. A line-spacing band now fills its line's
+  laid-out slot, so it meets the band of the next line. Before, a band was the printed line
+  spacing tall, and a gap showed between lines when the layout added leading or the printed
+  lines were not evenly spaced. `qvp_highlight_boxes_view` and `qvp_word_bands_view` change,
+  so the fix reaches every platform.
 - The surah names of النساء, الإسراء and سبأ have their final hamzah again (#219). The
   default page data is now `data-v0.8.0`, built from quran-svg-elements v2.0.1, which files
   those contours with the surah name instead of the basmalah below it. The test scripts and
