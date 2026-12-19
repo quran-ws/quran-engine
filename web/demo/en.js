@@ -261,4 +261,5 @@ window.DEMO_EN = {
   'Quran Engine مكتبة مفتوحة المصدر للويب و Android و iOS و Flutter و React Native:': 'Quran Engine is an open source library for the web, Android, iOS, Flutter and React Native:',
   'مصدر صفحات المصحف:': 'Source of the mushaf pages:',
   '، عن خط مجمع الملك فهد لطباعة المصحف الشريف.': ', from the typeface of the King Fahd Complex for the Printing of the Holy Quran.',
+  'دليل API القرآن الكريم': 'Quran API directory',
 };
