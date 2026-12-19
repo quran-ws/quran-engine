@@ -1,7 +1,7 @@
 {
   "name": "@quran.ws/qvp-react-native",
   "version": "0.11.0",
-  "description": "React Native wrapper for the QVP vector mushaf engine, for Android and iOS. Thin marshalling over the Kotlin library (JNI over qvp.h) and the Swift library QvpKit.",
+  "description": "React Native view for rendering Quran mushaf pages on Android and iOS with the QVP vector engine: word and letter touch, tajweed colours, highlights.",
   "main": "src/index.tsx",
   "types": "src/index.tsx",
   "react-native": "src/index.tsx",
@@ -26,11 +26,20 @@
     "prepack": "bash ios/vendor-qvpkit.sh"
   },
   "keywords": [
-    "react-native",
     "quran",
+    "qur'an",
     "mushaf",
-    "qvp",
-    "vector"
+    "tajweed",
+    "tajwid",
+    "ayah",
+    "surah",
+    "arabic",
+    "islam",
+    "react-native",
+    "android",
+    "ios",
+    "rendering",
+    "qvp"
   ],
   "license": "MIT",
   "publishConfig": {
