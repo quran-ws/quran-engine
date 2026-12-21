@@ -38,6 +38,10 @@ The tajweed scene offers the five schemes of `@quran.ws/tajweed-schemes` (`docs/
 "Tajweed"), Dar al-Maʿrifa first. The build carries them: `scripts/sync-tajweed.sh` takes the
 latest release, so each build of the site has the fixes of quran-ws/quran-tajweed.
 
+The build also writes the documentation pages (`/docs/`), `llms.txt`, `llms-full.txt`,
+`robots.txt` and `sitemap.xml`. `docs.py` makes them from the repository's own documents and
+from `llms.txt`, so edit those. It needs `markdown-it-py`.
+
 At run time the page reads audio and timings from the MP3Quran API, and the text of the
 Quran from `text.quran.ws`.
 

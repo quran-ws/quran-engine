@@ -4,11 +4,21 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
 ### Added
 - QvpKit: `QvpPassage.dress(_:_:)` and `undress()` put the ayah medallion of another mushaf on a
   passage, from the `DressSpec` a page takes. `QvpPassageLayout.ornaments` are the medallions of
   the layout, and `QvpPassageLayout.draw(in:pages:x:y:)` paints them behind the ink.
   `OrnamentDraw` is `Equatable`.
+- QvpKit: tajweed. `QvpTajweed` loads a scheme (`<scheme>.qtd` of `@quran.ws/tajweed-schemes`)
+  and gives its header, classes and legend. `page.styleTajweed(_:classIndex:rgba:)` colours a
+  page that has its letter layer, under one handle. `page.tajweedClassAt(_:word:at:)` gives the
+  class of a letter.
+
+### Fixed
+- A highlight that spans lines fills as one shape. A line-spacing band now fills its line's
+  laid-out slot, so it meets the band of the next line.
 
 ## [0.11.0] - 2026-11-24
 
