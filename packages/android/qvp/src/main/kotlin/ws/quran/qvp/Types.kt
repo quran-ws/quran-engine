@@ -268,14 +268,15 @@ class Target private constructor(internal val arr: IntArray) {
         fun surah(s: Int) = Target(intArrayOf(6, s, 0, 0))
         /** The words from index [a] to index [b], both included, in either order. */
         fun range(a: Int, b: Int) = Target(intArrayOf(7, a, b, 0))
-        /** parse a string key; word keys need the page to resolve, see [QvpPage.target] */
+        /** parse a string key; word keys need the page to resolve, see [QvpPage.target].
+         * A number is in ASCII digits. `[0-9]`, not `\d`: on a device `\d` also matches Arabic-Indic digits. */
         fun parse(s: String, page: QvpPage? = null): Target {
             if (s == "page") return page()
-            Regex("^line:(\\d+)$").find(s)?.let { return line(it.groupValues[1].toInt()) }
-            Regex("^surah:(\\d+)$").find(s)?.let { return surah(it.groupValues[1].toInt()) }
-            Regex("^(\\d+):(\\d+)-(\\d+)$").find(s)?.let { val g = it.groupValues; return ayahRange(g[1].toInt(), g[2].toInt(), g[3].toInt()) }
-            Regex("^(\\d+):(\\d+):(\\d+)$").find(s)?.let { val g = it.groupValues; val i = page?.findWord(g[1].toInt(), g[2].toInt(), g[3].toInt()) ?: -1; return if (i >= 0) word(i) else words(IntArray(0)) }
-            Regex("^(\\d+):(\\d+)$").find(s)?.let { val g = it.groupValues; return ayah(g[1].toInt(), g[2].toInt()) }
+            Regex("^line:([0-9]+)$").find(s)?.let { return line(it.groupValues[1].toInt()) }
+            Regex("^surah:([0-9]+)$").find(s)?.let { return surah(it.groupValues[1].toInt()) }
+            Regex("^([0-9]+):([0-9]+)-([0-9]+)$").find(s)?.let { val g = it.groupValues; return ayahRange(g[1].toInt(), g[2].toInt(), g[3].toInt()) }
+            Regex("^([0-9]+):([0-9]+):([0-9]+)$").find(s)?.let { val g = it.groupValues; val i = page?.findWord(g[1].toInt(), g[2].toInt(), g[3].toInt()) ?: -1; return if (i >= 0) word(i) else words(IntArray(0)) }
+            Regex("^([0-9]+):([0-9]+)$").find(s)?.let { val g = it.groupValues; return ayah(g[1].toInt(), g[2].toInt()) }
             throw IllegalArgumentException("bad target $s")
         }
     }

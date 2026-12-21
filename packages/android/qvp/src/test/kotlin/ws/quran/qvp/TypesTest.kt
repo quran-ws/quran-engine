@@ -58,6 +58,9 @@ class TypesTest {
         assertArrayEquals(Target.line(7).arr, Target.parse("line:7").arr)
         assertArrayEquals(Target.surah(36).arr, Target.parse("surah:36").arr)
         assertThrows(IllegalArgumentException::class.java) { Target.parse("not-a-target") }
+        // ASCII digits only, as on iOS and the web
+        for (key in listOf("line:٧", "surah:٣٦", "٢:٢٥٥", "٢:٢٥٥:٣", "٢:٢٥٥-٢٥٧"))
+            assertThrows(key, IllegalArgumentException::class.java) { Target.parse(key) }
     }
 
     /** The letter selectors carry the header's ids (QVP_SELECTOR_LETTER 16 to WORD_CHARS 19) and

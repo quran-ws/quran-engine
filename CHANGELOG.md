@@ -6,6 +6,10 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Android: a target key takes ASCII digits only, as on iOS, Flutter and the web. On a device, a
+  key such as `"line:٧"` could resolve before. It now throws `IllegalArgumentException` (#184).
+
 ## [0.12.0] - 2026-12-21
 
 ### Added
