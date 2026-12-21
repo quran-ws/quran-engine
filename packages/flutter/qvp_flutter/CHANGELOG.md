@@ -1,4 +1,4 @@
-## Unreleased
+## 0.12.0
 
 ### Added
 - Flutter: tajweed. `engine.loadTajweed(bytes)` loads a scheme (`<scheme>.qtd` of
@@ -11,6 +11,10 @@
   mushaf on a passage, from the `QvpDressSpec` a page takes, on both backends.
   `QvpPassageLayout.ornaments` are the medallions of the layout, and `paintPassage` paints them
   behind the ink.
+
+### Fixed
+- A highlight that spans lines fills as one shape. A line-spacing band now fills its line's
+  laid-out slot, so it meets the band of the next line.
 
 ## 0.11.0
 
