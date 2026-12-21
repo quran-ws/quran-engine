@@ -4,8 +4,9 @@
 
 ### Mushaf pages that an app can read, colour and touch, down to one letter.
 
-Quran Engine draws each page of the mushaf as vectors with the platform's own graphics.
-The page looks as it does in print, and the app can act on every word, letter and mark.
+Quran Engine is an open-source library for Quran apps. It draws the 604 pages of the printed
+Madinah Mushaf (Hafs) as vectors, with the platform's own graphics. The page looks as it does
+in print, and the app can act on every word, letter and mark.
 
 <a href="https://engine.quran.ws/?lang=en"><img alt="Open the live demo" src="https://img.shields.io/badge/Open_the_live_demo_%E2%86%92-D4A94E?style=for-the-badge&labelColor=102F29" height="54"></a>
 
@@ -37,15 +38,61 @@ Each of these runs in the [live demo](https://engine.quran.ws/?lang=en).
 
 The demo compares it with page images, SVG files and fonts, and measures each on your device.
 
-## Platforms
+## Install
 
-| platform | package |
-|---|---|
-| Web | `npm install @quran.ws/engine` |
-| iOS and macOS | Swift package `QvpKit`, from this repository |
-| Android | `packages/android` |
-| Flutter | `packages/flutter` |
-| React Native | `packages/react-native` |
+| platform | package | guide |
+|---|---|---|
+| Web | `npm install @quran.ws/engine` | [the API](docs/API.md) |
+| Flutter | `flutter pub add qvp_flutter` | [`qvp_flutter`](packages/flutter/qvp_flutter/README.md) |
+| React Native | `npm install @quran.ws/qvp-react-native` | [`qvp-react-native`](packages/react-native/qvp-react-native/README.md) |
+| Android | `ws.quran:qvp-android` on Maven Central | [`qvp`](packages/android/qvp/README.md) |
+| iOS and macOS | `https://github.com/quran-ws/quran-engine.git`, product `QvpKit` | [`QvpKit`](packages/ios/QvpKit/README.md) |
+
+The packages hold code only. The app loads the page data from the
+[CDN](docs/CDN.md) or from its own files.
+
+## Show a page on the web
+
+This code draws page 42 and highlights the ayah that the reader taps. It needs a
+`<canvas id="page">` that has a width and a height in CSS.
+
+```js
+import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
+
+const bytes = async url => new Uint8Array(await (await fetch(url)).arrayBuffer())
+const engine = await QvpEngine.init(await bytes(wasmUrl))
+const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v0.8.0/042.qvp'))
+
+const canvas = document.getElementById('page')
+const { width, height } = canvas.getBoundingClientRect()
+const dpr = window.devicePixelRatio || 1
+canvas.width = Math.round(width * dpr)
+canvas.height = Math.round(height * dpr)
+
+const layout = page.layout({ viewportW: width, viewportH: height })
+const view = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY }
+const renderer = new CanvasRenderer(canvas)
+
+function draw(now) {
+  const moving = page.tick(now)
+  renderer.draw(page, view, dpr)
+  if (moving) requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw)
+
+let highlight = null
+canvas.addEventListener('click', event => {
+  const { x, y } = page.viewToLayout(view, event.offsetX, event.offsetY)
+  const hit = page.hitTestView(x, y)
+  if (!hit || hit.word < 0) return
+  if (highlight !== null) page.removeHighlight(highlight)
+  highlight = page.highlight(hit.ayahKey, { mode: 'band', ms: 200 })
+  requestAnimationFrame(draw)
+})
+```
+
+To follow a recitation, move the highlight from word to word with `page.moveHighlight`. See
+[Recitation](docs/API.md#recitation).
 
 ## Documentation
 
