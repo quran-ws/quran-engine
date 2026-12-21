@@ -113,9 +113,9 @@ that only resolves inside the monorepo is a bug.
 ## Evolution
 
 - Pre-1.0: a rename ships without an alias. The changelog carries the old → new table.
-- From 1.0: a renamed or removed symbol keeps a deprecated alias for one minor version.
-  Adding symbols is a minor bump. Removing or renaming is a major bump. A wrapper declares
-  the page format version it reads.
+- From 1.0: a renamed symbol keeps a deprecated alias for at least one minor version, and
+  only a major version removes a symbol. Adding symbols is a minor bump. A wrapper declares
+  the page format version it reads. `VERSIONING.md` lists what the 1.0 promise covers.
 
 ## How it is checked
 
