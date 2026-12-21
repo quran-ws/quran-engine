@@ -1,9 +1,15 @@
 name: qvp_flutter
-description: "Flutter wrapper for the QVP vector mushaf engine (dart:ffi over libqvp_ffi)."
-version: 0.11.0
+description: "Renders Quran mushaf pages as vectors in Flutter, with word and letter touch, tajweed colours, highlights for recitation, memorisation masks and search."
+version: 0.12.0
 homepage: https://engine.quran.ws
 repository: https://github.com/quran-ws/quran-engine/tree/main/packages/flutter/qvp_flutter
 issue_tracker: https://github.com/quran-ws/quran-engine/issues
+topics:
+  - quran
+  - mushaf
+  - tajweed
+  - arabic
+  - rendering
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

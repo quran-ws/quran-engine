@@ -1,6 +1,6 @@
 {
   "name": "@quran.ws/engine",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Quran mushaf page renderer for the web: draws vector pages with per-word and per-letter hit-testing, tajweed colours, search and highlights (wasm + Canvas2D).",
   "license": "MIT",
   "homepage": "https://engine.quran.ws",
