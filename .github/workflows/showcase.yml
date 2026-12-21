@@ -25,6 +25,9 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "README.md"
+      - "docs/*.md"
+      - "packages/*/*/README.md"
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -123,7 +126,7 @@ jobs:
           got="$(for n in $(seq 3 52); do cat "dist/site-qpc/p$n.woff2"; done | sha256sum | cut -d' ' -f1)"
           [ "$got" = "9d39c6987f198913d54bb1ed1c5fbed69965dc403c32263e2b359f3ee0881891" ] || { echo "QPC fonts digest mismatch: $got" >&2; exit 1; }
           python3 -m venv "$RUNNER_TEMP/fonttools"
-          "$RUNNER_TEMP/fonttools/bin/pip" install -q fonttools==4.65.0 brotli==1.1.0
+          "$RUNNER_TEMP/fonttools/bin/pip" install -q fonttools==4.65.0 brotli==1.1.0 markdown-it-py==3.0.0
 
       - name: Build the page
         env:
@@ -148,6 +151,8 @@ jobs:
           test -f web/demo/site/public/letters/604.qvl
           test -f web/demo/site/public/tajweed/dar-al-maarifa.qtd
           test -f web/demo/site/public/svg/052.svg
+          test -f web/demo/site/public/llms.txt
+          test -f web/demo/site/public/docs/api/index.html
           test -f web/demo/site/public/fonts/qpc-052.woff2
           test -f web/demo/site/public/fonts/qpc-052.json
           du -sh web/demo/site/public

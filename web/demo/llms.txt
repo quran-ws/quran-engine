@@ -1,0 +1,37 @@
+# Quran Engine
+
+> Quran Engine is an open-source library for Quran apps. It draws the 604 pages of the printed Madinah Mushaf (Hafs) as vectors, on the web, iOS, macOS, Android, Flutter and React Native. An app can highlight, colour, hide and hit-test each word, letter and mark.
+
+Use it when an app shows mushaf pages as they are printed and needs more than a picture: a tap on a word, an ayah highlight, a highlight that follows a recitation, tajweed colours, memorisation masks, or zoom that moves words to new lines.
+
+Current version: {{VERSION}}. The code is MIT. The page data keeps the terms of its source: {{REPO}}/blob/main/docs/DATA.md
+
+## Install
+
+- Web: `npm install @quran.ws/engine`
+- Flutter: `flutter pub add qvp_flutter`
+- React Native: `npm install @quran.ws/qvp-react-native`
+- Android: `ws.quran:qvp-android:{{VERSION}}` from Maven Central
+- iOS and macOS: Swift package `https://github.com/quran-ws/quran-engine.git`, product `QvpKit`
+
+## Facts to know before you write code
+
+- No package contains page data. Load `NNN.qvp` (three digits, 001 to 604) from `https://cdn.quran.ws/qvp/<version>/` or from the app's own files. `https://cdn.quran.ws/qvp/latest.json` names the current data version. Pin one version in the app.
+- On the web, `loadPage`, `loadAtlas` and `attachLetters` take a `Uint8Array`. An `ArrayBuffer` from `fetch` fails with "qvp_page_load failed", so wrap it: `new Uint8Array(await response.arrayBuffer())`.
+- Call `tick(now)` after a change of highlight, style or mask, and draw again while it returns true.
+- Page data exists for one mushaf: the King Fahd Complex Madinah Mushaf, V4 (1441H), in Hafs. The engine has no page data for another riwayah.
+- The packages contain no audio. The app supplies the time at which the reciter says each word, and moves the highlight.
+- Do not type or generate Quran text. Take it from the page data or from a verified source such as https://github.com/quran-ws/quran-text.
+
+## Documentation
+
+{{PAGES}}
+
+These pages follow the main branch, which can be ahead of the released version. The changelog lists what each release has: {{REPO}}/blob/main/CHANGELOG.md
+
+## Optional
+
+- [All of these pages in one file]({{SITE}}/llms-full.txt)
+- [Source code]({{REPO}})
+- [Live demo]({{SITE}}/?lang=en)
+- [Skill for coding agents](https://github.com/quran-ws/qurantech-skill)

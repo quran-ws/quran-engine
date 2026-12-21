@@ -96,6 +96,13 @@ if os.environ.get('QVP_FONT_QPC'):
 link(pages_dir, os.path.join(out, 'pages'))
 link(letters_dir, os.path.join(out, 'letters'))
 link(tajweed_dir, os.path.join(out, 'tajweed'))
+# the documentation pages, llms.txt, robots.txt and sitemap.xml (docs.py)
+shutil.copy(os.path.join(root, '.github', 'showcase.png'), os.path.join(out, 'showcase.png'))
+try:
+    import docs
+    docs.write(root, out)
+except ImportError:
+    print('skipped  the documentation pages: markdown-it-py is not installed (pip install markdown-it-py==3.0.0)')
 # the page SVGs, for the comparison's measure: the engine's own source (scripts/sync-test-data.sh)
 svg_dir = os.path.abspath(os.environ.get('QVP_SVG_DIR') or os.path.join(root, 'pages'))
 link(svg_dir if os.path.exists(os.path.join(svg_dir, '003.svg')) else '', os.path.join(out, 'svg'))
