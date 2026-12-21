@@ -1,7 +1,7 @@
 {
   "name": "@quran.ws/engine",
-  "version": "0.11.0",
-  "description": "Rendering engine for interactive muṣḥaf pages: layout, hit-testing, styling and search over the QVP page format, as wasm with a Canvas2D wrapper.",
+  "version": "0.12.0",
+  "description": "Quran mushaf page renderer for the web: draws vector pages with per-word and per-letter hit-testing, tajweed colours, search and highlights (wasm + Canvas2D).",
   "license": "MIT",
   "homepage": "https://engine.quran.ws",
   "repository": {
@@ -13,11 +13,18 @@
   },
   "keywords": [
     "quran",
+    "qur'an",
     "mushaf",
+    "tajweed",
+    "tajwid",
+    "ayah",
+    "surah",
     "arabic",
+    "islam",
     "wasm",
     "canvas",
     "rendering",
+    "recitation",
     "qvp"
   ],
   "type": "module",

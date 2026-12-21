@@ -6,6 +6,8 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
 ### Added
 - A passage can show the ayah medallion of another mushaf, as a dressed page does.
   `qvp_passage_dress` takes the ornament set and the spec a page takes, and uses its medallion.

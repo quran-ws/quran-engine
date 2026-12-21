@@ -4,6 +4,8 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
 ### Added
 - React Native: `<QvpPassageView />` takes a `dress` prop, the page view's, and draws the
   medallion it names on every ring of the passage, behind the ink.
@@ -12,6 +14,10 @@ This package shares the engine version. Entries are copied from the root `CHANGE
   the scheme does. `tajweedClassAt(tag, tajweed, word, at)` names the class of a letter. The module
   adds `loadTajweed`, `freeTajweed`, `tajweedHeader`, `tajweedClassCount` and `tajweedClassColor`.
   The Android and iOS modules have the same method names and result shapes.
+
+### Fixed
+- A highlight that spans lines fills as one shape. A line-spacing band now fills its line's
+  laid-out slot, so it meets the band of the next line.
 
 ## [0.11.0] - 2026-11-24
 
