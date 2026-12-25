@@ -77,11 +77,14 @@ does not let anyone charge for a feature that it powers.
 
 ## The site
 
-`.github/workflows/showcase.yml` builds the showcase as an image and deploys it to
-`engine.quran.ws`, on each push to `main` that changes the engine or the page. The job
-converts all 604 pages and their letter layers from `quran-svg-elements`, builds the page,
-and makes an nginx image from `web/demo/site/`, which is deployed as the other sites of
-quran.ws are.
+`.github/workflows/showcase.yml` builds the showcase as an image, on each push to `main` that
+changes the engine or the page. The job converts all 604 pages and their letter layers from
+`quran-svg-elements`, builds the page, and makes an nginx image from `web/demo/site/`.
+
+The build alone does not change `engine.quran.ws`. The site takes the new image when its
+`image:` line changes in the infrastructure repository. The workflow opens that pull request
+only when the secret `INFRA_REPO_PAT` is set. `docs/standards/RELEASING.md`, "The demo site",
+has the steps.
 
 The site's dress scene shows the ornaments of the Madinah mushafs. The job builds that
 set from a fixed commit of `quran-ws/quran-assets`, which the workflow names. The King Fahd

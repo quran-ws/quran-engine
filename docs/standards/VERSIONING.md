@@ -37,6 +37,14 @@ takes the new number: its version means "binds header version X.Y.Z".
 A wrapper declares the page format version it reads (`qvp_format_version()`), so an app
 with old data keeps working after an engine update.
 
+The ornament set is the exception. The first four bytes of `ornaments.qvo` name its format
+(`QVO2`), and an engine reads one format only, so an app must update the engine and the set
+together. When that format changes:
+
+1. Publish the data release with the new set before the engine release that reads it.
+2. Add a row to the table in `docs/DATA.md`, "Which engine reads which set".
+3. Start the changelog section of the engine release with the file that an app must take.
+
 ## Changelogs
 
 `CHANGELOG.md` at the root follows Keep a Changelog, one section per `vX.Y.Z`, with a

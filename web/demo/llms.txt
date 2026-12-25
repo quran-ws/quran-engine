@@ -17,6 +17,7 @@ Current version: {{VERSION}}. The code is MIT. The page data keeps the terms of 
 ## Facts to know before you write code
 
 - No package contains page data. Load `NNN.qvp` (three digits, 001 to 604) from `https://cdn.quran.ws/qvp/<version>/` or from the app's own files. `https://cdn.quran.ws/qvp/latest.json` names the current data version. Pin one version in the app.
+- Ornaments (page borders, medallions, surah bands and the labels around the text) are in a separate file, `ornaments.qvo`, beside the pages. It must match the engine. Engine 0.13.0 and newer need the file of data `v0.9.0`. Engine 0.12.0 and older need the file of `v0.8.0`. With the other file, the load fails with an error. Update both together.
 - On the web, `loadPage`, `loadAtlas` and `attachLetters` take a `Uint8Array`. An `ArrayBuffer` from `fetch` fails with "qvp_page_load failed", so wrap it: `new Uint8Array(await response.arrayBuffer())`.
 - Call `tick(now)` after a change of highlight, style or mask, and draw again while it returns true.
 - Page data exists for one mushaf: the King Fahd Complex Madinah Mushaf, V4 (1441H), in Hafs. The engine has no page data for another riwayah.

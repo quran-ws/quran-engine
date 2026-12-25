@@ -194,6 +194,11 @@ The border and the labels are part of the page. Its layout holds them inside the
 the engine fits them to any screen: it repeats the pattern of a border a whole number of times
 and never stretches it. `QvpPageView` paints them behind the ink.
 
+Update the package and `ornaments.qvo` together. Versions 0.13.0 and newer read the file of
+`data-v0.9.0`, and 0.12.0 and older read the one of `data-v0.8.0`. With the other file, `loadOrnaments`
+throws a `FormatException`.
+The pages are the same in both releases.
+
 ```dart
 final set = engine.loadOrnaments(bytes);                  // ornaments.qvo
 final info = page.dress(set, const QvpDressSpec(          // null when refused
