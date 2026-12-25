@@ -4,6 +4,8 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-25
+
 ### Added
 - A page can show labels around its text: the surah's name and number, the juz, the page number
   and the marks in the margin. `labels` in the dress spec turns each one on by itself, with a

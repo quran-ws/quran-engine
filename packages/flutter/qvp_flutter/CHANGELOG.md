@@ -1,4 +1,4 @@
-## Unreleased
+## 0.13.0
 
 ### Added
 - A page can show labels around its text: the surah's name and number, the juz, the page number
