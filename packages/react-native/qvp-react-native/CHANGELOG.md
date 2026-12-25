@@ -6,6 +6,22 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [0.13.0] - 2026-12-25
 
+**If your app shows ornaments, update the engine and `ornaments.qvo` together.** Each engine
+reads one format of that file and refuses the other:
+
+- Engine 0.13.0 needs the file of `data-v0.9.0`:
+  `https://cdn.quran.ws/qvp/v0.9.0/ornaments.qvo`.
+- Engine 0.12.0 and older need the file of `data-v0.8.0`:
+  `https://cdn.quran.ws/qvp/v0.8.0/ornaments.qvo`.
+
+With the other file, the load fails with an error, and the app has no ornaments to show.
+`https://cdn.quran.ws/qvp/latest.json` names the newest data release, which an older engine
+cannot use for its ornaments. If your app reads its data version from there, write `v0.8.0` into
+the app until you update the engine.
+
+The pages are not affected. The page files of the two data releases are byte-identical, and an
+app that shows no ornaments can keep its data. `docs/DATA.md` has the table of versions.
+
 ### Added
 - A page can show labels around its text: the surah's name and number, the juz, the page number
   and the marks in the margin. `labels` in the dress spec turns each one on by itself, with a
@@ -48,8 +64,8 @@ This package shares the engine version. Entries are copied from the root `CHANGE
   `qvp_passage_dress_geometry`. A draw names an outline by its number and carries the transform
   that places it, so a host builds each path once and keeps it for every page.
 - **Breaking.** An ornament set is a `QVO2` file (`docs/FORMAT.md`). The engine refuses the
-  `QVO1` file of releases up to `data-v0.8.0`. Take `ornaments.qvo` of `data-v0.9.0`, whose pages
-  are byte-identical to those of `data-v0.8.0`.
+  `QVO1` file of the data releases up to `data-v0.8.0`. The start of this section says which file
+  to take.
 - Line art takes the ink of the page. `gap` is 12 page units by default, and `bandGap` is 0: a
   band is as wide as the text column.
 - `revision` of the dress info counts up on a new dress, on a layout that differs from the one

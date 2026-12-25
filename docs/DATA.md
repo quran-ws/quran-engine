@@ -18,7 +18,7 @@ and under what terms an app may use it.
 | `surah-names/surah-names.woff2` | all titles as OpenType/CFF glyphs at private-use code points |
 | `surah-names/surah-names.css`, `surah-names/map.json` | browser classes and the code-point and metadata map |
 | `VERSION.json` | provenance: data version, source release, engine commit, format version, page and surah-name counts, digests of every generated data file, and, when a set was packaged, an `ornaments` record (source, source commit, redistributable only) |
-| `ornaments.qvo` | the ornament set (`docs/FORMAT.md`): every asset of `quran-ws/quran-assets` whose licence is confirmed. From `data-v0.9.0`: a QVO2 set, which needs engine 0.13.0 or newer, with the ornaments of nine mushafs, five letterings and the font-derived ayah markers. In `data-v0.7.0` and `data-v0.8.0`: a QVO1 set, for engine versions up to 0.12.0, with the ornaments of eight mushafs and the markers. Before: the markers only |
+| `ornaments.qvo` | the ornament set (`docs/FORMAT.md`): every asset of `quran-ws/quran-assets` whose licence is confirmed. It must match the version of the engine: see "Which engine reads which set" below |
 
 The data covers 604 pages, 77,432 words, 6,236 ayahs and 114 surahs. The individual QVPs
 add about 0.35 MB, the WOFF2 font about 0.13 MB, and the optional SVG and combined forms
@@ -42,6 +42,38 @@ and fixed there; the converter never patches data.
 `VERSION.json` under `ornaments.source_commit`. Only assets whose catalogue licence status
 is `confirmed` go in. `scripts/package-data.sh` refuses a set that holds any ornament
 whose licence is not confirmed.
+
+### Which engine reads which set
+
+**Update the engine and the ornament set together.** An engine reads one format of the set and
+refuses the other:
+
+| engine | take `ornaments.qvo` from | format | what the set holds |
+|---|---|---|---|
+| 0.13.0 and newer | `data-v0.9.0` | `QVO2` | the ornaments of nine mushafs, five letterings and the font-derived ayah markers |
+| 0.7.0 to 0.12.0 | `data-v0.8.0` | `QVO1` | the ornaments of eight mushafs and the font-derived ayah markers |
+
+`data-v0.7.0` has the same set as `data-v0.8.0`. `data-v0.5.0` and `data-v0.6.0` have a `QVO1`
+set with the markers only.
+
+The pages do not depend on the set. The page files of `data-v0.8.0` and `data-v0.9.0` are
+byte-identical, so an app can take its pages from one release and its set from the other.
+
+A set in the wrong format does not load. These are the errors of engine 0.13.0:
+
+| platform | error for a set in the wrong format |
+|---|---|
+| web | `loadOrnaments` throws an `Error` |
+| iOS, macOS | `QvpOrnaments` throws `QvpError.badOrnaments` |
+| Android | `QvpOrnaments` throws an `IllegalArgumentException` |
+| Flutter | `loadOrnaments` throws a `FormatException` |
+| React Native | the promise of `QvpOrnaments.load` rejects |
+| C | `qvp_ornaments_load` returns `NULL` |
+
+Write the data version into the app. `https://cdn.quran.ws/qvp/latest.json` names the newest data
+release, and a new release can hold a set that an older engine refuses.
+
+### What is in it
 
 The set has the ayah marker, the surah header, the page border and the margin frame of nine
 mushafs of the King Fahd Glorious Qur'an Printing Complex. A margin frame is the ornament around

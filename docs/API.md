@@ -1064,6 +1064,10 @@ printed page around the text: the surah's name and number, the juz, the page num
 margin marks. A margin frame is the ornament around the words of a margin mark.
 The page then gives a display list to paint behind the ink.
 
+The set must match the engine. Engine 0.13.0 and newer read `ornaments.qvo` of `data-v0.9.0`, and
+engine 0.12.0 and older read the one of `data-v0.8.0`. With the other file, the load fails, so
+update both together (`docs/DATA.md`, "Which engine reads which set").
+
 ```js
 const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));
 page.layout(spec);

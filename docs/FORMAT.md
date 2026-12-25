@@ -219,7 +219,8 @@ An ornament set holds the ayah medallions, surah bands, page borders and margin 
 mushafs and fonts, and the labels those mushafs print around their text. The converter builds it
 from the `quran-ws/quran-assets` catalogue. The reference implementation is
 `crates/qvp-format/src/ornaments.rs`. A reader refuses a `QVO1` file, the version before it: its
-borders were whole drawings cut into slices.
+borders were whole drawings cut into slices. `docs/DATA.md`, "Which engine reads which set", names
+the data release that has the set for each engine.
 
 A number is a varint unless the table names a type. A `str` is a varint length and that many
 UTF-8 bytes. An `f32` and a `u32` are four bytes, little-endian. A `flag` is one byte, 0 or 1. A

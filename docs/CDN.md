@@ -8,6 +8,7 @@ https://cdn.quran.ws/qvp/<version>/manifest.json
 https://cdn.quran.ws/qvp/<version>/001.qvp
 https://cdn.quran.ws/qvp/<version>/001.words.json
 https://cdn.quran.ws/qvp/<version>/atlas.qva
+https://cdn.quran.ws/qvp/<version>/ornaments.qvo
 https://cdn.quran.ws/qvp/<version>/surah-names/qvp/001.qvp
 https://cdn.quran.ws/qvp/<version>/surah-names/qvp/all.qvp
 https://cdn.quran.ws/qvp/<version>/surah-names/svg/001.svg
@@ -71,6 +72,11 @@ does not send consumers back to it:
   "updated": "2026-09-15T00:00:00Z" }
 ```
 
+Write a version into the app, and read `latest.json` only to learn that a newer one exists. A new
+release can hold a file that an older engine does not read. For example, `ornaments.qvo` of
+`v0.9.0` needs engine 0.13.0 or newer, and engine 0.12.0 needs the one of `v0.8.0`
+(`docs/DATA.md`, "Which engine reads which set").
+
 A data release is tagged `data-vX.Y.Z` and publishes to `qvp/vX.Y.Z/`: the tag says which of
 this repository's two release lines produced it, and the URL says the version alone. The engine
 line is tagged `vX.Y.Z` and publishes to `engine/<family>/vX.Y.Z/`. The first data release,
@@ -117,6 +123,19 @@ scripts/publish-cdn.sh v0.2.0 --from-release --stage-only  # stage, upload nothi
 
 `.github/workflows/publish-cdn.yml` runs the first form when a release is published, then
 checks a page against its manifest digest before the run is allowed to pass.
+
+That check can fail with every file in place. It reads the public address, and the CDN keeps a
+"not found" answer for about three minutes. A request for `manifest.json` before its upload is
+enough to cause this, so do not open the address of a version before it is published. When the
+step "Check it is live" fails with a 404:
+
+1. Get `https://cdn.quran.ws/qvp/<version>/manifest.json?check=1`. The query makes the CDN look
+   for the file again. If the answer is 200, the file is there.
+2. Wait three minutes, then run the commands of that step by hand.
+3. Do not start the workflow again. It refuses a version that is already published, so the run
+   stays red.
+
+The run of `data-v0.9.0` is red for this reason. Its files are complete.
 
 `scripts/cdn-put.sh` holds what every publisher needs: the upload, the content types,
 the cache headers, the already-published guard and the `latest.json` update. It is sourced,

@@ -89,9 +89,24 @@ on 2029-09-13 and must be replaced in GitHub before then.
    asset beside the tarball, for users who fetch the set on its own.
 5. `gh release create data-vX.Y.Z` with the tarball, the checksum, a sample page and, when
    there is one, `dist/pages/ornaments.qvo`.
-   `publish-cdn.yml` mirrors it to `cdn.quran.ws/qvp/` under an immutable folder.
+   `publish-cdn.yml` mirrors it to `cdn.quran.ws/qvp/` under an immutable folder. If its last
+   step fails, read "Publishing" in `docs/CDN.md` first: the files can all be in place.
 
 A published data version is never rewritten. Cut a new one.
+
+## The demo site (engine.quran.ws)
+
+A release does not update the demo site by itself. A push to `main` that changes the engine, the
+page or a document starts `showcase.yml`, which builds the image of the site: the demo and the
+pages under `/docs/`. The site changes when its `image:` line changes in the infrastructure
+repository (`INFRA_REPO` in the workflow).
+
+- With the repository secret `INFRA_REPO_PAT`, the workflow opens the pull request for that line.
+- Without the secret, the run is green all the same. It prints a notice with the name of the new
+  image, and the site keeps the old one. Open the pull request for that line by hand.
+
+After the deployment, open the site and look at the page. A green run does not show that the site
+changed.
 
 ## Before either
 

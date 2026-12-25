@@ -103,6 +103,11 @@ the engine fits them to any screen: it repeats the pattern of a border a whole n
 and never stretches it. `QvpPageView` paints them behind the ink. A dress lays the page out
 again, so call `resetView()` after it.
 
+Update the package and `ornaments.qvo` together. Versions 0.13.0 and newer read the file of
+`data-v0.9.0`, and 0.12.0 and older read the one of `data-v0.8.0`. With the other file, `QvpOrnaments`
+throws an `IllegalArgumentException`.
+The pages are the same in both releases.
+
 ```kotlin
 val set = QvpOrnaments(assets.open("pages/ornaments.qvo").readBytes())
 val labels = setOf(QvpDressLabel.SURAH_NAME, QvpDressLabel.JUZ, QvpDressLabel.PAGE_NUMBER)
