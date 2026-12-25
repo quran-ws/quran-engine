@@ -27,17 +27,18 @@ SRC="${QVP_PAGES:-$ROOT/dist/pages}"
 LETTERS="${QVP_LETTERS:-$ROOT/dist/letters}"
 
 # The ornament set for the dress panel. It is optional: the demo works without it.
-# dist/pages has it from scripts/sync-test-data.sh. The data tarball of an older release has
-# the font markers only, so a set that this script downloads comes from its own release.
-ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v0.8.0}"
+# scripts/sync-test-data.sh puts it in dist/pages and records its source there. The set in the
+# tarball of a data release up to data-v0.8.0 has an older format that the engine does not read,
+# so it is not copied. $QVP_ORNAMENTS_TAG names a data release to download a set from.
 copy_ornaments() {
   if [ -f "$1/.ornaments-tag" ] || [ -n "${QVP_PAGES:-}" ]; then
     if [ -f "$1/ornaments.qvo" ]; then cp "$1/ornaments.qvo" pages/; fi
-  elif curl -fsL "https://github.com/$REPO/releases/download/$ORNAMENTS_TAG/ornaments.qvo" -o pages/ornaments.qvo.part; then
+  elif [ -n "${QVP_ORNAMENTS_TAG:-}" ] \
+    && curl -fsL "https://github.com/$REPO/releases/download/$QVP_ORNAMENTS_TAG/ornaments.qvo" -o pages/ornaments.qvo.part; then
     mv pages/ornaments.qvo.part pages/ornaments.qvo
   else
-    rm -f pages/ornaments.qvo.part
-    if [ -f "$1/ornaments.qvo" ]; then cp "$1/ornaments.qvo" pages/; fi
+    rm -f pages/ornaments.qvo pages/ornaments.qvo.part
+    echo "no ornament set: run scripts/sync-test-data.sh, which builds it, then this script again"
   fi
 }
 

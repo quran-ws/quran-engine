@@ -117,9 +117,10 @@ if [ -f dist/pages/ornaments.qvo ]; then
   cat >> "$stage/NOTICE.txt" <<'TXT'
 
 ORNAMENTS (ornaments.qvo)
-The ornaments with a style name that starts with mushaf- are traced from mushafs printed by
-the King Fahd Glorious Qur'an Printing Complex. The designs belong to the Complex, which
-permits reuse and republication for any purpose other than printing. Name the Complex.
+The ornaments with a style name that starts with mushaf- come from mushafs of the King Fahd
+Glorious Qur'an Printing Complex: drawings and tracings of its prints, and outlines of its page
+files. The designs belong to the Complex, which permits all use except printing inside Saudi
+Arabia. Name the Complex.
 The ornaments with a style name that starts with font- are outlines of fonts under the SIL
 Open Font License 1.1. The notice of each font is in sources/licenses/ of
 https://github.com/quran-ws/quran-assets, at the commit that VERSION.json names.

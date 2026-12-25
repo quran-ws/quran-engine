@@ -99,7 +99,7 @@ class QvpPassage private constructor(handle: Long, surah: Int, from: Int) : Auto
             List(places.size / 4) { k -> QvpPlacement(places[k * 4], places[k * 4 + 1], places[k * 4 + 2], places[k * 4 + 3]) },
             isTruncated,
             if (isTruncated) RectF(v[9], v[10], v[11], v[12]) else null,
-            ornamentDraws(QvpNative.passageDressGeomOps(h), QvpNative.passageDressGeomPts(h), QvpNative.passageDressGeomTable(h)),
+            dressDrawList(),
         ).also { currentLayout = it }
     }
 
@@ -114,15 +114,24 @@ class QvpPassage private constructor(handle: Long, surah: Int, from: Int) : Auto
      * [QvpPassageLayout.ornaments] are the medallions to draw.
      */
     fun dress(set: QvpOrnaments, spec: QvpDressSpec = QvpDressSpec()): Boolean {
-        val ok = QvpNative.passageDress(h, set.handle, spec.indexOf(set, QvpOrnamentKind.AYAH_MARK),
-                                        spec.indexOf(set, QvpOrnamentKind.SURAH_HEADER), spec.indexOf(set, QvpOrnamentKind.PAGE_FRAME),
-                                        spec.gap, spec.bandGap, spec.ayahMarkScale, spec.pageFrameScale, spec.lineArtBits(), spec.colorTriples())
+        val ok = QvpNative.passageDress(h, set.handle, spec.choices(set), spec.sizes(), spec.colorTriples())
+        wornPaths = if (ok) set.paths else null
         currentLayout = null
         return ok
     }
 
     /** Take the dress off: the printed medallions come back. Lay the passage out again. */
-    fun undress() { QvpNative.passageUndress(h); currentLayout = null }
+    fun undress() { QvpNative.passageUndress(h); wornPaths = null; currentLayout = null }
+
+    /** The paths of the set the passage wears. */
+    private var wornPaths: OrnamentPaths? = null
+    /** The medallions of a dressed passage's last layout. */
+    private fun dressDrawList(): List<QvpOrnamentDraw> {
+        val paths = wornPaths ?: return emptyList()
+        return ornamentDraws(QvpNative.passageDressDraws(h), QvpNative.passageDressStops(h)) { number, evenOdd ->
+            paths.path(number, evenOdd, { QvpNative.passageDressOutlineOps(h, it) }, { QvpNative.passageDressOutlinePts(h, it) })
+        }
+    }
 
     /** The draw list of the last layout as its pages style it now. With a letter layer, a cut path
      * whose pieces differ in colour on its page is listed as its pieces, in its place and under its
@@ -156,7 +165,7 @@ fun QvpPassageLayout.draw(canvas: Canvas, pages: Map<Int, QvpPage>, paint: Paint
     val ink = paint.color
     canvas.save()
     if (ornaments.isNotEmpty()) {
-        val op = Paint(paint).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        val op = Paint(paint)
         for (o in ornaments) {
             val place = o.placement ?: continue
             if (place != cur) {
@@ -165,10 +174,7 @@ fun QvpPassageLayout.draw(canvas: Canvas, pages: Map<Int, QvpPage>, paint: Paint
                 m.postTranslate(x + scale * q.dx, y + scale * q.dy)
                 canvas.restore(); canvas.save(); canvas.concat(m); cur = place
             }
-            op.color = QvpColor.argb(o.color)
-            op.style = if (o.stroke) Paint.Style.STROKE else Paint.Style.FILL
-            op.strokeWidth = o.strokeWidth
-            canvas.drawPath(o.path, op)
+            o.paint(canvas, op)
         }
         canvas.restore(); canvas.save(); cur = -1
     }

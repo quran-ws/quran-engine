@@ -80,11 +80,13 @@ on 2029-09-13 and must be replaced in GitHub before then.
 4. `scripts/package-data.sh X.Y.Z`: writes `VERSION.json` (data version, source bundle
    version, engine commit, format version, page and surah-name counts, and SHA-256 digests
    of every generated page, sidecar, atlas and surah-name asset), the upstream rights notice,
-   and `dist/quran-engine-pages-hafs-kfgqpc.tar.gz` with its `.sha256`. With an ornament
-   set at `dist/pages/ornaments.qvo`, set `QVP_ASSETS_COMMIT` to the quran-assets commit
-   it was built from. The tarball then carries the set, and `scripts/sync-test-data.sh`
-   uses that copy. In step 5, upload the same file as a separate asset beside the
-   tarball, for users who fetch the set on its own.
+   and `dist/quran-engine-pages-hafs-kfgqpc.tar.gz` with its `.sha256`. For a release with an
+   ornament set, build the set first, from a checkout of quran-assets:
+   `cargo run -p qvp-convert --release -- ornaments <checkout> dist/pages/ornaments.qvo --redistributable`.
+   Then set `QVP_ASSETS_COMMIT` to the commit of the checkout. `scripts/sync-test-data.sh` builds
+   the same set, from the commit that it names. The script refuses a set that has an ornament
+   whose licence is not confirmed. In step 5, upload the same file as a separate asset beside
+   the tarball, for users who fetch the set on its own.
 5. `gh release create data-vX.Y.Z` with the tarball, the checksum, a sample page and, when
    there is one, `dist/pages/ornaments.qvo`.
    `publish-cdn.yml` mirrors it to `cdn.quran.ws/qvp/` under an immutable folder.

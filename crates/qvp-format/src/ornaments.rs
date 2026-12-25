@@ -1,19 +1,22 @@
-//! QVO1: an ornament set. The ayah medallions, surah bands and page frames of other
-//! printed mushafs and fonts, converted from the `quran-ws/quran-assets` catalogue so
-//! the engine can dress a page in them without an XML parser at runtime.
+//! QVO2: an ornament set. The ayah medallions, surah bands, page borders and margin frames of
+//! other printed mushafs and fonts, and the running heads, page numbers and margin marks
+//! printed around them, converted from the `quran-ws/quran-assets` catalogue so the engine can
+//! dress a page in them without an XML parser at runtime.
 //!
-//! One file holds many ornaments, one per catalogue asset. An ornament carries its
-//! kind, style, lineage, riwayah, licence, palette and one asset. A page frame that
-//! tiles also carries the corner and the two repeat units it is assembled from.
+//! One file holds many ornaments. An ornament carries its kind, style, lineage, riwayah,
+//! licence, palette and one asset. A page border and a margin frame have no drawing of their
+//! own: they carry the pieces they are put together from ([`Border`], [`MarginFrame`]). A
+//! lettering carries its labels ([`Lettering`]).
 //!
-//! Outlines are in the asset's own viewBox units, quantised by `quant`. Placement is
+//! Outlines are in the asset's own units, quantised by the ornament's `quant`. Placement is
 //! the engine's job, not the file's.
 use crate::{cmds_bbox, decode_cmds, encode_cmds, read_varint, unzigzag, write_varint, zigzag, Cmd, Error, IBox};
 
-pub const ORNAMENTS_MAGIC: &[u8; 4] = b"QVO1";
-/// 1/1000 of an asset unit. Assets are 100 units tall and a frame slice is about 6
-/// units across, so the page's 1/100 would be coarse.
+pub const ORNAMENTS_MAGIC: &[u8; 4] = b"QVO2";
+/// 1/1000 of an asset unit, for an asset about 100 units tall and for a label in points.
 pub const ORNAMENT_QUANT: u16 = 1000;
+/// No gradient: an outline is painted in its part's colour.
+pub const NO_GRADIENT: u32 = u32::MAX;
 
 /// Which piece of page furniture an ornament replaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +28,11 @@ pub enum OrnamentKind {
     SurahHeader = 1,
     /// The border around the text area (`page-frames`).
     PageFrame = 2,
+    /// The ornament around the words of a mark in the margin (`margin-frames`).
+    MarginFrame = 3,
+    /// The labels printed around the text: running heads, page number and margin marks
+    /// (`label_layouts`).
+    Lettering = 4,
 }
 
 impl OrnamentKind {
@@ -33,6 +41,8 @@ impl OrnamentKind {
             0 => Some(Self::AyahMark),
             1 => Some(Self::SurahHeader),
             2 => Some(Self::PageFrame),
+            3 => Some(Self::MarginFrame),
+            4 => Some(Self::Lettering),
             _ => None,
         }
     }
@@ -41,6 +51,8 @@ impl OrnamentKind {
             Self::AyahMark => "ayah_mark",
             Self::SurahHeader => "surah_header",
             Self::PageFrame => "page_frame",
+            Self::MarginFrame => "margin_frame",
+            Self::Lettering => "lettering",
         }
     }
     /// The catalogue's name for the same thing.
@@ -49,9 +61,12 @@ impl OrnamentKind {
             Self::AyahMark => "ayah-markers",
             Self::SurahHeader => "surah-headers",
             Self::PageFrame => "page-frames",
+            Self::MarginFrame => "margin-frames",
+            Self::Lettering => "label_layouts",
         }
     }
-    pub const ALL: [OrnamentKind; 3] = [Self::AyahMark, Self::SurahHeader, Self::PageFrame];
+    pub const ALL: [OrnamentKind; 5] =
+        [Self::AyahMark, Self::SurahHeader, Self::PageFrame, Self::MarginFrame, Self::Lettering];
 }
 
 /// Where the artwork came from.
@@ -62,6 +77,8 @@ pub enum Lineage {
     Scan = 0,
     /// Taken from a glyph of a font.
     Font = 1,
+    /// Taken from the outlines of the publisher's own page files.
+    Vector = 2,
 }
 
 impl Lineage {
@@ -69,6 +86,7 @@ impl Lineage {
         match v {
             0 => Some(Self::Scan),
             1 => Some(Self::Font),
+            2 => Some(Self::Vector),
             _ => None,
         }
     }
@@ -76,6 +94,7 @@ impl Lineage {
         match self {
             Self::Scan => "scan",
             Self::Font => "font",
+            Self::Vector => "vector",
         }
     }
 }
@@ -95,18 +114,81 @@ pub struct Part {
 
 pub const OPF_EVENODD: u8 = 1;
 pub const OPF_STROKE: u8 = 2;
+/// The outline is painted with a gradient: [`OrnamentPath::gradient`] names it.
+pub const OPF_GRADIENT: u8 = 4;
 
 /// One outline of an asset, in the asset's own units, quantised.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OrnamentPath {
     /// Index into [`Ornament::parts`].
     pub part: u16,
+    /// The layer of a piece of a border or a margin frame, bottom first. Equal layers of all the
+    /// pieces are drawn as one shape, so no joint shows. 0 for every other asset.
+    pub layer: u16,
     pub flags: u8,
     /// Stroke width in quantised asset units (0 when filled).
     pub stroke_width: i32,
+    /// Index into [`OrnamentSet::gradients`], or [`NO_GRADIENT`].
+    pub gradient: u32,
     pub op_off: u32,
     pub op_len: u32,
     pub bbox: IBox,
+}
+
+/// How a gradient spreads its colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum GradientKind {
+    /// Along the line from (0, 0) to (1, 0).
+    Linear = 0,
+    /// From (0, 0) out to the circle of radius 1.
+    Radial = 1,
+}
+
+impl GradientKind {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Linear),
+            1 => Some(Self::Radial),
+            _ => None,
+        }
+    }
+}
+
+/// One colour of a gradient and where it stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
+pub struct GradientStop {
+    /// 0 to 1, never less than the stop before it.
+    pub offset: f32,
+    /// 0xRRGGBBAA
+    pub color: u32,
+}
+
+/// The shading of one outline. `matrix` puts the unit line or the unit circle on the asset.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gradient {
+    pub kind: GradientKind,
+    /// `a, b, c, d, e, f` of an SVG matrix, in asset units. Always invertible.
+    pub matrix: [f32; 6],
+    pub stops: Vec<GradientStop>,
+}
+
+/// A run of outlines in the set's pool.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Outlines {
+    pub first: u32,
+    pub count: u32,
+}
+
+impl Outlines {
+    /// The indices of the outlines, in drawing order.
+    pub fn range(&self) -> std::ops::Range<u32> {
+        self.first..self.first.saturating_add(self.count)
+    }
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
 }
 
 /// A drawing with its own viewBox, and the window it leaves open.
@@ -114,11 +196,9 @@ pub struct OrnamentPath {
 pub struct Asset {
     /// `x, y, w, h` of the viewBox, in asset units (not quantised).
     pub view_box: [f32; 4],
-    /// The catalogue's slot: the number box, the name box or the text area, in the
-    /// same units.
+    /// The catalogue's slot: the number box or the name box, in the same units.
     pub slot: Option<[f32; 4]>,
-    pub first_path: u32,
-    pub n_paths: u32,
+    pub outlines: Outlines,
 }
 
 impl Asset {
@@ -135,25 +215,259 @@ impl Asset {
     }
 }
 
-/// How a page frame is assembled when it tiles: one corner and two repeat units.
+/// What a page border is put together from, and the lengths that takes.
 ///
-/// Stretching one drawing onto a page of a different aspect makes the side borders
-/// fatter than the top and bottom. Keeping the corner and repeating only the straight
-/// run does not.
+/// A piece is drawn for the top side: x runs along the side from the page's corner and y runs
+/// into the page, both from the outer line. Every other side is a mirror image of it, so one
+/// drawing makes the four sides and the four corners.
+///
+/// A side is a whole number of repeats between two corners. The ornament never stretches:
+/// a page of another shape takes other counts, and the engine leaves the rest blank.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Border {
+    /// From the corner to the axis of the first flower.
+    pub axis: f32,
+    /// From flower to flower.
+    pub repeat: f32,
+    /// The same for the shorter edge, or 0 when the design has none.
+    pub repeat_short: f32,
+    /// How deep the border goes into the page.
+    pub inset: f32,
+    /// How far the artwork stands out over the outer line.
+    pub outset: f32,
+    /// Outer line to outer line across the printed page.
+    pub width: f32,
+    pub corner: Outlines,
+    /// The flower between two edges.
+    pub joint: Outlines,
+    pub edge: Outlines,
+    pub edge_short: Outlines,
+    /// Places for labels inside the border. Only some designs have them.
+    pub plaque: Option<Plaque>,
+    /// The filled layers that line art keeps, beside the pen lines: solid shapes in the ink.
+    pub line_layers: Vec<u16>,
+    /// The part the border is mostly painted in, an index into [`Ornament::parts`]. The marks
+    /// in the margin beside the border take its colour, much lighter.
+    pub ground: u16,
+    /// The style of the lettering printed with this border, or empty.
+    pub lettering: String,
+}
+
+/// A place for a label inside a border. It takes the length it is given: two ends, one the
+/// mirror image of the other, and a run of straight lines between them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plaque {
+    /// The length of one end.
+    pub end: f32,
+    /// The shortest plaque the ends allow.
+    pub least: f32,
+    /// The printed length of a plaque for a name, and of one for a page number.
+    pub name: f32,
+    pub number: f32,
+    /// The place for the text: how far it stays off both ends, then its top and bottom.
+    pub text: [f32; 3],
+    /// How far a side with a plaque stands out over the outer line.
+    pub outset: f32,
+    pub start: Outlines,
+    /// The straight lines, [`BAR_LENGTH`] units long.
+    pub bar: Outlines,
+}
+
+/// The length the straight lines of a plaque and of a margin frame are drawn at. They are the
+/// only pieces that are ever stretched, and they are stretched along themselves.
+pub const BAR_LENGTH: f32 = 10.0;
+
+/// What a margin frame is put together from, and the lengths that takes. It is the ornament
+/// around the words of a mark in the margin.
+///
+/// It is drawn upright: x = 0 is its axis, and y = 0 the tip of its cap. Straight lines run down
+/// from the cap, as far as the words need, to a foot or to a second cap, turned over.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MarginFrame {
+    /// Across the widest part of the artwork.
+    pub width: f32,
+    /// From the tip of the cap to the straight lines, and from them to the end of the foot.
+    pub cap_length: f32,
+    pub foot_length: f32,
+    /// The place for the words: half its width, then how far it stays off the tip of a cap and
+    /// off the end of the foot.
+    pub text: [f32; 3],
+    pub cap: Outlines,
+    /// The straight lines, [`BAR_LENGTH`] units long.
+    pub bar: Outlines,
+    pub foot: Outlines,
+    /// The filled layers that line art keeps, beside the pen lines: solid shapes in the ink.
+    pub line_layers: Vec<u16>,
+}
+
+/// What a label names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LabelKind {
+    /// A surah's name; the number is the surah.
+    Surah = 0,
+    /// A juz's name; the number is the juz.
+    Juz = 1,
+    /// A hizb's name; the number is the hizb.
+    Hizb = 2,
+    /// One digit of a page number.
+    Digit = 3,
+}
+
+impl LabelKind {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Surah),
+            1 => Some(Self::Juz),
+            2 => Some(Self::Hizb),
+            3 => Some(Self::Digit),
+            _ => None,
+        }
+    }
+}
+
+/// One label: a name set on a baseline, or a digit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Label {
+    pub kind: LabelKind,
+    pub number: u16,
+    /// The label's box, from (0, 0).
+    pub width: f32,
+    pub height: f32,
+    /// From the top of the box to the baseline.
+    pub baseline: f32,
+    /// Where the ink starts and ends inside the width. A digit has air on both sides.
+    pub ink: [f32; 2],
+    pub outlines: Outlines,
+}
+
+/// What a margin mark says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum MarkKind {
+    /// The first quarter of a hizb ends here.
+    RubuAlHizb = 0,
+    NisfAlHizb = 1,
+    ThalathatArbaAlHizb = 2,
+    /// A hizb starts here that starts no juz.
+    Hizb = 3,
+    /// A juz starts here, and a hizb with it.
+    Juz = 4,
+    Sajdah = 5,
+    /// A silence without a breath, at the ayah the mark names.
+    Saktah = 6,
+}
+
+impl MarkKind {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::RubuAlHizb),
+            1 => Some(Self::NisfAlHizb),
+            2 => Some(Self::ThalathatArbaAlHizb),
+            3 => Some(Self::Hizb),
+            4 => Some(Self::Juz),
+            5 => Some(Self::Sajdah),
+            6 => Some(Self::Saktah),
+            _ => None,
+        }
+    }
+}
+
+/// Which number a margin mark shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum MarkNumber {
+    Juz = 0,
+    Hizb = 1,
+}
+
+impl MarkNumber {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Juz),
+            1 => Some(Self::Hizb),
+            _ => None,
+        }
+    }
+}
+
+/// The place of a number inside a margin mark, from the mark's top left corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NumberPlace {
+    pub of: MarkNumber,
+    pub center_x: f32,
+    pub baseline: f32,
+    /// Against the digits of the page number.
+    pub scale: f32,
+    /// Added between two digits.
+    pub spacing: f32,
+}
+
+/// A mark that stands in the outer margin beside a line: words in a medallion, or in a
+/// [`MarginFrame`] in its place.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Slices {
-    pub corner_w: f32,
-    pub corner_h: f32,
-    pub repeat_h: f32,
-    pub repeat_v: f32,
-    /// When true, the top-right and bottom-left corners are 180° turns of the corner and the
-    /// bottom-right is a plain copy. When false, the other three corners are mirror images.
-    /// Rotate turns the corners only. The straight runs are always mirrored, as the
-    /// catalogue assembles them.
-    pub rotate: bool,
-    pub corner: Asset,
-    pub edge_h: Asset,
-    pub edge_v: Asset,
+pub struct MarginMark {
+    pub kind: MarkKind,
+    /// The mark is for a division or a silence on the same line as a sajdah, and says both.
+    pub with_sajdah: bool,
+    /// The ayah of a silence, 0 and 0 for every other kind.
+    pub surah: u16,
+    pub ayah: u16,
+    /// The medallion's size. Its top left corner is (0, 0).
+    pub width: f32,
+    pub height: f32,
+    /// The medallion ends in the same ornament above and below, so a frame in its place has two
+    /// caps. Every other medallion ends in a foot.
+    pub has_two_caps: bool,
+    pub medallion: Outlines,
+    pub words: Outlines,
+    /// Where the words go in the medallion, and the size of their box.
+    pub words_at: [f32; 2],
+    pub words_size: [f32; 2],
+    pub numbers: Vec<NumberPlace>,
+    /// From the medallion's top to the centre of the line the mark is for.
+    pub drop: f32,
+}
+
+/// Where one label of the running head goes, in the lettering's units.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeadPlace {
+    /// On the right side of the page, or on the left.
+    pub on_right: bool,
+    /// From the side of the border to the ink.
+    pub inset: f32,
+    /// From the border up to the baseline.
+    pub baseline: f32,
+    /// Between two names on one page.
+    pub gap: f32,
+}
+
+/// The labels one printed mushaf sets around its text, and where it sets them. Lengths are
+/// in points of the print, measured from the border.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Lettering {
+    /// The width of the border these measurements belong to.
+    pub border_width: f32,
+    pub surah: HeadPlace,
+    /// The juz, or the hizb where the mushaf names hizbs.
+    pub division: HeadPlace,
+    /// From the border down to the baseline of the page number.
+    pub page_number: f32,
+    /// The size of the page number's digits against the drawings.
+    pub digit_scale: f32,
+    /// Centre the page number by its ink, not by the air around its digits.
+    pub center_by_ink: bool,
+    /// From the border to a margin mark.
+    pub mark_gap: f32,
+    pub labels: Vec<Label>,
+    pub marks: Vec<MarginMark>,
+}
+
+impl Lettering {
+    /// The label of `kind` with this number.
+    pub fn label(&self, kind: LabelKind, number: u16) -> Option<&Label> {
+        self.labels.iter().find(|l| l.kind == kind && l.number == number)
+    }
 }
 
 /// What the artwork may be redistributed under. It travels with the file so a host can
@@ -168,41 +482,113 @@ pub struct License {
     pub attribution: String,
 }
 
-/// One catalogue asset: a kind, a style and one drawing.
+/// What an ornament is made of beside its asset.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Extra {
+    /// The asset is the whole ornament.
+    #[default]
+    None,
+    /// The pieces of a page border.
+    Border(Box<Border>),
+    /// The pieces of a margin frame.
+    MarginFrame(Box<MarginFrame>),
+    /// The labels around the text.
+    Lettering(Box<Lettering>),
+}
+
+/// One ornament: a kind, a style, a palette and what it is drawn from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ornament {
     pub kind: OrnamentKind,
     /// The catalogue's style key, e.g. "mushaf-qalon" or "font-003-regular".
     pub style: String,
     pub lineage: Lineage,
+    /// The steps in one asset unit: an outline's point (x, y) stands at (x, y) / quant.
+    pub quant: u16,
     /// The riwayah the mushaf prints; empty for a font.
     pub riwayah: String,
     pub license: License,
     /// The palette, in printing order.
     pub parts: Vec<Part>,
     pub asset: Asset,
-    /// Only a page frame that tiles has these.
-    pub slices: Option<Slices>,
+    pub extra: Extra,
 }
 
 impl Ornament {
     pub fn part_index(&self, name: &str) -> Option<u16> {
         self.parts.iter().position(|p| p.name == name).and_then(|i| u16::try_from(i).ok())
     }
+    /// The pieces of a page border.
+    pub fn border(&self) -> Option<&Border> {
+        match &self.extra {
+            Extra::Border(b) => Some(b),
+            _ => None,
+        }
+    }
+    /// The pieces of a margin frame.
+    pub fn margin_frame(&self) -> Option<&MarginFrame> {
+        match &self.extra {
+            Extra::MarginFrame(f) => Some(f),
+            _ => None,
+        }
+    }
+    /// The labels of a lettering.
+    pub fn lettering(&self) -> Option<&Lettering> {
+        match &self.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        }
+    }
+    /// The filled layers that line art keeps of a border or a margin frame. Any other ornament
+    /// has none.
+    pub fn line_layers(&self) -> &[u16] {
+        match &self.extra {
+            Extra::Border(b) => &b.line_layers,
+            Extra::MarginFrame(f) => &f.line_layers,
+            _ => &[],
+        }
+    }
+    /// Every run of outlines the ornament draws. Two ornaments may share a run.
+    pub fn runs(&self) -> Vec<Outlines> {
+        let mut out = vec![self.asset.outlines];
+        match &self.extra {
+            Extra::None => {}
+            Extra::Border(b) => {
+                out.extend([b.corner, b.joint, b.edge, b.edge_short]);
+                out.extend(b.plaque.iter().flat_map(|p| [p.start, p.bar]));
+            }
+            Extra::MarginFrame(f) => out.extend([f.cap, f.bar, f.foot]),
+            Extra::Lettering(l) => {
+                out.extend(l.labels.iter().map(|l| l.outlines));
+                out.extend(l.marks.iter().flat_map(|m| [m.medallion, m.words]));
+            }
+        }
+        out
+    }
 }
 
 /// A whole ornament set: many ornaments sharing one outline pool.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OrnamentSet {
-    pub quant: u16,
     pub ornaments: Vec<Ornament>,
     pub paths: Vec<OrnamentPath>,
+    pub gradients: Vec<Gradient>,
     pub ops: Vec<u8>,
 }
 
-impl Default for OrnamentSet {
+/// How an outline is painted: everything of an [`OrnamentPath`] but its geometry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PathPaint {
+    pub part: u16,
+    pub layer: u16,
+    pub flags: u8,
+    pub stroke_width: i32,
+    pub gradient: u32,
+}
+
+impl Default for PathPaint {
     fn default() -> Self {
-        OrnamentSet { quant: ORNAMENT_QUANT, ornaments: vec![], paths: vec![], ops: vec![] }
+        PathPaint { part: 0, layer: 0, flags: 0, stroke_width: 0, gradient: NO_GRADIENT }
     }
 }
 
@@ -218,55 +604,44 @@ impl OrnamentSet {
         decode_cmds(ops, 0, 0)
     }
     /// Append one outline; returns its index.
-    pub fn push_path(&mut self, part: u16, flags: u8, stroke_width: i32, cmds: &[Cmd]) -> u32 {
+    pub fn push_path(&mut self, paint: PathPaint, cmds: &[Cmd]) -> u32 {
         let op_off = self.ops.len() as u32;
         let bbox = encode_cmds(cmds, 0, 0, &mut self.ops);
         let op_len = self.ops.len() as u32 - op_off;
-        self.paths.push(OrnamentPath { part, flags, stroke_width, op_off, op_len, bbox });
+        let PathPaint { part, layer, flags, stroke_width, gradient } = paint;
+        self.paths.push(OrnamentPath { part, layer, flags, stroke_width, gradient, op_off, op_len, bbox });
         (self.paths.len() - 1) as u32
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let mut o = Vec::with_capacity(64 * 1024);
+        let mut o = Vec::with_capacity(self.ops.len() + 64 * 1024);
         o.extend_from_slice(ORNAMENTS_MAGIC);
-        o.extend_from_slice(&self.quant.to_le_bytes());
         write_varint(&mut o, self.ornaments.len() as u32);
         for orn in &self.ornaments {
-            o.push(orn.kind as u8);
-            o.push(orn.lineage as u8);
-            put_str(&mut o, &orn.style);
-            put_str(&mut o, &orn.riwayah);
-            put_str(&mut o, &orn.license.id);
-            put_str(&mut o, &orn.license.status);
-            write_varint(&mut o, orn.license.redistributable as u32);
-            put_str(&mut o, &orn.license.attribution);
-            write_varint(&mut o, orn.parts.len() as u32);
-            for p in &orn.parts {
-                put_str(&mut o, &p.name);
-                o.extend_from_slice(&p.color.to_le_bytes());
-                write_varint(&mut o, p.stroke as u32);
-            }
-            put_asset(&mut o, &orn.asset);
-            match &orn.slices {
-                Some(sl) => {
-                    write_varint(&mut o, 1);
-                    for v in [sl.corner_w, sl.corner_h, sl.repeat_h, sl.repeat_v] {
-                        o.extend_from_slice(&v.to_le_bytes());
-                    }
-                    write_varint(&mut o, sl.rotate as u32);
-                    put_asset(&mut o, &sl.corner);
-                    put_asset(&mut o, &sl.edge_h);
-                    put_asset(&mut o, &sl.edge_v);
-                }
-                None => write_varint(&mut o, 0),
+            put_ornament(&mut o, orn);
+        }
+        write_varint(&mut o, self.gradients.len() as u32);
+        for g in &self.gradients {
+            o.push(g.kind as u8);
+            put_floats(&mut o, &g.matrix);
+            write_varint(&mut o, g.stops.len() as u32);
+            for s in &g.stops {
+                put_floats(&mut o, &[s.offset]);
+                o.extend_from_slice(&s.color.to_le_bytes());
             }
         }
+        // The outlines lie in the pool in the order of the paths, so a length is enough.
         write_varint(&mut o, self.paths.len() as u32);
         for p in &self.paths {
             write_varint(&mut o, p.part as u32);
+            write_varint(&mut o, p.layer as u32);
             o.push(p.flags);
-            write_varint(&mut o, zigzag(p.stroke_width));
-            write_varint(&mut o, p.op_off);
+            if p.flags & OPF_STROKE != 0 {
+                write_varint(&mut o, zigzag(p.stroke_width));
+            }
+            if p.flags & OPF_GRADIENT != 0 {
+                write_varint(&mut o, p.gradient);
+            }
             write_varint(&mut o, p.op_len);
         }
         write_varint(&mut o, self.ops.len() as u32);
@@ -275,89 +650,57 @@ impl OrnamentSet {
     }
 
     pub fn decode(b: &[u8]) -> Result<OrnamentSet, Error> {
-        if b.len() < 6 || &b[0..4] != ORNAMENTS_MAGIC {
+        if b.len() < 4 || &b[0..4] != ORNAMENTS_MAGIC {
             return Err(Error::BadMagic);
         }
-        let quant = u16::from_le_bytes([b[4], b[5]]);
-        if quant == 0 {
-            return Err(Error::Corrupt("ornament quant"));
-        }
-        let mut pos = 6;
+        let mut pos = 4;
         let n = read_varint(b, &mut pos)? as usize;
         let mut ornaments = Vec::with_capacity(n.min(4096));
         for _ in 0..n {
-            let kind = OrnamentKind::from_u8(get_u8(b, &mut pos)?).ok_or(Error::Corrupt("ornament kind"))?;
-            let lineage = Lineage::from_u8(get_u8(b, &mut pos)?).ok_or(Error::Corrupt("ornament lineage"))?;
-            let style = get_str(b, &mut pos)?;
-            let riwayah = get_str(b, &mut pos)?;
-            let license = License {
-                id: get_str(b, &mut pos)?,
-                status: get_str(b, &mut pos)?,
-                redistributable: read_varint(b, &mut pos)? != 0,
-                attribution: get_str(b, &mut pos)?,
-            };
-            let n_parts = read_varint(b, &mut pos)? as usize;
-            let mut parts = Vec::with_capacity(n_parts.min(256));
-            for _ in 0..n_parts {
-                let name = get_str(b, &mut pos)?;
-                let color = get_u32(b, &mut pos)?;
-                parts.push(Part { name, color, stroke: read_varint(b, &mut pos)? != 0 });
-            }
-            let asset = get_asset(b, &mut pos)?;
-            let slices = if read_varint(b, &mut pos)? != 0 {
-                let mut f = [0f32; 4];
-                for v in f.iter_mut() {
-                    *v = get_f32(b, &mut pos)?;
-                }
-                let rotate = read_varint(b, &mut pos)? != 0;
-                Some(Slices {
-                    corner_w: f[0],
-                    corner_h: f[1],
-                    repeat_h: f[2],
-                    repeat_v: f[3],
-                    rotate,
-                    corner: get_asset(b, &mut pos)?,
-                    edge_h: get_asset(b, &mut pos)?,
-                    edge_v: get_asset(b, &mut pos)?,
-                })
-            } else {
-                None
-            };
-            ornaments.push(Ornament { kind, style, lineage, riwayah, license, parts, asset, slices });
+            ornaments.push(get_ornament(b, &mut pos)?);
         }
-        let n_paths = read_varint(b, &mut pos)? as usize;
-        let mut paths = Vec::with_capacity(n_paths.min(1 << 20));
-        for _ in 0..n_paths {
-            let part = u16::try_from(read_varint(b, &mut pos)?).map_err(|_| Error::Corrupt("ornament path part"))?;
+        let n = read_varint(b, &mut pos)? as usize;
+        let mut gradients = Vec::with_capacity(n.min(4096));
+        for _ in 0..n {
+            gradients.push(get_gradient(b, &mut pos)?);
+        }
+        let n = read_varint(b, &mut pos)? as usize;
+        let mut paths = Vec::with_capacity(n.min(1 << 20));
+        let mut op_off = 0u32;
+        for _ in 0..n {
+            let part = get_u16(b, &mut pos, "ornament path part")?;
+            let layer = get_u16(b, &mut pos, "ornament path layer")?;
             let flags = get_u8(b, &mut pos)?;
-            let stroke_width = unzigzag(read_varint(b, &mut pos)?);
-            let op_off = read_varint(b, &mut pos)?;
+            let stroke_width = if flags & OPF_STROKE != 0 { unzigzag(read_varint(b, &mut pos)?) } else { 0 };
+            let gradient = if flags & OPF_GRADIENT != 0 { read_varint(b, &mut pos)? } else { NO_GRADIENT };
+            if gradient != NO_GRADIENT && gradient as usize >= gradients.len() {
+                return Err(Error::Corrupt("ornament gradient index"));
+            }
             let op_len = read_varint(b, &mut pos)?;
-            paths.push(OrnamentPath { part, flags, stroke_width, op_off, op_len, bbox: IBox::EMPTY });
+            paths.push(OrnamentPath { part, layer, flags, stroke_width, gradient, op_off, op_len, bbox: IBox::EMPTY });
+            op_off = op_off.checked_add(op_len).ok_or(Error::Corrupt("ornament op range"))?;
         }
         let n_ops = read_varint(b, &mut pos)? as usize;
         let end = pos.checked_add(n_ops).ok_or(Error::Corrupt("ornament ops length"))?;
         let ops = b.get(pos..end).ok_or(Error::Truncated("ornament ops"))?.to_vec();
-        for p in &paths {
-            match p.op_off.checked_add(p.op_len) {
-                Some(end) if end as usize <= ops.len() => {}
-                _ => return Err(Error::Corrupt("ornament path ops out of range")),
-            }
+        if op_off as usize != ops.len() {
+            return Err(Error::Corrupt("ornament path ops out of range"));
         }
-        // Every asset's outlines are in the pool, and each names a part of the ornament
-        // that owns it. A slice draws with its frame's parts.
+        // Every run is in the pool, and each outline names a part of the ornament that owns it.
         for o in &ornaments {
-            let slices = o.slices.iter().flat_map(|s| [&s.corner, &s.edge_h, &s.edge_v]);
-            for a in std::iter::once(&o.asset).chain(slices) {
-                let end = a.first_path.checked_add(a.n_paths).ok_or(Error::Corrupt("ornament asset range"))?;
-                let owned =
-                    paths.get(a.first_path as usize..end as usize).ok_or(Error::Corrupt("ornament asset range"))?;
+            for run in o.runs() {
+                let end = run.first.checked_add(run.count).ok_or(Error::Corrupt("ornament outline range"))?;
+                let owned = paths.get(run.first as usize..end as usize);
+                let owned: &[OrnamentPath] = owned.ok_or(Error::Corrupt("ornament outline range"))?;
                 if owned.iter().any(|p| p.part as usize >= o.parts.len()) {
                     return Err(Error::Corrupt("ornament path part"));
                 }
             }
+            if o.border().is_some_and(|b| b.ground as usize >= o.parts.len()) {
+                return Err(Error::Corrupt("ornament border ground"));
+            }
         }
-        let mut set = OrnamentSet { quant, ornaments, paths, ops };
+        let mut set = OrnamentSet { ornaments, paths, gradients, ops };
         for i in 0..set.paths.len() {
             let bb = cmds_bbox(&set.path_cmds(i)?);
             set.paths[i].bbox = bb;
@@ -366,32 +709,318 @@ impl OrnamentSet {
     }
 }
 
+const EXTRA_NONE: u8 = 0;
+const EXTRA_BORDER: u8 = 1;
+const EXTRA_MARGIN_FRAME: u8 = 2;
+const EXTRA_LETTERING: u8 = 3;
+
+fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
+    o.push(orn.kind as u8);
+    o.push(orn.lineage as u8);
+    o.extend_from_slice(&orn.quant.to_le_bytes());
+    put_str(o, &orn.style);
+    put_str(o, &orn.riwayah);
+    put_str(o, &orn.license.id);
+    put_str(o, &orn.license.status);
+    o.push(orn.license.redistributable as u8);
+    put_str(o, &orn.license.attribution);
+    write_varint(o, orn.parts.len() as u32);
+    for p in &orn.parts {
+        put_str(o, &p.name);
+        o.extend_from_slice(&p.color.to_le_bytes());
+        o.push(p.stroke as u8);
+    }
+    put_floats(o, &orn.asset.view_box);
+    o.push(orn.asset.slot.is_some() as u8);
+    put_floats(o, orn.asset.slot.as_ref().map_or(&[][..], |s| s));
+    put_run(o, orn.asset.outlines);
+    match &orn.extra {
+        Extra::None => o.push(EXTRA_NONE),
+        Extra::Border(b) => {
+            o.push(EXTRA_BORDER);
+            put_floats(o, &[b.axis, b.repeat, b.repeat_short, b.inset, b.outset, b.width]);
+            for run in [b.corner, b.joint, b.edge, b.edge_short] {
+                put_run(o, run);
+            }
+            o.push(b.plaque.is_some() as u8);
+            if let Some(p) = &b.plaque {
+                put_floats(o, &[p.end, p.least, p.name, p.number, p.text[0], p.text[1], p.text[2], p.outset]);
+                put_run(o, p.start);
+                put_run(o, p.bar);
+            }
+            put_layers(o, &b.line_layers);
+            write_varint(o, b.ground as u32);
+            put_str(o, &b.lettering);
+        }
+        Extra::MarginFrame(f) => {
+            o.push(EXTRA_MARGIN_FRAME);
+            put_floats(o, &[f.width, f.cap_length, f.foot_length]);
+            put_floats(o, &f.text);
+            for run in [f.cap, f.bar, f.foot] {
+                put_run(o, run);
+            }
+            put_layers(o, &f.line_layers);
+        }
+        Extra::Lettering(l) => {
+            o.push(EXTRA_LETTERING);
+            put_floats(o, &[l.border_width, l.page_number, l.digit_scale, l.mark_gap]);
+            o.push(l.center_by_ink as u8);
+            for h in [&l.surah, &l.division] {
+                o.push(h.on_right as u8);
+                put_floats(o, &[h.inset, h.baseline, h.gap]);
+            }
+            write_varint(o, l.labels.len() as u32);
+            for a in &l.labels {
+                o.push(a.kind as u8);
+                write_varint(o, a.number as u32);
+                put_floats(o, &[a.width, a.height, a.baseline, a.ink[0], a.ink[1]]);
+                put_run(o, a.outlines);
+            }
+            write_varint(o, l.marks.len() as u32);
+            for m in &l.marks {
+                o.push(m.kind as u8);
+                o.push(m.with_sajdah as u8);
+                write_varint(o, m.surah as u32);
+                write_varint(o, m.ayah as u32);
+                o.push(m.has_two_caps as u8);
+                put_floats(o, &[m.width, m.height, m.drop]);
+                put_floats(o, &m.words_at);
+                put_floats(o, &m.words_size);
+                put_run(o, m.medallion);
+                put_run(o, m.words);
+                write_varint(o, m.numbers.len() as u32);
+                for n in &m.numbers {
+                    o.push(n.of as u8);
+                    put_floats(o, &[n.center_x, n.baseline, n.scale, n.spacing]);
+                }
+            }
+        }
+    }
+}
+
+fn get_ornament(b: &[u8], pos: &mut usize) -> Result<Ornament, Error> {
+    let kind = OrnamentKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament kind"))?;
+    let lineage = Lineage::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament lineage"))?;
+    let quant = u16::from_le_bytes([get_u8(b, pos)?, get_u8(b, pos)?]);
+    if quant == 0 {
+        return Err(Error::Corrupt("ornament quant"));
+    }
+    let style = get_str(b, pos)?;
+    let riwayah = get_str(b, pos)?;
+    let license = License {
+        id: get_str(b, pos)?,
+        status: get_str(b, pos)?,
+        redistributable: get_u8(b, pos)? != 0,
+        attribution: get_str(b, pos)?,
+    };
+    let n = read_varint(b, pos)? as usize;
+    let mut parts = Vec::with_capacity(n.min(256));
+    for _ in 0..n {
+        parts.push(Part { name: get_str(b, pos)?, color: get_u32(b, pos)?, stroke: get_u8(b, pos)? != 0 });
+    }
+    let view_box = get_floats::<4>(b, pos)?;
+    let slot = if get_u8(b, pos)? != 0 { Some(get_floats::<4>(b, pos)?) } else { None };
+    let asset = Asset { view_box, slot, outlines: get_run(b, pos)? };
+    let extra = match get_u8(b, pos)? {
+        EXTRA_NONE => Extra::None,
+        EXTRA_BORDER => Extra::Border(Box::new(get_border(b, pos)?)),
+        EXTRA_MARGIN_FRAME => Extra::MarginFrame(Box::new(get_margin_frame(b, pos)?)),
+        EXTRA_LETTERING => Extra::Lettering(Box::new(get_lettering(b, pos)?)),
+        _ => return Err(Error::Corrupt("ornament extra")),
+    };
+    // A border or a margin frame without its pieces draws nothing, and a lettering without its
+    // labels neither.
+    let fits = match kind {
+        OrnamentKind::PageFrame => matches!(extra, Extra::Border(_)),
+        OrnamentKind::MarginFrame => matches!(extra, Extra::MarginFrame(_)),
+        OrnamentKind::Lettering => matches!(extra, Extra::Lettering(_)),
+        _ => matches!(extra, Extra::None),
+    };
+    if !fits {
+        return Err(Error::Corrupt("ornament kind without its record"));
+    }
+    Ok(Ornament { kind, style, lineage, quant, riwayah, license, parts, asset, extra })
+}
+
+fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
+    let [axis, repeat, repeat_short, inset, outset, width] = get_floats::<6>(b, pos)?;
+    let [corner, joint, edge, edge_short] = [get_run(b, pos)?, get_run(b, pos)?, get_run(b, pos)?, get_run(b, pos)?];
+    let plaque = if get_u8(b, pos)? != 0 {
+        let [end, least, name, number, t0, t1, t2, outset] = get_floats::<8>(b, pos)?;
+        let (start, bar) = (get_run(b, pos)?, get_run(b, pos)?);
+        Some(Plaque { end, least, name, number, text: [t0, t1, t2], outset, start, bar })
+    } else {
+        None
+    };
+    let line_layers = get_layers(b, pos)?;
+    let ground = get_u16(b, pos, "ornament border ground")?;
+    let lettering = get_str(b, pos)?;
+    // The lengths a side is counted from. A repeat of nothing would make a side of any count.
+    let whole = |v: f32| v.is_finite() && v > 0.0;
+    let sound = whole(axis)
+        && whole(repeat)
+        && repeat_short.is_finite()
+        && repeat_short >= 0.0
+        && inset.is_finite()
+        && inset >= 0.0
+        && outset.is_finite()
+        && outset >= 0.0
+        && whole(width - 2.0 * inset)
+        && plaque.as_ref().is_none_or(|p| {
+            whole(p.end) && p.least >= 2.0 * p.end && whole(p.name) && whole(p.number) && p.outset.is_finite()
+        });
+    if !sound {
+        return Err(Error::Corrupt("ornament border lengths"));
+    }
+    Ok(Border {
+        axis,
+        repeat,
+        repeat_short,
+        inset,
+        outset,
+        width,
+        corner,
+        joint,
+        edge,
+        edge_short,
+        plaque,
+        line_layers,
+        ground,
+        lettering,
+    })
+}
+
+fn get_margin_frame(b: &[u8], pos: &mut usize) -> Result<MarginFrame, Error> {
+    let [width, cap_length, foot_length] = get_floats::<3>(b, pos)?;
+    let text = get_floats::<3>(b, pos)?;
+    let (cap, bar, foot) = (get_run(b, pos)?, get_run(b, pos)?, get_run(b, pos)?);
+    let line_layers = get_layers(b, pos)?;
+    // The words set the size of the frame, so their place cannot be empty or outside it.
+    let whole = |v: f32| v.is_finite() && v > 0.0;
+    let [half, top, bottom] = text;
+    let sound = [width, cap_length, foot_length, half].into_iter().all(whole)
+        && 2.0 * half <= width
+        && [top, bottom].into_iter().all(|v| v.is_finite() && v >= 0.0);
+    if !sound {
+        return Err(Error::Corrupt("ornament margin frame lengths"));
+    }
+    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers })
+}
+
+fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
+    let [border_width, page_number, digit_scale, mark_gap] = get_floats::<4>(b, pos)?;
+    if !(border_width > 0.0 && border_width.is_finite()) {
+        return Err(Error::Corrupt("ornament lettering width"));
+    }
+    let center_by_ink = get_u8(b, pos)? != 0;
+    let mut head = || -> Result<HeadPlace, Error> {
+        let on_right = get_u8(b, pos)? != 0;
+        let [inset, baseline, gap] = get_floats::<3>(b, pos)?;
+        Ok(HeadPlace { on_right, inset, baseline, gap })
+    };
+    let (surah, division) = (head()?, head()?);
+    let n = read_varint(b, pos)? as usize;
+    let mut labels = Vec::with_capacity(n.min(1024));
+    for _ in 0..n {
+        let kind = LabelKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament label kind"))?;
+        let number = get_u16(b, pos, "ornament label number")?;
+        let [width, height, baseline, ink0, ink1] = get_floats::<5>(b, pos)?;
+        labels.push(Label { kind, number, width, height, baseline, ink: [ink0, ink1], outlines: get_run(b, pos)? });
+    }
+    let n = read_varint(b, pos)? as usize;
+    let mut marks = Vec::with_capacity(n.min(256));
+    for _ in 0..n {
+        let kind = MarkKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament mark kind"))?;
+        let with_sajdah = get_u8(b, pos)? != 0;
+        let surah = get_u16(b, pos, "ornament mark surah")?;
+        let ayah = get_u16(b, pos, "ornament mark ayah")?;
+        let has_two_caps = get_u8(b, pos)? != 0;
+        let [width, height, drop] = get_floats::<3>(b, pos)?;
+        let (words_at, words_size) = (get_floats::<2>(b, pos)?, get_floats::<2>(b, pos)?);
+        if [width, height].iter().chain(&words_size).any(|v| !v.is_finite() || *v < 0.0) {
+            return Err(Error::Corrupt("ornament mark size"));
+        }
+        let (medallion, words) = (get_run(b, pos)?, get_run(b, pos)?);
+        let k = read_varint(b, pos)? as usize;
+        let mut numbers = Vec::with_capacity(k.min(8));
+        for _ in 0..k {
+            let of = MarkNumber::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament mark number"))?;
+            let [center_x, baseline, scale, spacing] = get_floats::<4>(b, pos)?;
+            numbers.push(NumberPlace { of, center_x, baseline, scale, spacing });
+        }
+        marks.push(MarginMark {
+            kind,
+            with_sajdah,
+            surah,
+            ayah,
+            width,
+            height,
+            has_two_caps,
+            medallion,
+            words,
+            words_at,
+            words_size,
+            numbers,
+            drop,
+        });
+    }
+    Ok(Lettering { border_width, surah, division, page_number, digit_scale, center_by_ink, mark_gap, labels, marks })
+}
+
+fn get_gradient(b: &[u8], pos: &mut usize) -> Result<Gradient, Error> {
+    let kind = GradientKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament gradient kind"))?;
+    let matrix = get_floats::<6>(b, pos)?;
+    let det = matrix[0] * matrix[3] - matrix[1] * matrix[2];
+    if !det.is_finite() || det == 0.0 || matrix.iter().any(|v| !v.is_finite()) {
+        return Err(Error::Corrupt("ornament gradient matrix"));
+    }
+    let n = read_varint(b, pos)? as usize;
+    let mut stops: Vec<GradientStop> = Vec::with_capacity(n.min(256));
+    for _ in 0..n {
+        let [offset] = get_floats::<1>(b, pos)?;
+        let least = stops.last().map_or(0.0, |s| s.offset);
+        if !(least..=1.0).contains(&offset) {
+            return Err(Error::Corrupt("ornament gradient stop"));
+        }
+        stops.push(GradientStop { offset, color: get_u32(b, pos)? });
+    }
+    if stops.is_empty() {
+        return Err(Error::Corrupt("ornament gradient without a colour"));
+    }
+    Ok(Gradient { kind, matrix, stops })
+}
+
 fn put_str(o: &mut Vec<u8>, s: &str) {
     write_varint(o, s.len() as u32);
     o.extend_from_slice(s.as_bytes());
 }
 
-fn put_asset(o: &mut Vec<u8>, a: &Asset) {
-    for v in a.view_box {
-        o.extend_from_slice(&v.to_le_bytes());
+fn put_floats(o: &mut Vec<u8>, v: &[f32]) {
+    for x in v {
+        o.extend_from_slice(&x.to_le_bytes());
     }
-    match a.slot {
-        Some(s) => {
-            write_varint(o, 1);
-            for v in s {
-                o.extend_from_slice(&v.to_le_bytes());
-            }
-        }
-        None => write_varint(o, 0),
+}
+
+fn put_run(o: &mut Vec<u8>, r: Outlines) {
+    write_varint(o, r.first);
+    write_varint(o, r.count);
+}
+
+fn put_layers(o: &mut Vec<u8>, layers: &[u16]) {
+    write_varint(o, layers.len() as u32);
+    for &l in layers {
+        write_varint(o, l as u32);
     }
-    write_varint(o, a.first_path);
-    write_varint(o, a.n_paths);
 }
 
 fn get_u8(b: &[u8], pos: &mut usize) -> Result<u8, Error> {
     let v = *b.get(*pos).ok_or(Error::Truncated("ornament byte"))?;
     *pos += 1;
     Ok(v)
+}
+
+fn get_u16(b: &[u8], pos: &mut usize, what: &'static str) -> Result<u16, Error> {
+    u16::try_from(read_varint(b, pos)?).map_err(|_| Error::Corrupt(what))
 }
 
 fn get_str(b: &[u8], pos: &mut usize) -> Result<String, Error> {
@@ -409,25 +1038,25 @@ fn get_u32(b: &[u8], pos: &mut usize) -> Result<u32, Error> {
     Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
-fn get_f32(b: &[u8], pos: &mut usize) -> Result<f32, Error> {
-    Ok(f32::from_bits(get_u32(b, pos)?))
+fn get_floats<const N: usize>(b: &[u8], pos: &mut usize) -> Result<[f32; N], Error> {
+    let mut out = [0f32; N];
+    for v in out.iter_mut() {
+        *v = f32::from_bits(get_u32(b, pos)?);
+    }
+    Ok(out)
 }
 
-fn get_asset(b: &[u8], pos: &mut usize) -> Result<Asset, Error> {
-    let mut view_box = [0f32; 4];
-    for v in view_box.iter_mut() {
-        *v = get_f32(b, pos)?;
+fn get_run(b: &[u8], pos: &mut usize) -> Result<Outlines, Error> {
+    Ok(Outlines { first: read_varint(b, pos)?, count: read_varint(b, pos)? })
+}
+
+fn get_layers(b: &[u8], pos: &mut usize) -> Result<Vec<u16>, Error> {
+    let n = read_varint(b, pos)? as usize;
+    let mut layers = Vec::with_capacity(n.min(256));
+    for _ in 0..n {
+        layers.push(get_u16(b, pos, "ornament line layer")?);
     }
-    let slot = if read_varint(b, pos)? != 0 {
-        let mut s = [0f32; 4];
-        for v in s.iter_mut() {
-            *v = get_f32(b, pos)?;
-        }
-        Some(s)
-    } else {
-        None
-    };
-    Ok(Asset { view_box, slot, first_path: read_varint(b, pos)?, n_paths: read_varint(b, pos)? })
+    Ok(layers)
 }
 
 #[cfg(test)]
@@ -435,15 +1064,23 @@ mod tests {
     use super::*;
     use crate::Cmd;
 
-    pub(crate) fn sample() -> OrnamentSet {
+    fn square(set: &mut OrnamentSet, paint: PathPaint) -> Outlines {
+        let cmds = [Cmd::MoveTo(0, 0), Cmd::LineTo(1000, 0), Cmd::LineTo(1000, 1000), Cmd::Close];
+        Outlines { first: set.push_path(paint, &cmds), count: 1 }
+    }
+
+    fn sample() -> OrnamentSet {
         let mut set = OrnamentSet::default();
-        let first = set.paths.len() as u32;
-        set.push_path(1, 0, 0, &[Cmd::MoveTo(0, 0), Cmd::LineTo(1000, 0), Cmd::LineTo(1000, 1000), Cmd::Close]);
-        set.push_path(2, OPF_EVENODD | OPF_STROKE, 42, &[Cmd::MoveTo(10, 10), Cmd::CubicTo(20, 20, 30, 30, 40, 40)]);
+        square(&mut set, PathPaint { part: 1, ..Default::default() });
+        set.push_path(
+            PathPaint { part: 2, flags: OPF_EVENODD | OPF_STROKE, stroke_width: 42, ..Default::default() },
+            &[Cmd::MoveTo(10, 10), Cmd::CubicTo(20, 20, 30, 30, 40, 40)],
+        );
         set.ornaments.push(Ornament {
             kind: OrnamentKind::AyahMark,
             style: "mushaf-qalon".into(),
             lineage: Lineage::Scan,
+            quant: ORNAMENT_QUANT,
             riwayah: "Qalun 'an Nafi'".into(),
             license: License {
                 id: "CC-BY-NC-SA-4.0".into(),
@@ -459,12 +1096,114 @@ mod tests {
             asset: Asset {
                 view_box: [0.0, 0.0, 73.162, 100.0],
                 slot: Some([13.2353, 23.1618, 46.3235, 54.0441]),
-                first_path: first,
-                n_paths: 2,
+                outlines: Outlines { first: 0, count: 2 },
             },
-            slices: None,
+            extra: Extra::None,
         });
         set
+    }
+
+    /// The sample with a border whose edge is shaded, the labels printed with it and the frame
+    /// around its margin marks.
+    fn whole() -> OrnamentSet {
+        let mut a = sample();
+        a.gradients.push(Gradient {
+            kind: GradientKind::Radial,
+            matrix: [26.06, 0.0, 0.0, 26.06, 0.0, 22.48],
+            stops: vec![
+                GradientStop { offset: 0.0, color: 0x0096e3ff },
+                GradientStop { offset: 1.0, color: 0x0392ec00 },
+            ],
+        });
+        let shade = PathPaint { part: 1, layer: 6, flags: OPF_GRADIENT, gradient: 0, ..Default::default() };
+        let (corner, edge) = (square(&mut a, PathPaint { layer: 3, ..Default::default() }), square(&mut a, shade));
+        let mut frame = a.ornaments[0].clone();
+        frame.kind = OrnamentKind::PageFrame;
+        frame.quant = 100;
+        frame.asset = Asset::default();
+        frame.extra = Extra::Border(Box::new(Border {
+            axis: 40.17,
+            repeat: 409.04,
+            repeat_short: 255.1,
+            inset: 69.8,
+            outset: 0.93,
+            width: 1122.1,
+            corner,
+            joint: corner,
+            edge,
+            edge_short: edge,
+            plaque: Some(Plaque {
+                end: 111.5,
+                least: 223.0,
+                name: 393.33,
+                number: 223.68,
+                text: [83.0, -5.0, 53.0],
+                outset: 20.71,
+                start: corner,
+                bar: corner,
+            }),
+            line_layers: vec![3, 6],
+            ground: 1,
+            lettering: "mushaf-hafs-1441".into(),
+        }));
+        a.ornaments.push(frame);
+        let mut labels = a.ornaments[0].clone();
+        labels.kind = OrnamentKind::Lettering;
+        labels.asset = Asset::default();
+        labels.extra = Extra::Lettering(Box::new(Lettering {
+            border_width: 293.23,
+            surah: HeadPlace { on_right: false, inset: 5.45, baseline: 7.17, gap: 13.61 },
+            division: HeadPlace { on_right: true, inset: 5.45, baseline: 7.17, gap: 0.0 },
+            page_number: 15.09,
+            digit_scale: 1.0,
+            center_by_ink: true,
+            mark_gap: 8.25,
+            labels: vec![Label {
+                kind: LabelKind::Surah,
+                number: 2,
+                width: 45.195,
+                height: 13.598,
+                baseline: 10.682,
+                ink: [0.0, 45.195],
+                outlines: corner,
+            }],
+            marks: vec![MarginMark {
+                kind: MarkKind::Juz,
+                with_sajdah: false,
+                surah: 0,
+                ayah: 0,
+                width: 34.4,
+                height: 110.5,
+                has_two_caps: true,
+                medallion: corner,
+                words: corner,
+                words_at: [5.012, 46.472],
+                words_size: [24.21, 18.04],
+                numbers: vec![NumberPlace {
+                    of: MarkNumber::Hizb,
+                    center_x: 3.8,
+                    baseline: 15.283,
+                    scale: 0.56667,
+                    spacing: -0.315,
+                }],
+                drop: 54.64,
+            }],
+        }));
+        a.ornaments.push(labels);
+        let mut margin = a.ornaments[1].clone();
+        margin.kind = OrnamentKind::MarginFrame;
+        margin.extra = Extra::MarginFrame(Box::new(MarginFrame {
+            width: 137.3,
+            cap_length: 196.21,
+            foot_length: 17.95,
+            text: [51.0, 177.5, 23.7],
+            cap: edge,
+            bar: corner,
+            foot: corner,
+            line_layers: vec![8],
+        }));
+        a.ornaments.push(margin);
+        a
     }
 
     #[test]
@@ -479,39 +1218,24 @@ mod tests {
     }
 
     #[test]
-    fn round_trips_slices() {
-        let mut a = sample();
-        let corner = Asset { view_box: [0.0, 0.0, 9.4557, 6.4871], slot: None, first_path: 0, n_paths: 1 };
-        a.ornaments.push(Ornament {
-            kind: OrnamentKind::PageFrame,
-            style: "mushaf-qalon".into(),
-            lineage: Lineage::Scan,
-            riwayah: String::new(),
-            license: License::default(),
-            parts: a.ornaments[0].parts.clone(),
-            asset: Asset {
-                view_box: [0.0, 0.0, 65.59, 100.0],
-                slot: Some([4.92, 5.14, 55.74, 89.77]),
-                first_path: 0,
-                n_paths: 0,
-            },
-            slices: Some(Slices {
-                corner_w: 9.4557,
-                corner_h: 6.4871,
-                repeat_h: 6.1572,
-                repeat_v: 6.2122,
-                rotate: false,
-                corner: corner.clone(),
-                edge_h: corner.clone(),
-                edge_v: corner,
-            }),
-        });
-        assert_eq!(OrnamentSet::decode(&a.encode()).unwrap(), a);
+    fn round_trips_a_border_its_labels_and_a_margin_frame() {
+        let a = whole();
+        let b = OrnamentSet::decode(&a.encode()).unwrap();
+        assert_eq!(b, a);
+        assert_eq!(b.ornaments[1].border().unwrap().line_layers, [3, 6]);
+        let l = b.ornaments[2].lettering().unwrap();
+        assert_eq!(l.label(LabelKind::Surah, 2).unwrap().baseline, 10.682);
+        assert!(l.label(LabelKind::Juz, 2).is_none());
+        assert_eq!((l.marks[0].has_two_caps, l.marks[0].words_size), (true, [24.21, 18.04]));
+        let f = b.ornaments[3].margin_frame().unwrap();
+        assert_eq!((f.text, f.line_layers.as_slice()), ([51.0, 177.5, 23.7], [8].as_slice()));
+        let plain = &b.ornaments[0];
+        assert!(plain.border().is_none() && plain.lettering().is_none() && plain.margin_frame().is_none());
     }
 
     #[test]
     fn slot_centre_falls_back_to_the_view_box() {
-        let a = Asset { view_box: [2.0, 4.0, 10.0, 20.0], slot: None, first_path: 0, n_paths: 0 };
+        let a = Asset { view_box: [2.0, 4.0, 10.0, 20.0], slot: None, outlines: Outlines::default() };
         assert_eq!(a.slot_centre(), (7.0, 14.0));
         let b = Asset { slot: Some([4.0, 6.0, 2.0, 2.0]), ..a };
         assert_eq!(b.slot_centre(), (5.0, 7.0));
@@ -520,11 +1244,12 @@ mod tests {
     #[test]
     fn rejects_foreign_bytes() {
         assert!(matches!(OrnamentSet::decode(b"QVP1\x64\x00").unwrap_err(), Error::BadMagic));
+        assert!(matches!(OrnamentSet::decode(b"QVO1\xe8\x03\x00").unwrap_err(), Error::BadMagic), "the old format");
     }
 
     #[test]
     fn a_truncated_set_is_an_error_not_a_panic() {
-        let bytes = sample().encode();
+        let bytes = whole().encode();
         for n in 0..bytes.len() {
             match OrnamentSet::decode(&bytes[..n]) {
                 Err(Error::Truncated(_) | Error::Corrupt(_) | Error::BadMagic) => {}
@@ -533,48 +1258,134 @@ mod tests {
         }
     }
 
+    /// Change the sample, encode it and return what the decoder says is wrong.
+    fn corrupt(change: impl Fn(&mut OrnamentSet)) -> &'static str {
+        let mut a = whole();
+        change(&mut a);
+        match OrnamentSet::decode(&a.encode()) {
+            Err(Error::Corrupt(what)) => what,
+            other => panic!("{other:?}"),
+        }
+    }
+
     #[test]
-    fn an_asset_past_the_pool_is_corrupt() {
-        let mut a = sample();
-        a.ornaments[0].asset.n_paths = 3;
-        assert!(matches!(OrnamentSet::decode(&a.encode()), Err(Error::Corrupt(_))));
-        let mut a = sample();
-        a.ornaments[0].asset.first_path = u32::MAX;
-        assert!(matches!(OrnamentSet::decode(&a.encode()), Err(Error::Corrupt(_))));
+    fn a_run_past_the_pool_is_corrupt() {
+        let past = Outlines { first: u32::MAX, count: 1 };
+        assert_eq!(corrupt(|a| a.ornaments[0].asset.outlines.count = 90), "ornament outline range");
+        assert_eq!(corrupt(|a| a.ornaments[0].asset.outlines = past), "ornament outline range");
+        let border = |a: &mut OrnamentSet, f: fn(&mut Border)| match &mut a.ornaments[1].extra {
+            Extra::Border(b) => f(b),
+            _ => unreachable!(),
+        };
+        assert_eq!(corrupt(|a| border(a, |b| b.edge_short.count = 90)), "ornament outline range");
+        assert_eq!(corrupt(|a| border(a, |b| b.plaque.as_mut().unwrap().bar.count = 90)), "ornament outline range");
+        let labels = |a: &mut OrnamentSet, f: fn(&mut Lettering)| match &mut a.ornaments[2].extra {
+            Extra::Lettering(l) => f(l),
+            _ => unreachable!(),
+        };
+        assert_eq!(corrupt(|a| labels(a, |l| l.labels[0].outlines.count = 90)), "ornament outline range");
+        assert_eq!(corrupt(|a| labels(a, |l| l.marks[0].words.count = 90)), "ornament outline range");
+        let foot = |a: &mut OrnamentSet| match &mut a.ornaments[3].extra {
+            Extra::MarginFrame(f) => f.foot.count = 90,
+            _ => unreachable!(),
+        };
+        assert_eq!(corrupt(foot), "ornament outline range");
     }
 
     #[test]
     fn a_path_naming_a_missing_part_is_corrupt() {
-        let mut a = sample();
-        a.ornaments[0].parts.truncate(2);
-        assert!(matches!(OrnamentSet::decode(&a.encode()), Err(Error::Corrupt(_))));
+        assert_eq!(corrupt(|a| a.ornaments[0].parts.truncate(2)), "ornament path part");
     }
 
     #[test]
-    fn ops_past_the_pool_are_corrupt() {
-        let mut a = sample();
-        a.paths[1].op_len += 1;
-        assert!(matches!(OrnamentSet::decode(&a.encode()), Err(Error::Corrupt(_))));
+    fn a_border_naming_a_missing_part_is_corrupt() {
+        let ground = |a: &mut OrnamentSet| match &mut a.ornaments[1].extra {
+            Extra::Border(b) => b.ground = 90,
+            _ => unreachable!(),
+        };
+        assert_eq!(corrupt(ground), "ornament border ground");
+    }
+
+    #[test]
+    fn a_path_naming_a_missing_gradient_is_corrupt() {
+        assert_eq!(corrupt(|a| a.gradients.clear()), "ornament gradient index");
+    }
+
+    #[test]
+    fn ops_that_do_not_add_up_are_corrupt() {
+        assert_eq!(corrupt(|a| a.paths[1].op_len += 1), "ornament path ops out of range");
+    }
+
+    #[test]
+    fn a_border_that_no_side_can_be_counted_from_is_corrupt() {
+        let border = |f: fn(&mut Border)| {
+            corrupt(|a| match &mut a.ornaments[1].extra {
+                Extra::Border(b) => f(b),
+                _ => unreachable!(),
+            })
+        };
+        for change in [
+            (|b| b.repeat = 0.0) as fn(&mut Border),
+            |b| b.axis = f32::NAN,
+            |b| b.repeat_short = -1.0,
+            |b| b.width = 100.0,
+            |b| b.outset = f32::INFINITY,
+            |b| b.plaque.as_mut().unwrap().least = 10.0,
+        ] {
+            assert_eq!(border(change), "ornament border lengths");
+        }
+    }
+
+    #[test]
+    fn a_margin_frame_with_no_place_for_its_words_is_corrupt() {
+        for change in [
+            (|f| f.width = 0.0) as fn(&mut MarginFrame),
+            |f| f.cap_length = f32::NAN,
+            |f| f.foot_length = -1.0,
+            |f| f.text[0] = 0.0,
+            |f| f.text[0] = 70.0,
+            |f| f.text[1] = f32::INFINITY,
+            |f| f.text[2] = -0.5,
+        ] {
+            let wrong = |a: &mut OrnamentSet| match &mut a.ornaments[3].extra {
+                Extra::MarginFrame(f) => change(f),
+                _ => unreachable!(),
+            };
+            assert_eq!(corrupt(wrong), "ornament margin frame lengths");
+        }
+        for change in [(|m| m.width = f32::NAN) as fn(&mut MarginMark), |m| m.words_size[1] = -1.0] {
+            let wrong = |a: &mut OrnamentSet| match &mut a.ornaments[2].extra {
+                Extra::Lettering(l) => change(&mut l.marks[0]),
+                _ => unreachable!(),
+            };
+            assert_eq!(corrupt(wrong), "ornament mark size");
+        }
+    }
+
+    #[test]
+    fn a_kind_without_its_record_is_corrupt() {
+        assert_eq!(corrupt(|a| a.ornaments[1].extra = Extra::None), "ornament kind without its record");
+        assert_eq!(corrupt(|a| a.ornaments[3].kind = OrnamentKind::PageFrame), "ornament kind without its record");
+        assert_eq!(corrupt(|a| a.ornaments[2].kind = OrnamentKind::AyahMark), "ornament kind without its record");
+    }
+
+    #[test]
+    fn a_gradient_that_cannot_be_drawn_is_corrupt() {
+        assert_eq!(corrupt(|a| a.gradients[0].matrix = [1.0, 2.0, 2.0, 4.0, 0.0, 0.0]), "ornament gradient matrix");
+        assert_eq!(corrupt(|a| a.gradients[0].stops[1].offset = 1.5), "ornament gradient stop");
+        assert_eq!(corrupt(|a| a.gradients[0].stops.reverse()), "ornament gradient stop");
+        assert_eq!(corrupt(|a| a.gradients[0].stops.clear()), "ornament gradient without a colour");
     }
 
     #[test]
     fn a_zero_quant_and_a_bad_kind_are_corrupt() {
-        let mut bytes = sample().encode();
-        bytes[4] = 0;
-        bytes[5] = 0;
-        assert!(matches!(OrnamentSet::decode(&bytes), Err(Error::Corrupt(_))));
-        let mut bytes = sample().encode();
-        // after the magic, the quant and the one-byte ornament count
-        bytes[7] = 200;
-        assert!(matches!(OrnamentSet::decode(&bytes), Err(Error::Corrupt("ornament kind"))));
-    }
-
-    #[test]
-    fn a_bad_lineage_is_corrupt() {
-        let mut bytes = sample().encode();
-        // after the magic, the quant, the one-byte ornament count and the kind
-        bytes[8] = 200;
-        assert!(matches!(OrnamentSet::decode(&bytes), Err(Error::Corrupt("ornament lineage"))));
+        assert_eq!(corrupt(|a| a.ornaments[0].quant = 0), "ornament quant");
+        // after the magic and the one-byte ornament count
+        for (at, what) in [(5, "ornament kind"), (6, "ornament lineage")] {
+            let mut bytes = sample().encode();
+            bytes[at] = 200;
+            assert!(matches!(OrnamentSet::decode(&bytes), Err(Error::Corrupt(w)) if w == what));
+        }
     }
 
     #[test]

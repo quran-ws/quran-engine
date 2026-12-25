@@ -85,6 +85,37 @@ the same 29.
       mark, and whether the hit was exact.
     - When the page has no layer, or the engine refuses it, the controls are disabled and
       the line says "no letter layer for this page".
+13. **Dress**: the ornaments and the labels of another printed mushaf. The example loads
+    `ornaments.qvo` with the pages. The controls are the same on every platform:
+
+    | control | values | default |
+    |---|---|---|
+    | mushaf | as printed, or a style of the set that has a page border | as printed |
+    | medallion, band, border, margin frame | as printed (for the border: none, for the margin frame: the plain medallion), or one ornament of the kind | the mushaf's |
+    | labels | surah name, surah number, juz, page number, margin marks: each off or on | off |
+    | lettering | the border's own, or one of the set | the border's own |
+    | line art | medallion, band, border, margin frame: each off or on | off |
+    | breathing space (`gap`) | 0 to 30 page units | 12 |
+    | band inset (`bandGap`) | 0 to 24 page units | 0 |
+    | medallion size | 0.5 to 2.5 | the design's own |
+    | border size | auto, 0.5 to 2 | auto |
+    | label size | 0.6 to 2 | 1 |
+    | colours | one well for each part of each chosen ornament | the design's own |
+    | as printed | takes every ornament and every label off | |
+
+    - **mushaf** sets the medallion, the band, the border and the margin frame together. It shows
+      "mixed" when the four do not come from one mushaf.
+    - The margin frame goes around the margin marks. While those are off, it has no colour well,
+      and the readout does not name it.
+    - A new ornament clears the colours. A new medallion also goes back to the design's size.
+    - A kind drawn as line art has one well, which starts at the page's ink.
+    - The labels work with a border and without one. A line of text says "The first two pages
+      carry no labels, as in the prints."
+    - The dark theme passes `dark`, so a change of theme dresses the page again.
+    - A line of text shows the engine's readout: "N medallions · N bands · N border repeats · N
+      labels", with "no border" for a page without one. The licence of each ornament that the
+      page wears follows it.
+    - Without `ornaments.qvo`, the panel says that there is no ornament set.
 
 This list is closed: a platform may add a feature only after adding it here and to the
 other platforms.

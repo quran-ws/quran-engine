@@ -24,7 +24,7 @@ The layout is part of the public interface. A consumer reads paths. A contributo
 | generated page data | `dist/pages/` (gitignored) → GitHub release → CDN | never committed; `scripts/package-data.sh` writes `VERSION.json` |
 | source data | `pages/` and `index/` at the root (gitignored), and `pages-letters/` for the letter layer | the `quran-svg-elements` release, fetched by `scripts/sync-test-data.sh`. `pages-letters/` is its letters archive, which only `QVP_SYNC=letters` fetches. `docs/DATA.md` records its version |
 | API reference | `docs/API.md` | JavaScript notation, one section per object-model noun |
-| format specification | `docs/FORMAT.md` | byte layout of QVP1, QVA1, QVO1 and QVL1 |
+| format specification | `docs/FORMAT.md` | byte layout of QVP1, QVA1, QVO2 and QVL1 |
 | data provenance and rights | `docs/DATA.md` | which mushaf, source bundle version, licence, where to download |
 | how it all works | `docs/HOW-IT-WORKS.md` | components and data flow for a developer new to the project; linked first from the README |
 | design history | `docs/design/` | dated, banner "historical", never edited to match current code |

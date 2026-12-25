@@ -9,8 +9,9 @@
 - Simulator: `xcodebuild -scheme Demo -destination 'platform=iOS Simulator,name=iPhone 17'`.
   Pick any name from `xcrun simctl list devices available`.
 - UI checks: the `DemoUITests` target, or the demo's `-qvpPage`, `-qvpGoto`, `-qvpSearch`,
-  `-qvpAyah`, `-qvpWord`, `-qvpTheme` launch arguments. Simulator taps cannot be scripted
-  from AppleScript.
+  `-qvpAyah`, `-qvpWord`, `-qvpTheme` launch arguments. `-qvpDress mushaf-qalon`,
+  `-qvpLabels surah_name,juz,page_number` and `-qvpLineArt 1` dress the page, and
+  `-qvpSheet dress` opens the Dress sheet. Simulator taps cannot be scripted from AppleScript.
 - Every controller operation checks `page.isOpen` before calling the engine. A call on a
   closed page is a fatal error, `QvpPage is closed`. The controller must not make one.
 - The root `Package.swift` points at the published XCFramework. Do not edit its URL,

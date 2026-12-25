@@ -1,6 +1,6 @@
-// Replay conformance/scenarios/layout.json, dress.json (its pages and passages), zoom.json, hit.json and ink-band.json through the
-// reference wrapper and compare every number with the engine's recorded answer. Needs
-// web/qvp_ffi.wasm and dist/pages/042.qvp.
+// Replay conformance/scenarios/layout.json, dress.json (its pages and passages), zoom.json,
+// hit.json and ink-band.json through the reference wrapper and compare every number with the
+// engine's recorded answer. Needs web/qvp_ffi.wasm and dist/pages/042.qvp.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { QvpEngine, CanvasRenderer, css, wasmUrl } from './index.mjs'
@@ -30,53 +30,85 @@ for (const c of scenarios.cases) {
 }
 console.log(`ok  ${n} layout scenarios match the engine`)
 
-// conformance/scenarios/dress.json: the layout's fit holds the border, dressClamp holds a
-// view to the dressed box, and dressView places that box for a host that scrolls the page.
-// The ornament set is the synthetic one the generator wrote as hex.
+// conformance/scenarios/dress.json: page 042 in the ornament set of plain shapes, which the
+// generator wrote as hex. Every field of the layout, the readout, the labels and the draw list
+// is compared. A stand-in Path2D keeps the box of the points the wrapper builds a path from.
 const dressed = JSON.parse(readFileSync(new URL('conformance/scenarios/dress.json', root), 'utf8'))
 const hex = readFileSync(new URL(`conformance/${dressed.ornaments}`, root), 'utf8').replace(/\s+/g, '')
-const set = engine.loadOrnaments(Uint8Array.from(hex.match(/../g), b => parseInt(b, 16)))
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= dressed.tolerance * Math.max(1, Math.abs(b)), `${what}: got ${a}, engine says ${b}`)
+class BoxPath {
+  constructor() { this.box = [Infinity, Infinity, -Infinity, -Infinity] }
+  add(...v) { for (let i = 0; i < v.length; i += 2) { const b = this.box; this.box = [Math.min(b[0], v[i]), Math.min(b[1], v[i + 1]), Math.max(b[2], v[i]), Math.max(b[3], v[i + 1])] } }
+  moveTo(...v) { this.add(...v) }
+  lineTo(...v) { this.add(...v) }
+  quadraticCurveTo(...v) { this.add(...v) }
+  bezierCurveTo(...v) { this.add(...v) }
+  addPath(p) { this.add(...p.box) }
+  closePath() {}
+}
+const hadPath2D = globalThis.Path2D
+globalThis.Path2D = BoxPath
+const set = engine.loadOrnaments(Uint8Array.from(hex.match(/../g), b => parseInt(b, 16)))
+const KINDS = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering']
+const MARKS = ['rubu_al_hizb', 'nisf_al_hizb', 'thalathat_arba_al_hizb', 'hizb', 'juz', 'sajdah', 'saktah']
+// a row is [placement, colour, flags, stroke width, part, matrix × 6, box × 4, (offset, colour) × stops]
+const sameDraws = (got, rows, tag) => {
+  assert.equal(got.length, rows.length, `${tag}: draws`)
+  got.forEach((o, i) => {
+    const [placement, color, flags, strokeWidth, part, ...rest] = rows[i], what = `${tag} draw ${i}`
+    assert.equal(o.placement === null ? 0xffffffff : o.placement, placement, `${what} placement`)
+    assert.equal(o.color, color, `${what} colour`)
+    assert.equal(o.kind, KINDS[flags & 0xff], `${what} kind`)
+    assert.deepEqual([o.evenOdd, o.stroke, o.mitre], [!!(flags & 0x100), !!(flags & 0x200), !!(flags & 0x400)], `${what} flags`)
+    near(o.strokeWidth, strokeWidth, `${what} stroke width`)
+    assert.equal(o.part, part, `${what} part`)
+    o.transform.forEach((v, k) => near(v, rest[k], `${what} transform[${k}]`))
+    o.path.box.forEach((v, k) => near(v, rest[6 + k], `${what} outline box[${k}]`))
+    const stops = rest.slice(10)
+    if (!stops.length) return assert.equal(o.gradient, null, `${what} is flat`)
+    assert.equal(o.gradient.kind, flags & 0x1000 ? 'radial' : 'linear', `${what} gradient`)
+    assert.equal(o.gradient.stops.length * 2, stops.length, `${what} stops`)
+    o.gradient.stops.forEach((s, k) => { near(s.offset, stops[2 * k], `${what} stop ${k}`); assert.equal(s.color, stops[2 * k + 1], `${what} stop ${k} colour`) })
+  })
+}
+const pageInk = page.colors()[0]
 let m = 0
 for (const c of dressed.cases) {
-  const tag = `dress ${c.spec.viewportW}x${c.spec.viewportH}${c.spec.reflow ? ' reflow ' + c.spec.reflow.zoom : ''}${c.spec.fillHeight ? ' filled' : ''}`
+  const tag = `dress, ${c.name}`
   page.undress()
   page.layout(c.spec)
-  assert.ok(page.dress(set, dressed.dress), `${tag}: the engine refused the dress`)
+  assert.ok(page.dress(set, c.dress), `${tag}: the engine refused the dress`)
+  // a new ink comes after the dress, as a theme's does: the labels and the line art follow it
+  page.setDefaultColor(c.ink || pageInk)
   const L = page.currentLayout
-  for (const k of ['fitScale', 'fitX', 'fitY']) near(L[k], c.fit[k], `${tag} ${k}`)
-  page.dressInfo().overflow.forEach((v, i) => near(v, c.overflow[i], `${tag} overflow[${i}]`))
-  // the printed height holds the border, as the canvas of a host that scrolls the page does
+  for (const k of Object.keys(c.layout)) near(L[k], c.layout[k], `${tag} ${k}`)
   near(page.layoutPrintedHeight(c.spec), c.printedHeight, `${tag} layoutPrintedHeight`)
-  // the border on screen at the fit: a reflowed page is scrolled up and down only, so the
-  // border must fit across the viewport
-  const vb = page.dressInfo().viewBox
-  const at = x => L.fitX + L.fitScale * (L.offsetX + x * L.scale)
-  near(at(vb[0]), c.border[0], `${tag} border left`)
-  near(at(vb[0] + vb[2]), c.border[1], `${tag} border right`)
-  if (c.spec.reflow) assert.ok(c.border[0] >= -0.5 && c.border[1] <= c.spec.viewportW + 0.5, `${tag}: border ${c.border} is off the screen`)
-  for (const { view, held } of c.clamps) {
-    const v = page.dressClamp(view, c.spec.viewportW, c.spec.viewportH)
-    for (const k of ['scale', 'offsetX', 'offsetY']) near(v[k], held[k], `${tag} dressClamp(${view.offsetX}, ${view.offsetY}) ${k}`)
-  }
-  for (const want of c.dressViews) {
-    const got = page.dressView(want.scale, want.viewportW)
-    const call = `dressView(${want.scale}, ${want.viewportW})`
-    for (const k of ['scale', 'offsetX', 'offsetY']) near(got.view[k], want.view[k], `${tag} ${call} ${k}`)
-    near(got.width, want.width, `${tag} ${call} width`)
-    near(got.height, want.height, `${tag} ${call} height`)
-    // scale 0 fits the dressed box to the width
-    if (want.scale === 0) assert.ok(got.width <= want.viewportW + 0.5 && got.view.scale <= 1, `${tag} ${call}: ${got.width} wide`)
-    // fill-height fills the viewport with the border included
-    if (want.scale === 0 && c.spec.fillHeight) near(got.height, c.spec.viewportH, `${tag} ${call} fills the height`)
-  }
+  const { viewBox, revision, ...info } = page.dressInfo(), { viewBox: wantBox, ...wantInfo } = c.info
+  assert.deepEqual(info, wantInfo, `${tag} dressInfo`)
+  assert.equal(revision, page.dressRevision(), `${tag} revision`)
+  viewBox.forEach((v, i) => near(v, wantBox[i], `${tag} viewBox[${i}]`))
+  const labels = page.dressLabels()
+  assert.equal(labels.length, c.labels.length, `${tag} labels`)
+  labels.forEach((l, i) => {
+    const want = c.labels[i], what = `${tag} label ${i}`
+    assert.equal(l.label, want.label, what)
+    assert.equal(l.number, want.label === 'margin_mark' ? MARKS[want.number] : want.number, `${what} number`)
+    assert.deepEqual([l.side, l.isDrawn], [want.side, want.isDrawn], what)
+    ;[l.x0, l.y0, l.x1, l.y1].forEach((v, k) => near(v, want.place[k], `${what} place[${k}]`))
+    ;[l.ink.x0, l.ink.y0, l.ink.x1, l.ink.y1].forEach((v, k) => near(v, want.ink[k], `${what} ink[${k}]`))
+    near(l.baseline, want.baseline, `${what} baseline`)
+  })
+  const draws = page.dressDrawList()
+  sameDraws(draws, c.draws, tag)
+  assert.equal(page.dressDrawList(), draws, `${tag}: the list is kept until the dress changes`)
   m++
 }
+page.setDefaultColor(pageInk)
 page.undress()
+assert.deepEqual([page.dressInfo(), page.dressDrawList(), page.dressLabels()], [null, [], []], 'undressed')
 
 // The passages of dress.json: ayahs of the page in its medallion. The layout makes room for the
-// design, and each outline is drawn under the placement of its word. Path2D has no bounds, so
-// the box of each outline's points is read from the engine's geometry here.
+// design, and each outline is drawn under the placement of its word.
 let q = 0
 for (const c of dressed.passages) {
   const tag = `dressed passage ${c.surah}:${c.from}-${c.to}${c.ayahMark ? ' medallion' : ''} at ${c.spec.width}`
@@ -89,50 +121,28 @@ for (const c of dressed.passages) {
   assert.equal(L.draws.length, c.layout.draws, `${tag} draws`)
   assert.equal(L.words.length, c.layout.words, `${tag} words`)
   assert.equal(L.placements.length, c.layout.placements, `${tag} placements`)
-  assert.equal(L.ornaments.length, c.ornaments.length, `${tag} ornaments`)
-  const boxes = engine._withInputs(() => {
-    const s = engine.scratch
-    engine.ex.qvp_passage_dress_geometry(passage.h, s)
-    const d = engine.dv(), ptsPtr = d.getUint32(s + 8, true), ptsLen = d.getUint32(s + 12, true), tabPtr = d.getUint32(s + 16, true)
-    const pts = new Float32Array(engine.mem.buffer, ptsPtr, ptsLen), t = new Uint32Array(engine.mem.buffer, tabPtr, L.ornaments.length * 9)
-    return L.ornaments.map((_, i) => {
-      const b = [Infinity, Infinity, -Infinity, -Infinity]
-      for (let k = t[i * 9 + 2]; k < t[i * 9 + 2] + t[i * 9 + 3]; k += 2) {
-        b[0] = Math.min(b[0], pts[k]); b[1] = Math.min(b[1], pts[k + 1]); b[2] = Math.max(b[2], pts[k]); b[3] = Math.max(b[3], pts[k + 1])
-      }
-      return b
-    })
-  })
-  L.ornaments.forEach((o, i) => {
-    const [placement, color, flags, strokeWidth, ...box] = c.ornaments[i]
-    assert.equal(o.placement, placement, `${tag} ornament ${i} placement`)
-    assert.equal(o.color, color, `${tag} ornament ${i} colour`)
-    assert.equal(o.kind, 'ayah_mark', `${tag} ornament ${i} kind`)
-    assert.equal(o.stroke, !!(flags & 0x200), `${tag} ornament ${i} stroke`)
-    assert.equal(o.evenOdd, !!(flags & 0x100), `${tag} ornament ${i} even-odd`)
-    near(o.strokeWidth, strokeWidth, `${tag} ornament ${i} stroke width`)
-    box.forEach((v, j) => near(boxes[i][j], v, `${tag} ornament ${i} box[${j}]`))
-    assert.ok(o.placement < L.placements.length, `${tag} ornament ${i} placement in range`)
-  })
-  // drawPassage paints the medallions first, behind the ink, each in its colour under its placement
+  sameDraws(L.ornaments, c.ornaments, tag)
+  assert.ok(L.ornaments.every(o => o.kind === 'ayah_mark' && o.placement < L.placements.length), `${tag}: medallions, each under a word`)
+  // drawPassage paints the medallions first, behind the ink, each in its colours under its placement
   if (!c.ayahMark) {
-    const had = globalThis.Path2D
-    globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} }
-    page.paths = null
     const calls = []
-    let at = null
-    const ctx = { setTransform: (...m) => { at = m }, fill: () => calls.push(['fill', ctx.fillStyle, at]), stroke: () => calls.push(['stroke', ctx.strokeStyle, at]) }
+    let at = null, through = null
+    const gradient = () => ({ stops: [], addColorStop(...s) { this.stops.push(s) } })
+    const ctx = {
+      setTransform: (...m) => { at = m }, transform: (...m) => { through = m },
+      createRadialGradient: gradient, createLinearGradient: gradient,
+      fill: () => calls.push(['fill', ctx.fillStyle, at, through]), stroke: () => calls.push(['stroke', ctx.strokeStyle, at, through]),
+    }
     CanvasRenderer.drawPassage(ctx, L, { 42: page }, { x: 3, y: 4 })
-    globalThis.Path2D = had
-    page.paths = null
     assert.equal(calls.length, L.ornaments.length + L.draws.length, `${tag} drawPassage calls`)
     L.ornaments.forEach((o, i) => {
-      const [what, style, m] = calls[i]
+      const [what, style, m, own] = calls[i], p = L.placements[o.placement]
       assert.equal(what, o.stroke ? 'stroke' : 'fill', `${tag} drawPassage ornament ${i}`)
-      assert.equal(style, css(o.color), `${tag} drawPassage ornament ${i} colour`)
-      const p = L.placements[o.placement]
+      if (o.gradient) assert.deepEqual(style.stops, o.gradient.stops.map(s => [s.offset, css(s.color)]), `${tag} drawPassage ornament ${i} gradient`)
+      else assert.equal(style, css(o.color), `${tag} drawPassage ornament ${i} colour`)
       near(m[0], L.scale * p.kx, `${tag} drawPassage ornament ${i} scale`)
       near(m[4], 3 + L.scale * p.dx, `${tag} drawPassage ornament ${i} x`)
+      assert.deepEqual(own, o.transform, `${tag} drawPassage ornament ${i} matrix`)
     })
   }
   // undressed, the printed passage comes back with no medallion outlines
@@ -141,7 +151,8 @@ for (const c of dressed.passages) {
   passage.free()
   q++
 }
-set.free()
+globalThis.Path2D = hadPath2D
+page.paths = null
 console.log(`ok  ${m} dress scenarios and ${q} dressed passages match the engine`)
 
 // conformance/scenarios/zoom.json: the reader's pan and zoom, from the fit through a pinch
@@ -202,7 +213,8 @@ for (const g of zoomed.drifts) {
     const tag = `${g.mode} drifting pinch, frame ${i}`
     const c = page.zoomPinch(zspec, g.start, g.start.mode === 'magnify' ? g.view : base, f.factor, g.focalX, g.focalY)
     base = c.view
-    const drawn = page.dressClamp(engine.viewPan(c.view, f.focalX - g.focalX, f.focalY - g.focalY), zspec.viewportW, zspec.viewportH)
+    const L = page.currentLayout
+    const drawn = engine.viewClamp(engine.viewPan(c.view, f.focalX - g.focalX, f.focalY - g.focalY), L.contentW, L.contentH, zspec.viewportW, zspec.viewportH)
     assert.equal(c.zoom.mode, f.zoom.mode, tag); assert.equal(c.zoom.step, f.zoom.step, tag); about(c.zoom.zoom, f.zoom.zoom, `${tag} zoom`)
     assert.equal(c.relaid, f.relaid, `${tag} relaid`)
     sameView(drawn, f.view, tag)
@@ -235,41 +247,33 @@ console.log(`ok  ${hits.cases.length} hit scenarios match the engine`)
 
 // conformance/scenarios/ink-band.json: the band of the page a host keeps drawn, for a page
 // that fits, a magnified page drawn a band at a time, pans inside one step and across it, the
-// host's own limits, and no screen at all; then the same page dressed.
+// host's own limits, and no screen at all.
 const inks = JSON.parse(readFileSync(new URL('conformance/scenarios/ink-band.json', root), 'utf8'))
 const inkPage = engine.loadPage(readFileSync(pagePath))
 const inkLayout = inkPage.layout(inks.spec)
 assert.ok(Math.abs(inkLayout.contentH - inks.contentH) <= inks.tolerance * inks.contentH, `ink band contentH: got ${inkLayout.contentH}, engine says ${inks.contentH}`)
-const inkCases = (cases, tag) => {
-  for (const c of cases) {
-    const got = inkPage.layoutInkBand(c.view, c.viewportW, c.viewportH, { maxHeight: c.maxHeight, maxPixels: c.maxPixels })
-    for (const k of ['top', 'height']) {
-      assert.ok(Math.abs(got[k] - c.band[k]) <= inks.tolerance * Math.max(1, Math.abs(c.band[k])), `${tag} ${c.name} ${k}: got ${got[k]}, engine says ${c.band[k]}`)
-    }
+for (const c of inks.cases) {
+  const got = inkPage.layoutInkBand(c.view, c.viewportW, c.viewportH, { maxHeight: c.maxHeight, maxPixels: c.maxPixels })
+  for (const k of ['top', 'height']) {
+    assert.ok(Math.abs(got[k] - c.band[k]) <= inks.tolerance * Math.max(1, Math.abs(c.band[k])), `ink band ${c.name} ${k}: got ${got[k]}, engine says ${c.band[k]}`)
   }
 }
-inkCases(inks.cases, 'ink band')
 assert.equal(inks.cases.length, 14)
-// The same page dressed in the synthetic set: the band is that of the dressed box, which
-// holds the border above and below the content.
-const inkHex = readFileSync(new URL(`conformance/${inks.dressed.ornaments}`, root), 'utf8').replace(/\s+/g, '')
-const inkSet = engine.loadOrnaments(Uint8Array.from(inkHex.match(/../g), b => parseInt(b, 16)))
-assert.ok(inkPage.dress(inkSet, inks.dressed.dress), 'ink band: the engine refused the dress')
-inkPage.dressInfo().overflow.forEach((v, i) => assert.ok(Math.abs(v - inks.dressed.overflow[i]) <= inks.tolerance * Math.max(1, Math.abs(inks.dressed.overflow[i])), `ink band overflow[${i}]: got ${v}, engine says ${inks.dressed.overflow[i]}`))
-inkCases(inks.dressed.cases, 'dressed ink band')
-assert.equal(inks.dressed.cases.length, 17)
-console.log(`ok  ${inks.cases.length} ink band scenarios and ${inks.dressed.cases.length} dressed ones match the engine`)
+console.log(`ok  ${inks.cases.length} ink band scenarios match the engine`)
 
 // CanvasRenderer draws a dressed page's ornament layer into the engine's band: the layer has the
 // base ink's rows and is blitted where the base ink is, so the border is not cut off at the
 // tallest canvas or the ink budget. A stub canvas records each canvas's size and every blit.
 {
+  assert.ok(inkPage.dress(set, dressed.cases[0].dress), 'renderer: the engine refused the dress')
   const ctx = canvas => {
-    const calls = { blits: [] }
+    const calls = { blits: [], paints: 0 }
     return new Proxy({ canvas, calls }, {
       get(t, k) {
         if (k in t) return t[k]
         if (k === 'drawImage') return (img, x, y) => calls.blits.push({ img, h: img.height, y })
+        if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} })
+        if (k === 'fill' || k === 'stroke') return () => { calls.paints++ }
         return () => {}
       },
       set() { return true },
@@ -278,7 +282,7 @@ console.log(`ok  ${inks.cases.length} ink band scenarios and ${inks.dressed.case
   const canvas = (width = 1, height = 1) => { const c = { width, height }; c.ctx = ctx(c); c.getContext = () => c.ctx; return c }
   const had = { document: globalThis.document, Path2D: globalThis.Path2D }
   globalThis.document = { createElement: () => canvas() }
-  globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} rect() {} roundRect() {} }
+  globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} addPath() {} rect() {} roundRect() {} }
   const L = inkPage.currentLayout
   const [W, H] = [inks.spec.viewportW, inks.spec.viewportH]
   const views = [
@@ -312,6 +316,28 @@ console.log(`ok  ${inks.cases.length} ink band scenarios and ${inks.dressed.case
       drawn++
     }
   }
+  // One renderer shows a page after another. The engine can give a freed page's address to the
+  // next page, whose dress has the same revision, so the raster belongs to the page object.
+  let sameAddress = 0
+  {
+    const c = canvas(W, H), r = new CanvasRenderer(c), view = { scale: 1, offsetX: 0, offsetY: 0 }
+    const paints = () => r.ornamentLayer ? r.ornamentLayer.ctx.calls.paints : 0
+    for (let i = 0, address = 0; i < 12; i++) {
+      const page = engine.loadPage(readFileSync(pagePath))
+      page.layout(inks.spec)
+      page.dress(set, dressed.cases[0].dress)
+      if (page.h === address) sameAddress++
+      address = page.h
+      const before = paints()
+      r.draw(page, view, 1)
+      const after = paints()
+      assert.ok(after > before, `renderer: page ${i + 1} draws its own border`)
+      r.draw(page, view, 1)
+      assert.equal(paints(), after, 'renderer: a frame that moves nothing keeps the border')
+      page.free()
+    }
+    assert.ok(sameAddress > 0, 'renderer: no page took the address of the one before, so this shows nothing')
+  }
   // an undressed page has no ornament layer
   inkPage.undress()
   const bare = canvas(W, H)
@@ -324,4 +350,4 @@ console.log(`ok  ${inks.cases.length} ink band scenarios and ${inks.dressed.case
   console.log(`ok  CanvasRenderer draws a dressed page's border into the engine's band (${drawn} views)`)
 }
 inkPage.free()
-inkSet.free()
+set.free()

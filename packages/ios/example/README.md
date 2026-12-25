@@ -20,6 +20,11 @@ the scheme, the page opens in its colours; Settings turns them off, or one legen
 time, and a long press on a letter names its rule. Without the scheme, the Tajweed control is
 disabled.
 
+The seal button opens the Dress sheet (`docs/EXAMPLE-APP.md`, feature 13): the medallion, the
+band and the border of another mushaf, and the labels around the text. It reads
+`ornaments.qvo`, which `sync-pages.sh` copies with the pages. Without the set the controls are
+disabled.
+
 The three calls the app is built on, in `Sources/DemoModel.swift`:
 
 ```swift

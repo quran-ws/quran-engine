@@ -17,10 +17,11 @@
 //! of one fixed height, so that one row can hold words from two pages, and in `f64`, so that the
 //! two agree to the last digit on the same page data.
 
-use crate::dress::{self, Builder, Dress, DressSpec, OrnamentDraw, Palette};
+use crate::dress::{self, Builder, DressSpec, OrnamentDraw, Palette};
+use crate::ornaments::{Ornaments, Outline};
 use crate::reflow::Placement;
 use crate::{defaults, Geometry, Page, NONE};
-use qvp_format::ornaments::{Ornament, OrnamentKind, OrnamentSet};
+use qvp_format::ornaments::{GradientStop, Ornament, OrnamentKind};
 use qvp_format::{DecoKind, DecoRec, IBox, Mark, PathKind, NONE_U16, OP_CLOSE, OP_CUBIC, OP_LINE, OP_MOVE, OP_QUAD};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -292,16 +293,17 @@ pub struct PassageLayout {
 }
 
 /// The medallions a dressed passage's last layout draws ([`Passage::dress`]), as a page's own
-/// ornament list is ([`Dress`]): outlines in the page units of each medallion's page. Paint them
+/// display list is ([`crate::Dress`]), in the page units of each medallion's page. Paint them
 /// behind the ink. Only the printed ring gives way to a design; the numeral is the print's own ink
 /// and stays in the draw list, on top.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PassageDress {
-    pub ops: Vec<u8>,
-    pub pts: Vec<f32>,
-    /// The outlines in drawing order. Each one's `placement` indexes
+    /// Everything to paint, in drawing order. Each one's `placement` indexes
     /// [`PassageLayout::placements`]: draw it as a path of the layout is drawn.
-    pub table: Vec<OrnamentDraw>,
+    /// [`Passage::dress_outline`] answers the path it names.
+    pub draws: Vec<OrnamentDraw>,
+    /// The colours of the gradients that `draws` name.
+    pub stops: Vec<GradientStop>,
     /// The ornament the medallions are drawn in: an index into the set's ornaments.
     pub ayah_mark: u32,
     /// How many medallions the layout draws.
@@ -309,17 +311,9 @@ pub struct PassageDress {
 }
 
 impl PassageDress {
-    /// Add one medallion's outlines under a placement.
-    fn put(&mut self, o: &Outlines, placement: u32) {
-        let (op0, pt0) = (self.ops.len() as u32, self.pts.len() as u32);
-        self.ops.extend_from_slice(&o.ops);
-        self.pts.extend_from_slice(&o.pts);
-        self.table.extend(o.table.iter().map(|t| OrnamentDraw {
-            op_start: t.op_start + op0,
-            pt_start: t.pt_start + pt0,
-            placement,
-            ..*t
-        }));
+    /// Add one medallion's draws under a placement.
+    fn put(&mut self, design: &[OrnamentDraw], placement: u32) {
+        self.draws.extend(design.iter().map(|d| OrnamentDraw { placement, ..*d }));
         self.n_ayah_marks += 1;
     }
 }
@@ -344,8 +338,12 @@ pub struct Passage {
 
 /// A dressed passage's words: each printed ring has given way to the design.
 struct Dressing {
+    /// The set the design comes from: its outlines are drawn from it.
+    ornaments: Arc<Ornaments>,
     /// The ornament the medallions are drawn in.
     ayah_mark: u32,
+    /// The colours of the design's gradients, the same for every medallion.
+    stops: Vec<GradientStop>,
     shapes: Shapes,
     /// The same words with no ayah medallions. A medallion standing alone stays dressed.
     unmarked: Shapes,
@@ -366,19 +364,11 @@ struct Ring {
     rest: Option<(Rect, Vec<Band>)>,
 }
 
-/// A design's outlines placed on one ring, in the page units of the ring's page. Each draw's
-/// placement is [`NONE`] until a layout puts it under a placement.
-#[derive(Debug)]
-struct Outlines {
-    ops: Vec<u8>,
-    pts: Vec<f32>,
-    table: Vec<OrnamentDraw>,
-}
-
-/// A design placed on one ring: what it draws, and the box and bands of what it can draw in the
-/// units of its atom.
+/// A design placed on one ring: what it draws, in the page units of the ring's page, and the box
+/// and bands of what it can draw in the units of its atom. Each draw's placement is [`NONE`] until
+/// a layout puts it under one.
 struct Design {
-    outlines: Arc<Outlines>,
+    draws: Arc<[OrnamentDraw]>,
     rect: Rect,
     bands: Vec<Band>,
 }
@@ -446,7 +436,7 @@ struct Atom {
     /// The printed ring of an atom that is a medallion standing alone ([`Passage::load_ayah_mark`]).
     ring: Option<Ring>,
     /// The design on that ring, in a dressed passage.
-    design: Option<Arc<Outlines>>,
+    design: Option<Arc<[OrnamentDraw]>>,
 }
 
 /// A sign that goes with a word: an ayah medallion, a division mark or a sajdah sign.
@@ -459,7 +449,7 @@ struct Sign {
     /// The printed ring of an ayah medallion that a dress can replace.
     ring: Option<Ring>,
     /// The design on that ring, in a dressed passage.
-    design: Option<Arc<Outlines>>,
+    design: Option<Arc<[OrnamentDraw]>>,
 }
 
 /// A sajdah line, and the words it is over.
@@ -764,6 +754,7 @@ impl Passage {
         let (layout, mut dress) = self.compute(spec, shapes)?;
         self.dress = self.dressing.as_ref().map(|d| {
             dress.ayah_mark = d.ayah_mark;
+            dress.stops.clone_from(&d.stops);
             dress
         });
         self.layout = Some(layout);
@@ -772,8 +763,9 @@ impl Passage {
 
     /// Put the ayah medallion of another mushaf on the passage, as [`Page::dress`] puts it on a
     /// page. Only the medallion of `spec` is used: its `ayah_mark`, its `ayah_mark_scale`, the
-    /// [`dress::LINE_ART_AYAH_MARK`] bit of its `line_art` and its `colors`. The rest is ignored,
-    /// so the spec a page takes works here.
+    /// [`dress::LINE_ART_AYAH_MARK`] bit of its `line_art`, its `dark` and its `colors`. The rest
+    /// is ignored, so the spec a page takes works here. A passage has no ink of its own, so its
+    /// line art keeps the pen colour of the design, where a page's takes the ink of its text.
     ///
     /// Each design goes on its printed ring as on the page: as tall as the ring times the size,
     /// with its slot centre on the ring's centre. The printed ring leaves the draw list and the
@@ -784,9 +776,9 @@ impl Passage {
     /// Returns false, and leaves the passage undressed, when `ayah_mark` is [`NONE`], out of
     /// range or of another kind, or a design needs more measuring than the budget allows. The
     /// last layout is dropped when the dress changes: lay the passage out again.
-    pub fn dress(&mut self, set: &OrnamentSet, spec: &DressSpec) -> bool {
+    pub fn dress(&mut self, ornaments: &Arc<Ornaments>, spec: &DressSpec) -> bool {
         let was_dressed = self.dressing.take().is_some();
-        self.dressing = self.dressing_for(set, spec);
+        self.dressing = self.dressing_for(ornaments, spec);
         if self.dressing.is_some() || was_dressed {
             self.layout = None;
             self.dress = None;
@@ -809,21 +801,29 @@ impl Passage {
         self.dress.as_ref()
     }
 
+    /// Get the path of an outline that a draw of the passage's dress names. `None` for any other
+    /// number. One set never gives a number to another outline, on a page or in a passage.
+    pub fn dress_outline(&self, outline: u32) -> Option<&Outline> {
+        self.dressing.as_ref()?.ornaments.outline(&[], outline)
+    }
+
     /// The words of the passage in the design `spec` names. `None` when the spec names no
     /// medallion, or a design needs more measuring than the budget allows.
-    fn dressing_for(&self, set: &OrnamentSet, spec: &DressSpec) -> Option<Dressing> {
+    fn dressing_for(&self, ornaments: &Arc<Ornaments>, spec: &DressSpec) -> Option<Dressing> {
         let index = spec.ayah_mark;
-        let o = set.ornaments.get(index as usize).filter(|o| o.kind == OrnamentKind::AyahMark)?;
-        let pal = dress::palette(o, index, spec);
+        let o = ornaments.set().ornaments.get(index as usize).filter(|o| o.kind == OrnamentKind::AyahMark)?;
+        let pal = dress::palette(o, index, spec, None);
         let mut atoms = Vec::with_capacity(self.shapes.atoms.len());
         for a in &self.shapes.atoms {
-            let mut place = |ring: &Ring, baseline: f64| design(set, o, &pal, spec, ring, a.size, baseline);
+            let mut place = |ring: &Ring, baseline: f64| design(ornaments, o, &pal, spec, ring, a.size, baseline);
             let atom = a.atom.dressed(&mut place).ok()?.unwrap_or_else(|| a.atom.clone());
             atoms.push(PassageAtom { page: a.page, atom, size: a.size });
         }
         let shapes = Shapes::new(atoms);
         let unmarked = shapes.without_ayah_marks();
-        Some(Dressing { ayah_mark: index, shapes, unmarked })
+        let mut b = Builder::new(ornaments, spec.line_art);
+        b.place(o, &pal, &dress::Tf::IDENTITY, NONE);
+        Some(Dressing { ornaments: ornaments.clone(), ayah_mark: index, stops: b.stops, shapes, unmarked })
     }
 
     /// The draw list of the last layout as its pages style it now. A path that its page draws
@@ -1438,11 +1438,10 @@ fn ring(
 }
 
 /// The design `o` placed on a printed ring, for an atom resized by `k` from its page whose
-/// baseline is `baseline`. Its outlines are drawn in `pal`, in the page units of the ring's page.
-/// Its box and bands, in the atom's units, hold every outline the design can draw
-/// and the widest half stroke.
+/// baseline is `baseline`. It is drawn in `pal`, in the page units of the ring's page. Its box and
+/// bands, in the atom's units, hold every outline the design can draw and the widest half stroke.
 fn design(
-    set: &OrnamentSet,
+    ornaments: &Ornaments,
     o: &Ornament,
     pal: &Palette,
     spec: &DressSpec,
@@ -1451,16 +1450,26 @@ fn design(
     baseline: f64,
 ) -> Result<Design, PassageError> {
     let tf = dress::ayah_mark_tf(o, spec, ring.cx, ring.cy, ring.r);
-    let mut b = Builder { set, line_art: spec.line_art, out: Dress::default() };
-    b.place(&o.asset, pal, OrnamentKind::AyahMark, &tf, false, NONE);
-    let outlines = Arc::new(Outlines { ops: b.out.ops, pts: b.out.pts, table: b.out.table });
-    let (reach, half) = dress::ayah_mark_reach(set, o, &tf);
+    let mut b = Builder::new(ornaments, spec.line_art);
+    b.place(o, pal, &tf, NONE);
+    let (reach, half) = dress::ayah_mark_reach(ornaments, o);
     let mut budget = Budget { points: MAX_POINTS, bands: MAX_BANDS };
     let mut ink = Silhouette::new(baseline, &mut budget);
-    for t in &reach.table {
-        let ops = &reach.ops[t.op_start as usize..(t.op_start + t.op_count) as usize];
-        walk(ops, &reach.pts[t.pt_start as usize..], k, &mut ink)?;
+    for (outline, at) in &reach {
+        let tf = tf.then(at);
+        let pts: Vec<f32> = outline
+            .pts
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|&[x, y]| {
+                let (x, y) = tf.apply(x, y);
+                [x, y]
+            })
+            .collect();
+        walk(&outline.ops, &pts, k, &mut ink)?;
     }
+    let half = half * tf.stroke_scale();
     let pad = half as f64 * k;
     let e = ink.extent;
     let rect = if e[0] <= e[2] {
@@ -1471,7 +1480,7 @@ fn design(
         [x, y, x, y]
     };
     let bands = widened(ink.rows.into_iter().map(|(band, (x0, x1))| (band, x0, x1)).collect(), pad);
-    Ok(Design { outlines, rect, bands })
+    Ok(Design { draws: b.draws.into(), rect, bands })
 }
 
 /// Bands grown by `pad` on every side: the room a stroke of half width `pad` takes around them.
@@ -1676,7 +1685,7 @@ impl Atom {
                 rect,
                 bands,
                 ring: Some(ring.clone()),
-                design: Some(d.outlines),
+                design: Some(d.draws),
             });
         }
         let mut atom = Atom { signs, ..self.clone() };
@@ -1689,7 +1698,7 @@ impl Atom {
             atom.word_rect = rect;
             atom.bands = bands.clone();
             atom.word_bands = bands;
-            atom.design = Some(d.outlines);
+            atom.design = Some(d.draws);
         } else {
             atom.rect = atom.signs.iter().fold(self.word_rect, |r, s| union(r, s.rect));
             let mut bands = self.word_bands.clone();

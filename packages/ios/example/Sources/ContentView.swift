@@ -56,7 +56,7 @@ struct ReaderView: View {
                 }
             }
             .background(m.bgColor.ignoresSafeArea())
-            .overlay(alignment: .topTrailing) { if immersive { showControlsButton } }
+            .overlay { if immersive { showControlsButton } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(immersive ? .hidden : .visible, for: .navigationBar, .bottomBar)
             .statusBarHidden(immersive)
@@ -69,11 +69,9 @@ struct ReaderView: View {
                     }
                     .accessibilityIdentifier("pageTitle")
                 }
-                ToolbarItemGroup(placement: .topBarLeading) {
+                // one button on this side: with two, iOS 26 has no room left for the title and drops it
+                ToolbarItem(placement: .topBarLeading) {
                     Button { showGoTo = true } label: { Label("Go to", systemImage: "list.bullet") }
-                    if m.fillHeight {
-                        Button { withAnimation { m.controlsShown = false } } label: { Label("Hide controls", systemImage: "arrow.up.left.and.arrow.down.right") }
-                    }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { showSearch = true } label: { Label("Search", systemImage: "magnifyingglass") }
@@ -87,6 +85,10 @@ struct ReaderView: View {
                     Spacer()
                     memoriseMenu
                     Spacer()
+                    if m.fillHeight {
+                        Button { withAnimation { m.controlsShown = false } } label: { Label("Hide controls", systemImage: "arrow.up.left.and.arrow.down.right") }
+                        Spacer()
+                    }
                     Button { m.flip(+1) } label: { Label("Next page", systemImage: "chevron.right") }
                 }
             }
@@ -107,18 +109,25 @@ struct ReaderView: View {
         .sheet(isPresented: $showDress) { DressSheet(m: m) }
     }
 
-    /// Floating, translucent, in the top-right safe area: the only chrome left while the page fills the screen.
+    /// Floating, translucent: the only chrome left while the page fills the screen. It stands beside
+    /// the camera cut-out where a phone has one, and in the bottom corner on every other screen. A
+    /// label of the page stands in neither place.
     private var showControlsButton: some View {
-        Button { withAnimation { m.controlsShown = true } } label: {
-            Image(systemName: "chevron.down")
-                .font(.body.weight(.semibold))
-                .frame(width: 40, height: 40)
-                .background(.regularMaterial, in: Circle())
-                .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
+        GeometryReader { g in
+            let cutOut = g.safeAreaInsets.top >= 48
+            Button { withAnimation { m.controlsShown = true } } label: {
+                Image(systemName: "chevron.down")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 40, height: 40)
+                    .background(.regularMaterial, in: Circle())
+                    .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show controls")
+            .padding(.trailing, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cutOut ? .topTrailing : .bottomTrailing)
+            .offset(y: cutOut ? -46 : 0)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Show controls")
-        .padding(.top, 8).padding(.trailing, 12)
         .transition(.opacity)
     }
 
@@ -399,8 +408,9 @@ struct SettingsSheet: View {
 
 // MARK: - Dress
 
-/// Another mushaf's ornaments on the page: a preset, or one ornament per kind to mix. The
-/// engine places everything; this sheet only says which, and shows the engine's readout.
+/// Another mushaf's ornaments on the page, a preset or one ornament per kind to mix, and the
+/// labels around it. The engine places everything; this sheet only says which, and shows the
+/// engine's readout.
 struct DressSheet: View {
     @ObservedObject var m: DemoModel
     @Environment(\.dismiss) private var dismiss
@@ -412,6 +422,10 @@ struct DressSheet: View {
                 Text(o.riwayah.isEmpty ? o.style : "\(o.style), \(o.riwayah)").tag(o.index)
             }
         }
+    }
+    private func label(_ l: DressLabel) -> Binding<Bool> {
+        Binding(get: { m.dressLabels.contains(l) },
+                set: { on in if on { m.dressLabels.insert(l) } else { m.dressLabels.remove(l) } })
     }
     private func lineArt(_ kind: OrnamentKind) -> Binding<Bool> {
         Binding(get: { m.dressLineArt.contains(kind) },
@@ -432,8 +446,22 @@ struct DressSheet: View {
             kindPicker("Medallion", .ayahMark, $m.dressAyahMark, none: "As printed")
             kindPicker("Band", .surahHeader, $m.dressSurahHeader, none: "As printed")
             kindPicker("Border", .pageFrame, $m.dressPageFrame, none: "None")
+            kindPicker("Margin frame", .marginFrame, $m.dressMarginFrame, none: "Plain medallion")
         } footer: {
-            Text(m.ornaments == nil ? "No ornaments.qvo beside the pages." : "A mushaf takes its medallion, band and border together. Pick a kind on its own to mix.")
+            Text(m.ornaments == nil ? "No ornaments.qvo beside the pages." : "A mushaf takes its medallion, band, border and margin frame together. Pick a kind on its own to mix. The margin frame goes around the margin marks.")
+        }
+        .disabled(m.ornaments == nil)
+        Section {
+            Toggle("Surah name", isOn: label(.surahName))
+            Toggle("Surah number", isOn: label(.surahNumber))
+            Toggle("Juz", isOn: label(.juz))
+            Toggle("Page number", isOn: label(.pageNumber))
+            Toggle("Margin marks", isOn: label(.marginMark))
+            kindPicker("Lettering", .lettering, $m.dressLettering, none: "The border's own")
+        } header: {
+            Text("Labels")
+        } footer: {
+            Text("The first two pages carry no labels, as in the prints.")
         }
         .disabled(m.ornaments == nil)
     }
@@ -443,16 +471,20 @@ struct DressSheet: View {
             Toggle("Medallion", isOn: lineArt(.ayahMark))
             Toggle("Band", isOn: lineArt(.surahHeader))
             Toggle("Border", isOn: lineArt(.pageFrame))
+            Toggle("Margin frame", isOn: lineArt(.marginFrame))
         }
         Section("Size and spacing") {
             LabeledContent("Breathing space") { Text("\(Int(m.dressGap))").monospacedDigit() }
-            Slider(value: $m.dressGap, in: 0...24, step: 1) { Text("Breathing space") }
-            LabeledContent("Band to border") { Text("\(Int(m.dressBandGap))").monospacedDigit() }
-            Slider(value: $m.dressBandGap, in: 0...24, step: 1) { Text("Band to border") }
+            Slider(value: $m.dressGap, in: 0...30, step: 1) { Text("Breathing space") }
+            LabeledContent("Band inset") { Text("\(Int(m.dressBandGap))").monospacedDigit() }
+            Slider(value: $m.dressBandGap, in: 0...24, step: 1) { Text("Band inset") }
             LabeledContent("Medallion size") { Text(String(format: "×%.2f", m.dressMarkScaleShown) + (m.dressMarkScale > 0 ? "" : " (design)")).monospacedDigit() }
             Slider(value: Binding(get: { m.dressMarkScaleShown }, set: { m.dressMarkScale = $0 }), in: 0.5...2.5, step: 0.05) { Text("Medallion size") }
-            LabeledContent("Border size") { Text(String(format: "×%.2f", m.dressFrameScale)).monospacedDigit() }
-            Slider(value: $m.dressFrameScale, in: 0.5...2.5, step: 0.05) { Text("Border size") }
+            // the lowest stop of the slider leaves the border's size to the engine
+            LabeledContent("Border size") { Text(m.dressFrameScale > 0 ? String(format: "×%.2f", m.dressFrameScale) : "auto").monospacedDigit() }
+            Slider(value: Binding(get: { max(m.dressFrameScale, 0.45) }, set: { m.dressFrameScale = $0 > 0.46 ? $0 : 0 }), in: 0.45...2, step: 0.05) { Text("Border size") }
+            LabeledContent("Label size") { Text(String(format: "×%.2f", m.dressLabelScale)).monospacedDigit() }
+            Slider(value: $m.dressLabelScale, in: 0.6...2, step: 0.05) { Text("Label size") }
         }
     }
 

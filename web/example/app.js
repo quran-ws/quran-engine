@@ -46,7 +46,7 @@
     selWord: -1, selAyah: null, hlSel: 0, hlAyah: 0, hlSearch: 0, hlPlay: 0, pathHandles: new Map(),
     hover: -1, theme: 'light', themeHandle: 0, tajweedHandle: 0, hideHandle: 0, ayahMarksHandle: 0,
     playing: false, playIdx: 0, lastHitUs: 0, animating: false,
-    dress: { ayahMark: null, surahHeader: null, pageFrame: null, gap: 5, bandGap: 5, ayahMarkScale: 0, pageFrameScale: 1, lineArt: [], colors: [] },
+    dress: { ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null, labels: [], gap: QVP.DEFAULTS.BORDER_GAP, bandGap: 0, ayahMarkScale: 0, pageFrameScale: 0, labelScale: 1, lineArt: [], colors: [] },
     layout: { lineSpacing: 1, fillHeight: false, padTop: 24, padBottom: 24, padSide: 16, surahFrames: true },
     reflow: { on: false, zoom: 1.6, fill: 'centred', breaks: 'fitted', gaps: 'uniform', wordGap: 1, relax: QVP.DEFAULTS.REFLOW_RELAX, maxStretch: QVP.DEFAULTS.REFLOW_MAX_STRETCH },
     hlMode: 'both', hlMs: 250, revealOn: false, level: 1, levels: null,
@@ -123,10 +123,15 @@
   }
   function fit(redraw = true) {
     const L = relayout(); if (!L) return;
-    // the engine's fit: on a dressed page it already holds the border
+    // the engine's fit: a border and the labels are part of the page it fits
     S.view = { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
     renderer.baseKey = '';
     if (redraw) draw();
+  }
+  // the view the engine holds against the stage, so the page cannot leave it
+  function held(view) {
+    const L = S.page.currentLayout;
+    return L ? engine.viewClamp(view, L.contentW, L.contentH, stage.clientWidth, stage.clientHeight) : view;
   }
   function resize() {
     const r = stage.getBoundingClientRect();
@@ -312,7 +317,7 @@
       // the fingers' drift since the pinch began pans the page, and the engine holds it
       // against the viewport
       const v = engine.viewPan(c.view, (a[0] + b[0]) / 2 - r.left - pinch.fx, (a[1] + b[1]) / 2 - r.top - pinch.fy);
-      S.view = S.page.currentLayout ? S.page.dressClamp(v, stage.clientWidth, stage.clientHeight) : v;
+      S.view = held(v);
       if (c.relaid) { S.zoom = c.zoom; syncZoomUI(); }
       moved = true; draw(); return;
     }
@@ -341,7 +346,7 @@
         const turns = S.page.sidewaysDrag(S.zoom, S.view, L ? L.fitScale : 0) === 'turnPage';
         const v = engine.viewPan({ ...S.view, offsetX: drag.offsetX, offsetY: drag.offsetY }, turns ? 0 : dx, dy);
         // the engine holds the page against the viewport, so no drag opens a blank strip beside it
-        S.view = L ? S.page.dressClamp(v, stage.clientWidth, stage.clientHeight) : v;
+        S.view = held(v);
         draw();
       }
       return;
@@ -482,7 +487,9 @@
     const p = S.page; if (!p) return;
     document.body.setAttribute('data-qvp-theme', S.theme);
     p.setDefaultColor($('ink').value);
-    renderer.baseKey = ''; draw();
+    renderer.baseKey = '';
+    // the designs have colours for a dark page and for a light one
+    if (p.dressInfo()) applyDress(); else draw();
   }
   $('ink').oninput = applyTheme;
   $('theme').onchange = e => { S.theme = e.target.value; $('ink').value = INK[S.theme]; applyTheme(); themeToggleLabel(); };
@@ -607,18 +614,20 @@
   function applyDress(redraw = true) {
     const p = S.page; if (!p) return;
     const d = S.dress;
-    const none = d.ayahMark === null && d.surahHeader === null && d.pageFrame === null;
-    if (!ornaments || none) {
+    const kinds = [d.ayahMark, d.surahHeader, d.pageFrame];
+    if (!ornaments || (kinds.every(i => i === null) && !d.labels.length)) {
       p.undress();
       $('dressInfo').textContent = ornaments ? 'as printed' : 'no ornament set (put ornaments.qvo beside the pages)';
     } else {
-      const info = p.dress(ornaments, d);
-      say(`page.dress(ornaments, ${lit({ ayahMark: d.ayahMark, surahHeader: d.surahHeader, pageFrame: d.pageFrame, gap: d.gap })})`);
-      const chosen = [d.ayahMark, d.surahHeader, d.pageFrame].filter(i => i !== null).map(i => ornaments.list[i]);
+      const info = p.dress(ornaments, { ...d, dark: S.theme === 'dark' });
+      const shown = { ayahMark: d.ayahMark, surahHeader: d.surahHeader, pageFrame: d.pageFrame, marginFrame: d.marginFrame, labels: d.labels, gap: d.gap };
+      if (S.theme === 'dark') shown.dark = true;
+      say(`page.dress(ornaments, ${lit(shown)})`);
+      const chosen = [...kinds, d.marginFrame, info && info.lettering].filter(i => i !== null).map(i => ornaments.list[i]);
       $('dressInfo').textContent = info
-        ? `${info.ayahMarks} medallions · ${info.surahHeaders} band(s) · ` +
-          (info.pageFrame === null ? 'no border' : info.frameStretched ? 'the whole frame is stretched (no slices)' : `${info.frameRepeats} border repeats tiled to this page`) +
-          `\nviewBox ${info.viewBox.map(v => v.toFixed(1)).join(' ')}` +
+        ? `${info.ayahMarks} medallions · ${info.surahHeaders} bands · ` +
+          (info.pageFrame === null ? 'no border' : `${info.frameRepeats} border repeats`) +
+          ` · ${info.labels} labels\nviewBox ${info.viewBox.map(v => v.toFixed(1)).join(' ')}` +
           chosen.map(o => `\n${o.style} ${o.kind}: ${o.licence.id || 'licence unstated'}, ${o.licence.status}, redistributable: ${o.licence.redistributable}`).join('')
         : 'the engine refused that dress';
     }
@@ -629,11 +638,14 @@
     const host = $('dressParts');
     host.innerHTML = '';
     if (!ornaments) return;
-    for (const i of [S.dress.ayahMark, S.dress.surahHeader, S.dress.pageFrame]) {
+    // the colours of a margin frame show when the page has the labels it goes around
+    const marginFrame = S.dress.labels.includes('margin_mark') ? S.dress.marginFrame : null;
+    for (const i of [S.dress.ayahMark, S.dress.surahHeader, S.dress.pageFrame, marginFrame]) {
       if (i === null) continue;
       const o = ornaments.list[i];
-      // a kind drawn as line art has one ink, so it gets one swatch
-      const parts = S.dress.lineArt.includes(o.kind) ? o.parts.filter(x => x && x.name === 'line') : o.parts.filter(x => x && (x.color & 255) !== 0);
+      // a kind drawn as line art has one ink, so it gets one swatch: the page's ink, until the
+      // reader gives the pen another colour
+      const parts = S.dress.lineArt.includes(o.kind) ? o.parts.filter(x => x.name === 'line') : o.parts.filter(x => (x.color & 255) !== 0);
       for (const part of parts) {
         const wrap = document.createElement('label');
         wrap.className = 'hint';
@@ -655,8 +667,8 @@
     el.textContent = text;
     return el;
   }
-  const KIND_PICKERS = [['dressMark', 'ayah_mark', 'ayahMark'], ['dressHeader', 'surah_header', 'surahHeader'], ['dressFrame', 'page_frame', 'pageFrame']];
-  // the mushaf picker shows the style the three kinds agree on, or "mixed"
+  const KIND_PICKERS = [['dressMark', 'ayah_mark', 'ayahMark'], ['dressHeader', 'surah_header', 'surahHeader'], ['dressFrame', 'page_frame', 'pageFrame'], ['dressMarginFrame', 'margin_frame', 'marginFrame']];
+  // the mushaf picker shows the style the four kinds agree on, or "mixed"
   function showDressStyle() {
     const sel = $('dressStyle');
     const chosen = KIND_PICKERS.map(([, , key]) => S.dress[key] === null ? null : ornaments.list[S.dress[key]].style);
@@ -664,6 +676,8 @@
     if (same) { sel.value = chosen[0] || ''; sel.querySelector('[value="mixed"]')?.remove(); }
     else { if (!sel.querySelector('[value="mixed"]')) sel.append(option('mixed', 'mixed')); sel.value = 'mixed'; }
   }
+  // what the labels are drawn in: the lettering printed with the border, or the reader's choice
+  const LABEL_BOXES = [['labelSurahName', 'surah_name'], ['labelSurahNumber', 'surah_number'], ['labelJuz', 'juz'], ['labelPageNumber', 'page_number'], ['labelMarginMark', 'margin_mark']];
   // the medallion slider shows the design's own size until the reader moves it
   function showMarkScale() {
     if (S.dress.ayahMarkScale > 0) return;
@@ -672,10 +686,10 @@
     $('dressMarkScale').value = own; $('dressMarkScaleVal').textContent = '×' + own.toFixed(2) + ' (design)';
   }
   function fillDressPickers() {
-    if (!ornaments) { for (const id of ['dressStyle', 'dressMark', 'dressHeader', 'dressFrame']) $(id).disabled = true; return; }
-    // presets: every mushaf that has all three kinds
+    if (!ornaments) { for (const id of ['dressStyle', 'dressLettering', ...KIND_PICKERS.map(k => k[0]), ...LABEL_BOXES.map(b => b[0])]) $(id).disabled = true; return; }
+    // presets: every mushaf that has a page border, with what else the set has of it
     const sel = $('dressStyle');
-    for (const s of ornaments.styles().filter(s => s.ayahMark && s.surahHeader && s.pageFrame)) sel.append(option(s.style, s.style + (s.riwayah ? ', ' + s.riwayah : '')));
+    for (const s of ornaments.styles().filter(s => s.pageFrame)) sel.append(option(s.style, s.style + (s.riwayah ? ', ' + s.riwayah : '')));
     sel.onchange = e => {
       const style = e.target.value;
       if (style === 'mixed') return;
@@ -683,6 +697,10 @@
       for (const [id, , key] of KIND_PICKERS) { const o = s ? s[key] : null; S.dress[key] = o ? o.index : null; $(id).value = o ? String(o.index) : ''; }
       S.dress.colors = []; S.dress.ayahMarkScale = 0; showDressStyle(); showMarkScale(); dressSwatches(); applyDress();
     };
+    const letterSel = $('dressLettering');
+    for (const o of ornaments.ofKind('lettering')) letterSel.append(option(String(o.index), o.style + (o.riwayah ? ', ' + o.riwayah : '')));
+    letterSel.onchange = e => { S.dress.lettering = e.target.value === '' ? null : +e.target.value; applyDress(); };
+    for (const [id, name] of LABEL_BOXES) $(id).onchange = () => { S.dress.labels = LABEL_BOXES.filter(([box]) => $(box).checked).map(b => b[1]); dressSwatches(); applyDress(); };
     for (const [id, kind, key] of KIND_PICKERS) {
       const kindSel = $(id);
       for (const o of ornaments.ofKind(kind)) kindSel.append(option(String(o.index), o.style + (o.riwayah ? ', ' + o.riwayah : '')));
@@ -690,12 +708,14 @@
     }
   }
   fillDressPickers();
-  $('undress').onclick = () => { S.dress = { ...S.dress, ayahMark: null, surahHeader: null, pageFrame: null, colors: [] }; for (const id of ['dressStyle', 'dressMark', 'dressHeader', 'dressFrame']) $(id).value = ''; if (ornaments) showDressStyle(); dressSwatches(); applyDress(); };
+  $('undress').onclick = () => { S.dress = { ...S.dress, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, labels: [], colors: [] }; for (const id of ['dressStyle', ...KIND_PICKERS.map(k => k[0])]) $(id).value = ''; for (const [id] of LABEL_BOXES) $(id).checked = false; if (ornaments) showDressStyle(); dressSwatches(); applyDress(); };
   $('dressGap').oninput = e => { S.dress.gap = +e.target.value; $('dressGapVal').textContent = e.target.value; applyDress(); };
   $('dressBandGap').oninput = e => { S.dress.bandGap = +e.target.value; $('dressBandGapVal').textContent = e.target.value; applyDress(); };
   $('dressMarkScale').oninput = e => { S.dress.ayahMarkScale = +e.target.value; $('dressMarkScaleVal').textContent = '×' + (+e.target.value).toFixed(2); applyDress(); };
-  $('dressFrameScale').oninput = e => { S.dress.pageFrameScale = +e.target.value; $('dressFrameScaleVal').textContent = '×' + (+e.target.value).toFixed(2); applyDress(); };
-  for (const [id, kind] of [['dressLineMark', 'ayah_mark'], ['dressLineHeader', 'surah_header'], ['dressLineFrame', 'page_frame']]) {
+  // the lowest stop of the slider leaves the border's size to the engine
+  $('dressFrameScale').oninput = e => { const v = +e.target.value; S.dress.pageFrameScale = v > +e.target.min ? v : 0; $('dressFrameScaleVal').textContent = S.dress.pageFrameScale ? '×' + v.toFixed(2) : 'auto'; applyDress(); };
+  $('dressLabelScale').oninput = e => { S.dress.labelScale = +e.target.value; $('dressLabelScaleVal').textContent = '×' + (+e.target.value).toFixed(2); applyDress(); };
+  for (const [id, kind] of [['dressLineMark', 'ayah_mark'], ['dressLineHeader', 'surah_header'], ['dressLineFrame', 'page_frame'], ['dressLineMarginFrame', 'margin_frame']]) {
     $(id).onchange = e => { S.dress.lineArt = S.dress.lineArt.filter(k => k !== kind); if (e.target.checked) S.dress.lineArt.push(kind); S.dress.colors = []; dressSwatches(); applyDress(); };
   }
   // ── letters (docs/EXAMPLE-APP.md, feature 12) ──

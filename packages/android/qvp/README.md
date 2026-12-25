@@ -94,17 +94,34 @@ passage.close()
 ## Dress a page in another mushaf's ornaments
 
 An ornament set (`ornaments.qvo`, from the data release) holds the medallions, bands and
-borders of other mushafs and fonts. The engine places each one. `QvpPageView` paints them
-behind the ink and fits the border on screen.
+borders of other mushafs and fonts. A page can also show labels around its text: the surah's
+name and number, the juz, the page number and the margin marks. Each label is on or off by
+itself, with a border and without one.
+
+The border and the labels are part of the page. Its layout holds them inside the padding, and
+the engine fits them to any screen: it repeats the pattern of a border a whole number of times
+and never stretches it. `QvpPageView` paints them behind the ink. A dress lays the page out
+again, so call `resetView()` after it.
 
 ```kotlin
 val set = QvpOrnaments(assets.open("pages/ornaments.qvo").readBytes())
-val info = page.dress(set, QvpDressSpec(style = "mushaf-qalon", gap = 5f))   // null when refused
+val labels = setOf(QvpDressLabel.SURAH_NAME, QvpDressLabel.JUZ, QvpDressLabel.PAGE_NUMBER)
+val info = page.dress(set, QvpDressSpec(style = "mushaf-qalon", labels = labels))   // null when refused
+view.resetView()
 val marker = set.find(QvpOrnamentKind.AYAH_MARK, "font-003-regular")
-page.dress(set, QvpDressSpec(style = "mushaf-qalon", ayahMark = marker))       // a kind overrides the style
+page.dress(set, QvpDressSpec(style = "mushaf-qalon", ayahMark = marker, dark = true))   // a kind overrides the style
+for (label in page.dressLabels()) if (!label.isDrawn) {
+    // write it in a font of your own: label.label, label.number, and its place from (x0, y0) to (x1, y1)
+}
 for (o in set.list) println("${o.style} ${o.kind}: ${o.licence.id}, ${o.licence.status}")
 page.undress()
 ```
+
+`gap` is the air between the text and the border. 0 for `pageFrameScale` leaves the border's
+size to the engine. `marginFrame` is the ornament around the words of a margin mark, and shows
+with the `MARGIN_MARK` label. A lettering holds the drawn names, digits and marks of one mushaf.
+With `lettering` null, the labels take the one that belongs to the border. `docs/API.md`,
+"Dress", has the rules in full.
 
 Each ornament carries its licence. Read it before you publish a dressed page.
 

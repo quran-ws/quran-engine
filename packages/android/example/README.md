@@ -25,3 +25,13 @@ The Tajweed section colours the page as the Dar al-Maʿrifa tajweed mushaf does.
 (`scripts/sync-tajweed.sh`). The example ships this one scheme. Without it, the section says
 so and the app works as before. The colours need the page's letter layer. Each legend entry
 turns its classes on and off, and a tap on a letter shows its class.
+
+The Dress section puts another mushaf's ornaments and labels on the page
+(`docs/EXAMPLE-APP.md`, feature 13). It reads `ornaments.qvo` from the pages folder, which the
+sync script copies when the release has one. Without it, the section says so. The app can start
+on a dressed page:
+
+```sh
+adb shell am start -n ws.quran.qvp.demo/.MainActivity --ei page 440 \
+  --es dress mushaf-qalon --es labels surah_name,juz,page_number --es theme dark
+```

@@ -465,11 +465,12 @@ final class QvpRnPageView: UIView {
     }
 
     /// The `dress` prop: {ornaments: set id, ...spec}. A new object dresses the page again and
-    /// null undresses it. The hosted QvpPageView paints the layer behind the ink and fits the
-    /// content plus the dress overflow. True when the page changed.
+    /// null undresses it. The hosted QvpPageView paints the layer behind the ink. True when the
+    /// page lies elsewhere for it, and the view has to be fitted again.
     private func applyDress(_ p: QvpPage) -> Bool {
         if same(dress, appliedDress) { return false }
         appliedDress = dress
+        let before = p.currentLayout
         var info: DressInfo?
         if let d = dress {
             if let set = QvpOrnamentSets.get(QvpRnMarshal.num(d["ornaments"])) {
@@ -482,13 +483,24 @@ final class QvpRnPageView: UIView {
             p.undress()
         }
         emit(onDressChanged, ["info": info.map { QvpRnMarshal.dressInfo($0) }])
-        return true
+        return !isSamePlace(before, p.currentLayout)
     }
-    /// The module's imperative dress: dress, fit the border in, draw.
-    func dressNow(_ p: QvpPage, _ set: QvpOrnaments, _ spec: DressSpec) -> DressInfo? {
-        let info = p.dress(set, spec); resetView(); inner.setNeedsDisplay(); return info
+    /// Whether two layouts put the page in the same place at the same size.
+    private func isSamePlace(_ a: QvpLayout?, _ b: QvpLayout?) -> Bool {
+        guard let a, let b else { return false }
+        return a.scale == b.scale && a.offsetX == b.offsetX && a.offsetY == b.offsetY && a.contentW == b.contentW && a.contentH == b.contentH
+            && a.fitScale == b.fitScale
     }
-    func undressNow(_ p: QvpPage) { p.undress(); resetView(); inner.setNeedsDisplay() }
+    /// The module's imperative dress and undress. A page that lies elsewhere for it is fitted again.
+    func dressNow(_ p: QvpPage, _ set: QvpOrnaments, _ spec: DressSpec) -> DressInfo? { refitted(p) { p.dress(set, spec) } }
+    func undressNow(_ p: QvpPage) { refitted(p) { p.undress() } }
+    private func refitted<T>(_ p: QvpPage, _ change: () -> T) -> T {
+        let before = p.currentLayout
+        let out = change()
+        if !isSamePlace(before, p.currentLayout) { resetView() }
+        inner.setNeedsDisplay()
+        return out
+    }
 
     func stats() -> [String: Any?] {
         ["loadMs": state.load.ms, "bytes": state.load.bytes, "baseMs": inner.lastBaseMs, "overlayMs": inner.lastOverlayMs, "basePaths": inner.lastBasePaths,

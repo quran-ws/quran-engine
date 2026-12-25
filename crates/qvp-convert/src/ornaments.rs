@@ -1,32 +1,38 @@
 //! `quran-assets` catalogue to QVO. Reads a checkout of `quran-ws/quran-assets`
-//! (`catalog.json`, schema `quran-assets/catalog@1`, and the colour SVG of every asset)
-//! and writes one ornament set the engine loads without an XML parser.
+//! (`catalog.json`, schema `quran-assets/catalog@1`, and the SVG files it names) and
+//! writes one ornament set the engine loads without an XML parser.
 //!
-//! The catalogue calls the three asset types `ayah-markers`, `surah-headers` and
-//! `page-frames`. The engine's own names are `ayah_mark`, `surah_header` and
-//! `page_frame`.
+//! The catalogue calls the four asset types `ayah-markers`, `surah-headers`, `page-frames` and
+//! `margin-frames`. The engine's own names are `ayah_mark`, `surah_header`, `page_frame` and
+//! `margin_frame`. A medallion or a band is one drawing, its colour variant. A page frame is
+//! a [`Border`]: the pieces of `slices` and the lengths a side is counted from. A margin frame
+//! is a [`MarginFrame`]: its pieces and the place it leaves for words. The palette is the
+//! catalogue's, in its order; a part a file draws and the palette lacks is added after it with
+//! the file's own colour.
 //!
-//! Nothing about the artwork changes. `<use>` instances are expanded (an asset draws
-//! one half and mirrors it, and ids are file-local), transforms are flattened into
-//! asset units, and each outline keeps the part its `data-part` names. The palette is
-//! the catalogue's, in its order; a part the SVG draws and the palette lacks is added
-//! after it with the SVG's own colour.
-//! The pure white fill of a scanned design is its paper and is left open, like the slot.
+//! Each entry of `label_layouts` becomes one `lettering`: the running heads, digits and
+//! margin marks of a printed mushaf, and the distances it sets them at. Layouts that share
+//! a label set share its outlines.
 //!
-//! An `<ellipse>`, `<circle>`, `<rect>`, `<polygon>` or `<polyline>` becomes path data
-//! and goes through the same parser as a `<path>`. An element the engine cannot draw, a
-//! `<use>` that points to nothing, and a clip or a mask are warnings in the report.
-use crate::affine::Affine;
+//! White is paper, not ink, so it is left open and the host's page shows through.
 use crate::json::Json;
+use crate::ornament_svg::{css_rgba, read_svg, Mark, Palette};
 use qvp_format::ornaments::*;
 use qvp_format::Cmd;
-use roxmltree::Node;
 use std::collections::HashMap;
 use std::path::Path;
 
+/// The pieces of a page border and of a margin frame are drawn to two decimals.
+const SLICE_QUANT: u16 = 100;
+
+/// The lettering of the mushaf the pages come from. It is written first, because the engine
+/// takes the first one for labels that stand beside no border.
+const PAGE_LETTERING: &str = "mushaf-hafs-1441";
+
 #[derive(Clone, Debug, Default)]
 pub struct BuildOptions {
-    /// Only these styles; empty takes every style the catalogue lists.
+    /// Only these styles; empty takes every style the catalogue lists. A page frame brings
+    /// the lettering it names.
     pub styles: Vec<String>,
     /// Only assets whose licence status is `confirmed`.
     pub redistributable_only: bool,
@@ -35,7 +41,7 @@ pub struct BuildOptions {
 #[derive(Default)]
 pub struct Report {
     pub warnings: Vec<String>,
-    /// (style, kind, outlines) for each asset that made it in.
+    /// (style, kind, outlines) for each ornament that made it in.
     pub assets: Vec<(String, &'static str, u32)>,
 }
 
@@ -49,532 +55,620 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
     if assets.is_empty() {
         return Err(format!("{}: no assets", catalog_path.display()));
     }
-    let mut set = OrnamentSet::default();
-    let mut report = Report::default();
+    let wanted = |style: &str| opts.styles.is_empty() || opts.styles.iter().any(|w| w == style);
+    let mut b = Builder { dir, set: OrnamentSet::default(), report: Report::default(), labels: HashMap::new() };
     for rec in assets {
         let style = rec.s("style");
         let Some(kind) = OrnamentKind::ALL.iter().copied().find(|k| k.catalog_type() == rec.s("type")) else {
-            report.warnings.push(format!("{}: unknown type {:?}", rec.s("id"), rec.s("type")));
+            b.report.warnings.push(format!("{}: unknown type {:?}", rec.s("id"), rec.s("type")));
             continue;
         };
-        if !opts.styles.is_empty() && !opts.styles.iter().any(|w| w == style) {
+        if !wanted(style) {
             continue;
         }
-        let status = rec.s("license.status");
-        let redistributable = status == "confirmed";
-        if opts.redistributable_only && !redistributable {
-            report.warnings.push(format!("{style}/{}: {status}, left out", kind.as_str()));
+        let license = license_of(&[rec]);
+        if opts.redistributable_only && !license.redistributable {
+            b.report.warnings.push(format!("{style}/{}: {}, left out", kind.as_str(), license.status));
             continue;
         }
-        let rel = rec.s("variants.color");
-        if rel.is_empty() {
-            report.warnings.push(format!("{style}/{}: no colour variant in the catalogue", kind.as_str()));
-            continue;
-        }
-        let scan = rec.s("lineage") != "font";
-        // The lightest fill of a scanned design is the traced paper, quantised to pure
-        // white. It is not ink: on a dark page it would paint white slabs behind the
-        // numbers and names. It is left open, like the slot, so the host's page shows
-        // through; a host repaints `c1` to put a paper colour back.
-        let mut parts: Vec<Part> = rec
-            .get("palette")
-            .map(|p| p.arr())
-            .unwrap_or(&[])
-            .iter()
-            .map(|p| {
-                let color = css_rgba(p.s("hex"));
-                Part {
-                    name: p.s("name").to_owned(),
-                    color: if scan && color == 0xffffffff { 0 } else { color },
-                    stroke: p.path("stroke").and_then(|v| v.bool()).unwrap_or(false),
-                }
-            })
-            .collect();
-        let slot = rec
-            .get("slots")
-            .and_then(|s| s.arr().first())
-            .and_then(|s| Some([s.f("x")? as f32, s.f("y")? as f32, s.f("w")? as f32, s.f("h")? as f32]));
-        // A tiled frame is assembled from its slices, so the whole drawing is dead
-        // weight. Its viewBox and slot are still the measurement the border is placed
-        // from, so the record stays and only the outlines go.
-        // A failed asset drops the whole record, so the outlines its slices added go too.
-        let mark = Mark::of(&set, &parts);
-        let slices = if kind == OrnamentKind::PageFrame {
-            read_slices(dir, rec, style, &mut set, &mut parts, &mut report)
-        } else {
-            None
-        };
-        let asset = match read_asset(dir, rel, &mut set, &mut parts, slices.is_none(), slot, &mut report.warnings) {
-            Ok(a) => a,
-            Err(e) => {
-                mark.restore(&mut set, &mut parts);
-                report.warnings.push(format!("{style}/{}: {e}", kind.as_str()));
-                continue;
-            }
-        };
-        report.assets.push((style.to_owned(), kind.as_str(), asset.n_paths));
-        set.ornaments.push(Ornament {
-            kind,
-            style: style.to_owned(),
-            lineage: if scan { Lineage::Scan } else { Lineage::Font },
-            riwayah: rec.s("riwayah").to_owned(),
-            license: License {
-                id: rec.s("license.id").to_owned(),
-                status: status.to_owned(),
-                redistributable,
-                attribution: rec.s("license.attribution").to_owned(),
-            },
-            parts,
-            asset,
-            slices,
+        let palette = Palette { parts: parts_of(rec), single: None };
+        let lineage = if rec.s("lineage") == "font" { Lineage::Font } else { Lineage::Scan };
+        let riwayah = rec.s("riwayah").to_owned();
+        b.add(Head { kind, style, lineage, riwayah, license }, palette, |b, palette| match kind {
+            OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec), palette),
+            OrnamentKind::MarginFrame => b.margin_frame(rec, palette),
+            _ => b.drawing(rec, lineage, palette),
         });
     }
-    if set.ornaments.is_empty() {
+    // The letterings the frames name, and those a style filter names itself.
+    let named: Vec<String> = b.set.ornaments.iter().filter_map(|o| o.border()).map(|b| b.lettering.clone()).collect();
+    let mut layouts: Vec<(&String, &Json)> =
+        cat.get("label_layouts").and_then(|l| l.obj()).into_iter().flatten().collect();
+    layouts.sort_by_key(|(_, layout)| layout.s("style") != PAGE_LETTERING);
+    for (key, layout) in layouts {
+        let style = layout.s("style");
+        if !wanted(style) && !named.iter().any(|n| n == style) {
+            continue;
+        }
+        let sets = label_sets(&cat, layout);
+        let license = license_of(&sets.iter().map(|s| s.1).collect::<Vec<_>>());
+        if sets.is_empty() {
+            b.report.warnings.push(format!("{key}/lettering: the catalogue has none of its label sets"));
+            continue;
+        }
+        if opts.redistributable_only && !license.redistributable {
+            b.report.warnings.push(format!("{style}/lettering: {}, left out", license.status));
+            continue;
+        }
+        // The labels are set in the page's own ink: the palette holds no colour to paint.
+        let part = |name: &str| Part { name: name.to_owned(), color: 0x000000ff, stroke: false };
+        let palette = Palette { parts: vec![part("ink"), part("medallion")], single: None };
+        let riwayah = layout.s("riwayah").to_owned();
+        let head = Head { kind: OrnamentKind::Lettering, style, lineage: Lineage::Vector, riwayah, license };
+        b.add(head, palette, |b, palette| b.lettering(layout, &sets, palette));
+    }
+    if b.set.ornaments.is_empty() {
         return Err(format!("{}: nothing to build", catalog_path.display()));
     }
-    Ok((set, report))
+    Ok((b.set, b.report))
 }
 
-/// The lengths of the outline pool and the palette before a read. A read that fails
-/// cuts them back, so the set keeps no outline that no asset owns.
-struct Mark {
-    paths: usize,
-    ops: usize,
-    parts: usize,
+/// What an ornament is, before its drawing is read.
+struct Head<'a> {
+    kind: OrnamentKind,
+    style: &'a str,
+    lineage: Lineage,
+    riwayah: String,
+    license: License,
 }
 
-impl Mark {
-    fn of(set: &OrnamentSet, parts: &[Part]) -> Mark {
-        Mark { paths: set.paths.len(), ops: set.ops.len(), parts: parts.len() }
-    }
-    fn restore(&self, set: &mut OrnamentSet, parts: &mut Vec<Part>) {
-        set.paths.truncate(self.paths);
-        set.ops.truncate(self.ops);
-        parts.truncate(self.parts);
-    }
+struct Builder<'a> {
+    dir: &'a Path,
+    set: OrnamentSet,
+    report: Report,
+    /// The label files read so far, by path and part.
+    labels: HashMap<(String, u16), Outlines>,
 }
 
-/// The corner and the two repeat units of a frame that tiles, when the catalogue
-/// publishes them and all three read.
-fn read_slices(
-    dir: &Path,
-    rec: &Json,
-    style: &str,
-    set: &mut OrnamentSet,
-    parts: &mut Vec<Part>,
-    report: &mut Report,
-) -> Option<Slices> {
-    let files = rec.path("slices.files").and_then(|v| v.obj())?;
-    let mark = Mark::of(set, parts);
-    let mut slice = |key: &str| -> Result<Asset, String> {
-        let p = files.get(key).and_then(|v| v.str()).ok_or_else(|| format!("slices.files has no {key:?}"))?;
-        read_asset(dir, p, set, parts, true, None, &mut report.warnings)
-    };
-    let (a, b, c) = (slice("corner"), slice("edge-h"), slice("edge-v"));
-    match (a, b, c) {
-        (Ok(corner), Ok(edge_h), Ok(edge_v)) => Some(Slices {
-            corner_w: rec.f("slices.corner.w").unwrap_or(corner.width() as f64) as f32,
-            corner_h: rec.f("slices.corner.h").unwrap_or(corner.height() as f64) as f32,
-            repeat_h: rec.f("slices.repeat.h").unwrap_or(edge_h.width() as f64) as f32,
-            repeat_v: rec.f("slices.repeat.v").unwrap_or(edge_v.height() as f64) as f32,
-            rotate: rec.s("slices.corner_mode") == "rotate",
-            corner,
-            edge_h,
-            edge_v,
-        }),
-        (a, b, c) => {
-            mark.restore(set, parts);
-            for e in [a, b, c].into_iter().filter_map(|r| r.err()) {
-                report.warnings.push(format!("{style}/page_frame slices: {e}"));
+/// The part of a lettering its words and digits are drawn in, and the part of the
+/// medallions behind them.
+const INK: u16 = 0;
+const MEDALLION: u16 = 1;
+
+impl Builder<'_> {
+    /// Read one ornament with `read` and append it. A read that fails drops the whole
+    /// record with a warning, and the outlines it had added go too.
+    fn add(
+        &mut self,
+        head: Head,
+        mut palette: Palette,
+        read: impl FnOnce(&mut Self, &mut Palette) -> Result<(u16, Asset, Extra), String>,
+    ) {
+        let mark = Mark::of(&self.set, &palette);
+        let first = self.set.paths.len();
+        let Head { kind, style, lineage, riwayah, license } = head;
+        match read(self, &mut palette) {
+            Ok((quant, asset, extra)) => {
+                let outlines = (self.set.paths.len() - first) as u32;
+                self.report.assets.push((style.to_owned(), kind.as_str(), outlines));
+                let style = style.to_owned();
+                let parts = palette.parts;
+                self.set.ornaments.push(Ornament {
+                    kind,
+                    style,
+                    lineage,
+                    quant,
+                    riwayah,
+                    license,
+                    parts,
+                    asset,
+                    extra,
+                });
             }
-            report.warnings.push(format!("{style}/page_frame: no usable slices, the whole frame will be stretched"));
-            None
-        }
-    }
-}
-
-/// Parse one asset SVG (`rel` under `dir`) and append its outlines to `set`. With
-/// `geometry` off only the viewBox and the slot are kept. `slot` is the catalogue's;
-/// the SVG's `data-slot` is the fallback. What the walk cannot draw goes to `warnings`.
-fn read_asset(
-    dir: &Path,
-    rel: &str,
-    set: &mut OrnamentSet,
-    parts: &mut Vec<Part>,
-    geometry: bool,
-    slot: Option<[f32; 4]>,
-    warnings: &mut Vec<String>,
-) -> Result<Asset, String> {
-    let path = &dir.join(rel);
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let doc = roxmltree::Document::parse(&text).map_err(|e| format!("{}: xml: {e}", path.display()))?;
-    let root = doc.root_element();
-    let view_box = numbers(root.attribute("viewBox").unwrap_or(""))
-        .ok_or_else(|| format!("{}: missing or bad viewBox", path.display()))?;
-    let slot = slot.or_else(|| numbers(root.attribute("data-slot").unwrap_or("")));
-    let mut by_id: HashMap<&str, Node> = HashMap::new();
-    for n in root.descendants().filter(|n| n.is_element()) {
-        if let Some(id) = n.attribute("id") {
-            by_id.entry(id).or_insert(n);
-        }
-    }
-    let first_path = set.paths.len() as u32;
-    if geometry {
-        let mark = Mark::of(set, parts);
-        let mut cx =
-            AssetCtx { quant: set.quant as f64, set, parts, by_id, depth: 0, file: rel, warnings, warned_clip: false };
-        cx.warn_clip(root);
-        if let Err(e) = cx.walk(root, Affine::IDENTITY, &Paint::default()) {
-            mark.restore(set, parts);
-            return Err(format!("{}: {e}", path.display()));
-        }
-    }
-    Ok(Asset { view_box, slot, first_path, n_paths: set.paths.len() as u32 - first_path })
-}
-
-fn numbers(s: &str) -> Option<[f32; 4]> {
-    let v: Vec<f32> = s
-        .split(|c: char| c == ',' || c.is_ascii_whitespace())
-        .filter(|t| !t.is_empty())
-        .filter_map(|t| t.parse().ok())
-        .collect();
-    (v.len() == 4).then(|| [v[0], v[1], v[2], v[3]])
-}
-
-/// Inherited paint state while walking an asset.
-#[derive(Clone)]
-struct Paint {
-    part: Option<u16>,
-    stroke: bool,
-    /// In user units. SVG's initial value is 1.
-    stroke_width: f64,
-    evenodd: bool,
-}
-
-impl Default for Paint {
-    fn default() -> Self {
-        Paint { part: None, stroke: false, stroke_width: 1.0, evenodd: false }
-    }
-}
-
-struct AssetCtx<'a, 'd, 'i> {
-    set: &'a mut OrnamentSet,
-    parts: &'a mut Vec<Part>,
-    by_id: HashMap<&'d str, Node<'d, 'i>>,
-    quant: f64,
-    depth: u32,
-    /// The asset's path in the catalogue, for warnings.
-    file: &'a str,
-    warnings: &'a mut Vec<String>,
-    /// A clip or a mask is reported once per file.
-    warned_clip: bool,
-}
-
-impl<'a, 'd, 'i> AssetCtx<'a, 'd, 'i> {
-    fn part_of(&mut self, name: &str, color: u32, stroke: bool) -> u16 {
-        if let Some(i) = self.parts.iter().position(|p| p.name == name) {
-            return i as u16;
-        }
-        self.parts.push(Part { name: name.to_owned(), color, stroke });
-        (self.parts.len() - 1) as u16
-    }
-
-    fn warn(&mut self, msg: String) {
-        self.warnings.push(format!("{}: {msg}", self.file));
-    }
-
-    /// A clip or a mask is not applied: the outlines are drawn whole.
-    fn warn_clip(&mut self, n: Node<'d, 'i>) {
-        if !self.warned_clip && (n.attribute("clip-path").is_some() || n.attribute("mask").is_some()) {
-            self.warned_clip = true;
-            self.warn(format!("<{}> has a clip-path or a mask, which is ignored", n.tag_name().name()));
+            Err(e) => {
+                mark.restore(&mut self.set, &mut palette);
+                self.labels.retain(|_, run| (run.range().end as usize) <= first);
+                self.report.warnings.push(format!("{style}/{}: {e}", kind.as_str()));
+            }
         }
     }
 
-    /// Fold the paint attributes of `n` into `p`: its part, stroke or fill colour,
-    /// stroke width and fill rule. A child and a `<use>` target read them the same way.
-    fn apply_attrs(&mut self, n: Node<'d, 'i>, p: &mut Paint) {
-        self.warn_clip(n);
-        if let Some(name) = n.attribute("data-part") {
-            let stroke_attr = n.attribute("stroke").filter(|v| *v != "none");
-            let (color, is_stroke) = match stroke_attr {
-                Some(s) => (css_rgba(s), true),
-                None => (css_rgba(n.attribute("fill").unwrap_or("#000000")), false),
+    fn svg(&mut self, rel: &str, quant: u16, palette: &mut Palette) -> Result<Asset, String> {
+        read_svg(self.dir, rel, quant, &mut self.set, palette, &mut self.report.warnings)
+    }
+
+    /// A medallion or a band: its colour variant, as it is.
+    fn drawing(&mut self, rec: &Json, lineage: Lineage, palette: &mut Palette) -> Result<(u16, Asset, Extra), String> {
+        let rel = rec.s("variants.color");
+        if rel.is_empty() {
+            return Err("no colour variant in the catalogue".into());
+        }
+        let mut asset = self.svg(rel, ORNAMENT_QUANT, palette)?;
+        asset.slot = slot_of(rec).or(asset.slot);
+        // The lightest fill of a scanned design is the traced paper, quantised to pure
+        // white. On a dark page it would paint white slabs behind the numbers and names.
+        // It is left open, like the slot; a host repaints `c1` to put a paper colour back.
+        if lineage == Lineage::Scan {
+            for p in palette.parts.iter_mut().filter(|p| p.color == WHITE) {
+                p.color = 0;
+            }
+        }
+        Ok((ORNAMENT_QUANT, asset, Extra::None))
+    }
+
+    /// A page border: its pieces, and the lengths a side is counted from. The engine never
+    /// stretches a border, so a frame without pieces is refused.
+    fn border(
+        &mut self,
+        rec: &Json,
+        lettering: Option<String>,
+        palette: &mut Palette,
+    ) -> Result<(u16, Asset, Extra), String> {
+        let s = rec.get("slices").ok_or("no slices to put the border together from")?;
+        let len = |key: &str| length(s, key);
+        let first = self.set.paths.len();
+        let mut piece = |key: &str| self.piece(s, key, palette);
+        let (axis, repeat) = (len("axis")?, len("repeat")?);
+        let repeat_short = s.f("repeat_short").unwrap_or(0.0) as f32;
+        let mut border = Border {
+            axis,
+            repeat,
+            repeat_short,
+            inset: len("inset")?,
+            outset: len("outset")?,
+            width: 2.0 * axis + printed_length(s, repeat, repeat_short)?,
+            corner: piece("corner")?,
+            joint: piece("joint")?,
+            edge: piece("edge")?,
+            edge_short: if repeat_short > 0.0 { piece("edge-short")? } else { Outlines::default() },
+            plaque: None,
+            line_layers: line_layers(s),
+            ground: 0,
+            lettering: lettering.unwrap_or_default(),
+        };
+        if let Some(p) = s.get("plaque") {
+            let len = |key: &str| p.f(key).map(|v| v as f32).ok_or_else(|| format!("slices.plaque has no {key}"));
+            let text: Vec<f32> = p.get("text").map(|t| t.arr()).unwrap_or(&[]).iter().filter_map(float).collect();
+            border.plaque = Some(Plaque {
+                end: len("end")?,
+                least: len("least")?,
+                name: len("name")?,
+                number: len("number")?,
+                text: text.try_into().map_err(|_| "slices.plaque.text is not three numbers")?,
+                outset: len("outset")?,
+                start: piece("plaque")?,
+                bar: piece("plaque-bar")?,
+            });
+        }
+        open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
+        border.ground = ground_of(&self.set, &border, &palette.parts);
+        Ok((SLICE_QUANT, printed_asset(rec), Extra::Border(Box::new(border))))
+    }
+
+    /// A margin frame: its cap, its walls and its foot, and the place they leave for words.
+    fn margin_frame(&mut self, rec: &Json, palette: &mut Palette) -> Result<(u16, Asset, Extra), String> {
+        let s = rec.get("slices").ok_or("no slices to put the frame together from")?;
+        let len = |key: &str| length(s, key);
+        let first = self.set.paths.len();
+        let frame = MarginFrame {
+            width: len("width")?,
+            cap_length: len("cap")?,
+            foot_length: len("foot")?,
+            text: [len("text.half")?, len("text.top")?, len("text.bottom")?],
+            cap: self.piece(s, "cap", palette)?,
+            bar: self.piece(s, "bar", palette)?,
+            foot: self.piece(s, "foot", palette)?,
+            line_layers: line_layers(s),
+        };
+        open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
+        Ok((SLICE_QUANT, printed_asset(rec), Extra::MarginFrame(Box::new(frame))))
+    }
+
+    /// One piece of a border or of a margin frame.
+    fn piece(&mut self, slices: &Json, key: &str, palette: &mut Palette) -> Result<Outlines, String> {
+        let file = slices.path("files").and_then(|f| f.get(key)).and_then(|v| v.str());
+        let file = file.ok_or_else(|| format!("slices.files has no {key:?}"))?;
+        Ok(self.svg(file, SLICE_QUANT, palette)?.outlines)
+    }
+
+    /// One label file, drawn in `part`. A file several letterings use is read once.
+    fn label(&mut self, file: &str, part: u16, palette: &mut Palette) -> Result<Outlines, String> {
+        let key = (file.to_owned(), part);
+        if let Some(run) = self.labels.get(&key) {
+            return Ok(*run);
+        }
+        palette.single = Some(part);
+        let run = self.svg(file, ORNAMENT_QUANT, palette)?.outlines;
+        self.labels.insert(key, run);
+        Ok(run)
+    }
+
+    /// The labels of one printed mushaf and the distances it sets them at.
+    fn lettering(
+        &mut self,
+        layout: &Json,
+        sets: &[(&str, &Json)],
+        palette: &mut Palette,
+    ) -> Result<(u16, Asset, Extra), String> {
+        let len = |key: &str| layout.f(key).map(|v| v as f32).ok_or_else(|| format!("the layout has no {key}"));
+        let place = |of: &str| -> Result<HeadPlace, String> {
+            Ok(HeadPlace {
+                on_right: layout.s(&format!("running_head.{of}.side")) == "right",
+                inset: len(&format!("running_head.{of}.ink_inset"))?,
+                baseline: len(&format!("running_head.{of}.baseline_above_border"))?,
+                gap: layout.f(&format!("running_head.{of}.gap_between_names")).unwrap_or(0.0) as f32,
+            })
+        };
+        let of_page = |page: &str| -> Option<f64> {
+            let b = layout.path(&format!("border.{page}"))?.arr();
+            Some(b.get(2)?.num()? - b.first()?.num()?)
+        };
+        let widths = of_page("right_page").zip(of_page("left_page")).ok_or("the layout has no border")?;
+        let by_hizb = layout.path("running_head.juz").is_none();
+        let mut out = Lettering {
+            border_width: ((widths.0 + widths.1) / 2.0) as f32,
+            surah: place("surah")?,
+            division: place(if by_hizb { "hizb" } else { "juz" })?,
+            page_number: len("page_number.baseline_below_border")?,
+            digit_scale: layout.f("page_number.scale").unwrap_or(1.0) as f32,
+            center_by_ink: layout.s("page_number.centred_by") == "ink",
+            mark_gap: len("margin_mark.medallion_gap_to_border")?,
+            labels: Vec::new(),
+            marks: Vec::new(),
+        };
+        let mut marks: Vec<(String, Json)> = Vec::new();
+        let mut medallions: Vec<(String, Json)> = Vec::new();
+        for &(typ, rec) in sets {
+            let index = rec.s("index");
+            let folder = index.rsplit_once('/').map_or("", |(folder, _)| folder);
+            let bytes = std::fs::read(self.dir.join(index)).map_err(|e| format!("{index}: {e}"))?;
+            let json = Json::parse(&bytes).map_err(|e| format!("{index}: {e}"))?;
+            for l in json.get("labels").map(|l| l.arr()).unwrap_or(&[]) {
+                let file = format!("{folder}/{}", l.s("file"));
+                match typ {
+                    "margin-marks" => marks.push((file, l.clone())),
+                    "margin-medallions" => medallions.push((file, l.clone())),
+                    _ => {
+                        let Some(kind) = label_kind(l.s("of")) else { continue };
+                        let outlines = self.label(&file, INK, palette)?;
+                        out.labels.push(label(kind, l, outlines).ok_or_else(|| format!("{file}: bad numbers"))?);
+                    }
+                }
+            }
+        }
+        for (file, l) in &marks {
+            // The page data marks no eighth of a hizb, so no page can ask for that mark.
+            let Some((kind, with_sajdah)) = mark_kind(l.s("of")) else { continue };
+            let ayah = l.s("ayah").split_once(':').and_then(|(s, a)| Some((s.parse().ok()?, a.parse().ok()?)));
+            let (surah, ayah) = ayah.unwrap_or((0, 0));
+            let known = |k: MarkKind, out: &Lettering| {
+                out.marks.iter().any(|m| (m.kind, m.with_sajdah, m.surah, m.ayah) == (k, with_sajdah, surah, ayah))
             };
-            p.stroke = is_stroke;
-            p.part = Some(self.part_of(name, color, is_stroke));
-        }
-        if let Some(v) = n.attribute("stroke-width") {
-            let t = v.trim();
-            match t.strip_suffix("px").unwrap_or(t).trim().parse::<f64>() {
-                Ok(w) => p.stroke_width = w,
-                Err(_) => self.warn(format!("stroke-width {v:?} is not in user units, the inherited width is kept")),
-            }
-        }
-        match n.attribute("fill-rule") {
-            Some("evenodd") => p.evenodd = true,
-            Some(_) => p.evenodd = false,
-            None => {}
-        }
-    }
-
-    fn walk(&mut self, n: Node<'d, 'i>, tf: Affine, paint: &Paint) -> Result<(), String> {
-        if self.depth > 32 {
-            return Err("nested <use> too deep".into());
-        }
-        for child in n.children().filter(|c| c.is_element()) {
-            let tag = child.tag_name().name();
-            // `<defs>`, `<symbol>`, `<clipPath>`, `<mask>`, `<pattern>` and `<marker>` draw
-            // nothing where they stand. A `<use>` reaches their children through `by_id`.
-            if matches!(
-                tag,
-                "metadata" | "title" | "desc" | "defs" | "symbol" | "clipPath" | "mask" | "pattern" | "marker"
-            ) {
+            // The layout's own set comes first: a later set only fills what is missing.
+            if known(kind, &out) {
                 continue;
             }
-            let local = match child.attribute("transform") {
-                Some(t) => tf.then(&Affine::parse(t)?),
-                None => tf,
+            let Some((behind, medallion)) = medallions.iter().find(|m| m.1.s("id") == l.s("medallion")) else {
+                self.report.warnings.push(format!("{file}: medallion {:?} is in no set", l.s("medallion")));
+                continue;
             };
-            let mut p = paint.clone();
-            self.apply_attrs(child, &mut p);
-            match tag {
-                "use" => {
-                    let href = child
-                        .attribute("href")
-                        .or_else(|| child.attribute(("http://www.w3.org/1999/xlink", "href")))
-                        .unwrap_or("");
-                    let Some(target) = href.strip_prefix('#').and_then(|id| self.by_id.get(id).copied()) else {
-                        self.warn(format!("<use href={href:?}> points to nothing, it is not drawn"));
-                        continue;
-                    };
-                    // `x` and `y` move the instance: SVG appends `translate(x, y)` to the
-                    // `<use>`'s own transform. `width` and `height` only size a `<symbol>`
-                    // or an `<svg>`, which an asset does not reference.
-                    let mut at = [0.0f64; 2];
-                    for (k, name) in ["x", "y"].iter().enumerate() {
-                        let Some(v) = child.attribute(*name) else { continue };
-                        let t = v.trim();
-                        match t.strip_suffix("px").unwrap_or(t).trim().parse::<f64>() {
-                            Ok(n) => at[k] = n,
-                            Err(_) => self.warn(format!("<use {name}={v:?}> is not in user units, it is taken as 0")),
-                        }
-                    }
-                    if child.attribute("width").is_some() || child.attribute("height").is_some() {
-                        self.warn(format!("<use href={href:?}> has a width or a height, which is ignored"));
-                    }
-                    let local = local.then(&Affine::translate(at[0], at[1]));
-                    // An instance is the referenced element drawn again, so the element
-                    // itself is walked, not only its children.
-                    let inner = match target.attribute("transform") {
-                        Some(t) => local.then(&Affine::parse(t)?),
-                        None => local,
-                    };
-                    self.depth += 1;
-                    self.walk_element(target, inner, &p)?;
-                    self.depth -= 1;
-                }
-                _ => {
-                    if !self.leaf(child, &local, &p)? {
-                        self.walk(child, local, &p)?;
-                    }
-                }
+            let sized = |j: &Json, i: usize| {
+                j.get("view_box").and_then(|b| b.arr().get(i)?.num()).map(|v| v as f32).ok_or("a label has no view_box")
+            };
+            let at = |key: &str| l.f(&format!("in_medallion.{key}")).map(|v| v as f32).ok_or("no in_medallion");
+            let words_at = [at("x")?, at("y")?];
+            let mark = MarginMark {
+                kind,
+                with_sajdah,
+                surah,
+                ayah,
+                width: sized(medallion, 0)?,
+                height: sized(medallion, 1)?,
+                // the same after a half turn and in a mirror, so it ends above as it does below
+                has_two_caps: medallion.s("symmetry") == "4",
+                medallion: self.label(behind, MEDALLION, palette)?,
+                words: self.label(file, INK, palette)?,
+                words_at,
+                words_size: [sized(l, 0)?, sized(l, 1)?],
+                numbers: l
+                    .get("number_slots")
+                    .map(|n| n.arr())
+                    .unwrap_or(&[])
+                    .iter()
+                    .filter_map(|n| number_place(n, words_at))
+                    .collect(),
+                // The prints set the words level with the line the mark is for.
+                drop: words_at[1] + sized(l, 1)? / 2.0,
+            };
+            // Warsh and Qalun print one mark for the first and the third quarter, and Qalun
+            // names the hizb where a juz begins.
+            let also = match kind {
+                MarkKind::RubuAlHizb => Some(MarkKind::ThalathatArbaAlHizb),
+                MarkKind::Hizb => Some(MarkKind::Juz),
+                _ => None,
+            };
+            let printed = |kind| marks.iter().any(|m| mark_kind(m.1.s("of")) == Some((kind, with_sajdah)));
+            if let Some(kind) = also.filter(|&k| !printed(k)) {
+                out.marks.push(MarginMark { kind, ..mark.clone() });
             }
+            out.marks.push(mark);
         }
-        Ok(())
-    }
-
-    /// Walk `n` itself as if it were a child: its own `data-part`, paint and shape count.
-    fn walk_element(&mut self, n: Node<'d, 'i>, tf: Affine, paint: &Paint) -> Result<(), String> {
-        let mut p = paint.clone();
-        self.apply_attrs(n, &mut p);
-        if self.leaf(n, &tf, &p)? {
-            return Ok(());
-        }
-        self.walk(n, tf, &p)
-    }
-
-    /// Draw `n` when it is an element that draws. A basic shape becomes path data and
-    /// goes through the same parser as a `<path>`. An element the engine cannot draw is
-    /// a warning. Returns false for a container, which the caller walks.
-    fn leaf(&mut self, n: Node<'d, 'i>, tf: &Affine, p: &Paint) -> Result<bool, String> {
-        let tag = n.tag_name().name();
-        match tag {
-            "path" => {
-                if let Some(d) = n.attribute("d") {
-                    self.emit_d(n, d, tf, p)?;
-                }
-            }
-            "ellipse" | "circle" | "rect" | "polygon" | "polyline" => {
-                if let Some(d) = shape_d(n) {
-                    self.emit_d(n, &d, tf, p)?;
-                }
-            }
-            "text" | "image" | "line" | "foreignObject" => self.warn(format!("<{tag}> is not drawn")),
-            _ => return Ok(false),
-        }
-        Ok(true)
-    }
-
-    /// Push the outline of `n`, drawn from the path data `d`. An outline with no
-    /// `data-part` on itself or an ancestor has no colour to take, so it is left out with a
-    /// warning.
-    fn emit_d(&mut self, n: Node<'d, 'i>, d: &str, tf: &Affine, p: &Paint) -> Result<(), String> {
-        let Some(part) = p.part else {
-            let id = n.attribute("id").map(|id| format!(" id={id:?}")).unwrap_or_default();
-            let line = n.document().text_pos_at(n.range().start).row;
-            self.warn(format!("<{}{id}> on line {line} has no data-part, it is not drawn", n.tag_name().name()));
-            return Ok(());
-        };
-        let cmds = parse_d(d, tf, self.quant)?;
-        if cmds.is_empty() {
-            return Ok(());
-        }
-        let mut flags = 0u8;
-        if p.evenodd {
-            flags |= OPF_EVENODD;
-        }
-        let width = if p.stroke {
-            flags |= OPF_STROKE;
-            // a stroke is drawn in the space the path is in, so the width travels
-            // through the same transform
-            (p.stroke_width * stroke_scale(tf) * self.quant).round() as i32
-        } else {
-            0
-        };
-        self.set.push_path(part, flags, width, &cmds);
-        Ok(())
+        Ok((ORNAMENT_QUANT, Asset::default(), Extra::Lettering(Box::new(out))))
     }
 }
 
-/// The path data of a basic shape, or `None` when it draws nothing (a zero or missing
-/// size, no points). Arcs stay arcs here; `parse_d` turns them into cubics, as it does
-/// for a `<path>`.
-fn shape_d(n: Node) -> Option<String> {
-    let num =
-        |a: &str| n.attribute(a).and_then(|v| v.trim().strip_suffix("px").unwrap_or(v.trim()).parse::<f64>().ok());
-    match n.tag_name().name() {
-        "ellipse" | "circle" => {
-            let (cx, cy) = (num("cx").unwrap_or(0.0), num("cy").unwrap_or(0.0));
-            let (rx, ry) = match n.tag_name().name() {
-                "circle" => (num("r")?, num("r")?),
-                _ => (num("rx")?, num("ry")?),
-            };
-            if rx <= 0.0 || ry <= 0.0 {
-                return None;
+const WHITE: u32 = 0xffffffff;
+
+/// Leave the paper of a border or a margin frame open.
+///
+/// White in the lowest layer is the paper the design is printed on. White above it was cut
+/// out of a colour, as the petals of the Warsh border are, and stays white: it becomes the
+/// part `white`. A tint that is almost white covers the paper with a little ink, so it
+/// becomes that ink with the same share of paper showing through.
+fn open_the_paper(paths: &mut [OrnamentPath], parts: &mut Vec<Part>) {
+    let lowest = paths.iter().map(|p| p.layer).min().unwrap_or(0);
+    let is_white = |parts: &[Part], p: u16| parts[p as usize].color == WHITE;
+    if paths.iter().any(|p| p.layer != lowest && is_white(parts, p.part)) {
+        parts.push(Part { name: "white".into(), color: WHITE, stroke: false });
+        let white = (parts.len() - 1) as u16;
+        for p in paths.iter_mut().filter(|p| p.layer != lowest) {
+            if is_white(parts, p.part) {
+                p.part = white;
             }
-            Some(format!("M{},{} a{rx},{ry} 0 1 0 {},0 a{rx},{ry} 0 1 0 {},0 Z", cx - rx, cy, 2.0 * rx, -2.0 * rx))
         }
-        "rect" => {
-            let (x, y) = (num("x").unwrap_or(0.0), num("y").unwrap_or(0.0));
-            let (w, h) = (num("width")?, num("height")?);
-            if w <= 0.0 || h <= 0.0 {
-                return None;
-            }
-            // one corner radius given stands for both; each is at most half the side
-            let (rx, ry) = match (num("rx"), num("ry")) {
-                (None, None) => (0.0, 0.0),
-                (Some(r), None) | (None, Some(r)) => (r, r),
-                (Some(rx), Some(ry)) => (rx, ry),
-            };
-            let (rx, ry) = (rx.clamp(0.0, w / 2.0), ry.clamp(0.0, h / 2.0));
-            if rx == 0.0 || ry == 0.0 {
-                return Some(format!("M{x},{y} H{} V{} H{x} Z", x + w, y + h));
-            }
-            let arc = |ex: f64, ey: f64| format!("A{rx},{ry} 0 0 1 {ex},{ey}");
-            Some(format!(
-                "M{},{y} H{} {} V{} {} H{} {} V{} {} Z",
-                x + rx,
-                x + w - rx,
-                arc(x + w, y + ry),
-                y + h - ry,
-                arc(x + w - rx, y + h),
-                x + rx,
-                arc(x, y + h - ry),
-                y + ry,
-                arc(x + rx, y),
-            ))
+    }
+    for p in parts.iter_mut().filter(|p| p.name != "white") {
+        p.color = without_paper(p.color);
+    }
+}
+
+/// A colour whose channels are all above this is ink on almost bare paper.
+const NEAR_WHITE: u32 = 224;
+
+fn without_paper(rgba: u32) -> u32 {
+    let rgb = [rgba >> 24, rgba >> 16 & 0xff, rgba >> 8 & 0xff];
+    let darkest = rgb.into_iter().min().unwrap_or(0);
+    if rgba & 0xff != 0xff || darkest < NEAR_WHITE {
+        return rgba;
+    }
+    let alpha = (255 - darkest) as f64 / 255.0;
+    if alpha == 0.0 {
+        return 0;
+    }
+    let ink = |c: u32| (((c as f64 - 255.0 * (1.0 - alpha)) / alpha).round() as u32).min(255);
+    ink(rgb[0]) << 24 | ink(rgb[1]) << 16 | ink(rgb[2]) << 8 | (alpha * 255.0).round() as u32
+}
+
+/// A colour whose strongest and weakest channels are closer than this is a grey or a tint of
+/// the paper.
+const COLOURED: u32 = 48;
+
+/// The part a border is mostly painted in: the colour that covers most of one edge. Greys and
+/// pale tints are not counted, and neither are the pen lines and the solid shapes under the
+/// colours. A border in greys has the first part, which is not painted.
+fn ground_of(set: &OrnamentSet, b: &Border, parts: &[Part]) -> u16 {
+    let mut covered = vec![0.0; parts.len()];
+    for i in b.edge.range() {
+        let p = &set.paths[i as usize];
+        let color = parts[p.part as usize].color;
+        let rgb = [color >> 24, color >> 16 & 0xff, color >> 8 & 0xff];
+        let spread = rgb.iter().max().unwrap_or(&0) - rgb.iter().min().unwrap_or(&0);
+        let solid = p.flags & OPF_STROKE == 0 && !b.line_layers.contains(&p.layer) && color & 0xff == 0xff;
+        if solid && spread >= COLOURED {
+            covered[p.part as usize] += set.path_cmds(i as usize).map_or(0.0, |cmds| area(&cmds));
         }
-        // After a moveto, more coordinate pairs are linetos: the points are path data.
-        tag @ ("polygon" | "polyline") => {
-            let pts = n.attribute("points")?.trim();
-            if pts.is_empty() {
-                return None;
+    }
+    let most = covered.iter().enumerate().rev().max_by(|a, b| a.1.total_cmp(b.1));
+    most.map_or(0, |(part, _)| part as u16)
+}
+
+/// The area a path encloses, its curves cut into chords.
+fn area(cmds: &[Cmd]) -> f64 {
+    const CHORDS: i32 = 4;
+    let at = |p: (i32, i32)| (p.0 as f64, p.1 as f64);
+    let (mut sum, mut start, mut pen) = (0.0, (0.0, 0.0), (0.0, 0.0));
+    let mut to = |pen: &mut (f64, f64), p: (f64, f64)| {
+        sum += pen.0 * p.1 - p.0 * pen.1;
+        *pen = p;
+    };
+    for c in cmds {
+        match *c {
+            Cmd::MoveTo(x, y) => {
+                to(&mut pen, start);
+                start = at((x, y));
+                pen = start;
             }
-            Some(format!("M{pts}{}", if tag == "polygon" { " Z" } else { "" }))
+            Cmd::LineTo(x, y) => to(&mut pen, at((x, y))),
+            Cmd::QuadTo(x1, y1, x, y) => {
+                let (a, b, c) = (pen, at((x1, y1)), at((x, y)));
+                for i in 1..=CHORDS {
+                    let (t, u) = (i as f64 / CHORDS as f64, 1.0 - i as f64 / CHORDS as f64);
+                    let mix = |a: f64, b: f64, c: f64| u * u * a + 2.0 * u * t * b + t * t * c;
+                    to(&mut pen, (mix(a.0, b.0, c.0), mix(a.1, b.1, c.1)));
+                }
+            }
+            Cmd::CubicTo(x1, y1, x2, y2, x, y) => {
+                let (a, b, c, d) = (pen, at((x1, y1)), at((x2, y2)), at((x, y)));
+                for i in 1..=CHORDS {
+                    let (t, u) = (i as f64 / CHORDS as f64, 1.0 - i as f64 / CHORDS as f64);
+                    let mix = |a: f64, b: f64, c: f64, d: f64| {
+                        u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+                    };
+                    to(&mut pen, (mix(a.0, b.0, c.0, d.0), mix(a.1, b.1, c.1, d.1)));
+                }
+            }
+            Cmd::Close => to(&mut pen, start),
         }
+    }
+    to(&mut pen, start);
+    sum.abs() / 2.0
+}
+
+/// The palette of an asset, in the catalogue's order and colours.
+fn parts_of(rec: &Json) -> Vec<Part> {
+    let palette = rec.get("palette").map(|p| p.arr()).unwrap_or(&[]);
+    let part = |p: &Json| Part {
+        name: p.s("name").to_owned(),
+        color: css_rgba(p.s("hex")),
+        stroke: p.path("stroke").and_then(|v| v.bool()).unwrap_or(false),
+    };
+    palette.iter().map(part).collect()
+}
+
+/// A length of `slices`, in units of the design.
+fn length(slices: &Json, key: &str) -> Result<f32, String> {
+    slices.f(key).map(|v| v as f32).ok_or_else(|| format!("slices has no {key}"))
+}
+
+/// The filled layers that line art keeps.
+fn line_layers(slices: &Json) -> Vec<u16> {
+    slices.path("solid.line").map(|l| l.arr()).unwrap_or(&[]).iter().filter_map(whole).collect()
+}
+
+/// The box of the printed ornament. Its pieces are the drawing, so it has no outlines.
+fn printed_asset(rec: &Json) -> Asset {
+    let view_box = rec.s("viewBox").split_whitespace().filter_map(|v| v.parse().ok()).collect::<Vec<f32>>();
+    Asset { view_box: view_box.try_into().unwrap_or_default(), slot: slot_of(rec), outlines: Outlines::default() }
+}
+
+fn slot_of(rec: &Json) -> Option<[f32; 4]> {
+    let s = rec.get("slots")?.arr().first()?;
+    Some([s.f("x")? as f32, s.f("y")? as f32, s.f("w")? as f32, s.f("h")? as f32])
+}
+
+/// The licence several records share. It is redistributable when each of them is; the
+/// first that is not gives its status.
+fn license_of(recs: &[&Json]) -> License {
+    let open = recs.iter().find(|r| r.s("license.status") != "confirmed");
+    let Some(rec) = open.or(recs.first()) else { return License::default() };
+    License {
+        id: rec.s("license.id").to_owned(),
+        status: rec.s("license.status").to_owned(),
+        redistributable: open.is_none(),
+        attribution: rec.s("license.attribution").to_owned(),
+    }
+}
+
+/// The style of the lettering that goes with a page frame.
+fn layout_style(cat: &Json, rec: &Json) -> Option<String> {
+    let layout = cat.get("label_layouts")?.get(rec.s("label_layout"))?;
+    Some(layout.s("style").to_owned())
+}
+
+/// The label sets a layout names, each with its type, in the layout's order.
+fn label_sets<'a>(cat: &'a Json, layout: &'a Json) -> Vec<(&'a str, &'a Json)> {
+    let all = cat.get("label_sets").map(|s| s.arr()).unwrap_or(&[]);
+    let named = layout.get("sets").and_then(|s| s.obj()).into_iter().flatten();
+    named
+        .flat_map(|(typ, ids)| ids.arr().iter().map(move |id| (typ.as_str(), id)))
+        .filter_map(|(typ, id)| Some((typ, all.iter().find(|s| Some(s.s("id")) == id.str())?)))
+        .collect()
+}
+
+/// The length of the printed top side between its two corners: a count of plain edges, or a
+/// list of edges and plaques.
+fn printed_length(slices: &Json, repeat: f32, repeat_short: f32) -> Result<f32, String> {
+    let top = slices.path("printed.top").ok_or("slices has no printed.top")?;
+    if let Some(count) = top.num() {
+        return Ok(count as f32 * repeat);
+    }
+    let link = |l: &Json| match l.str() {
+        Some("edge") => Some(repeat),
+        Some("edge-short") => Some(repeat_short),
+        _ => l.f("plaque").map(|v| v as f32),
+    };
+    let links: Option<Vec<f32>> = top.arr().iter().map(link).collect();
+    links.filter(|l| !l.is_empty()).map(|l| l.iter().sum()).ok_or_else(|| "slices.printed.top is not read".into())
+}
+
+fn whole(v: &Json) -> Option<u16> {
+    v.num().map(|v| v as u16)
+}
+
+fn float(v: &Json) -> Option<f32> {
+    v.num().map(|v| v as f32)
+}
+
+fn label_kind(of: &str) -> Option<LabelKind> {
+    match of {
+        "surah" => Some(LabelKind::Surah),
+        "juz" => Some(LabelKind::Juz),
+        "hizb" => Some(LabelKind::Hizb),
+        "digit" => Some(LabelKind::Digit),
         _ => None,
     }
 }
 
-fn stroke_scale(m: &Affine) -> f64 {
-    (m.a * m.d - m.b * m.c).abs().sqrt()
+fn label(kind: LabelKind, l: &Json, outlines: Outlines) -> Option<Label> {
+    let size = |i: usize| l.get("view_box")?.arr().get(i)?.num().map(|v| v as f32);
+    let (width, height) = (size(0)?, size(1)?);
+    // A digit has air on both sides; a name's box is its ink.
+    let ink = match l.f("left_bearing") {
+        Some(left) => [left as f32, (left + l.get("ink")?.arr().first()?.num()?) as f32],
+        None => [0.0, width],
+    };
+    let (number, baseline) = (l.f("number")? as u16, l.f("baseline")? as f32);
+    Some(Label { kind, number, width, height, baseline, ink, outlines })
 }
 
-fn parse_d(d: &str, tf: &Affine, quant: f64) -> Result<Vec<Cmd>, String> {
-    let mut cmds = Vec::new();
-    let q = |x: f64, y: f64| {
-        let (px, py) = tf.apply(x, y);
-        ((px * quant).round() as i32, (py * quant).round() as i32)
+/// The kind of a margin mark, and whether it says the sajdah too.
+fn mark_kind(of: &str) -> Option<(MarkKind, bool)> {
+    let (of, with_sajdah) = of.strip_prefix("sajdah_").map_or((of, false), |rest| (rest, true));
+    let kind = match of {
+        "rubu_al_hizb" => MarkKind::RubuAlHizb,
+        "nisf_al_hizb" => MarkKind::NisfAlHizb,
+        "thalathat_arba_al_hizb" => MarkKind::ThalathatArbaAlHizb,
+        "hizb" => MarkKind::Hizb,
+        "juz" => MarkKind::Juz,
+        "sajdah" => MarkKind::Sajdah,
+        "saktah" => MarkKind::Saktah,
+        _ => return None,
     };
-    for seg in svgtypes::SimplifyingPathParser::from(d) {
-        let seg = seg.map_err(|e| format!("path d: {e}"))?;
-        use svgtypes::SimplePathSegment as S;
-        cmds.push(match seg {
-            S::MoveTo { x, y } => {
-                let (x, y) = q(x, y);
-                Cmd::MoveTo(x, y)
-            }
-            S::LineTo { x, y } => {
-                let (x, y) = q(x, y);
-                Cmd::LineTo(x, y)
-            }
-            S::Quadratic { x1, y1, x, y } => {
-                let (x1, y1) = q(x1, y1);
-                let (x, y) = q(x, y);
-                Cmd::QuadTo(x1, y1, x, y)
-            }
-            S::CurveTo { x1, y1, x2, y2, x, y } => {
-                let (x1, y1) = q(x1, y1);
-                let (x2, y2) = q(x2, y2);
-                let (x, y) = q(x, y);
-                Cmd::CubicTo(x1, y1, x2, y2, x, y)
-            }
-            S::ClosePath => Cmd::Close,
-        });
-    }
-    Ok(cmds)
+    Some((kind, with_sajdah))
 }
 
-/// `#rgb`, `#rrggbb`, `none` to 0xRRGGBBAA. Anything else is opaque black.
-fn css_rgba(s: &str) -> u32 {
-    let t = s.trim();
-    if t.eq_ignore_ascii_case("none") || t.is_empty() {
-        return 0;
-    }
-    let h = t.strip_prefix('#').unwrap_or(t);
-    let full = match h.len() {
-        3 | 4 => h.chars().flat_map(|c| [c, c]).collect::<String>(),
-        _ => h.to_owned(),
+/// The place of a number in a margin mark. The catalogue measures it from the box of the words,
+/// which stand at `words_at` in the medallion.
+fn number_place(n: &Json, words_at: [f32; 2]) -> Option<NumberPlace> {
+    let of = match n.s("number") {
+        "juz" => MarkNumber::Juz,
+        "hizb" => MarkNumber::Hizb,
+        _ => return None,
     };
-    match full.len() {
-        6 => u32::from_str_radix(&full, 16).map(|v| v << 8 | 0xff).unwrap_or(0x000000ff),
-        8 => u32::from_str_radix(&full, 16).unwrap_or(0x000000ff),
-        _ => 0x000000ff,
-    }
+    let get = |key: &str| n.f(key).map(|v| v as f32);
+    Some(NumberPlace {
+        of,
+        center_x: words_at[0] + get("center_x")?,
+        baseline: words_at[1] + get("baseline")?,
+        scale: get("scale")?,
+        spacing: get("digit_spacing").unwrap_or(0.0),
+    })
 }
 
 /// A human summary of what a set holds, for the converter's output.
 pub fn describe(set: &OrnamentSet) -> String {
     let mut s = String::new();
     for o in &set.ornaments {
+        let made_of = match &o.extra {
+            Extra::None => format!("{} outlines", o.asset.outlines.count),
+            Extra::Border(b) => {
+                let n = [b.corner, b.joint, b.edge, b.edge_short].iter().map(|r| r.count).sum::<u32>()
+                    + b.plaque.as_ref().map_or(0, |p| p.start.count + p.bar.count);
+                let plaques = if b.plaque.is_some() { ", plaques" } else { "" };
+                let ground = o.parts.get(b.ground as usize).map_or("", |p| p.name.as_str());
+                format!("{n} outlines on {ground}, a repeat of {}{plaques}, labels of {}", b.repeat, b.lettering)
+            }
+            Extra::MarginFrame(f) => {
+                let n = [f.cap, f.bar, f.foot].iter().map(|r| r.count).sum::<u32>();
+                format!("{n} outlines, {} wide with {} for words", f.width, 2.0 * f.text[0])
+            }
+            Extra::Lettering(l) => format!("{} labels, {} margin marks", l.labels.len(), l.marks.len()),
+        };
         s.push_str(&format!(
-            "{} {}: {} parts, {} outlines{}, {} {}, redistributable: {}\n",
+            "{} {}: {} parts, {made_of}, {} {}, redistributable: {}\n",
             o.style,
             o.kind.as_str(),
             o.parts.len(),
-            o.asset.n_paths,
-            if o.slices.is_some() { " (tiled)" } else { "" },
             if o.license.id.is_empty() { "unstated licence" } else { &o.license.id },
             o.license.status,
             o.license.redistributable
@@ -585,10 +679,10 @@ pub fn describe(set: &OrnamentSet) -> String {
 
 /// A dressed page as one standalone SVG, the way `qvp2svg` is for the page itself. The
 /// ornament layer comes first so it paints behind the print, as a host must draw it.
-/// Draws are written in page units with no placement, so this shows the printed layout.
-pub fn dress_svg(page: &mut qvp_core::Page, dress: &qvp_core::Dress) -> String {
+/// It shows the printed page: the placements of a layout are left out.
+pub fn dress_svg(page: &mut qvp_core::Page) -> String {
     use std::fmt::Write;
-    let vb = dress.view_box;
+    let vb = page.view_box();
     let mut s = String::with_capacity(256 * 1024);
     write!(
         s,
@@ -596,53 +690,34 @@ pub fn dress_svg(page: &mut qvp_core::Page, dress: &qvp_core::Dress) -> String {
         vb[0], vb[1], vb[2], vb[3]
     )
     .unwrap();
-    s.push_str("<g class=\"ornaments\">");
-    for d in &dress.table {
-        let mut path = String::new();
-        let pts = &dress.pts[d.pt_start as usize..(d.pt_start + d.pt_count) as usize];
-        let mut i = 0usize;
-        let mut take = |n: usize, out: &mut String| {
-            for k in 0..n {
-                write!(out, "{}{:.3} {:.3}", if k > 0 { " " } else { "" }, pts[i + k * 2], pts[i + k * 2 + 1]).unwrap();
+    if let Some(dress) = page.dress_of() {
+        s.push_str("<g class=\"ornaments\">");
+        for (i, d) in dress.draws.iter().enumerate() {
+            let Some(outline) = page.dress_outline(d.outline) else { continue };
+            let gradient = (d.flags & (qvp_core::ODF_LINEAR | qvp_core::ODF_RADIAL) != 0).then(|| {
+                let first = d.first_stop as usize;
+                put_gradient(&mut s, i, d.flags, &dress.stops[first..first + d.n_stops as usize]);
+                format!("url(#g{i})")
+            });
+            let paint = gradient.unwrap_or_else(|| format!("#{:06x}", d.color >> 8));
+            let alpha = if d.n_stops > 0 { 0xff } else { d.color };
+            let [a, b, c, dd, e, f] = d.transform;
+            write!(s, "<path transform=\"matrix({a} {b} {c} {dd} {e} {f})\" d=\"{}\"", outline_d(outline)).unwrap();
+            if d.flags & qvp_core::ODF_STROKE != 0 {
+                let join = if d.flags & qvp_core::ODF_MITRE != 0 { "miter" } else { "round" };
+                write!(s, " fill=\"none\" stroke=\"{paint}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"{join}\" stroke-miterlimit=\"8\"", d.stroke_width).unwrap();
+                put_opacity(&mut s, "stroke-opacity", alpha);
+            } else {
+                write!(s, " fill=\"{paint}\"").unwrap();
+                put_opacity(&mut s, "fill-opacity", alpha);
+                if d.flags & qvp_core::ODF_EVENODD != 0 {
+                    s.push_str(" fill-rule=\"evenodd\"");
+                }
             }
-            i += n * 2;
-        };
-        for op in &dress.ops[d.op_start as usize..(d.op_start + d.op_count) as usize] {
-            match *op {
-                qvp_format::OP_MOVE => {
-                    path.push('M');
-                    take(1, &mut path);
-                }
-                qvp_format::OP_LINE => {
-                    path.push('L');
-                    take(1, &mut path);
-                }
-                qvp_format::OP_QUAD => {
-                    path.push('Q');
-                    take(2, &mut path);
-                }
-                qvp_format::OP_CUBIC => {
-                    path.push('C');
-                    take(3, &mut path);
-                }
-                _ => path.push('Z'),
-            }
+            s.push_str("/>");
         }
-        let hex = format!("#{:06x}", d.color >> 8);
-        write!(s, "<path d=\"{path}\"").unwrap();
-        if d.flags & qvp_core::ODF_STROKE != 0 {
-            write!(s, " fill=\"none\" stroke=\"{hex}\" stroke-width=\"{:.4}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"", d.stroke_width).unwrap();
-            put_opacity(&mut s, "stroke-opacity", d.color);
-        } else {
-            write!(s, " fill=\"{hex}\"").unwrap();
-            put_opacity(&mut s, "fill-opacity", d.color);
-            if d.flags & qvp_core::ODF_EVENODD != 0 {
-                s.push_str(" fill-rule=\"evenodd\"");
-            }
-        }
-        s.push_str("/>");
+        s.push_str("</g>");
     }
-    s.push_str("</g>");
     // The print on top, in each path's current colour. The rings the dress hid are
     // transparent and are left out.
     let colors = page.colors().to_vec();
@@ -665,6 +740,43 @@ pub fn dress_svg(page: &mut qvp_core::Page, dress: &qvp_core::Dress) -> String {
     s
 }
 
+/// The gradient of one draw, in the units of its outline.
+fn put_gradient(s: &mut String, id: usize, flags: u32, stops: &[GradientStop]) {
+    use std::fmt::Write;
+    let linear = flags & qvp_core::ODF_LINEAR != 0;
+    let (tag, at) =
+        if linear { ("linearGradient", "x1=\"0\" x2=\"1\"") } else { ("radialGradient", "cx=\"0\" cy=\"0\" r=\"1\"") };
+    write!(s, "<{tag} id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" {at}>").unwrap();
+    for stop in stops {
+        write!(s, "<stop offset=\"{}\" stop-color=\"#{:06x}\"", stop.offset, stop.color >> 8).unwrap();
+        put_opacity(s, "stop-opacity", stop.color);
+        s.push_str("/>");
+    }
+    write!(s, "</{tag}>").unwrap();
+}
+
+/// An outline as SVG path data.
+fn outline_d(outline: &qvp_core::Outline) -> String {
+    use std::fmt::Write;
+    let mut d = String::with_capacity(outline.pts.len() * 8);
+    let mut at = 0;
+    for &op in &outline.ops {
+        let (letter, n) = match op {
+            qvp_format::OP_MOVE => ('M', 1),
+            qvp_format::OP_LINE => ('L', 1),
+            qvp_format::OP_QUAD => ('Q', 2),
+            qvp_format::OP_CUBIC => ('C', 3),
+            _ => ('Z', 0),
+        };
+        d.push(letter);
+        for v in &outline.pts[at..at + 2 * n] {
+            write!(d, "{v:.6} ").unwrap();
+        }
+        at += 2 * n;
+    }
+    d
+}
+
 /// Write the opacity attribute `name` when `color` is not fully opaque.
 fn put_opacity(s: &mut String, name: &str, color: u32) {
     use std::fmt::Write;
@@ -677,414 +789,515 @@ fn put_opacity(s: &mut String, name: &str, color: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qvp_format::ornaments::{Lineage, OrnamentKind, OPF_EVENODD, OPF_STROKE};
+    use std::path::PathBuf;
 
-    /// A fixture directory that is unique to one test and removed when it drops.
-    struct Fixture(std::path::PathBuf);
-
-    impl std::ops::Deref for Fixture {
-        type Target = std::path::Path;
-        fn deref(&self) -> &std::path::Path {
-            &self.0
-        }
+    /// A catalogue in a folder of its own, which goes when the test ends.
+    struct Catalogue {
+        dir: PathBuf,
+        assets: Vec<String>,
+        label_sets: Vec<String>,
+        label_layouts: Vec<String>,
     }
 
-    impl Drop for Fixture {
+    impl Drop for Catalogue {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            let _ = std::fs::remove_dir_all(&self.dir);
         }
     }
 
-    fn fresh_dir() -> Fixture {
-        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("qvp-ornaments-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Fixture(dir)
+    impl Catalogue {
+        fn new() -> Catalogue {
+            static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let dir = std::env::temp_dir().join(format!("qvp-ornaments-{}-{n}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Catalogue { dir, assets: vec![], label_sets: vec![], label_layouts: vec![] }
+        }
+        fn write(&self, name: &str, text: &str) {
+            let path = self.dir.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        /// Write an SVG with a view box of `w` by `h`.
+        fn svg(&self, name: &str, w: f32, h: f32, body: &str) {
+            let open = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">"##);
+            self.write(name, &format!("{open}{body}</svg>"));
+        }
+        /// List an asset of the style `t` with `rest`, the fields a test needs.
+        fn asset(&mut self, kind: &str, rest: &str) {
+            self.assets.push(format!(
+                r##"{{"id":"{kind}/t","type":"{kind}","style":"t","lineage":"scan","riwayah":"Hafs 'an 'Asim","viewBox":"0 0 60 100",
+ "license":{{"id":"CC0-1.0","status":"confirmed","attribution":"x"}},{rest}}}"##
+            ));
+        }
+        fn build_with(&self, opts: &BuildOptions) -> Result<(OrnamentSet, Report), String> {
+            let json = format!(
+                r##"{{"schema":"quran-assets/catalog@1","assets":[{}],"label_sets":[{}],"label_layouts":{{{}}}}}"##,
+                self.assets.join(","),
+                self.label_sets.join(","),
+                self.label_layouts.join(",")
+            );
+            self.write("catalog.json", &json);
+            build(&self.dir, opts)
+        }
+        fn build(&self) -> (OrnamentSet, Report) {
+            self.build_with(&BuildOptions::default()).unwrap()
+        }
     }
 
-    fn fixture() -> Fixture {
-        let dir = fresh_dir();
-        std::fs::create_dir_all(dir.join("assets/surah-headers/mushaf-test")).unwrap();
-        std::fs::create_dir_all(dir.join("assets/ayah-markers/font-001-regular")).unwrap();
-        std::fs::write(
-            dir.join("assets/surah-headers/mushaf-test/color.svg"),
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" data-slot="50 10 100 80">
-<g class="slot" data-part="slot" fill="none"><path d="M50 10h100v80h-100z"/></g>
-<g id="half"><g class="c1" data-part="c1" fill="#ffffff"><path d="M0 0h100v100H0z"/></g>
-<g class="line" data-part="line" stroke="#343f49" fill="none" stroke-width="1.5"><path d="M0 50h100"/></g></g>
-<use href="#half" transform="matrix(-1 0 0 1 200 0)"/>
-</svg>"##,
-        )
-        .unwrap();
-        std::fs::write(
-            dir.join("assets/ayah-markers/font-001-regular/color.svg"),
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 99.456 100">
-<g class="c1" data-part="c1" fill="#fff8e7"><path d="M0 0h99.456v100H0z" fill-rule="evenodd"/></g>
-</svg>"##,
-        )
-        .unwrap();
-        std::fs::write(
-            dir.join("catalog.json"),
-            r##"{"schema":"quran-assets/catalog@1","assets":[
-{"id":"surah-headers/mushaf-test","type":"surah-headers","style":"mushaf-test","lineage":"scan","riwayah":"Hafs 'an 'Asim","viewBox":"0 0 200 100",
- "variants":{"color":"assets/surah-headers/mushaf-test/color.svg"},
+    const NO_WARNING: [&str; 0] = [];
+
+    /// A band with a window, drawn as one half and its mirror, and a font's medallion.
+    fn band_and_medallion() -> Catalogue {
+        let mut c = Catalogue::new();
+        c.svg(
+            "band.svg",
+            200.0,
+            100.0,
+            r##"<g data-part="slot" fill="none"><path d="M50 10h100v80h-100z"/></g>
+<g id="half"><g data-part="c1" fill="#ffffff"><path d="M0 0h100v100H0z"/></g>
+<g data-part="line" stroke="#343f49" fill="none" stroke-width="1.5"><path d="M0 50h100"/></g></g>
+<use href="#half" transform="matrix(-1 0 0 1 200 0)"/>"##,
+        );
+        c.svg(
+            "medallion.svg",
+            99.456,
+            100.0,
+            r##"<g data-part="c1" fill="#fff8e7"><path d="M0 0h99.456v100H0z" fill-rule="evenodd"/></g>"##,
+        );
+        c.assets = vec![
+            r##"{"id":"surah-headers/mushaf-test","type":"surah-headers","style":"mushaf-test","lineage":"scan","riwayah":"Hafs 'an 'Asim",
+ "variants":{"color":"band.svg"},
  "palette":[{"name":"slot","hex":"none"},{"name":"c1","hex":"#ffffff"},{"name":"line","hex":"#343f49","stroke":true}],
- "slots":[{"role":"surah-name","x":50,"y":10,"w":100,"h":80,"cx":100,"cy":50}],
- "license":{"id":"CC-BY-NC-SA-4.0","status":"provisional","attribution":"Traced from a scan"}},
-{"id":"ayah-markers/font-001-regular","type":"ayah-markers","style":"font-001-regular","lineage":"font","riwayah":null,"viewBox":"0 0 99.456 100",
- "variants":{"color":"assets/ayah-markers/font-001-regular/color.svg"},
- "palette":[{"name":"c1","hex":"#fff8e7"}],
- "slots":[{"role":"ayah-number","x":32.7,"y":40.5,"w":34.1,"h":19.1,"cx":49.8,"cy":50.1,"r":24.0}],
- "license":{"id":"OFL-1.1","status":"confirmed","attribution":"From an OFL font"}}
-]}"##,
-        )
-        .unwrap();
-        dir
+ "slots":[{"role":"surah-name","x":50,"y":10,"w":100,"h":80}],
+ "license":{"id":"CC-BY-NC-SA-4.0","status":"provisional","attribution":"Traced from a scan"}}"##
+                .into(),
+            r##"{"id":"ayah-markers/font-001","type":"ayah-markers","style":"font-001","lineage":"font","riwayah":null,
+ "variants":{"color":"medallion.svg"},"palette":[{"name":"c1","hex":"#fff8e7"}],
+ "slots":[{"role":"ayah-number","x":32.7,"y":40.5,"w":34.1,"h":19.1}],
+ "license":{"id":"OFL-1.1","status":"confirmed","attribution":"From an OFL font"}}"##
+                .into(),
+        ];
+        c
     }
 
     #[test]
     fn builds_every_asset_of_the_catalogue() {
-        let dir = fixture();
-        let (set, report) = build(&dir, &BuildOptions::default()).unwrap();
-        assert_eq!(report.warnings, Vec::<String>::new());
-        assert_eq!(set.ornaments.len(), 2);
-        let header = &set.ornaments[set.find(OrnamentKind::SurahHeader, "mushaf-test").unwrap()];
-        assert_eq!(header.lineage, Lineage::Scan);
-        assert_eq!(header.riwayah, "Hafs 'an 'Asim");
-        assert!(!header.license.redistributable);
-        assert_eq!(header.asset.view_box, [0.0, 0.0, 200.0, 100.0]);
-        assert_eq!(header.asset.slot, Some([50.0, 10.0, 100.0, 80.0]));
+        let (set, report) = band_and_medallion().build();
+        assert_eq!(report.warnings, NO_WARNING);
+        let band = &set.ornaments[set.find(OrnamentKind::SurahHeader, "mushaf-test").unwrap()];
+        assert_eq!(
+            (band.lineage, band.riwayah.as_str(), band.quant),
+            (Lineage::Scan, "Hafs 'an 'Asim", ORNAMENT_QUANT)
+        );
+        assert_eq!((band.license.redistributable, band.license.status.as_str()), (false, "provisional"));
+        assert_eq!(band.asset.view_box, [0.0, 0.0, 200.0, 100.0]);
+        assert_eq!(band.asset.slot, Some([50.0, 10.0, 100.0, 80.0]));
         // the palette comes from the catalogue, in its order
-        assert_eq!(header.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["slot", "c1", "line"]);
-        assert_eq!(header.parts[1].color, 0, "the paper of a scanned design is left open");
-        assert_eq!(header.parts[2].color, 0x343f49ff);
-        assert!(header.parts[2].stroke);
+        assert_eq!(band.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["slot", "c1", "line"]);
+        assert_eq!(band.parts[1].color, 0, "the paper of a scanned design is left open");
+        assert_eq!((band.parts[2].color, band.parts[2].stroke), (0x343f49ff, true));
         // slot + (c1 + line) drawn twice: the `<use>` mirror is expanded
-        assert_eq!(header.asset.n_paths, 5);
-        let line = &set.paths[(header.asset.first_path + 2) as usize];
-        assert_eq!(line.part, 2);
-        assert_ne!(line.flags & OPF_STROKE, 0);
-        assert_eq!(line.stroke_width, 1500);
+        let paths = &set.paths[band.asset.outlines.first as usize..][..band.asset.outlines.count as usize];
+        assert_eq!(paths.len(), 5);
+        assert_eq!((paths[2].part, paths[2].flags, paths[2].stroke_width), (2, OPF_STROKE, 1500));
         // the mirrored copy lands on the right half, in asset units
-        let mirrored = &set.paths[(header.asset.first_path + 3) as usize];
-        assert_eq!((mirrored.bbox.x0, mirrored.bbox.x1), (100_000, 200_000));
+        assert_eq!((paths[3].bbox.x0, paths[3].bbox.x1), (100_000, 200_000));
 
-        let marker = &set.ornaments[set.find(OrnamentKind::AyahMark, "font-001-regular").unwrap()];
-        assert_eq!(marker.lineage, Lineage::Font);
+        let marker = &set.ornaments[set.find(OrnamentKind::AyahMark, "font-001").unwrap()];
+        assert_eq!((marker.lineage, marker.riwayah.as_str()), (Lineage::Font, ""));
         assert!(marker.license.redistributable);
-        assert_eq!(marker.riwayah, "");
         assert_eq!(marker.asset.slot.map(|s| s[0]), Some(32.7));
-        assert_eq!(marker.asset.n_paths, 1);
-        assert_ne!(set.paths[marker.asset.first_path as usize].flags & qvp_format::ornaments::OPF_EVENODD, 0);
+        assert_eq!(set.paths[marker.asset.outlines.first as usize].flags, OPF_EVENODD);
     }
 
     #[test]
-    fn redistributable_only_keeps_confirmed_licences() {
-        let dir = fixture();
-        let (set, report) = build(&dir, &BuildOptions { styles: vec![], redistributable_only: true }).unwrap();
-        assert_eq!(set.ornaments.len(), 1);
-        assert_eq!(set.ornaments[0].style, "font-001-regular");
-        assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
+    fn a_licence_or_a_style_can_leave_an_asset_out() {
+        let c = band_and_medallion();
+        let (set, report) = c.build_with(&BuildOptions { redistributable_only: true, ..Default::default() }).unwrap();
+        assert_eq!(set.ornaments.iter().map(|o| o.style.as_str()).collect::<Vec<_>>(), ["font-001"]);
+        assert_eq!(report.warnings, ["mushaf-test/surah_header: provisional, left out"]);
+        let only = |style: &str| c.build_with(&BuildOptions { styles: vec![style.into()], ..Default::default() });
+        assert_eq!(only("mushaf-test").unwrap().0.ornaments.len(), 1);
+        assert!(only("nope").is_err());
     }
 
-    #[test]
-    fn style_filter() {
-        let dir = fixture();
-        let (set, _) =
-            build(&dir, &BuildOptions { styles: vec!["mushaf-test".into()], redistributable_only: false }).unwrap();
-        assert_eq!(set.ornaments.len(), 1);
-        assert!(build(&dir, &BuildOptions { styles: vec!["nope".into()], redistributable_only: false }).is_err());
-    }
+    /// The pieces of a border whose paper is white: a corner, a joint and an edge. The edge has
+    /// a blue ground with white petals, a pink stripe, a grey one, the solid shape line art keeps
+    /// and a pen line.
+    const EDGE: &str = r##"<g data-layer="0"><path data-part="c1" fill="#ffffff" d="M0 0h40v10H0z"/></g>
+<g data-layer="1"><path data-part="line" fill="#303641" d="M0 0h40v10H0z"/></g>
+<g data-layer="2"><path data-part="c2" fill="#5ba0d0" d="M0 0h40v6H0z"/><path data-part="c3" fill="#e8b0c8" d="M0 6h40v3H0z"/>
+<path data-part="c4" fill="#d3d2d3" d="M0 0h40v9H0z"/></g>
+<g data-layer="3"><path data-part="c1" fill="#ffffff" d="M10 2h2v2h-2z"/></g>
+<g data-layer="4"><path data-part="line" stroke="#303641" stroke-width="0.4" fill="none" d="M0 9h40"/></g>"##;
+    const DOT: &str = r##"<path data-part="c2" fill="#5ba0d0" data-layer="2" d="M0 0h2v2H0z"/>"##;
+    const PALETTE: &str = r##""palette":[{"name":"c1","hex":"#ffffff"},{"name":"c2","hex":"#5ba0d0"},{"name":"c3","hex":"#e8b0c8"},
+ {"name":"c4","hex":"#d3d2d3"},{"name":"c5","hex":"#f7fbfd"},{"name":"line","hex":"#303641","stroke":true}]"##;
 
-    /// One catalogue with a single asset of `kind`, plus the files it names.
-    fn single(kind: &str, extra: &str, files: &[(&str, &str)]) -> Fixture {
-        let dir = fresh_dir();
-        for (name, svg) in files {
-            let path = dir.join(name);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, svg).unwrap();
+    /// A border `t` with `slices`, the fields after the files, and the pieces `drawn`.
+    fn border(slices: &str, drawn: &[&str]) -> Catalogue {
+        let mut c = Catalogue::new();
+        let mut files = vec![];
+        for name in ["corner", "joint", "edge", "edge-short", "plaque", "plaque-bar"] {
+            if drawn.contains(&name) {
+                c.svg(&format!("{name}.svg"), 40.0, 10.0, if name == "edge" { EDGE } else { DOT });
+            }
+            files.push(format!(r##""{name}":"{name}.svg""##));
         }
-        std::fs::write(
-            dir.join("catalog.json"),
+        c.asset("page-frames", &format!(r##"{PALETTE},"slices":{{"files":{{{}}},{slices}}}"##, files.join(",")));
+        c
+    }
+    const PLAIN: &str =
+        r##""axis":20,"repeat":40,"inset":9,"outset":2,"solid":{"line":[1]},"printed":{"top":4,"side":7,"bottom":4}"##;
+    const PLAQUED: &str = r##""axis":4,"repeat":40,"repeat_short":25,"inset":7,"outset":0,"solid":{"line":[]},
+ "printed":{"top":[{"plaque":39},"edge-short",{"plaque":39}],"side":4,"bottom":["edge",{"plaque":22},"edge"]},
+ "plaque":{"end":11,"least":22,"name":39,"number":22,"text":[8,-0.5,5.5],"outset":2}"##;
+
+    #[test]
+    fn a_page_frame_becomes_a_border_of_pieces() {
+        let (set, report) = border(PLAIN, &["corner", "joint", "edge"]).build();
+        assert_eq!(report.warnings, NO_WARNING);
+        let o = &set.ornaments[0];
+        assert_eq!(
+            (o.kind, o.quant, o.asset.view_box),
+            (OrnamentKind::PageFrame, SLICE_QUANT, [0.0, 0.0, 60.0, 100.0])
+        );
+        assert_eq!(o.asset.outlines.count, 0, "the pieces are the whole drawing");
+        let b = o.border().unwrap();
+        assert_eq!((b.axis, b.repeat, b.repeat_short, b.inset, b.outset), (20.0, 40.0, 0.0, 9.0, 2.0));
+        assert_eq!(b.width, 200.0, "two corners and four repeats");
+        assert_eq!([b.corner.count, b.joint.count, b.edge.count, b.edge_short.count], [1, 1, 7, 0]);
+        assert_eq!((b.line_layers.as_slice(), b.plaque.is_none(), b.lettering.as_str()), ([1].as_slice(), true, ""));
+        // the blue covers more of an edge than the pink, and a grey or a solid shape is no ground
+        assert_eq!(o.parts[b.ground as usize].name, "c2");
+    }
+
+    #[test]
+    fn a_border_with_plaques_counts_them_in_its_width() {
+        let all = ["corner", "joint", "edge", "edge-short", "plaque", "plaque-bar"];
+        let (set, report) = border(PLAQUED, &all).build();
+        assert_eq!(report.warnings, NO_WARNING);
+        let b = set.ornaments[0].border().unwrap();
+        assert_eq!((b.width, b.repeat_short, b.edge_short.count), (8.0 + 39.0 + 25.0 + 39.0, 25.0, 1));
+        let p = b.plaque.as_ref().unwrap();
+        assert_eq!(
+            (p.end, p.least, p.name, p.number, p.text, p.outset),
+            (11.0, 22.0, 39.0, 22.0, [8.0, -0.5, 5.5], 2.0)
+        );
+        assert_eq!((p.start.count, p.bar.count), (1, 1));
+    }
+
+    #[test]
+    fn a_margin_frame_is_a_cap_a_bar_and_a_foot_around_a_place_for_words() {
+        let slices = r##""slices":{"files":{"cap":"cap.svg","bar":"bar.svg","foot":"foot.svg"},"scale":0.35,"width":137.3,
+ "cap":196.21,"foot":17.95,"text":{"half":51,"top":177.5,"bottom":23.7},"solid":{"line":[8],"mono":[4,5,8]}}"##;
+        let built = |drawn: &[&str], slices: &str| {
+            let mut c = Catalogue::new();
+            for name in drawn {
+                c.svg(&format!("{name}.svg"), 40.0, 10.0, if *name == "cap" { EDGE } else { DOT });
+            }
+            // a second ornament, so a set without the frame is still a set
+            c.svg("band.svg", 9.0, 9.0, DOT);
+            c.asset("surah-headers", r##""variants":{"color":"band.svg"},"palette":[]"##);
+            c.asset("margin-frames", &format!("{PALETTE},{slices}"));
+            c.build()
+        };
+        let (set, report) = built(&["cap", "bar", "foot"], slices);
+        assert_eq!(report.warnings, NO_WARNING);
+        let o = &set.ornaments[set.find(OrnamentKind::MarginFrame, "t").unwrap()];
+        assert_eq!((o.quant, o.asset.outlines.count), (SLICE_QUANT, 0));
+        let f = o.margin_frame().unwrap();
+        assert_eq!((f.width, f.cap_length, f.foot_length, f.text), (137.3, 196.21, 17.95, [51.0, 177.5, 23.7]));
+        assert_eq!((f.cap.count, f.bar.count, f.foot.count, f.line_layers.as_slice()), (7, 1, 1, [8].as_slice()));
+        assert_eq!(o.parts[0].color, 0, "the paper under it is left open");
+        assert!(describe(&set).contains("t margin_frame: 7 parts, 9 outlines, 137.3 wide with 102 for words"));
+        // a frame that lacks a piece or a length is no frame
+        for (drawn, slices, says) in [
+            (vec!["cap", "bar"], slices.to_owned(), "foot.svg"),
+            (vec!["cap", "bar", "foot"], slices.replace(r##""half":51,"##, ""), "no text.half"),
+        ] {
+            let (set, report) = built(&drawn, &slices);
+            assert_eq!(set.ornaments.iter().map(|o| o.kind).collect::<Vec<_>>(), [OrnamentKind::SurahHeader]);
+            let [warning] = &report.warnings[..] else { panic!("{:?}", report.warnings) };
+            assert!(warning.starts_with("t/margin_frame: ") && warning.contains(says), "{warning}");
+        }
+    }
+
+    /// A border is never stretched, so one that lacks a piece is no border.
+    #[test]
+    fn a_page_frame_that_lacks_a_piece_is_left_out_whole() {
+        for (slices, drawn, says) in [
+            (PLAIN, vec!["corner", "joint"], "edge.svg"),
+            (PLAQUED, vec!["corner", "joint", "edge", "edge-short", "plaque"], "plaque-bar.svg"),
+            (r##""axis":20,"repeat":40,"inset":9,"printed":{"top":4}"##, vec!["corner", "joint", "edge"], "no outset"),
+            (r##""axis":20,"repeat":40,"inset":9,"outset":2,"printed":{"side":4}"##, vec!["corner"], "no printed.top"),
+        ] {
+            let mut c = border(slices, &drawn);
+            c.svg("band.svg", 9.0, 9.0, DOT);
+            c.asset("surah-headers", r##""variants":{"color":"band.svg"},"palette":[]"##);
+            let (set, report) = c.build();
+            assert_eq!(set.ornaments.iter().map(|o| o.kind).collect::<Vec<_>>(), [OrnamentKind::SurahHeader]);
+            assert_eq!(set.paths.len(), 1, "the pieces that were read are gone");
+            assert_eq!(set.ops.len(), set.paths[0].op_len as usize);
+            assert_eq!(set.ornaments[0].asset.outlines.first, 0);
+            assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
+            assert!(
+                report.warnings[0].starts_with("t/page_frame: ") && report.warnings[0].contains(says),
+                "{:?}",
+                report.warnings
+            );
+        }
+        // a frame that was never cut into pieces
+        let mut c = Catalogue::new();
+        c.svg("whole.svg", 60.0, 100.0, DOT);
+        c.asset("page-frames", r##""variants":{"color":"whole.svg"},"palette":[]"##);
+        assert!(c.build_with(&BuildOptions::default()).is_err(), "nothing to build");
+    }
+
+    #[test]
+    fn the_paper_of_a_border_is_left_open_and_its_white_petals_stay() {
+        let (set, _) = border(PLAIN, &["corner", "joint", "edge"]).build();
+        let o = &set.ornaments[0];
+        let edge = &set.paths[o.border().unwrap().edge.first as usize..];
+        assert_eq!(o.parts[edge[0].part as usize].color, 0, "white under everything is the paper");
+        let petal = edge.iter().find(|p| p.layer == 3).unwrap();
+        assert_eq!((o.parts[petal.part as usize].name.as_str(), o.parts[petal.part as usize].color), ("white", WHITE));
+        // a tint that is almost white is its ink on the paper: the same colour over white
+        let tint = o.parts.iter().find(|p| p.name == "c5").unwrap().color;
+        let alpha = tint & 0xff;
+        assert!(alpha < 0x20, "{tint:08x}");
+        for (shift, printed) in [(24, 0xf7), (16, 0xfb), (8, 0xfd)] {
+            let ink = tint >> shift & 0xff;
+            let over_white = (ink * alpha + 255 * (255 - alpha)) as f32 / 255.0;
+            assert!((over_white - printed as f32).abs() < 1.0, "{tint:08x}");
+        }
+        // every other colour is the catalogue's
+        assert_eq!(o.parts[1].color, 0x5ba0d0ff);
+        assert_eq!(o.parts[3].color, 0xd3d2d3ff);
+    }
+
+    /// Two mushafs' labels. The first names juzs, and has marks with numbers. The second names
+    /// hizbs, prints one mark for two quarters and none for a juz, and takes its digits from the
+    /// first.
+    fn labels() -> Catalogue {
+        let mut c = border(PLAIN, &["corner", "joint", "edge"]);
+        c.assets[0] = c.assets[0].replacen("\"type\"", r##""label_layout":"other","type""##, 1);
+        for name in
+            ["surah-002", "juz-01", "hizb-01", "digit-1", "rubu-al-hizb", "hizb", "juz", "saktah", "thumn", "ring"]
+        {
+            c.svg(
+                &format!("labels/{name}.svg"),
+                20.0,
+                10.0,
+                r##"<g data-part="ink" fill="currentColor"><path d="M0 0h20v10H0z"/></g>"##,
+            );
+        }
+        let set = |typ: &str, style: &str| {
             format!(
-                r##"{{"schema":"quran-assets/catalog@1","assets":[
-{{"id":"{kind}/t","type":"{kind}","style":"t","lineage":"scan","riwayah":null,"viewBox":"0 0 200 100",
- "variants":{{"color":"assets/whole.svg"}},
- "palette":[{{"name":"c1","hex":"#ffffff"}}],
- "slots":[{{"role":"text-area","x":20,"y":10,"w":160,"h":80}}],
- "license":{{"id":"CC0-1.0","status":"confirmed","attribution":"x"}}{extra}}}
-]}}"##
+                r##"{{"id":"{typ}/{style}","type":"{typ}","index":"labels/{style}-{typ}.json",
+ "license":{{"id":"LicenseRef-X","status":"provisional","attribution":"x"}}}}"##
+            )
+        };
+        let sets = [
+            ("running-heads", "pages"),
+            ("page-numbers", "pages"),
+            ("margin-marks", "pages"),
+            ("margin-medallions", "pages"),
+            ("running-heads", "other"),
+            ("margin-marks", "other"),
+        ];
+        c.label_sets = sets.iter().map(|(typ, style)| set(typ, style)).collect();
+        let index = |typ: &str, style: &str, labels: &str| {
+            c.write(&format!("labels/{style}-{typ}.json"), &format!(r##"{{"labels":[{labels}]}}"##))
+        };
+        index(
+            "running-heads",
+            "pages",
+            r##"{"of":"surah","number":2,"file":"surah-002.svg","view_box":[45.2,13.6],"baseline":10.7},
+{"of":"juz","number":1,"file":"juz-01.svg","view_box":[40.3,14.9],"baseline":12.2},{"of":"basmalah","file":"none.svg"}"##,
+        );
+        index(
+            "page-numbers",
+            "pages",
+            r##"{"of":"digit","number":1,"file":"digit-1.svg","view_box":[4.1,8],"baseline":7.9,"left_bearing":1.1,"ink":[2,2.4]}"##,
+        );
+        index(
+            "margin-marks",
+            "pages",
+            r##"
+{"id":"rubu_al_hizb","of":"rubu_al_hizb","file":"rubu-al-hizb.svg","view_box":[17,20],"medallion":"ring","in_medallion":{"x":8,"y":44},
+ "number_slots":[{"number":"hizb","center_x":8.5,"baseline":20.5,"scale":0.6,"digit_spacing":-0.3},{"number":"thumn","center_x":1,"baseline":1,"scale":1}]},
+{"id":"juz","of":"juz","file":"juz.svg","view_box":[23,18],"medallion":"tall","in_medallion":{"x":6,"y":40},
+ "number_slots":[{"number":"juz","center_x":4.6,"baseline":6.3,"scale":0.7},{"number":"hizb","center_x":4.6,"baseline":16,"scale":0.7}]},
+{"id":"sajdah_rubu_al_hizb","of":"sajdah_rubu_al_hizb","file":"rubu-al-hizb.svg","view_box":[17,20],"medallion":"ring","in_medallion":{"x":8,"y":44}},
+{"id":"saktah","of":"saktah","ayah":"36:52","file":"saktah.svg","view_box":[17,20],"medallion":"ring","in_medallion":{"x":8,"y":44}},
+{"id":"thumn","of":"thumn","file":"thumn.svg","view_box":[13,17],"medallion":"ring","in_medallion":{"x":8,"y":44}},
+{"id":"hizb","of":"hizb","file":"hizb.svg","view_box":[17,20],"medallion":"gone","in_medallion":{"x":8,"y":44}}"##,
+        );
+        index(
+            "margin-medallions",
+            "pages",
+            r##"{"id":"ring","of":"quarter","file":"ring.svg","view_box":[34.4,71],"symmetry":"2"},
+{"id":"tall","of":"hizb","file":"ring.svg","view_box":[34.4,110.5],"symmetry":"4"}"##,
+        );
+        index(
+            "running-heads",
+            "other",
+            r##"{"of":"surah","number":2,"file":"surah-002.svg","view_box":[45.2,13.6],"baseline":10.7},
+{"of":"hizb","number":1,"file":"hizb-01.svg","view_box":[40.3,15],"baseline":12}"##,
+        );
+        index(
+            "margin-marks",
+            "other",
+            r##"
+{"id":"rubu_al_hizb","of":"rubu_al_hizb","file":"rubu-al-hizb.svg","view_box":[10,14],"medallion":"ring","in_medallion":{"x":8,"y":45}},
+{"id":"hizb","of":"hizb","file":"hizb.svg","view_box":[17,20],"medallion":"ring","in_medallion":{"x":8,"y":44}}"##,
+        );
+        let place = |side: &str, gap: &str| {
+            format!(r##"{{"side":"{side}","ink_inset":5.4,"baseline_above_border":7.2{gap}}}"##)
+        };
+        let common = r##""border":{"right_page":[21,48,314,499],"left_page":[68,48,362,499]},"margin_mark":{"medallion_gap_to_border":8.25}"##;
+        c.label_layouts = vec![
+            format!(
+                r##""other":{{"style":"mushaf-other","riwayah":"Qalun 'an Nafi'",{common},
+ "sets":{{"running-heads":["running-heads/other"],"page-numbers":["page-numbers/pages"],"margin-marks":["margin-marks/other"],"margin-medallions":["margin-medallions/pages"]}},
+ "running_head":{{"surah":{},"hizb":{}}},"page_number":{{"centred_by":"ink","baseline_below_border":15.1,"scale":0.9}}}}"##,
+                place("right", r##","gap_between_names":13.6"##),
+                place("left", "")
             ),
-        )
-        .unwrap();
-        dir
+            format!(
+                r##""pages":{{"style":"{PAGE_LETTERING}","riwayah":"Hafs 'an 'Asim",{common},
+ "sets":{{"running-heads":["running-heads/pages"],"page-numbers":["page-numbers/pages"],"margin-marks":["margin-marks/pages"],"margin-medallions":["margin-medallions/pages"]}},
+ "running_head":{{"surah":{},"juz":{}}},"page_number":{{"centred_by":"advance","baseline_below_border":15.1,"scale":1}}}}"##,
+                place("left", r##","gap_between_names":13.6"##),
+                place("right", "")
+            ),
+        ];
+        c
     }
 
-    const WHOLE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
-<g data-part="c1" fill="#ffffff"><path d="M0 0h200v100H0z"/><path d="M5 5h10v10H5z"/></g></svg>"##;
-    const TINY: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
-<g data-part="c1" fill="#ffffff"><path d="M0 0h10v10H0z"/></g></svg>"##;
-    const SLICES: &str = r#","slices":{"files":{"corner":"assets/corner.svg","edge-h":"assets/edge-h.svg","edge-v":"assets/edge-v.svg"},
- "corner":{"w":12,"h":14},"repeat":{"h":30,"v":40},"corner_mode":"rotate"}"#;
-
-    #[test]
-    fn use_x_and_y_move_the_instance() {
-        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
-<g id="half" data-part="c1" fill="#ffffff"><path d="M0 0h100v50H0z"/></g>
-<use href="#half" x="100"/>
-<use href="#half" transform="translate(0 10)" x="100" y="40" width="5"/></svg>"##;
-        let dir = single("surah-headers", "", &[("assets/whole.svg", svg)]);
-        let (set, report) = build(&dir, &BuildOptions::default()).unwrap();
-        let a = &set.ornaments[0].asset;
-        assert_eq!(a.n_paths, 3);
-        let b = |i: u32| set.paths[(a.first_path + i) as usize].bbox;
-        assert_eq!((b(0).x0, b(0).x1), (0, 100_000), "the original stays where it is");
-        assert_eq!((b(1).x0, b(1).y0, b(1).x1, b(1).y1), (100_000, 0, 200_000, 50_000), "x moves the copy");
-        // translate(x, y) goes after the `<use>`'s own transform
-        assert_eq!((b(2).x0, b(2).y0, b(2).x1, b(2).y1), (100_000, 50_000, 200_000, 100_000));
-        assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
-        assert!(report.warnings[0].contains("width or a height"), "{:?}", report.warnings);
+    fn lettering<'a>(set: &'a OrnamentSet, style: &str) -> &'a Lettering {
+        set.ornaments[set.find(OrnamentKind::Lettering, style).unwrap()].lettering().unwrap()
     }
 
     #[test]
-    fn an_outline_with_no_part_is_a_warning() {
-        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
-<g data-part="c1" fill="#ffffff"><path d="M0 0h200v100H0z"/></g>
-<path id="stray" d="M0 0h10v10H0z"/></svg>"##;
-        let dir = single("surah-headers", "", &[("assets/whole.svg", svg)]);
-        let (set, report) = build(&dir, &BuildOptions::default()).unwrap();
-        assert_eq!(set.ornaments[0].asset.n_paths, 1, "the stray outline is not drawn");
-        assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
-        let w = &report.warnings[0];
-        assert!(w.contains("assets/whole.svg") && w.contains("<path id=\"stray\">") && w.contains("line 3"), "{w}");
+    fn a_label_layout_becomes_a_lettering() {
+        let (set, report) = labels().build();
+        // a mark whose medallion no set has cannot be drawn
+        assert_eq!(report.warnings, [r#"labels/hizb.svg: medallion "gone" is in no set"#]);
+        // the lettering of the mushaf the pages come from stands first, whatever the catalogue's order
+        let styles: Vec<&str> =
+            set.ornaments.iter().filter(|o| o.kind == OrnamentKind::Lettering).map(|o| o.style.as_str()).collect();
+        assert_eq!(styles, [PAGE_LETTERING, "mushaf-other"]);
+        assert_eq!(set.ornaments[0].border().unwrap().lettering, "mushaf-other", "the frame's layout");
+
+        let l = lettering(&set, PAGE_LETTERING);
+        assert_eq!((l.border_width, l.page_number, l.digit_scale, l.mark_gap), (293.5, 15.1, 1.0, 8.25));
+        assert_eq!((l.surah.on_right, l.surah.gap, l.division.on_right, l.center_by_ink), (false, 13.6, true, false));
+        let kinds: Vec<(LabelKind, u16)> = l.labels.iter().map(|l| (l.kind, l.number)).collect();
+        // `sets` is an object, read in its own order
+        assert!(
+            kinds.contains(&(LabelKind::Surah, 2)) && kinds.contains(&(LabelKind::Juz, 1)) && kinds.len() == 3,
+            "{kinds:?}"
+        );
+        let digit = l.label(LabelKind::Digit, 1).unwrap();
+        assert_eq!((digit.width, digit.baseline, digit.ink), (4.1, 7.9, [1.1, 3.1]), "a digit has air on both sides");
+        assert_eq!(l.label(LabelKind::Surah, 2).unwrap().ink, [0.0, 45.2]);
+
+        let other = lettering(&set, "mushaf-other");
+        assert_eq!(
+            (other.surah.on_right, other.division.on_right, other.center_by_ink, other.digit_scale),
+            (true, false, true, 0.9)
+        );
+        assert!(other.label(LabelKind::Hizb, 1).is_some() && other.label(LabelKind::Juz, 1).is_none());
+        // two letterings that use one file share its outlines
+        assert_eq!(other.label(LabelKind::Digit, 1).unwrap().outlines, digit.outlines);
+        // a label is drawn in the page's ink, whatever its file says
+        let ornament = &set.ornaments[set.find(OrnamentKind::Lettering, "mushaf-other").unwrap()];
+        assert_eq!(ornament.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["ink", "medallion"]);
+        assert_eq!(set.paths[digit.outlines.first as usize].part, INK);
     }
 
     #[test]
-    fn use_target_keeps_its_fill_rule() {
-        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
-<g id="half" data-part="c1" fill="#ffffff" fill-rule="evenodd"><path d="M0 0h100v100H0z"/></g>
-<use href="#half" transform="matrix(-1 0 0 1 200 0)"/></svg>"##;
-        let dir = single("surah-headers", "", &[("assets/whole.svg", svg)]);
-        let (set, _) = build(&dir, &BuildOptions::default()).unwrap();
-        let a = &set.ornaments[0].asset;
-        assert_eq!(a.n_paths, 2);
-        for i in 0..2 {
-            let p = &set.paths[(a.first_path + i) as usize];
-            assert_ne!(p.flags & OPF_EVENODD, 0, "path {i}");
+    fn a_margin_mark_is_its_medallion_its_words_and_the_places_of_its_numbers() {
+        let (set, _) = labels().build();
+        let l = lettering(&set, PAGE_LETTERING);
+        let mark = |l: &Lettering, kind, with_sajdah| {
+            l.marks.iter().find(|m| (m.kind, m.with_sajdah) == (kind, with_sajdah)).cloned()
+        };
+        let rubu_al_hizb = mark(l, MarkKind::RubuAlHizb, false).unwrap();
+        assert_eq!(
+            (rubu_al_hizb.width, rubu_al_hizb.height, rubu_al_hizb.words_at, rubu_al_hizb.drop),
+            (34.4, 71.0, [8.0, 44.0], 54.0)
+        );
+        assert_eq!((rubu_al_hizb.has_two_caps, rubu_al_hizb.words_size), (false, [17.0, 20.0]));
+        assert_eq!(set.paths[rubu_al_hizb.medallion.first as usize].part, MEDALLION);
+        assert_eq!(set.paths[rubu_al_hizb.words.first as usize].part, INK);
+        // the catalogue measures a number from the words, and the engine from the medallion
+        let hizb = &rubu_al_hizb.numbers[0];
+        assert_eq!(
+            (hizb.of, hizb.center_x, hizb.baseline, hizb.scale, hizb.spacing),
+            (MarkNumber::Hizb, 16.5, 64.5, 0.6, -0.3)
+        );
+        assert_eq!(rubu_al_hizb.numbers.len(), 1, "the page data has no eighths to number");
+        let juz = mark(l, MarkKind::Juz, false).unwrap();
+        assert_eq!(juz.numbers.iter().map(|n| n.of).collect::<Vec<_>>(), [MarkNumber::Juz, MarkNumber::Hizb]);
+        assert_eq!((juz.has_two_caps, juz.height, juz.words_size), (true, 110.5, [23.0, 18.0]));
+        assert!(mark(l, MarkKind::RubuAlHizb, true).is_some(), "a quarter with a sajdah");
+        let saktah = mark(l, MarkKind::Saktah, false).unwrap();
+        assert_eq!((saktah.surah, saktah.ayah), (36, 52));
+        // a set that prints one mark for the first and the third quarter has it for both, and one
+        // that prints none for a juz takes the hizb's
+        let other = lettering(&set, "mushaf-other");
+        for (kind, like) in [(MarkKind::ThalathatArbaAlHizb, MarkKind::RubuAlHizb), (MarkKind::Juz, MarkKind::Hizb)] {
+            let (one, two) = (mark(other, kind, false).unwrap(), mark(other, like, false).unwrap());
+            assert_eq!(MarginMark { kind: like, ..one }, two);
         }
-        let mirrored = &set.paths[(a.first_path + 1) as usize];
-        assert_eq!((mirrored.bbox.x0, mirrored.bbox.x1), (100_000, 200_000));
+        assert_eq!(other.marks.len(), 4);
     }
 
     #[test]
-    fn page_frame_slices_replace_the_whole_drawing() {
-        let dir = single(
-            "page-frames",
-            SLICES,
-            &[
-                ("assets/whole.svg", WHOLE),
-                ("assets/corner.svg", TINY),
-                ("assets/edge-h.svg", TINY),
-                ("assets/edge-v.svg", TINY),
-            ],
+    fn a_frame_brings_the_lettering_printed_with_it() {
+        let c = labels();
+        let only =
+            |style: &str| c.build_with(&BuildOptions { styles: vec![style.into()], ..Default::default() }).unwrap().0;
+        let styles = |set: &OrnamentSet| set.ornaments.iter().map(|o| o.style.clone()).collect::<Vec<_>>();
+        assert_eq!(styles(&only("t")), ["t", "mushaf-other"]);
+        assert_eq!(styles(&only(PAGE_LETTERING)), [PAGE_LETTERING]);
+        // and a lettering whose licence is open stays out of a set to redistribute
+        let (set, report) = c.build_with(&BuildOptions { redistributable_only: true, ..Default::default() }).unwrap();
+        assert_eq!(styles(&set), ["t"]);
+        assert_eq!(report.warnings.len(), 2, "{:?}", report.warnings);
+    }
+
+    #[test]
+    fn a_set_is_described_and_drawn_as_svg() {
+        let (set, _) = labels().build();
+        let text = describe(&set);
+        assert!(
+            text.contains("t page_frame: ") && text.contains("on c2, a repeat of 40, labels of mushaf-other"),
+            "{text}"
         );
-        let (set, report) = build(&dir, &BuildOptions::default()).unwrap();
-        assert_eq!(report.warnings, Vec::<String>::new());
-        let o = &set.ornaments[0];
-        assert_eq!(o.asset.n_paths, 0);
-        assert_eq!(o.asset.view_box, [0.0, 0.0, 200.0, 100.0]);
-        assert_eq!(o.asset.slot, Some([20.0, 10.0, 160.0, 80.0]));
-        let s = o.slices.as_ref().expect("slices");
-        assert_eq!((s.corner_w, s.corner_h, s.repeat_h, s.repeat_v), (12.0, 14.0, 30.0, 40.0));
-        assert!(s.rotate);
-        for a in [&s.corner, &s.edge_h, &s.edge_v] {
-            assert_eq!(a.n_paths, 1);
-        }
-        assert_eq!(set.paths.len(), 3);
-    }
+        assert!(text.contains("mushaf-hafs-1441 lettering: 2 parts, 3 labels, 6 margin marks"), "{text}");
 
-    #[test]
-    fn page_frame_with_a_missing_slice_falls_back_to_the_whole_drawing() {
-        let dir = single(
-            "page-frames",
-            SLICES,
-            &[("assets/whole.svg", WHOLE), ("assets/corner.svg", TINY), ("assets/edge-h.svg", TINY)],
-        );
-        let (set, report) = build(&dir, &BuildOptions::default()).unwrap();
-        let o = &set.ornaments[0];
-        assert!(o.slices.is_none());
-        assert_eq!(o.asset.n_paths, 2);
-        assert!(report.warnings.iter().any(|w| w.contains("edge-v")), "{:?}", report.warnings);
-        assert!(report.warnings.iter().any(|w| w.contains("no usable slices")), "{:?}", report.warnings);
-        assert_eq!(set.paths.len(), 2, "the two slices that read leave no outlines behind");
-    }
-
-    /// One good outline, then one whose path data does not parse, in a part the
-    /// palette lacks.
-    const HALF_BAD: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
-<g data-part="extra" fill="#123456"><path d="M0 0h10v10H0z"/><path d="M0 0 X"/></g></svg>"##;
-
-    #[test]
-    fn a_failed_read_leaves_no_outlines_ops_or_parts_behind() {
-        let dir = single("surah-headers", "", &[("assets/whole.svg", TINY), ("assets/bad.svg", HALF_BAD)]);
-        let (mut set, _) = build(&dir, &BuildOptions::default()).unwrap();
-        let mut parts = set.ornaments[0].parts.clone();
-        let (paths, ops, n_parts) = (set.paths.len(), set.ops.len(), parts.len());
-        let mut warnings = vec![];
-        let r = read_asset(&dir, "assets/bad.svg", &mut set, &mut parts, true, None, &mut warnings);
-        assert!(r.unwrap_err().contains("path d"));
-        assert_eq!((set.paths.len(), set.ops.len(), parts.len()), (paths, ops, n_parts));
-    }
-
-    #[test]
-    fn a_slice_that_fails_halfway_leaves_no_outlines_behind() {
-        let dir = single(
-            "page-frames",
-            SLICES,
-            &[
-                ("assets/whole.svg", WHOLE),
-                ("assets/corner.svg", TINY),
-                ("assets/edge-h.svg", TINY),
-                ("assets/edge-v.svg", HALF_BAD),
-            ],
-        );
-        let (set, report) = build(&dir, &BuildOptions::default()).unwrap();
-        let o = &set.ornaments[0];
-        assert!(o.slices.is_none());
-        assert_eq!(o.asset.first_path, 0);
-        assert_eq!(set.paths.len(), 2, "only the whole drawing");
-        assert_eq!(o.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["c1"]);
-        assert!(report.warnings.iter().any(|w| w.contains("edge-v")), "{:?}", report.warnings);
-    }
-
-    #[test]
-    fn a_dropped_record_takes_its_slices_with_it() {
-        // The slices read, but the record's own drawing is missing, so the record goes.
-        let dir = single(
-            "page-frames",
-            SLICES,
-            &[("assets/corner.svg", TINY), ("assets/edge-h.svg", TINY), ("assets/edge-v.svg", TINY)],
-        );
-        let catalog = std::fs::read_to_string(dir.join("catalog.json")).unwrap();
-        let header = r##"{"id":"surah-headers/h","type":"surah-headers","style":"h","lineage":"scan","riwayah":null,
- "variants":{"color":"assets/corner.svg"},"palette":[{"name":"c1","hex":"#ffffff"}],
- "license":{"id":"CC0-1.0","status":"confirmed","attribution":"x"}},"##;
-        std::fs::write(dir.join("catalog.json"), catalog.replacen("\"assets\":[", &format!("\"assets\":[{header}"), 1))
-            .unwrap();
-        let (set, report) = build(&dir, &BuildOptions::default()).unwrap();
-        assert_eq!(set.ornaments.len(), 1, "{:?}", report.warnings);
-        assert_eq!(set.ornaments[0].kind, OrnamentKind::SurahHeader);
-        assert_eq!(set.paths.len(), 1, "the frame's slices are gone");
-        assert_eq!(set.ops.len(), set.paths.iter().map(|p| p.op_len as usize).sum::<usize>());
-        assert!(report.warnings.iter().any(|w| w.contains("t/page_frame")), "{:?}", report.warnings);
-    }
-
-    #[test]
-    fn content_in_defs_is_drawn_only_through_use() {
-        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
-<defs><g id="half" data-part="c1" fill="#ffffff"><path d="M0 0h100v100H0z"/></g></defs>
-<use href="#half"/><use href="#half" transform="matrix(-1 0 0 1 200 0)"/></svg>"##;
-        let dir = single("surah-headers", "", &[("assets/whole.svg", svg)]);
-        let (set, _) = build(&dir, &BuildOptions::default()).unwrap();
-        let a = &set.ornaments[0].asset;
-        assert_eq!(a.n_paths, 2);
-        let (l, r) = (&set.paths[a.first_path as usize], &set.paths[(a.first_path + 1) as usize]);
-        assert_eq!((l.bbox.x0, l.bbox.x1), (0, 100_000));
-        assert_eq!((r.bbox.x0, r.bbox.x1), (100_000, 200_000));
-    }
-
-    #[test]
-    fn content_inside_a_mask_is_not_drawn() {
-        let (set, _) = shapes(
-            r##"<mask id="m"><rect data-part="c1" x="0" y="0" width="10" height="10" fill="#ffffff"/></mask>
-<g data-part="c1" fill="#ffffff"><path d="M0 0h10v10H0z"/></g>"##,
-        );
-        assert_eq!(set.ornaments[0].asset.n_paths, 1, "only the path outside the mask");
-    }
-
-    /// A one-asset catalogue whose asset is `body` inside a 200 × 100 SVG.
-    fn shapes(body: &str) -> (OrnamentSet, Report) {
-        let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">{body}</svg>"##);
-        let dir = single("surah-headers", "", &[("assets/whole.svg", &svg)]);
-        build(&dir, &BuildOptions::default()).unwrap()
-    }
-
-    #[test]
-    fn an_ellipse_becomes_one_outline_with_its_box() {
-        let (set, report) =
-            shapes(r##"<g data-part="c1" fill="#ffffff"><ellipse cx="100" cy="50" rx="40" ry="20"/></g>"##);
-        assert_eq!(report.warnings, Vec::<String>::new());
-        let a = &set.ornaments[0].asset;
-        assert_eq!(a.n_paths, 1);
-        let b = set.paths[a.first_path as usize].bbox;
-        for (got, want) in [(b.x0, 60_000), (b.y0, 30_000), (b.x1, 140_000), (b.y1, 70_000)] {
-            assert!((got - want).abs() <= 1, "{b:?}");
-        }
-        let (set, _) = shapes(r##"<g data-part="c1" fill="#ffffff"><circle cx="50" cy="50" r="10"/></g>"##);
-        let b = set.paths[0].bbox;
-        assert!((b.x0 - 40_000).abs() <= 1 && (b.x1 - 60_000).abs() <= 1, "{b:?}");
-    }
-
-    #[test]
-    fn a_rect_and_a_polygon_become_outlines() {
-        let (set, report) = shapes(
-            r##"<g data-part="c1" fill="#ffffff"><rect x="10" y="20" width="30" height="40"/>
-<rect x="0" y="0" width="100" height="50" rx="5"/><polygon points="0,0 10,0 10,10"/><polyline points="0 0 5 5"/></g>"##,
-        );
-        assert_eq!(report.warnings, Vec::<String>::new());
-        assert_eq!(set.ornaments[0].asset.n_paths, 4);
-        let cmds = set.path_cmds(0).unwrap();
-        let corners: Vec<_> = cmds
-            .iter()
-            .filter_map(|c| match *c {
-                Cmd::MoveTo(x, y) | Cmd::LineTo(x, y) => Some((x, y)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(corners, [(10_000, 20_000), (40_000, 20_000), (40_000, 60_000), (10_000, 60_000)]);
-        let b = set.paths[0].bbox;
-        assert_eq!((b.x0, b.y0, b.x1, b.y1), (10_000, 20_000, 40_000, 60_000));
-        let rounded = set.paths[1].bbox;
-        assert_eq!((rounded.x0, rounded.y0, rounded.x1, rounded.y1), (0, 0, 100_000, 50_000));
-        assert_eq!(set.paths[2].bbox.x1, 10_000);
-    }
-
-    #[test]
-    fn what_cannot_be_drawn_is_a_warning() {
-        let (set, report) = shapes(
-            r##"<g data-part="c1" fill="#ffffff" clip-path="url(#c)"><path d="M0 0h10v10H0z"/>
-<text>x</text><use href="#gone"/><path d="M0 0h5v5H0z" mask="url(#m)"/></g>"##,
-        );
-        assert_eq!(set.ornaments[0].asset.n_paths, 2);
-        let w = &report.warnings;
-        assert!(w.iter().all(|w| w.starts_with("assets/whole.svg: ")), "{w:?}");
-        assert!(w.iter().any(|w| w.contains("<text>")), "{w:?}");
-        assert!(w.iter().any(|w| w.contains("\"#gone\"")), "{w:?}");
-        assert_eq!(w.iter().filter(|w| w.contains("clip-path")).count(), 1, "once per file: {w:?}");
-        assert_eq!(w.len(), 3, "{w:?}");
-    }
-
-    #[test]
-    fn a_stroke_without_a_width_is_one_unit_wide() {
-        let (set, report) = shapes(
-            r##"<g data-part="c1" stroke="#000000" fill="none"><path d="M0 0h10"/></g>
-<g data-part="c1" stroke="#000000" stroke-width="2px"><path d="M0 0h10"/></g>
-<g data-part="c1" stroke="#000000" stroke-width="2em"><path d="M0 0h10"/></g>"##,
-        );
-        assert_eq!(set.paths[0].stroke_width, 1000);
-        assert_eq!(set.paths[1].stroke_width, 2000);
-        assert_eq!(set.paths[2].stroke_width, 1000, "a width in other units keeps the inherited one");
-        assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
-        assert!(report.warnings[0].contains("2em"));
-    }
-
-    #[test]
-    fn colours() {
-        assert_eq!(css_rgba("#fff"), 0xffffffff);
-        assert_eq!(css_rgba("#00649b"), 0x00649bff);
-        assert_eq!(css_rgba("none"), 0);
+        // the page of the letter scenarios, in a border with every label
+        let hex = include_str!("../../../conformance/qvp1-letters.hex");
+        let digits: Vec<u8> = hex.bytes().filter(u8::is_ascii_hexdigit).collect();
+        let byte = |two: &[u8]| u8::from_str_radix(std::str::from_utf8(two).unwrap(), 16).unwrap();
+        let mut page = qvp_core::Page::load(&digits.chunks(2).map(byte).collect::<Vec<_>>()).unwrap();
+        let plain = dress_svg(&mut page);
+        assert!(!plain.contains("class=\"ornaments\""));
+        let set = std::sync::Arc::new(qvp_core::Ornaments::new(qvp_format::testing::ornament_set()));
+        let spec = qvp_core::DressSpec { page_frame: qvp_format::testing::PAGE_FRAME, ..Default::default() };
+        page.dress(&set, &spec).unwrap();
+        let svg = dress_svg(&mut page);
+        let doc = roxmltree::Document::parse(&svg).unwrap();
+        let count = |tag: &str| doc.descendants().filter(|n| n.tag_name().name() == tag).count();
+        let dress = page.dress_of().unwrap();
+        let shades = dress.draws.iter().filter(|d| d.n_stops > 0).count();
+        assert!(shades > 0 && count("linearGradient") == shades, "{shades} shades");
+        assert!(svg.contains("stroke-linejoin=\"miter\"") && svg.contains("url(#g"));
     }
 
     #[test]
@@ -1094,13 +1307,5 @@ mod tests {
         assert_eq!(s, "");
         put_opacity(&mut s, "fill-opacity", 0x231f2080);
         assert_eq!(s, " fill-opacity=\"0.5020\"");
-    }
-
-    #[test]
-    fn view_box_numbers() {
-        assert_eq!(numbers("0 0 73.162 100"), Some([0.0, 0.0, 73.162, 100.0]));
-        assert_eq!(numbers("0 0 100"), None);
-        assert_eq!(numbers("0\r\n0 73.162,\r100"), Some([0.0, 0.0, 73.162, 100.0]));
-        assert_eq!(numbers("0\x0c0 1 2"), Some([0.0, 0.0, 1.0, 2.0]));
     }
 }

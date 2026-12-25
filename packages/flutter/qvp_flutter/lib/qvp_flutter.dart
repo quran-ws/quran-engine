@@ -5,7 +5,8 @@
 /// highlights, masks and hit-testing live in the engine.
 /// `QvpAtlas` provides cross-page index and lookups.
 /// `QvpPassage` lays out contiguous ayah ranges across pages.
-/// `QvpOrnaments` dresses pages with medallions, headers and page frames.
+/// `QvpOrnaments` dresses pages in another mushaf's medallions, bands and border, and puts
+/// labels round them: the surah's name and number, the juz, the page number, margin marks.
 /// `QvpTajweed` colours pages as a printed mushaf's tajweed scheme does.
 /// `QvpPageView` is the host Flutter renderer.
 library;
@@ -13,7 +14,7 @@ library;
 export 'src/atlas.dart';
 export 'src/backend/qvp_backend.dart';
 export 'src/engine.dart';
-export 'src/ornaments.dart';
+export 'src/ornaments.dart' hide ornamentPathsOf;
 export 'src/page.dart' hide pageClock, pageHasLetters;
 export 'src/page_view.dart';
 export 'src/passage.dart';

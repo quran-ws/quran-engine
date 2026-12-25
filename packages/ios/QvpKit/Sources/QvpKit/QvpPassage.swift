@@ -112,9 +112,9 @@ public struct QvpPassageLayout: Equatable {
     public let isTruncated: Bool
     /// Where the host draws its ellipsis after a cut: from the last row's top to its baseline.
     public let ellipsis: CGRect?
-    /// A dressed passage's medallions (`QvpPassage.dress`), in page units: paint them behind
-    /// the ink, each under the placement its `OrnamentDraw.placement` indexes. Empty when the
-    /// passage is not dressed.
+    /// A dressed passage's medallions (`QvpPassage.dress`): paint them behind the ink, each
+    /// under the placement its `OrnamentDraw.placement` indexes. Empty when the passage is not
+    /// dressed.
     public let ornaments: [OrnamentDraw]
 
     /// Fill the layout into `ctx` with its top-left corner at (`x`, `y`), in the context's fill
@@ -142,16 +142,7 @@ public struct QvpPassageLayout: Equatable {
             guard let placement = o.placement else { continue }
             ctx.saveGState()
             ctx.concatenate(transform(placement))
-            ctx.addPath(o.path)
-            if o.stroke {
-                ctx.setLineCap(.round); ctx.setLineJoin(.round)
-                ctx.setLineWidth(CGFloat(o.strokeWidth))
-                ctx.setStrokeColor(QvpColor.cgColor(o.color))
-                ctx.strokePath()
-            } else {
-                ctx.setFillColor(QvpColor.cgColor(o.color))
-                ctx.fillPath(using: o.evenOdd ? .evenOdd : .winding)
-            }
+            o.paint(in: ctx)
             ctx.restoreGState()
         }
         var cur = -1
@@ -294,16 +285,21 @@ public final class QvpPassage {
                 ? CGRect(x: CGFloat(out.ellipsis_x0), y: CGFloat(out.ellipsis_y0),
                          width: CGFloat(out.ellipsis_x1 - out.ellipsis_x0), height: CGFloat(out.ellipsis_y1 - out.ellipsis_y0))
                 : nil,
-            ornaments: dressGeometry())
+            ornaments: dressDrawList())
         currentLayout = layout
         return layout
     }
 
-    /// The medallions of a dressed passage's last layout, read before the engine's buffers move.
-    private func dressGeometry() -> [OrnamentDraw] {
-        var g = QvpDressGeometry()
-        qvp_passage_dress_geometry(p, &g)
-        return ornamentDraws(g)
+    /// The paths of the set the passage wears.
+    private var wornPaths: OrnamentPaths?
+
+    /// The medallions of a dressed passage's last layout.
+    private func dressDrawList() -> [OrnamentDraw] {
+        guard let paths = wornPaths else { return [] }
+        let p = self.p
+        var d = QvpDressDraws()
+        qvp_passage_dress_draw_list(p, &d)
+        return ornamentDraws(d, paths) { qvp_passage_dress_outline(p, $0, $1) }
     }
 
     /// Put the ayah medallion of another mushaf on the passage, as `QvpPage.dress(_:_:)` puts it
@@ -319,6 +315,7 @@ public final class QvpPassage {
     public func dress(_ set: QvpOrnaments, _ spec: DressSpec = DressSpec()) -> Bool {
         let p = self.p, ornaments = set.p
         let ok = spec.withC(set) { s in qvp_passage_dress(p, ornaments, s) }
+        wornPaths = ok != 0 ? set.paths : nil
         currentLayout = nil
         return ok != 0
     }
@@ -326,6 +323,7 @@ public final class QvpPassage {
     /// Take the dress off: the printed medallions come back. Lay the passage out again.
     public func undress() {
         qvp_passage_undress(p)
+        wornPaths = nil
         currentLayout = nil
     }
 

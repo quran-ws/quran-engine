@@ -124,7 +124,10 @@ is owed.
 | `qvp_passage_styled_draw_list` | react-native | not applicable: `QvpRnPassageView` opens its own pages, with no letter layer and no rules, so the styled list is its draw list |
 | `qvp_passage_dress` | react-native | native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink |
 | `qvp_passage_undress` | react-native | native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink |
-| `qvp_passage_dress_geometry` | react-native | native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink |
+| `qvp_passage_dress_draw_list` | react-native | native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink |
+| `qvp_passage_dress_outline` | react-native | native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink |
+| `qvp_dress_draw_list` | react-native | native: `QvpRnPageView` takes the `dress` prop and draws the ornaments and the labels behind the ink; no drawing happens in JavaScript |
+| `qvp_dress_outline` | react-native | native: `QvpRnPageView` takes the `dress` prop and draws the ornaments and the labels behind the ink; no drawing happens in JavaScript |
 | `qvp_passage_free` | react-native | native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout` |
 | `qvp_passage_ayah_count` | react-native | native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout` |
 | `qvp_passage_ayah_text` | react-native | native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout` |
@@ -274,7 +277,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 
 | convenience | where | note |
 |---|---|---|
-| pan and pinch transform | every page view | the engine's view calls on every platform (`viewZoomAbout`, `viewPan`, `dressClamp`, `viewToLayout`), with the fitted page as the floor of a magnifying pinch and the engine's `MAX_ZOOM` as its ceiling; a page view or controller may lower the ceiling (`maxZoom`) and reports the glass factor (`peekScale`), on iOS, Android and Flutter, for host overlays that scale with it. `conformance/scenarios/zoom.json` holds the engine's answers that every wrapper test replays |
+| pan and pinch transform | every page view | the engine's view calls on every platform (`viewZoomAbout`, `viewPan`, `viewClamp`, `viewToLayout`), with the fitted page as the floor of a magnifying pinch and the engine's `MAX_ZOOM` as its ceiling; a page view or controller may lower the ceiling (`maxZoom`) and reports the glass factor (`peekScale`), on iOS, Android and Flutter, for host overlays that scale with it. `conformance/scenarios/zoom.json` holds the engine's answers that every wrapper test replays |
 | view policy helpers | iOS, `QvpViewPolicy` | `maxZoom`, `clampZoom(_:fit:ceiling:)` and `swipeDirection` hand the engine's answers on: `QVP_DEFAULT_MAX_ZOOM`, `qvp_view_zoom_about` and `qvp_swipe_pages`. The zoomed threshold is the engine's `zoomIsZoomed` |
 | zoom spring | iOS, `QvpZoomSpring` | eases a released pinch back to the fitted transform on a display link of its own |
 | page cache | iOS, `QvpPageCache` | the policy in `docs/EXAMPLE-APP.md`; the other platforms follow it in their examples |
@@ -283,7 +286,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 ## Matrix
 
 <!-- parity:begin -->
-198 symbols in the header, 198 Rust exports. web: 197 bound, android: 195 bound, flutter: 189 bound, ios: 192 bound, react-native: 111 bound.
+199 symbols in the header, 199 Rust exports. web: 198 bound, android: 196 bound, flutter: 190 bound, ios: 193 bound, react-native: 109 bound.
 
 | symbol | web | android | flutter | ios | react-native |
 |---|---|---|---|---|---|
@@ -320,10 +323,10 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_decoration_info` | yes | yes | yes | yes | gap (list form: bound as `decorations()`) |
 | `qvp_divisions` | yes | yes | yes | yes | yes |
 | `qvp_dress` | yes | yes | yes | yes | yes |
-| `qvp_dress_clamp` | yes | yes | yes | yes | yes |
-| `qvp_dress_geometry` | yes | yes | yes | yes | yes |
+| `qvp_dress_draw_list` | yes | yes | yes | yes | gap (native: `QvpRnPageView` takes the `dress` prop and draws the ornaments and the labels behind the ink; no drawing happens in JavaScript) |
 | `qvp_dress_info` | yes | yes | yes | yes | yes |
-| `qvp_dress_view` | yes | yes | yes | yes | yes |
+| `qvp_dress_labels` | yes | yes | yes | yes | yes |
+| `qvp_dress_outline` | yes | yes | yes | yes | gap (native: `QvpRnPageView` takes the `dress` prop and draws the ornaments and the labels behind the ink; no drawing happens in JavaScript) |
 | `qvp_engine_name` | yes | yes | yes | yes | yes |
 | `qvp_family_name` | yes | yes | yes | yes | yes |
 | `qvp_find_letters` | yes | yes | yes | yes | yes |
@@ -402,7 +405,8 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_passage_ayahs` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
 | `qvp_passage_draw_list` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
 | `qvp_passage_dress` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink) |
-| `qvp_passage_dress_geometry` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink) |
+| `qvp_passage_dress_draw_list` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink) |
+| `qvp_passage_dress_outline` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink) |
 | `qvp_passage_free` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
 | `qvp_passage_layout` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
 | `qvp_passage_line_spacing` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |

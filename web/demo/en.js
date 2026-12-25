@@ -125,8 +125,14 @@ window.DEMO_EN = {
 
   // ornaments
   'تغيير زخارف الصفحة': 'Change the ornaments of the page',
-  'يستخدم المحرّك زخارف مصحف آخر من مصاحف مجمع الملك فهد مع نص مصحف المدينة: الإطار ورأس السورة وعلامات الآيات، ويضع كل زخرفة في موضعها.':
-    'The engine puts the ornaments of another mushaf of the King Fahd Complex on the text of the Madinah mushaf: the border, the surah header and the ayah markers. It sets each ornament in its place.',
+  'يستخدم المحرّك زخارف مصحف آخر من مصاحف مجمع الملك فهد مع نص مصحف المدينة: الإطار ورأس السورة وعلامات الآيات، ويضع كل زخرفة في موضعها. ويضيف حول النص ما تختاره: اسم السورة ورقمها، والجزء، ورقم الصفحة، وعلامات الهامش.':
+    'The engine puts the ornaments of another mushaf of the King Fahd Complex on the text of the Madinah mushaf: the border, the surah header and the ayah markers. It sets each ornament in its place. Around the text it adds what you choose: the surah name and number, the juz, the page number and the marks of the margin.',
+  'حول النص': 'Around the text',
+  'اسم السورة': 'Surah name',
+  'رقم السورة': 'Surah number',
+  'الجزء': 'Juz',
+  'رقم الصفحة': 'Page number',
+  'علامات الهامش': 'Margin marks',
   'يستخدم المحرّك علامات آيات بتصميم آخر مع نص مصحف المدينة، ويضع كل علامة في موضع العلامة المطبوعة وبحجمها.':
     'The engine puts ayah markers of another design on the text of the Madinah mushaf. It sets each marker in the place and at the size of the printed one.',
   'الرسم': 'Drawing',
@@ -144,6 +150,7 @@ window.DEMO_EN = {
   'مصحف حفص العادي': 'Mushaf of Hafs, standard',
   'مصحف المدينة الكبير': 'Madinah mushaf, large',
   'مصحف المدينة الممتاز': 'Madinah mushaf, deluxe',
+  'مصحف المدينة الممتاز، 1414هـ': 'Madinah mushaf, deluxe, 1414 AH',
   'مصحف قالون': 'Mushaf of Qalun',
   'مصحف شعبة': 'Mushaf of Shubah',
   'مصحف السوسي': 'Mushaf of Al-Susi',

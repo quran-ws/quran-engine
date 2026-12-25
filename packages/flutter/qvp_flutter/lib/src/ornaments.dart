@@ -1,7 +1,9 @@
-// QvpOrnaments — a loaded ornament set, and the dress it puts on a page.
+// QvpOrnaments — a loaded ornament set, and the paths its outlines are drawn with.
 import 'engine.dart';
+import 'ornament_paint.dart';
 
-/// The ornaments of other mushafs and fonts, from `ornaments.qvo`.
+/// The ornaments of other mushafs and fonts, from `ornaments.qvo`: medallions, bands, borders,
+/// margin frames and the letterings of the labels.
 class QvpOrnaments {
   /// Wraps a set the backend has loaded. Apps call [QvpEngine.loadOrnaments] instead.
   QvpOrnaments.fromHandle(this.engine, this._backend, this._handle, this.list)
@@ -11,6 +13,9 @@ class QvpOrnaments {
   final QvpEngine engine;
   final QvpBackend _backend;
   OrnamentsHandle? _handle;
+
+  /// The paths of the set's outlines, shared by every page and passage that wears it.
+  final OrnamentPaths _paths = OrnamentPaths();
 
   /// How many ornaments the set holds.
   final int count;
@@ -25,8 +30,8 @@ class QvpOrnaments {
   /// True after [free] or [dispose].
   bool get isDisposed => _handle == null;
 
-  /// Frees backend set memory. A second call does nothing. A page dressed from the set
-  /// keeps its dress.
+  /// Frees backend set memory. A second call does nothing. A page or a passage dressed from
+  /// the set keeps its dress.
   void free() {
     final h = _handle;
     if (h != null) {
@@ -50,12 +55,14 @@ class QvpOrnaments {
       if (o.kind == kind) o,
   ];
 
-  /// Every style in the set, with the ornament it has of each kind.
+  /// Every style in the set, with the ornament it has of each kind. The letterings are no part
+  /// of a style: [ofKind] lists them.
   List<QvpOrnamentStyle> styles() {
     final order = <String>[];
     final byStyle = <String, Map<QvpOrnamentKind, QvpOrnament>>{};
     final first = <String, QvpOrnament>{};
     for (final o in list) {
+      if (o.kind == QvpOrnamentKind.lettering) continue;
       if (!byStyle.containsKey(o.style)) {
         order.add(o.style);
         byStyle[o.style] = {};
@@ -72,7 +79,12 @@ class QvpOrnaments {
           ayahMark: byStyle[s]![QvpOrnamentKind.ayahMark],
           surahHeader: byStyle[s]![QvpOrnamentKind.surahHeader],
           pageFrame: byStyle[s]![QvpOrnamentKind.pageFrame],
+          marginFrame: byStyle[s]![QvpOrnamentKind.marginFrame],
         ),
     ];
   }
 }
+
+/// The paths of [set]: what a page keeps while it wears the set, also after the set is freed.
+/// The package does not export this.
+OrnamentPaths ornamentPathsOf(QvpOrnaments set) => set._paths;

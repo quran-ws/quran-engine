@@ -65,8 +65,9 @@ public enum QvpDefaults {
     /// How many steps a reveal lights at once and the grey of the rest, and the padding around a
     /// crop in page units.
     public static let REVEAL_LIT = 1, REVEAL_GREY: UInt32 = 0xc9c4b8ff, CROP_PAD: Float = 2
-    /// The size of a dressed scanned medallion against the printed ring when `ayahMarkScale` is 0.
-    public static let AYAH_MARK_SCALE_SCAN: Float = 1.5
+    /// The size of a dressed scanned medallion against the printed ring when `ayahMarkScale` is 0,
+    /// and the air between the text and a page border, in page units.
+    public static let AYAH_MARK_SCALE_SCAN: Float = 1.5, BORDER_GAP: Float = 12
     /// How far a short reflowed row opens towards its neighbours, as a share of the difference, and
     /// how far a reflowed row's gaps may open, in word gaps.
     public static let REFLOW_RELAX: Float = 0.5, REFLOW_MAX_STRETCH: Float = 2
@@ -95,7 +96,7 @@ public enum QvpDefaults {
             "gridLines": GRID_LINES, "aspectSlack": ASPECT_SLACK,
             "maskBlock": MASK_BLOCK, "maskPad": MASK_PAD, "maskRadius": MASK_RADIUS,
             "revealLit": REVEAL_LIT, "revealGrey": REVEAL_GREY, "cropPad": CROP_PAD,
-            "ayahMarkScaleScan": AYAH_MARK_SCALE_SCAN,
+            "ayahMarkScaleScan": AYAH_MARK_SCALE_SCAN, "borderGap": BORDER_GAP,
             "minZoom": MIN_ZOOM, "maxZoom": MAX_ZOOM, "zoomedThreshold": ZOOMED_THRESHOLD,
             "swipeAxisRatio": SWIPE_AXIS_RATIO, "swipeDistance": SWIPE_DISTANCE, "swipeVelocity": SWIPE_VELOCITY,
             "zoomSnapHysteresis": ZOOM_SNAP_HYSTERESIS, "zoomQuantum": ZOOM_QUANTUM,
@@ -420,7 +421,8 @@ public struct QvpLayoutSpec: Equatable {
     public var viewportW: Float, viewportH: Float, padTop: Float, padBottom: Float, padLeft: Float, padRight: Float, lineSpacing: Float, fillHeight: Bool, gridLines: Int
     /// Printed side margins to cut, in page units (0 = keep the print's margins).
     public var cropLeft: Float, cropRight: Float
-    /// The content is never wider than `viewportH · pageW / pageH · maxAspectSlack` (0 = no bound).
+    /// The page inside the padding is never wider than its height there times
+    /// `pageW / pageH · maxAspectSlack` (0 = no bound).
     public var maxAspectSlack: Float
     /// Break the words onto rows of the page's own width. `nil`, or a zoom of 1 or less, lays
     /// the page out as printed; the other knobs are then what the zoom control reflows it with.
@@ -462,11 +464,10 @@ public struct QvpGrid: Equatable { public let lines: Int, lineSpacing: Float }
 /// Page → viewport. On a printed page, viewX = offsetX + x*scale ; viewY = offsetY + (y + lineDy[line])*scale. A reflowed
 /// page (`reflowed`) moves words, not lines, so `lineDy` places no path there: draw through `QvpPage.layoutDrawList` and
 /// `QvpPage.layoutPlacements`, and ask `QvpPage.wordBoundsView` where a word is. Draw at fitX + fitScale*viewX,
-/// fitY + fitScale*viewY, and put the host's pan and zoom on top. The fit shows a box: the content, plus the dress
-/// overflow on each side when the page is dressed (`QvpDressInfo.overflow`). On a printed page `fitScale` shrinks the
-/// box to fit both the viewport width and height (never above 1), and the box is centred. On a reflowed page
-/// `fitScale` is 1 and the host scrolls: the box is centred across the viewport, and its top is at the top of the
-/// viewport. `fitX` and `fitY` place the content's own origin, so the overflow sits to their left and above them.
+/// fitY + fitScale*viewY, and put the host's pan and zoom on top. On a printed page `fitScale` shrinks the content to
+/// fit both the viewport width and height (never above 1), and the content is centred. On a reflowed page `fitScale` is
+/// 1 and the host scrolls: the content is centred across the viewport, and its top is at the top of the viewport. A
+/// page border and the labels around it are part of the content (`QvpPage.dress`).
 public final class QvpLayout {
     /// The page-to-viewport scale and offset, the content size in viewport points, and the line
     /// spacing in page units.
@@ -474,9 +475,8 @@ public final class QvpLayout {
     /// Per printed line, or per row when the page is reflowed: the shift down in page units, and the
     /// top and bottom of its slot.
     public let lineDy: [Float], slotTop: [Float], slotBottom: [Float]
-    /// The view transform for the content plus any dress overflow: shrunk to fit and centred on
-    /// a printed page, scale 1 and scrolled on a reflowed one. `fitX` and `fitY` place the
-    /// content's own origin (see the type's doc).
+    /// The view transform for the content: shrunk to fit and centred on a printed page, scale 1
+    /// and scrolled on a reflowed one.
     public let fitScale: Float, fitX: Float, fitY: Float
     /// True when this layout broke the words onto rows of its own, and how many rows it made.
     /// A reflowed page places paths by group (`QvpPage.layoutGroups`), not by printed line.

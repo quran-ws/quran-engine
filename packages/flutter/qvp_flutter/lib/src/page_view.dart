@@ -1,7 +1,8 @@
 // QvpPageView — the Flutter host renderer for a QvpPage.
 //
 // Draw order per frame (same as web/qvp.js CanvasRenderer):
-//   cached ornament layer → highlight bands → cached base ink → styled paths → mask boxes
+//   ornament layer (ornament_layer.dart) → highlight bands → cached base ink → styled paths →
+//   mask boxes
 // The engine decides everything (layout, hit-testing, colours, boxes); this
 // widget only converts geometry into ui.Path objects once, caches the
 // unstyled ink as a recorded ui.Picture in layout units, and forwards gestures
@@ -17,6 +18,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'engine.dart';
+import 'ornament_layer.dart';
+import 'ornament_paint.dart';
 import 'page.dart' show pageClock, pageHasLetters;
 import 'styled_draws.dart';
 
@@ -299,7 +302,8 @@ class QvpPageView extends StatefulWidget {
   /// never shrinks the page inside the screen. 0 or below is the engine's own ceiling.
   final double maxZoom;
 
-  /// Pre-records base ink into the global picture cache so page turns are instant.
+  /// Pre-records base ink into the global picture cache so page turns are instant. Lay out and
+  /// dress the page first: a dressed page reads what its ornament layer draws too.
   static void prepare(
     QvpPage page, {
     double scale = 1.0,
@@ -328,9 +332,8 @@ class QvpPageViewState extends State<QvpPageView>
   int _selHandle = 0, _selAnchor = -1;
   bool _selecting = false;
 
-  /// The dress the page was last fitted with, and the dressed box the engine gave for it.
-  QvpDressSpec? _fittedDress;
-  List<double>? _fittedBox;
+  /// The layout the view was last fitted to, or went on with after a zoom.
+  QvpLayout? _fitted;
 
   /// The view the engine works from in a pinch, and where the fingers went down. The view is
   /// the one the pinch began on, and under the reflowing controls the one the last frame
@@ -375,23 +378,76 @@ class QvpPageViewState extends State<QvpPageView>
     _selHandle = 0;
     _selAnchor = -1;
     _laidOut = null;
-    _fittedDress = widget.page.dressSpec;
-    _fittedBox = null;
+    _fitted = null;
     _ctl._fitRequested = true;
   }
 
-  /// The dressed box as the engine gives it: the view box, then the overflow. Null when the
-  /// page is not dressed.
-  List<double>? _dressBox() {
-    final info = page.dressInfo();
-    return info == null ? null : [...info.viewBox, ...info.overflow];
-  }
+  /// Whether [a] and [b] put the page in the same place at the same size.
+  static bool _isSamePlace(QvpLayout? a, QvpLayout? b) =>
+      identical(a, b) ||
+      a != null &&
+          b != null &&
+          a.scale == b.scale &&
+          a.offsetX == b.offsetX &&
+          a.offsetY == b.offsetY &&
+          a.contentW == b.contentW &&
+          a.contentH == b.contentH &&
+          a.fitScale == b.fitScale;
 
   void _applyInk() {
     final ink = widget.defaultInk;
     if (ink != null && rgba(ink) != widget.page.defaultInk) {
       widget.page.setDefaultColor(ink);
     }
+  }
+
+  /// The scroll position of the list around the view, if any.
+  ScrollPosition? _scroll;
+
+  /// True while the list around the view moves it.
+  bool get _isScrolling => _scroll?.isScrollingNotifier.value ?? false;
+
+  /// A dressed page is drawn again when a scroll starts and when it ends: the ornament layer
+  /// draws its image in between.
+  void _onScroll() {
+    if (_cache.dress != null) _frame.value++;
+  }
+
+  int? _settleFrame;
+
+  /// Asks for the frame after one in motion. When nothing moves in it, the ornament layer
+  /// draws its curves again.
+  void _settle() {
+    _settleFrame ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _settleFrame = null;
+      _frame.value++;
+    });
+  }
+
+  /// The corner of the view on the screen, in logical px.
+  Offset _origin() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox) return Offset.zero;
+    final at = box.localToGlobal(Offset.zero);
+    return at.isFinite ? at : Offset.zero;
+  }
+
+  /// True when the last frame drew the ornament layer from its image, as a frame in motion
+  /// does.
+  @visibleForTesting
+  bool get drewOrnamentImage => _cache.ornaments.drewImage;
+
+  /// How many images of the ornament layer this view has made.
+  @visibleForTesting
+  int get ornamentImageCount => _cache.ornaments.imageCount;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (identical(scroll, _scroll)) return;
+    _scroll?.isScrollingNotifier.removeListener(_onScroll);
+    _scroll = scroll?..isScrollingNotifier.addListener(_onScroll);
   }
 
   @override
@@ -415,6 +471,11 @@ class QvpPageViewState extends State<QvpPageView>
   @override
   void dispose() {
     widget.page.removeListener(_onPageChanged);
+    _scroll?.isScrollingNotifier.removeListener(_onScroll);
+    final settle = _settleFrame;
+    if (settle != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(settle);
+    }
     _ticker.dispose();
     _cache.dispose();
     _frame.dispose();
@@ -439,25 +500,22 @@ class QvpPageViewState extends State<QvpPageView>
       page.removeHighlight(h);
       return; // removeHighlight notifies again
     }
-    // A dress or an undress can change how big the page is. Fit it again only when the
-    // engine's dressed box changed. A new colour keeps the box, so it keeps the reader's zoom.
+    // The border and the labels are part of the layout, so a dress or an undress lays the page
+    // out again. Fit it only when that moved the page: a new colour keeps the reader's zoom.
     if (!page.isDisposed &&
-        !identical(page.dressSpec, _fittedDress) &&
-        mounted) {
-      _fittedDress = page.dressSpec;
-      final box = _dressBox();
-      if (!listEquals(box, _fittedBox)) {
-        _fittedBox = box;
-        _ctl._fitRequested = true;
-        // A dress made while the tree builds waits for the frame to end.
-        if (SchedulerBinding.instance.schedulerPhase ==
-            SchedulerPhase.persistentCallbacks) {
-          SchedulerBinding.instance.addPostFrameCallback((_) {
-            if (mounted) setState(() {});
-          });
-        } else {
-          setState(() {});
-        }
+        mounted &&
+        _fitted != null &&
+        !_isSamePlace(page.currentLayout, _fitted)) {
+      _fitted = page.currentLayout;
+      _ctl._fitRequested = true;
+      // A dress made while the tree builds waits for the frame to end.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      } else {
+        setState(() {});
       }
     }
     _ensureTicking();
@@ -495,14 +553,12 @@ class QvpPageViewState extends State<QvpPageView>
     if (page.isDisposed) return;
     _isRelayouting = true;
     try {
-      page.layout(_spec(size));
+      _fitted = page.layout(_spec(size));
       _cache._drawList = null;
       _cache._dropPicture();
       _laidOut = widget.layout;
       _size = size;
       _ctl.viewport = size;
-      _fittedDress = page.dressSpec;
-      _fittedBox = _dressBox();
     } finally {
       _isRelayouting = false;
     }
@@ -510,14 +566,12 @@ class QvpPageViewState extends State<QvpPageView>
 
   void _fit(Size size) {
     if (page.isDisposed) return;
-    // A dress or an undress refits in the engine, so read the layout again.
-    final l = page.readLayout() ?? page.currentLayout;
+    final l = page.currentLayout;
     if (l == null) return;
     _ctl._fitRequested = false;
-    _fittedDress = page.dressSpec;
-    _fittedBox = _dressBox();
-    // The engine fits the content plus the dress overflow. A reflowed page is taller than the
-    // screen because the reader asked for it: the engine shows its top.
+    _fitted = l;
+    // The engine fits the content, which holds the border and the labels. A reflowed page is
+    // taller than the screen because the reader asked for it: the engine shows its top.
     _ctl.scale = l.fitScale;
     _fitScale = l.fitScale;
     _ctl.offsetX = l.fitX;
@@ -596,10 +650,17 @@ class QvpPageViewState extends State<QvpPageView>
     _gZoom = _zoom;
   }
 
-  /// The view the engine handed back, held against the viewport. A dressed page holds its
-  /// border on the screen too, not only its text.
+  /// The view the engine handed back, held against the viewport.
   void _hold(QvpView v) {
-    final h = page.dressClamp(v, _size.width, _size.height);
+    final l = page.currentLayout;
+    if (l == null) return;
+    final h = page.engine.viewClamp(
+      v,
+      l.contentW,
+      l.contentH,
+      _size.width,
+      _size.height,
+    );
     _ctl.set(scale: h.scale, offsetX: h.offsetX, offsetY: h.offsetY);
   }
 
@@ -654,9 +715,7 @@ class QvpPageViewState extends State<QvpPageView>
     _gView = c.view;
     if (c.relaid) {
       _zoom = c.zoom;
-      page.readLayout();
-      _fittedBox =
-          _dressBox(); // a new layout moves the overflow, not the dress
+      _fitted = page.readLayout();
       widget.onZoomChanged?.call(c.zoom);
     }
     _hold(page.engine.viewPan(c.view, drift.dx, drift.dy));
@@ -688,8 +747,7 @@ class QvpPageViewState extends State<QvpPageView>
       QvpView(scale: _ctl.scale, offsetX: _ctl.offsetX, offsetY: _ctl.offsetY),
     );
     setState(() => _zoom = c.zoom);
-    page.readLayout();
-    _fittedBox = _dressBox(); // a new layout moves the overflow, not the dress
+    _fitted = page.readLayout();
     _ctl.set(
       scale: c.view.scale,
       offsetX: c.view.offsetX,
@@ -818,6 +876,7 @@ class QvpPageViewState extends State<QvpPageView>
                     isComplex: true,
                     willChange: false,
                     painter: _QvpPainter(
+                      host: this,
                       page: page,
                       view: _ctl,
                       frame: _frame,
@@ -1094,10 +1153,14 @@ class _InkCache {
     final l = page.currentLayout;
     if (l == null) return;
     final ink = inkColor != null ? rgba(inkColor) : page.defaultInk;
+    // the paths a frame leaves out of the ink, such as the printed rings of a dressed page
+    final styled = page.styledPaths();
+    // builds the paths of the ornaments and keeps the list for the first frame
+    page.dressDrawList();
     // With a letter layer the draw list is in the key, since it can change while the layout
     // stays, and one list serves the key and the recording. With none the list follows the
-    // layout alone, so the key holds 0, as a frame's does, and a page the cache holds asks the
-    // engine for nothing, as before letters.
+    // layout alone, so the key holds 0, as a frame's does, and a page the cache holds reads no
+    // list.
     var draws = pageHasLetters(page) ? page.layoutDrawList() : null;
     final key = _InkKey(
       page.page,
@@ -1107,28 +1170,61 @@ class _InkCache {
       l.offsetY,
       0.0,
       math.max(l.contentH, 1.0).toInt(),
-      1,
+      _keyOfStyled(styled),
       surahFrames,
       // the recording below draws every path of the list, so it is keyed as a frame is
       draws == null ? 0 : drawListHash(draws),
     );
     if (getGlobalInk(key) != null) return;
 
+    final (pic, paths) = recordInk(
+      page,
+      draws ?? page.layoutDrawList(),
+      page.layoutPlacements(),
+      styled,
+      ink,
+      0,
+    );
+    keepGlobalInk(key, pic, paths);
+  }
+
+  /// A hash of which paths [styled] holds. 1 for none.
+  static int _keyOfStyled(List<QvpStyledPath> styled) {
+    var key = 1;
+    for (var i = 0; i < styled.length; i++) {
+      key = 31 * key + styled[i].path;
+    }
+    return key;
+  }
+
+  /// Records the base ink in layout px, from [top] down: every entry of [draws] but the
+  /// [styled] paths, in [ink]. The number is how many paths the picture draws.
+  static (ui.Picture, int) recordInk(
+    QvpPage page,
+    List<QvpDraw> draws,
+    List<QvpPlacement> places,
+    List<QvpStyledPath> styled,
+    int ink,
+    double top,
+  ) {
     final rec = ui.PictureRecorder();
     final c = ui.Canvas(rec);
+    if (top != 0.0) c.translate(0, -top);
     final paint = ui.Paint()
       ..color = QvpColor.toColor(ink)
       ..isAntiAlias = true;
-    draws ??= page.layoutDrawList();
-    final places = page.layoutPlacements();
-    var cur = -1, open = false;
+    final omitted = styled.isEmpty
+        ? null
+        : {for (var i = 0; i < styled.length; i++) styled[i].path};
+    var cur = -1, n = 0, open = false;
     for (final d in draws) {
+      if (omitted != null && omitted.contains(d.path)) continue;
       if (d.placement != cur) {
         if (open) c.restore();
         c.save();
-        _QvpPainter._placeInLayout(
+        placeInLayout(
           c,
-          l,
+          page.currentLayout,
           d.placement < places.length
               ? places[d.placement]
               : QvpPlacement.identity,
@@ -1137,10 +1233,10 @@ class _InkCache {
         cur = d.placement;
       }
       c.drawPath(page.path(d.path), paint);
+      n++;
     }
     if (open) c.restore();
-    final pic = rec.endRecording();
-    keepGlobalInk(key, pic, draws.length);
+    return (rec.endRecording(), n);
   }
 
   QvpPage? page;
@@ -1149,11 +1245,7 @@ class _InkCache {
   /// The global cache's entry for [picture], or null when this cache recorded nothing yet.
   _PictureCacheEntry? entry;
 
-  /// The ornament layer: picture in layout px, and the dress revision and layout it was
-  /// recorded for.
-  ui.Picture? ornaments;
-  int ornamentRevision = -1;
-  double? ornamentScale, ornamentOffsetX, ornamentOffsetY;
+  final OrnamentLayer ornaments = OrnamentLayer();
 
   _DrawList? _drawList;
 
@@ -1241,11 +1333,7 @@ class _InkCache {
     final clock = pageClock(page);
     if (changed || clock != _readClock) {
       styled = page.styledPaths();
-      var key = 1;
-      for (var i = 0; i < styled.length; i++) {
-        key = 31 * key + styled[i].path;
-      }
-      styledKey = key;
+      styledKey = _keyOfStyled(styled);
       // the header's order: the styled paths, then the draw revision, then the draw list
       drawRevision = pageHasLetters(page) ? page.layoutDrawRevision() : 0;
       bands.set(page.highlightBoxesView());
@@ -1260,7 +1348,7 @@ class _InkCache {
     _readClock = clock;
   }
 
-  /// The paper of the last frame, kept while the view and the dress leave it where it is.
+  /// The paper of the last frame, kept while the view leaves it where it is.
   Rect paper = Rect.zero;
 
   /// Times the overlay of each frame.
@@ -1274,7 +1362,7 @@ class _InkCache {
     if (page == p) return;
     page = p;
     _dropPicture();
-    dropOrnaments();
+    ornaments.clear();
     _drawList = null;
     _readPage = null;
   }
@@ -1291,21 +1379,9 @@ class _InkCache {
     }
   }
 
-  /// Drops the ornament picture. This cache owns it outright, unlike the base ink, which the
-  /// global cache may still hold, so it is always safe to dispose here.
-  void dropOrnaments() {
-    if (ornaments != null) {
-      try {
-        ornaments!.dispose();
-      } on Object catch (_) {}
-      ornaments = null;
-      ornamentRevision = -1;
-    }
-  }
-
   void dispose() {
     _dropPicture();
-    dropOrnaments();
+    ornaments.clear();
     page = null;
     _drawList = null;
     _readPage = null;
@@ -1352,19 +1428,12 @@ void paintPassage(
     cur = placement;
   }
 
-  final ornament = ui.Paint()
-    ..isAntiAlias = true
-    ..strokeCap = ui.StrokeCap.round
-    ..strokeJoin = ui.StrokeJoin.round;
+  final painter = OrnamentPainter();
   for (final o in layout.ornaments) {
     final placement = o.placement;
     if (placement == null) continue;
     place(placement);
-    ornament
-      ..color = QvpColor.toColor(o.color)
-      ..style = o.stroke ? ui.PaintingStyle.stroke : ui.PaintingStyle.fill
-      ..strokeWidth = o.strokeWidth;
-    canvas.drawPath(o.path, ornament);
+    painter.draw(canvas, o);
   }
   for (final d in draws ?? layout.draws) {
     final page = pages[d.page];
@@ -1384,6 +1453,7 @@ void paintPassage(
 
 class _QvpPainter extends CustomPainter {
   _QvpPainter({
+    required this.host,
     required this.page,
     required this.view,
     required ValueListenable<int> frame,
@@ -1394,6 +1464,7 @@ class _QvpPainter extends CustomPainter {
     this.surahFrames = true,
   }) : super(repaint: Listenable.merge([page, view, frame]));
 
+  final QvpPageViewState host;
   final QvpPage page;
   final QvpViewController view;
   final _InkCache cache;
@@ -1407,12 +1478,6 @@ class _QvpPainter extends CustomPainter {
   final ui.Paint _styledPaint = ui.Paint()
     ..isAntiAlias = true
     ..blendMode = ui.BlendMode.srcOver;
-  final ui.Paint _ornamentFill = ui.Paint()..isAntiAlias = true;
-  final ui.Paint _ornamentStroke = ui.Paint()
-    ..isAntiAlias = true
-    ..style = ui.PaintingStyle.stroke
-    ..strokeCap = ui.StrokeCap.round
-    ..strokeJoin = ui.StrokeJoin.round;
 
   /// Put the canvas under one placement of the draw list: page units in, logical px out. A
   /// reflowed page moves words between rows, so a path is placed by the group the engine put it
@@ -1427,79 +1492,24 @@ class _QvpPainter extends CustomPainter {
     c.scale(s * q.kx, s * q.ky);
   }
 
-  /// Put the canvas under one placement in layout px, with no pan or zoom: page units in.
-  static void _placeInLayout(ui.Canvas c, QvpLayout? l, QvpPlacement q) {
-    final ls = l?.scale ?? 1;
-    c.translate((l?.offsetX ?? 0) + q.dx * ls, (l?.offsetY ?? 0) + q.dy * ls);
-    c.scale(ls * q.kx, ls * q.ky);
-  }
-
-  /// The ornament layer, behind everything else. Each draw carries the placement its ink is
-  /// drawn under, so it moves with its word or title under any layout. The border carries none
-  /// and sits in layout space. It is recorded once per dress revision (a new dress or a new
-  /// layout), so a highlight animation or a pan never redraws a tiled border's hundreds of outlines.
-  void _drawOrnaments(ui.Canvas canvas, QvpLayout? l, QvpDressInfo? info) {
-    if (info == null) {
-      if (cache.ornaments != null) cache.dropOrnaments();
-      return;
-    }
-    // info.revision counts up on a new dress and on every layout, which is exactly what this
-    // picture depends on: the colour and stroke width of every draw come from the dress, and
-    // QvpDressSpec.colors, lineArt, ayahMarkScale and pageFrameScale each change them without
-    // moving the page number or the layout. The counter restarts per QvpPage, so this key is
-    // only sound in the per-instance cache, never in a static one shared across pages.
-    if (cache.ornaments != null &&
-        cache.ornamentRevision == info.revision &&
-        cache.ornamentScale == l?.scale &&
-        cache.ornamentOffsetX == l?.offsetX &&
-        cache.ornamentOffsetY == l?.offsetY) {
-      // already recorded for this dress and layout
-    } else {
-      cache.dropOrnaments();
-      final rec = ui.PictureRecorder();
-      final c = ui.Canvas(rec);
-      final places = page.layoutPlacements();
-      int? cur = -1;
-      var open = false;
-      for (final d in page.dressGeometry()) {
-        if (!open || d.placement != cur) {
-          if (open) c.restore();
-          c.save();
-          final pi = d.placement;
-          _placeInLayout(
-            c,
-            l,
-            pi != null && pi < places.length
-                ? places[pi]
-                : QvpPlacement.identity,
-          );
-          open = true;
-          cur = d.placement;
-        }
-        if (d.stroke) {
-          _ornamentStroke
-            ..color = QvpColor.toColor(d.color)
-            ..strokeWidth = d.strokeWidth;
-          c.drawPath(d.path, _ornamentStroke);
-        } else {
-          _ornamentFill.color = QvpColor.toColor(d.color);
-          c.drawPath(d.path, _ornamentFill);
-        }
-      }
-      if (open) c.restore();
-      cache.ornaments = rec.endRecording();
-      cache.ornamentRevision = info.revision;
-      cache.ornamentScale = l?.scale;
-      cache.ornamentOffsetX = l?.offsetX;
-      cache.ornamentOffsetY = l?.offsetY;
-    }
-    if (cache.ornaments != null) {
-      canvas.save();
-      canvas.translate(view.offsetX, view.offsetY);
-      canvas.scale(view.scale);
-      canvas.drawPicture(cache.ornaments!);
-      canvas.restore();
-    }
+  /// The ornament layer, behind everything else.
+  void _drawOrnaments(ui.Canvas canvas, Size size, QvpDressInfo? info) {
+    final layer = cache.ornaments;
+    if (info == null) return layer.clear();
+    final isAnimating = host.animating, isScrolling = host._isScrolling;
+    layer.draw(
+      canvas,
+      page,
+      info,
+      view: view.view,
+      size: size,
+      dpr: dpr,
+      origin: host._origin(),
+      isAnimating: isAnimating,
+      isScrolling: isScrolling,
+    );
+    // the ticker and the list both make a frame when they end
+    if (layer.drewImage && !isAnimating && !isScrolling) host._settle();
   }
 
   @override
@@ -1510,19 +1520,13 @@ class _QvpPainter extends CustomPainter {
     cache.read(page);
     final styled = cache.styled;
     final ink = page.defaultInk;
-    // read once per frame: the paper and the ornament layer both use it
-    final dress = cache.dress;
 
-    // paper, grown by the dress overflow so a border sits on it
+    // paper
     final paperColor = paper;
     if (paperColor != null) {
-      final o = dress?.overflow ?? const [0.0, 0.0, 0.0, 0.0];
-      final left = view.offsetX - o[0] * view.scale;
-      final top = view.offsetY - o[1] * view.scale;
-      final right =
-          view.offsetX + ((l?.contentW ?? page.width) + o[2]) * view.scale;
-      final bottom =
-          view.offsetY + ((l?.contentH ?? page.height) + o[3]) * view.scale;
+      final left = view.offsetX, top = view.offsetY;
+      final right = left + (l?.contentW ?? page.width) * view.scale;
+      final bottom = top + (l?.contentH ?? page.height) * view.scale;
       var rect = cache.paper;
       if (rect.left != left ||
           rect.top != top ||
@@ -1547,10 +1551,10 @@ class _QvpPainter extends CustomPainter {
     final band = page.layoutInkBand(view.view, size.width, size.height);
     final top = band.top, bandH = math.max(band.height, 1.0);
 
-    // Base ink cache. The picture is recorded in layout px through _placeInLayout, so the
-    // reader's pan and zoom never invalidate it. The engine layout's own offsets do, and they
-    // are in the key: a relayout moves them and must redraw. A frame whose key matches the
-    // picture in hand keeps it without asking the global cache.
+    // Base ink cache. The picture is recorded in layout px, so the reader's pan and zoom never
+    // invalidate it. The engine layout's own offsets do, and they are in the key: a relayout
+    // moves them and must redraw. A frame whose key matches the picture in hand keeps it
+    // without asking the global cache.
     final styledKey = cache.styledKey;
     final q = cache.getDrawList(page, l, top, bandH, contentH);
     // the list is in the key only with a letter layer, as in [_InkCache.prepare]
@@ -1592,41 +1596,15 @@ class _QvpPainter extends CustomPainter {
         cache.basePaths = kept.paths;
       } else {
         final sw = Stopwatch()..start();
-        final rec = ui.PictureRecorder();
-        final c = ui.Canvas(rec);
-        if (top != 0.0) {
-          c.translate(0, -top);
-        }
-        final paint = ui.Paint()
-          ..color = QvpColor.toColor(ink)
-          ..isAntiAlias = true;
-
-        final omitted = styled.isEmpty
-            ? null
-            : {for (var i = 0; i < styled.length; i++) styled[i].path};
-
-        var cur = -1, n = 0, open = false;
-        for (final d in q.draws) {
-          if (omitted != null && omitted.contains(d.path)) continue;
-          if (d.placement != cur) {
-            if (open) c.restore();
-            c.save();
-            _placeInLayout(
-              c,
-              l,
-              d.placement < q.places.length
-                  ? q.places[d.placement]
-                  : QvpPlacement.identity,
-            );
-            open = true;
-            cur = d.placement;
-          }
-          c.drawPath(page.path(d.path), paint);
-          n++;
-        }
-        if (open) c.restore();
+        final (pic, n) = _InkCache.recordInk(
+          page,
+          q.draws,
+          q.places,
+          styled,
+          ink,
+          top,
+        );
         cache._dropPicture();
-        final pic = rec.endRecording();
         cache.picture = pic;
         cache.basePaths = n;
         cache.baseMs = sw.elapsedMicroseconds / 1000;
@@ -1638,7 +1616,7 @@ class _QvpPainter extends CustomPainter {
       ..reset()
       ..start();
     // 0. the ornament layer of a dressed page, behind everything else
-    _drawOrnaments(canvas, l, dress);
+    _drawOrnaments(canvas, size, cache.dress);
 
     // 1. highlight bands (behind the ink)
     cache.bands.draw(canvas, _boxPaint, view);

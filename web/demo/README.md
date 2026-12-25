@@ -84,8 +84,11 @@ and makes an nginx image from `web/demo/site/`, which is deployed as the other s
 quran.ws are.
 
 The site's dress scene shows the ornaments of the Madinah mushafs. The job builds that
-set from a fixed commit of `quran-ws/quran-assets`, the one that `data-v0.7.0` names. The King
-Fahd Complex permits reuse for any purpose other than printing (`docs/DATA.md`).
+set from a fixed commit of `quran-ws/quran-assets`, which the workflow names. The King Fahd
+Complex permits all use except printing inside Saudi Arabia (`docs/DATA.md`).
+
+The buttons under "Around the text" need a lettering in the set. With a set that has none, the
+page shows these buttons disabled.
 
 The site uses a Quran Lab web key that works only on the site's own origin.
 

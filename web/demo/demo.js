@@ -140,7 +140,8 @@
       if (this.onZoom) this.onZoom(this.zoom);
       return z;
     }
-    clamp(v) { return this.page.currentLayout ? this.page.dressClamp(v, this.host.clientWidth, this.host.clientHeight) : v; }
+    // the engine holds the page against the stage: a border and the labels are part of the page
+    clamp(v) { const L = this.page.currentLayout; return L ? engine.viewClamp(v, L.contentW, L.contentH, this.host.clientWidth, this.host.clientHeight) : v; }
     // a zoom about a point of the stage: the engine picks the step, lays out, and holds the place
     pinch(factor, x, y, zoom = this.zoom, view = this.view) {
       const c = this.page.zoomPinch(this.page.zoomSpec(this.spec(), zoom), zoom, view, factor, x, y);
@@ -782,41 +783,53 @@
 
   // ── 6. dress: another mushaf's ornaments on the same text ──
   scene('dress', async () => {
-    const st = new Stage($('drStage'));
+    const sec = $('dress'), st = new Stage($('drStage'));
     // a set that the build names, or the one that comes with the pages
     // The set keeps its address when its content changes, so the browser asks the server each
     // time if its copy is still the newest.
     const fresh = async url => { try { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; } };
     const ob = await fresh('ornaments.qvo') || await fresh('pages/ornaments.qvo'), set = ob ? engine.loadOrnaments(ob) : null;
-    let style = null, lineArt = false;
+    let style = null, lineArt = false, dark = false;
+    const labels = new Set();
     function apply() {
       const p = st.page;
-      if (!set || !style) { p.undress(); card('drCard', '', set ? tr('الزخارف المطبوعة.') : tr('لا توجد مجموعة زخارف مع الصفحات (ornaments.qvo).')); }
+      if (!set || (!style && !labels.size)) { p.undress(); card('drCard', '', set ? tr('الزخارف المطبوعة.') : tr('لا توجد مجموعة زخارف مع الصفحات (ornaments.qvo).')); }
       else {
         // a whole mushaf, or its ayah marker alone when the set has no border and band for it
-        const info = p.dress(set, whole ? { style, lineArt } : { ayahMark: style, lineArt });
+        const ornaments = !style ? {} : whole ? { style } : { ayahMark: style };
+        const info = p.dress(set, { ...ornaments, lineArt, dark, labels: [...labels] });
         card('drCard', '', info ? tt`علامات الآيات: ${info.ayahMarks}. رؤوس السور: ${info.surahHeaders}. الإطار: ${info.pageFrame === null ? tr('لا يوجد') : tr('موجود')}.` : tr('تعذّر تطبيق هذه الزخارف.'));
       }
       // the source of the ornaments on the page, and their licence, as the set states them
-      const worn = set && style ? set.list.find(o => o.style === style) : null;
-      $('drFine').textContent = worn ? [tr('مصدر الزخارف: مشروع quran-assets.'), worn.lineage === 'scan' ? tr('الزخارف منقولة عن مصاحف مجمع الملك فهد لطباعة المصحف الشريف.') : '', worn.licence.id ? tr('الرخصة: ') + worn.licence.id + '.' : ''].filter(Boolean).join(' ') : '';
+      const worn = !set ? null : style ? set.list.find(o => o.style === style) : labels.size ? set.ofKind('lettering')[0] : null;
+      $('drFine').textContent = worn ? [tr('مصدر الزخارف: مشروع quran-assets.'), worn.lineage !== 'font' ? tr('الزخارف منقولة عن مصاحف مجمع الملك فهد لطباعة المصحف الشريف.') : '', worn.licence.id ? tr('الرخصة: ') + worn.licence.id + '.' : ''].filter(Boolean).join(' ') : '';
       for (const c of $('drStyles').children) c.classList.toggle('on', c.dataset.style === style);
+      for (const b of sec.querySelectorAll('[data-label]')) b.classList.toggle('on', labels.has(b.dataset.label));
       $('drLine').classList.toggle('on', lineArt);
       st.fit();
     }
     await st.load(293);
     const all = set ? set.styles() : [];
-    let full = all.filter(s => s.ayahMark && s.surahHeader && s.pageFrame);
+    let full = all.filter(s => s.pageFrame);
     const whole = full.length > 0;
     // with markers only, one design of each family is enough to show the idea
     if (!whole) { const seen = new Set(); full = all.filter(s => s.ayahMark && !seen.has(s.style.slice(0, 8)) && seen.add(s.style.slice(0, 8))).slice(0, 10); $('drSay').textContent = tr('يستخدم المحرّك علامات آيات بتصميم آخر مع نص مصحف المدينة، ويضع كل علامة في موضع العلامة المطبوعة وبحجمها.'); }
     // the Arabic name of a style of the set, or its own name when the list has none
-    const NAMES = { 'mushaf-douri': tr('مصحف الدوري'), 'mushaf-hafs-adi': tr('مصحف حفص العادي'), 'mushaf-hafs-madinah-kabir': tr('مصحف المدينة الكبير'), 'mushaf-hafs-madinah-mumtaza': tr('مصحف المدينة الممتاز'), 'mushaf-qalon': tr('مصحف قالون'), 'mushaf-shubah': tr('مصحف شعبة'), 'mushaf-sousi': tr('مصحف السوسي'), 'mushaf-warsh': tr('مصحف ورش') };
+    const NAMES = { 'mushaf-douri': tr('مصحف الدوري'), 'mushaf-hafs-adi': tr('مصحف حفص العادي'), 'mushaf-hafs-madinah-kabir': tr('مصحف المدينة الكبير'), 'mushaf-hafs-madinah-mumtaza': tr('مصحف المدينة الممتاز'), 'mushaf-hafs-madinah-mumtaza-1414': tr('مصحف المدينة الممتاز، 1414هـ'), 'mushaf-qalon': tr('مصحف قالون'), 'mushaf-shubah': tr('مصحف شعبة'), 'mushaf-sousi': tr('مصحف السوسي'), 'mushaf-warsh': tr('مصحف ورش') };
     const name = (st0, i) => NAMES[st0] || (whole ? st0 : tt`التصميم ${i + 1}`);
     for (const [i, s] of full.entries()) { const c = el('button', '', name(s.style, i)); c.dataset.style = s.style; c.onclick = () => { style = s.style; apply(); }; $('drStyles').append(c); }
+    // the labels that the set can draw, each one on or off by itself
+    for (const b of sec.querySelectorAll('[data-label]')) {
+      b.disabled = !set || !set.ofKind('lettering').length;
+      if (!b.disabled && b.classList.contains('on')) labels.add(b.dataset.label);
+      b.onclick = () => { if (!labels.delete(b.dataset.label)) labels.add(b.dataset.label); apply(); };
+    }
+    // the designs have colours for a dark page and for a light one
+    for (const b of sec.querySelectorAll('[data-theme]')) b.onclick = () => { for (const o of sec.querySelectorAll('[data-theme]')) o.classList.toggle('on', o === b); dark = b.dataset.theme === 'dark'; st.setTheme(b.dataset.theme); apply(); };
     $('drLine').onclick = () => { lineArt = !lineArt; apply(); };
-    $('drPlain').onclick = () => { style = null; apply(); };
-    if (full.length) { style = full[0].style; apply(); } else apply();
+    $('drPlain').onclick = () => { style = null; labels.clear(); apply(); };
+    if (full.length) style = full[0].style;
+    apply();
   });
 
   // ── 7. the comparison: the same page three ways, measured on this device ──

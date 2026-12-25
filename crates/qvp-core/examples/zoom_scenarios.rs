@@ -209,7 +209,9 @@ fn main() {
             if start.mode != ZoomMode::Magnify {
                 base = c.view;
             }
-            let drawn = page.dress_clamp(c.view.pan(fx - start_focal.0, fy - start_focal.1), viewport_w, viewport_h);
+            let (content_w, content_h) = page.current_layout().map(|l| (l.content_w, l.content_h)).expect("laid out");
+            let drifted = c.view.pan(fx - start_focal.0, fy - start_focal.1);
+            let drawn = drifted.clamp(content_w, content_h, viewport_w, viewport_h);
             out.push(format!(
                 "      {{\"factor\": {}, \"focalX\": {}, \"focalY\": {}, \"zoom\": {}, \"relaid\": {}, \"view\": {}}}",
                 factor,

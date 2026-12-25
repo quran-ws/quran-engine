@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 
 import 'engine.dart';
+import 'ornament_paint.dart';
+import 'ornaments.dart' show ornamentPathsOf;
 
 /// A decoded page. Geometry ([ops], [pts], [table]) and the info lists are
 /// copied out once; style state, layout, highlights, masks and selection
@@ -686,8 +688,7 @@ class QvpPage extends ChangeNotifier {
 
   /// The page's height laid out for [spec] at the printed pitch, in viewport px: `contentH`
   /// before fill-height adds any leading, padding included. What a host asks before it sizes
-  /// the canvas. On a page dressed in a border it is the whole page, border included: the
-  /// dressed box fitted to the viewport width, as `dressView` at scale 0 fits it.
+  /// the canvas. On a dressed page it holds the border and the labels too.
   double layoutPrintedHeight(QvpLayoutSpec spec) =>
       _backend.layoutPrintedHeight(handle, spec);
 
@@ -1105,69 +1106,71 @@ class QvpPage extends ChangeNotifier {
     _touch();
   }
 
-  // ── Dress: ornaments ──
+  // ── Dress: ornaments and labels ──
 
   QvpDressSpec? _dressSpec;
 
   /// The spec the page is dressed with, or null.
   QvpDressSpec? get dressSpec => _dressSpec;
 
+  /// The paths of the set the page wears. The page holds them itself: freeing the set takes no
+  /// dress off.
+  OrnamentPaths? _wornPaths;
   List<QvpDressDraw>? _dressDraws;
   int _dressDrawsRevision = -1;
 
-  /// Puts other ornaments on the page, up to one per kind, and returns the readout. Returns
-  /// null when the engine refuses the spec: an index out of range, an ornament of another
-  /// kind, or nothing to dress. Replaces any previous dress. The printed rings and bands under
-  /// the new ornaments are hidden.
+  /// Puts another mushaf's ornaments on the page, up to one of each kind, and the labels round
+  /// its text, and returns the readout. The border and the labels are part of the page: it is
+  /// laid out again with them inside its content, so [currentLayout] changes. Returns null when
+  /// the engine refuses the spec: an index out of range, an ornament of another kind, or
+  /// nothing asked for. Replaces any previous dress. The printed rings and bands under the new
+  /// ornaments are hidden.
   QvpDressInfo? dress(
     QvpOrnaments set, [
     QvpDressSpec spec = const QvpDressSpec(),
   ]) {
-    _dressDraws = null;
     final ok = _backend.dress(handle, set.handle, spec);
     _dressSpec = ok ? spec : null;
+    _wornPaths = ok ? ornamentPathsOf(set) : null;
+    _dressDraws = null;
+    readLayout();
     _touch();
     return ok ? dressInfo() : null;
   }
 
-  /// Takes the ornaments off. The printed rings and bands come back.
+  /// Takes the ornaments and the labels off. The printed rings and bands come back, and the
+  /// page is laid out again without them.
   void undress() {
     _backend.undress(handle);
     _dressSpec = null;
+    _wornPaths = null;
     _dressDraws = null;
+    readLayout();
     _touch();
   }
-
-  /// Holds [view] so a drag reaches the border of a dressed page and never goes past it. An
-  /// undressed page gets the plain clamp. The viewport is in the same px as the layout's.
-  QvpView dressClamp(QvpView view, double viewportW, double viewportH) =>
-      _backend.dressClamp(handle, view, viewportW, viewportH);
-
-  /// For a host that scrolls the page itself: the view that shows the dressed box at [scale],
-  /// centred across [viewportW] (at x = 0 when wider) with its top at 0, and the box's size at
-  /// that scale, which is the size to give the canvas. An undressed page gets its content
-  /// centred at the top and the content's size.
-  QvpDressView dressView(double scale, double viewportW) =>
-      _backend.dressView(handle, scale, viewportW);
 
   /// The readout, or null when the page is not dressed.
   QvpDressInfo? dressInfo() => _backend.dressInfo(handle);
 
-  /// Counts up whenever the ornament layer is rebuilt: a new dress, or a layout. 0 when the
-  /// page is not dressed.
+  /// [QvpDressInfo.revision], or 0 when the page is not dressed.
   int dressRevision() => dressInfo()?.revision ?? 0;
 
-  /// The ornament display list in page units. Paint it behind the page ink, each draw under
-  /// its [QvpDressDraw.placement] the way a page draw is placed. Kept until the revision
-  /// changes.
-  List<QvpDressDraw> dressGeometry() {
+  /// The ornament display list, in drawing order. Paint it behind the page ink, each draw
+  /// under its [QvpDressDraw.placement] the way a page draw is placed. Kept until the revision
+  /// changes. Empty when the page is not dressed.
+  List<QvpDressDraw> dressDrawList() {
+    final paths = _wornPaths;
+    if (paths == null) return const [];
     final rev = dressRevision();
     final kept = _dressDraws;
     if (kept != null && _dressDrawsRevision == rev) return kept;
-    final draws = _backend.dressGeometry(handle);
+    final draws = _backend.dressDrawList(handle, paths);
     _dressDrawsRevision = rev;
     return _dressDraws = draws;
   }
+
+  /// The labels round the text, from the top down. Empty when the page shows none.
+  List<QvpPageLabel> dressLabels() => _backend.dressLabels(handle);
 
   // ── Crop ──
 

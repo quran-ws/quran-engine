@@ -30,8 +30,10 @@ export const DECORATION = { AYAH_MARK: 0, SURAH_NAME: 1, BASMALAH: 2, DIVISION_M
 export const LAYER = { BASE: 0, THEME: 10, HIGHLIGHT: 50, SELECTION: 60, TOP: 100 } as const;
 /** The divisions of the mushaf (QVP_DIVISION_*). */
 export const DIVISION = { JUZ: 0, HIZB: 1, NISF: 2, RUBU_AL_HIZB: 3 } as const;
-/** The three kinds of ornament a page can be dressed in, in engine order. Pass one to `find` or `ofKind`. */
-export const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame'] as const;
+/** The kinds of ornament a set holds (QVP_ORNAMENT_*), in engine order. Pass one to `find` or `ofKind`. A `lettering` is what the labels are drawn in. */
+export const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering'] as const;
+/** The labels a dress can put around the text (QVP_LABELS_*), in engine order. */
+export const DRESS_LABEL = ['surah_name', 'surah_number', 'juz', 'page_number', 'margin_mark'] as const;
 /** What part of a letter a selector or a letter query takes (QVP_LETTER_PART_*). `BODY_AND_DOTS` is every member at
  * the letter's own offset; `MARKS` is every other member. */
 export const LETTER_PART = { ALL: 0, BODY_AND_DOTS: 1, MARKS: 2 } as const;
@@ -188,11 +190,9 @@ export interface ViewState { scale: number; offsetX: number; offsetY: number }
  * A reflowed page, which the default stepped zoom gives once the reader zooms in, moves words, not lines, so `lineDy`
  * places nothing there and `lineDy` and `slots` hold the rows: ask `wordBoundsView` where a word is, and `hitTestView`
  * what is under a point. Draw at fitX + fitScale · viewX, fitY + fitScale · viewY, and put the pan and zoom on top.
- * The fit shows a box: the content, plus the dress overflow on each side when the page is dressed (`DressInfo`). On a
- * printed page `fitScale` shrinks the box to fit both the viewport width and height (never above 1), and the box is
- * centred. On a reflowed page `fitScale` is 1 and the content scrolls: the box is centred across the viewport, and its
- * top is at the top of the viewport. `fitX` and `fitY` place the content's own origin, so the overflow sits to their
- * left and above them.
+ * The content holds the border and the labels of a dressed page. On a printed page `fitScale` shrinks it to fit both the
+ * viewport width and height (never above 1), and it is centred. On a reflowed page `fitScale` is 1 and the content
+ * scrolls: it is centred across the viewport, and its top is at the top of the viewport.
  */
 export interface Layout { scale: number; offsetX: number; offsetY: number; contentW: number; contentH: number; lineSpacing: number; fitScale: number; fitX: number; fitY: number; lineDy: number[]; slots: number[][] }
 /** Timings and counts of the last frame and the page load, for a debug overlay. */
@@ -224,41 +224,77 @@ export interface Mask { target?: Target; from?: number; mode?: MaskMode; blockCo
 /** Greyed-page reveal: `revealStart(lit, byAyah, grey, ink, ayahMarks, ms)` then `revealGoto(at)` whenever `at` changes; null → revealStop. */
 export interface Reveal { lit?: number; byAyah?: boolean; grey?: Color; ink?: Color; ayahMarks?: boolean; ms?: number; at?: number }
 
-// ── dress: another mushaf's ornaments ──
+// ── dress: another mushaf's ornaments, and labels around the text ──
 /** The kind of an ornament, as `docs/API.md` names it. */
-export type OrnamentKind = 'ayah_mark' | 'surah_header' | 'page_frame';
-/** Where an ornament comes from: a scanned mushaf or a font. */
-export type Lineage = 'scan' | 'font';
+export type OrnamentKind = (typeof ORNAMENT_KIND)[number];
+/** A label a dress can put around the text. */
+export type DressLabel = (typeof DRESS_LABEL)[number];
+/** Where an ornament comes from: a scanned mushaf, a font, or the drawing the print was made from. */
+export type Lineage = 'scan' | 'font' | 'vector';
 /** One printed colour of an ornament. `color` is 0xRRGGBBAA; alpha 0 is the design's slot. */
 export interface OrnamentPart { index: number; color: number; stroke: boolean; name: string }
 /** What an ornament may be redistributed under. Read it before you publish a dressed page. */
 export interface Licence { id: string; status: string; redistributable: boolean; attribution: string }
-/** One ornament of a set: a medallion, a band or a border, from a mushaf or a font. */
-export interface Ornament { index: number; kind: OrnamentKind; lineage: Lineage; style: string; riwayah: string; hasSlices: boolean; licence: Licence; parts: OrnamentPart[] }
+/** One ornament of a set: a medallion, a band, a border, a margin frame or a lettering, from a mushaf or a font.
+ * `hasPlaques` is true for a border that holds the running heads and the page number in plaques of its own. */
+export interface Ornament { index: number; kind: OrnamentKind; lineage: Lineage; style: string; riwayah: string; hasPlaques: boolean; licence: Licence; parts: OrnamentPart[] }
 /** One mushaf or font of a set, with the ornament it has of each kind or null. */
-export interface OrnamentStyle { style: string; riwayah: string; lineage: Lineage; ayahMark: Ornament | null; surahHeader: Ornament | null; pageFrame: Ornament | null }
+export interface OrnamentStyle { style: string; riwayah: string; lineage: Lineage; ayahMark: Ornament | null; surahHeader: Ornament | null; pageFrame: Ornament | null; marginFrame: Ornament | null }
 /** An ornament of the set, its index, or a style name (the ornament of that kind in that style). */
 export type OrnamentRef = Ornament | number | string | null;
 /**
- * What to dress a page in. `style` names a mushaf and takes its medallion, band and border
- * together; a kind key overrides the style for that kind. `gap` is the air between the text and
- * the border and `bandGap` the air between a band and the border, both in page units.
- * `ayahMarkScale` 0 takes the design's own size. `lineArt` is `true` for every kind or a list of
- * kinds. `colors` repaints parts: `[ornament, part, colour]`.
+ * What to put on a page: up to one ornament of each kind, and labels around its text. A border and labels are part of
+ * the page: its layout holds them inside the padding, and fits, fills and scrolls with them as it does without.
+ *
+ * `style` names a mushaf and takes its medallion, band, border and margin frame together. `ayahMark`, `surahHeader`,
+ * `pageFrame` and `marginFrame` each override it for that kind, and null is none.
+ *
+ * `labels` is what stands around the text: `true` for everything, or a list of `DRESS_LABEL`. They work with a border
+ * and without one, and pages 1 and 2 show none, as in print. A margin mark stands in the `marginFrame`, and without one
+ * in the plain medallion of the lettering. `lettering` is what the labels are drawn in; left out, it is the one printed
+ * with the border. `labelScale` sizes the labels outside a border and the margin frame against the print's (0 is 1).
+ *
+ * `gap` is the air between the text and the border, the same on all four sides (`DEFAULTS.BORDER_GAP`), and `bandGap`
+ * how far a surah band stays inside the text column (0), both in page units. `ayahMarkScale` sizes the medallion
+ * against the printed ring, and 0 takes the design's own size. `pageFrameScale` sizes the border against the printed
+ * proportion. The pattern scales as a whole, so a bigger border has fewer flowers along each side, and nothing is
+ * stretched. 0 is the printed proportion, but no more than a narrow screen has room for.
+ *
+ * `lineArt` draws kinds as their pen lines alone, in the page's ink: `true` for every kind, or a list of kinds. `dark`
+ * says the page is dark: every colour of a design keeps its hue, its pen lines turn light and its pale tints dark.
+ * `colors` repaints parts, `[ornament, part, colour]`, and each colour is used as it is. A lettering has two parts: 0
+ * is the labels, and 1 the plain medallion of a margin mark.
  */
 export interface DressSpec {
   style?: string | null;
-  ayahMark?: OrnamentRef; surahHeader?: OrnamentRef; pageFrame?: OrnamentRef;
-  gap?: number; bandGap?: number; ayahMarkScale?: number; pageFrameScale?: number;
-  lineArt?: boolean | OrnamentKind[];
+  ayahMark?: OrnamentRef; surahHeader?: OrnamentRef; pageFrame?: OrnamentRef; marginFrame?: OrnamentRef;
+  labels?: boolean | DressLabel[]; lettering?: OrnamentRef;
+  gap?: number; bandGap?: number; ayahMarkScale?: number; pageFrameScale?: number; labelScale?: number;
+  lineArt?: boolean | OrnamentKind[]; dark?: boolean;
   colors?: [Ornament | number, number, Color][];
 }
-/** The engine's readout of a dressed page. `viewBox` is [x, y, w, h] in page units; `overflow` is
- * [left, top, right, bottom] in layout px, how far the border reaches past the content. */
+/** The engine's readout of a dressed page: the index of each ornament it wears, and how many of each it shows.
+ * `frameRepeats` is the flowers of the border, all four sides together. `viewBox` is [x, y, w, h] in page units, the
+ * page with its border and labels. */
 export interface DressInfo {
-  ayahMark: number | null; surahHeader: number | null; pageFrame: number | null;
-  ayahMarks: number; surahHeaders: number; frameRepeats: number; frameStretched: boolean;
-  draws: number; revision: number; viewBox: [number, number, number, number]; overflow: [number, number, number, number];
+  ayahMark: number | null; surahHeader: number | null; pageFrame: number | null; marginFrame: number | null; lettering: number | null;
+  ayahMarks: number; surahHeaders: number; frameRepeats: number; labels: number;
+  draws: number; revision: number; viewBox: [number, number, number, number];
+}
+/** What a mark in the margin says. */
+export type MarginMark = 'rubu_al_hizb' | 'nisf_al_hizb' | 'thalathat_arba_al_hizb' | 'hizb' | 'juz' | 'sajdah' | 'saktah';
+/**
+ * One label around the text, in view dp, as `wordBoundsView` gives a word: the pan and the zoom are in it. `number` is
+ * the surah, juz, hizb or page it names, or for a margin mark what it says. `x0`…`y1` is the free place the label stands
+ * in and `side` the side of it the label is set at, for an app that writes the label in a font of its own. The labels
+ * on one side of the running head share a place, and a margin mark has the place inside its frame, or its plain
+ * medallion. `ink` is the box of the words. `isDrawn` is false and `ink` null when the set has no drawing for the label.
+ * `baseline` is the label's baseline, or for a margin mark the middle of the line it is level with.
+ */
+export interface PageLabel {
+  label: 'surah_name' | 'surah_number' | 'juz' | 'hizb' | 'page_number' | 'margin_mark'; number: number | MarginMark;
+  side: 'left' | 'center' | 'right'; isDrawn: boolean; x0: number; y0: number; x1: number; y1: number;
+  ink: { x0: number; y0: number; x1: number; y1: number } | null; baseline: number;
 }
 /** The `dress` prop: a spec plus the ornament set it names. */
 export interface Dress extends DressSpec { ornaments: QvpOrnaments | number }
@@ -316,8 +352,9 @@ export interface QvpPageViewProps extends ViewProps {
   highlights?: Highlight[];
   mask?: Mask | null;
   reveal?: Reveal | null;
-  /** Another mushaf's ornaments, painted behind the ink. Native compares the spec by value: an equal
-   * spec is a no-op and a changed one dresses the page again. `null` undresses it. It is applied again to every page the view loads. */
+  /** Another mushaf's ornaments and the labels around the text, painted behind the ink. Native compares the spec by
+   * value: an equal spec is a no-op and a changed one dresses the page again. `null` undresses it. It is applied again to
+   * every page the view loads. The reader's pan and zoom stay, unless the new dress moves the text. */
   dress?: Dress | null;
   onWordTap?: (e: { word: Word; hit: Hit }) => void;
   onDecorationTap?: (e: { decoration: Deco; hit: Hit }) => void;
@@ -519,6 +556,8 @@ const SNAKE = (camel: string) => camel.replace(/([A-Z])/g, '_$1').toUpperCase();
 export const DEFAULTS: Readonly<Record<string, number>> & {
   /** The size a scanned medallion takes when `ayahMarkScale` is 0, in rings. */
   readonly AYAH_MARK_SCALE_SCAN: number;
+  /** The air between the text and a border when `gap` is left out, page units. */
+  readonly BORDER_GAP: number;
   /** How far a reflowed row much shorter than its neighbours opens towards them. */
   readonly REFLOW_RELAX: number;
   /** How far a reflowed row's gaps may open, in word gaps. */
@@ -528,6 +567,7 @@ export const DEFAULTS: Readonly<Record<string, number>> & {
 } = Object.freeze({
   ...Object.fromEntries(Object.entries(NAMES.defaults ?? {}).map(([k, v]) => [SNAKE(k), v])),
   AYAH_MARK_SCALE_SCAN: nativeDefault('ayahMarkScaleScan'),
+  BORDER_GAP: nativeDefault('borderGap'),
   REFLOW_RELAX: nativeDefault('reflowRelax'),
   REFLOW_MAX_STRETCH: nativeDefault('reflowMaxStretch'),
   SELECTION_PAD_X: nativeDefault('selectionPadX'),
@@ -606,18 +646,16 @@ export const Qvp = {
   revealStepOf: (tag: number, i: number): Promise<number> => M.revealStepOf(tag, i),
   cropBounds: (tag: number, target: Target, opts?: CropOptions): Promise<CropBox | null> => M.cropBounds(tag, target, opts ?? null),
   cropSvg: (tag: number, target: Target, opts?: CropOptions): Promise<string | null> => M.cropSvg(tag, target, opts ? { ...opts, background: css(opts.background) } : null),
-  /** Dress the page in a set's ornaments; the readout, or null when the engine refused the spec. Replaces any previous dress. */
+  /** Put a set's ornaments on the page and labels around its text; the readout, or null when the engine refused the spec. Replaces any previous dress. */
   dress: (tag: number, set: QvpOrnaments | number, spec: DressSpec = {}): Promise<DressInfo | null> => M.dress(tag, ornamentsId(set), dressSpec(spec)),
-  /** Take the ornaments off: the printed rings and bands come back. */
+  /** Take the ornaments and the labels off: the printed rings and bands come back. */
   undress: (tag: number): Promise<void> => M.undress(tag),
-  /** Clamp a view (scale and offsets in dp) over the content plus the dress overflow, as the engine does. An undressed page gets the plain clamp. */
-  dressClamp: (tag: number, view: ViewState, viewportW: number, viewportH: number): Promise<ViewState> => M.dressClamp(tag, view.scale, view.offsetX, view.offsetY, viewportW, viewportH),
-  /** For a host that scrolls the page itself: the view (offsets in dp) that shows the dressed box at `scale`, centred across `viewportW` dp (at x = 0 when wider) with its top at 0, and the box's `width` and `height` in dp, the size to give the page. */
-  dressView: (tag: number, scale: number, viewportW: number): Promise<{ view: ViewState; width: number; height: number }> => M.dressView(tag, scale, viewportW),
   /** The readout, or null when the page is not dressed. */
   dressInfo: (tag: number): Promise<DressInfo | null> => M.dressInfo(tag),
-  /** Counts up on every rebuild of the ornament layer: a new dress, and every layout. 0 when undressed. */
+  /** Counts up when what the ornament layer shows changes: a new dress, a layout that differs from the one before it, a new page ink. 0 when undressed. */
   dressRevision: (tag: number): Promise<number> => M.dressRevision(tag),
+  /** The labels around the text, from the top down. Empty when the page shows none. */
+  dressLabels: (tag: number): Promise<PageLabel[]> => M.dressLabels(tag),
 
   // letters: the optional letter layer (NNN.qvl)
   /** Attach the page's letter layer from a URI (the same schemes as `pageUri`). True when the engine took it; false
@@ -740,7 +778,8 @@ export class QvpAtlas {
 }
 
 /**
- * An ornament set (ornaments.qvo): the medallions, bands and borders of other mushafs and fonts.
+ * An ornament set (ornaments.qvo): the medallions, bands, borders and margin frames of other mushafs and fonts, and the
+ * letterings of the labels.
  * None of these outlines is part of a page, and each one carries its own licence.
  * `const set = await QvpOrnaments.load('asset://pages/ornaments.qvo')`.
  */
@@ -764,14 +803,14 @@ export class QvpOrnaments {
   }
   /** The ornaments of one kind. */
   ofKind(kind: OrnamentKind): Ornament[] { return this.list.filter(o => o && o.kind === kind); }
-  /** Every style in the set with the ornament it has of each kind or null, in the set's order. */
+  /** Every style in the set with the ornament it has of each kind or null, in the set's order. A lettering is not part of a style: `ofKind('lettering')` lists them. */
   styles(): OrnamentStyle[] {
     const out: OrnamentStyle[] = [];
-    const key = { ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame' } as const;
+    const key = { ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame', margin_frame: 'marginFrame' } as const;
     for (const o of this.list) {
-      if (!o) continue;
+      if (!o || o.kind === 'lettering') continue;
       let s = out.find(x => x.style === o.style);
-      if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null }; out.push(s); }
+      if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null }; out.push(s); }
       s[key[o.kind]] = o;
     }
     return out;
@@ -826,8 +865,13 @@ function dressSpec(spec: DressSpec): object {
     ayahMark: ref(spec.ayahMark === undefined ? spec.style : spec.ayahMark),
     surahHeader: ref(spec.surahHeader === undefined ? spec.style : spec.surahHeader),
     pageFrame: ref(spec.pageFrame === undefined ? spec.style : spec.pageFrame),
-    gap: spec.gap, bandGap: spec.bandGap, ayahMarkScale: spec.ayahMarkScale, pageFrameScale: spec.pageFrameScale,
-    lineArt: spec.lineArt === true ? ['ayah_mark', 'surah_header', 'page_frame'] : Array.isArray(spec.lineArt) ? spec.lineArt : [],
+    marginFrame: ref(spec.marginFrame === undefined ? spec.style : spec.marginFrame),
+    // a lettering is not part of a style: left out, the engine takes the one printed with the border
+    lettering: ref(spec.lettering),
+    labels: spec.labels === true ? [...DRESS_LABEL] : Array.isArray(spec.labels) ? spec.labels : [],
+    gap: spec.gap, bandGap: spec.bandGap, ayahMarkScale: spec.ayahMarkScale, pageFrameScale: spec.pageFrameScale, labelScale: spec.labelScale,
+    lineArt: spec.lineArt === true ? ORNAMENT_KIND.filter(k => k !== 'lettering') : Array.isArray(spec.lineArt) ? spec.lineArt : [],
+    dark: spec.dark === true,
     // A colour that does not parse is skipped, not sent as a transparent repaint.
     colors: (spec.colors ?? []).flatMap(([o, part, colour]) => {
       const c = css(colour);
@@ -837,7 +881,7 @@ function dressSpec(spec: DressSpec): object {
 }
 
 type Tail<F> = F extends (tag: number, ...rest: infer R) => infer Ret ? (...rest: R) => Ret : never;
-const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordForm', 'hasForm', 'attachWords', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressClamp', 'dressView', 'dressInfo', 'dressRevision', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
+const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordForm', 'hasForm', 'attachWords', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
 type PageMethod = (typeof pageMethods)[number];
 /** The page-bound part of `Qvp`, with the tag already bound. */
 export type PageApi = { [K in PageMethod]: Tail<(typeof Qvp)[K]> };

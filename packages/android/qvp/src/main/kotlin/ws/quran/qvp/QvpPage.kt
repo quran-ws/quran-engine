@@ -95,6 +95,9 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     internal var clockRevision = 0; private set
     private var clockMoving = false
     private fun touch() { revision++ }
+    /** Tells this page from every other one in the key of a cached bitmap: two pages of one number
+     * count their dress and draw revisions apart. */
+    internal val serial = serials.incrementAndGet()
     /** True once a letter layer is attached: the view then reads the draw revision each time it
      * reads the colours. The engine keeps the layer from then on. */
     internal var letterLayer = false; private set
@@ -111,54 +114,47 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
         lineSpacing = QvpNative.pageLineSpacing(h)
     }
 
-    // ── dress: another mushaf's ornaments ──
+    // ── dress: another mushaf's ornaments, and the labels around the text ──
     /**
-     * Put other ornaments on the page: up to one per kind, from [set]. The engine places each one
-     * from a measurement and hides only the printed ring and the native band. Returns the readout,
-     * or null when the engine refused the spec (an index out of range, an ornament of another kind,
-     * or nothing to dress). Replaces any previous dress.
+     * Put other ornaments on the page, up to one per kind, and labels around its text, from [set].
+     * The engine places each ornament from a measurement and hides only the printed ring and the
+     * native band. A border and labels are part of the page: the engine lays it out again with them
+     * inside its padding, and [currentLayout] is the new layout. Returns the readout, or null when
+     * the engine refused the spec (an index out of range, an ornament of another kind, a band with
+     * no slot, a border with no pieces, or nothing asked for). Replaces any previous dress.
      */
     fun dress(set: QvpOrnaments, spec: QvpDressSpec = QvpDressSpec()): QvpDressInfo? {
-        // Resolve every style name before the spec goes to the engine.
-        val ayahMark = spec.indexOf(set, QvpOrnamentKind.AYAH_MARK)
-        val surahHeader = spec.indexOf(set, QvpOrnamentKind.SURAH_HEADER)
-        val pageFrame = spec.indexOf(set, QvpOrnamentKind.PAGE_FRAME)
-        dressDraws = null
-        val ok = QvpNative.dress(h, set.handle, ayahMark, surahHeader, pageFrame, spec.gap, spec.bandGap,
-                                 spec.ayahMarkScale, spec.pageFrameScale, spec.lineArtBits(), spec.colorTriples())
-        // the dress refits the page, so the layout the wrapper holds is stale now
+        val ok = QvpNative.dress(h, set.handle, spec.choices(set), spec.sizes(), spec.colorTriples())
+        wornPaths = if (ok) set.paths else null; dressDraws = null
         readLayout()
         touch()
         return if (ok) dressInfo() else null
     }
-    /** Take the ornaments off: the printed rings and bands come back. */
-    fun undress() { QvpNative.undress(h); dressDraws = null; readLayout(); touch() }
-    /** The view clamp over the content plus the dress overflow: a drag reaches the border, never past it.
-     * An undressed page gets the plain clamp. */
-    fun dressClamp(view: QvpView, viewportW: Float, viewportH: Float): QvpView =
-        QvpView.of(QvpNative.dressClamp(h, view.floats(), viewportW, viewportH))
-    /** For a host that scrolls the page itself: the view that shows the dressed box at [scale],
-     * centred across [viewportW] (at x = 0 when wider) with its top at 0, and the box's size at that
-     * scale, which is the size to give the canvas. An undressed page gets its content centred at the
-     * top and the content's size. */
-    fun dressView(scale: Float, viewportW: Float): QvpDressView =
-        QvpNative.dressView(h, scale, viewportW).let { QvpDressView(QvpView.of(it), it[3], it[4]) }
+    /** Take the ornaments and the labels off: the printed rings and bands come back, and the page is
+     * laid out again without them. */
+    fun undress() { QvpNative.undress(h); wornPaths = null; dressDraws = null; readLayout(); touch() }
     /** The readout, or null when the page is not dressed. */
     fun dressInfo(): QvpDressInfo? = QvpNative.dressInfo(h)?.let { QvpDressInfo.of(it) }
-    /** Counts up whenever the ornament layer is rebuilt: a new dress, or a layout that moved the
-     * page under the border. 0 when undressed. Key a raster of the layer on it. */
+    /** [QvpDressInfo.revision], or 0 when undressed. Key a raster of the ornament layer on the page
+     * and on this: each page counts its own. */
     fun dressRevision(): Int = dressInfo()?.revision ?: 0
-    /**
-     * The ornament display list, in page units, in drawing order. Paint it behind the page ink. Built
-     * once per [dressRevision]; empty when the page is not dressed.
-     */
-    fun dressGeometry(): List<QvpOrnamentDraw> {
-        val info = dressInfo() ?: return emptyList<QvpOrnamentDraw>().also { dressDraws = null }
-        dressDraws?.let { if (dressDrawsRevision == info.revision) return it }
-        val out = ornamentDraws(QvpNative.dressGeomOps(h), QvpNative.dressGeomPts(h), QvpNative.dressGeomTable(h))
-        dressDraws = out; dressDrawsRevision = info.revision
+    /** The ornament display list, in drawing order. Paint it behind the page ink. Read once per
+     * [dressRevision]; empty when the page is not dressed. */
+    fun dressDrawList(): List<QvpOrnamentDraw> {
+        val paths = wornPaths ?: return emptyList()
+        val rev = dressRevision()
+        dressDraws?.let { if (dressDrawsRevision == rev) return it }
+        val out = ornamentDraws(QvpNative.dressDraws(h), QvpNative.dressStops(h)) { number, evenOdd ->
+            paths.path(number, evenOdd, { QvpNative.dressOutlineOps(h, it) }, { QvpNative.dressOutlinePts(h, it) })
+        }
+        dressDraws = out; dressDrawsRevision = rev
         return out
     }
+    /** The labels around the text, from the top down. Empty when the page shows none. */
+    fun dressLabels(): List<QvpPageLabel> = QvpNative.dressLabels(h).let { v -> List(v.size / 13) { QvpPageLabel.of(v, it) } }
+    /** The paths of the set the page wears. The page holds them itself: closing the set takes no
+     * dress off. */
+    private var wornPaths: OrnamentPaths? = null
     private var dressDraws: List<QvpOrnamentDraw>? = null
     private var dressDrawsRevision = 0
 
@@ -192,18 +188,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
         val all = buildPaths()
         val kept = all[i]
         if (kept !== LAZY) return kept
-        val p = Path()
-        var o = table[i * 8]; val oe = o + table[i * 8 + 1]; var k = table[i * 8 + 2]
-        while (o < oe) {
-            when (ops[o].toInt()) {
-                0 -> { p.moveTo(pts[k], pts[k + 1]); k += 2 }
-                1 -> { p.lineTo(pts[k], pts[k + 1]); k += 2 }
-                2 -> { p.quadTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); k += 4 }
-                3 -> { p.cubicTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]); k += 6 }
-                4 -> p.close()
-            }
-            o++
-        }
+        val p = buildPath(ops, table[i * 8], pts, table[i * 8 + 2], table[i * 8 + 1])
         p.fillType = if (pathEvenOdd(i)) Path.FillType.EVEN_ODD else Path.FillType.WINDING
         all[i] = p
         return p
@@ -212,6 +197,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     private var lazyPaths: Array<Path>? = null
     private companion object {
         val LAZY = Path()
+        val serials = java.util.concurrent.atomic.AtomicInteger()
         /** QVP_NONE as the bridge passes it. */
         const val NONE = -1
     }
@@ -351,8 +337,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun layoutWastedFraction(spec: QvpLayoutSpec): Float = QvpNative.layoutWastedFraction(h, spec.floats())
     /** The page's height laid out for [spec] at the printed pitch, in viewport px: `contentH` before
      * fill-height adds any leading, padding included. What a host asks before it sizes the canvas.
-     * On a page dressed in a border it is the whole page, border included: the dressed box fitted
-     * to the viewport width, as `dressView` at scale 0 fits it. */
+     * On a page dressed in a border or with labels it is the height that holds them too. */
     fun layoutPrintedHeight(spec: QvpLayoutSpec): Float = QvpNative.layoutPrintedHeight(h, spec.floats())
     /** Read back the layout the page already has, without computing one: what to call after the
      * engine laid the page out itself, as the zoom control does. */

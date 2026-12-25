@@ -1,5 +1,5 @@
 // Plain data types of the Dart API: the structs the engine reads back, and the specs it takes.
-import 'dart:ui' show Color, Path, Rect;
+import 'dart:ui' show Color, Gradient, Offset, Path, Rect, Shader;
 
 import 'package:flutter/foundation.dart';
 
@@ -132,6 +132,7 @@ abstract final class QvpDefaults {
   /// units. The others are ratios. [gapBias] is the share of a gap the hit test gives the
   /// word before it. [aspectSlack] bounds how wide a view's content gets.
   /// [ayahMarkScaleScan] is a scanned medallion's size in a dress, against the printed ring.
+  /// [borderGap] is the free space between the text and the border, in page units.
   static const double highlightPadX = 1.2,
       highlightPadY = 0,
       highlightSeam = 0.25,
@@ -142,7 +143,8 @@ abstract final class QvpDefaults {
       maskPad = 0.6,
       maskRadius = 0.8,
       cropPad = 2,
-      ayahMarkScaleScan = 1.5;
+      ayahMarkScaleScan = 1.5,
+      borderGap = 12;
 
   /// The lines of a mushaf page's grid, and how many steps a reveal lights at once.
   static const int gridLines = 15, revealLit = 1;
@@ -1276,7 +1278,8 @@ final class QvpLayoutSpec {
   /// Printed side margins to cut, in page units (0 = keep the print's margins).
   final double cropLeft, cropRight;
 
-  /// The content is never wider than `viewportH · pageW / pageH · maxAspectSlack` (0 = no bound).
+  /// The page inside the padding is never wider than its height there times
+  /// `pageW / pageH · maxAspectSlack` (0 = no bound).
   final double maxAspectSlack;
 
   /// How big a banner — a surah name, a basmalah — may get as the reader zooms in, as a
@@ -1407,7 +1410,8 @@ final class QvpLayout {
   });
 
   /// [scale], [offsetX] and [offsetY] map page units to viewport px, as the class block says.
-  /// [contentW] and [contentH] are the laid-out content in viewport px, padding included.
+  /// [contentW] and [contentH] are the laid-out content in viewport px, padding included. On a
+  /// dressed page the content holds the border and the labels too.
   /// [lineSpacing] is the spacing the layout produced, in page units.
   final double scale, offsetX, offsetY, contentW, contentH, lineSpacing;
 
@@ -1419,13 +1423,11 @@ final class QvpLayout {
   final int rows;
 
   /// The view transform for the content: draw at `fitX + fitScale*viewX`,
-  /// `fitY + fitScale*viewY`, and put the host's pan and zoom on top. The fit shows a
-  /// box: the content, plus the dress overflow on each side when the page is dressed
-  /// ([QvpDressInfo.overflow]). On a printed page [fitScale] shrinks the box to fit both
-  /// the viewport width and height (never above 1), and the box is centred. On a reflowed
-  /// page [fitScale] is 1 and the host scrolls: the box is centred across the viewport,
-  /// and its top is at the top of the viewport. [fitX] and [fitY] place the content's own
-  /// origin, so the overflow sits to their left and above them.
+  /// `fitY + fitScale*viewY`, and put the host's pan and zoom on top. On a printed page
+  /// [fitScale] shrinks the content to fit both the viewport width and height (never above
+  /// 1), and the content is centred. On a reflowed page [fitScale] is 1 and the host
+  /// scrolls: the content is centred across the viewport, and its top is at the top of the
+  /// viewport.
   final double fitScale, fitX, fitY;
 
   /// Per-line vertical shift in page units (index = line record index).
@@ -1758,9 +1760,9 @@ final class QvpAtlasRubuAlHizb {
 /// One entry of [QvpPage.styledPaths].
 typedef QvpStyledPath = ({int path, int color});
 
-// ───────────── dress: another mushaf's ornaments ─────────────
+// ───────────── dress: another mushaf's ornaments, and the labels round the page ─────────────
 
-/// What an ornament replaces. The order is `QVP_ORNAMENT_*`.
+/// What an ornament is for. The order is `QVP_ORNAMENT_*`.
 enum QvpOrnamentKind {
   /// The medallion that closes an ayah.
   ayahMark,
@@ -1770,6 +1772,12 @@ enum QvpOrnamentKind {
 
   /// The border around the page.
   pageFrame,
+
+  /// The ornament around the words of a margin mark.
+  marginFrame,
+
+  /// The drawn surah names, juz names, page numbers and margin marks that the labels use.
+  lettering,
 }
 
 /// Where an ornament's artwork came from. The order is `QVP_LINEAGE_*`.
@@ -1779,6 +1787,9 @@ enum QvpLineage {
 
   /// A font.
   font,
+
+  /// The outlines of the print's own files.
+  vector,
 }
 
 /// What an ornament may be redistributed under. Read it before you publish a page wearing it.
@@ -1841,7 +1852,7 @@ final class QvpOrnament {
     required this.lineage,
     required this.style,
     required this.riwayah,
-    required this.hasSlices,
+    required this.hasPlaques,
     required this.licence,
     required this.parts,
   });
@@ -1849,7 +1860,7 @@ final class QvpOrnament {
   /// Its index in the set, which is what [QvpDressInfo] reports.
   final int index;
 
-  /// What the ornament replaces on a page.
+  /// What the ornament is for.
   final QvpOrnamentKind kind;
 
   /// Where its artwork came from.
@@ -1861,9 +1872,9 @@ final class QvpOrnament {
   /// The riwayah the mushaf prints; empty for a font.
   final String riwayah;
 
-  /// True when a border can be tiled along the edges. Without slices it keeps its printed
-  /// proportions.
-  final bool hasSlices;
+  /// True when a border has plaques of its own for the surah's name, the juz and the page
+  /// number.
+  final bool hasPlaques;
 
   /// What the ornament may be redistributed under.
   final QvpOrnamentLicence licence;
@@ -1872,7 +1883,8 @@ final class QvpOrnament {
   final List<QvpOrnamentPart> parts;
 }
 
-/// A style of a [QvpOrnaments] set, with the ornament it has of each kind or null.
+/// A style of a [QvpOrnaments] set, with the ornament it has of each kind or null. A lettering
+/// is no part of a style: [QvpOrnaments.ofKind] lists the letterings.
 @immutable
 final class QvpOrnamentStyle {
   /// [QvpOrnaments.styles] builds these from the set.
@@ -1883,6 +1895,7 @@ final class QvpOrnamentStyle {
     this.ayahMark,
     this.surahHeader,
     this.pageFrame,
+    this.marginFrame,
   });
 
   /// The style's name, and the riwayah its mushaf prints (empty for a font).
@@ -1891,97 +1904,165 @@ final class QvpOrnamentStyle {
   /// Where its artwork came from.
   final QvpLineage lineage;
 
-  /// The style's medallion, band and border; null for each kind it lacks.
-  final QvpOrnament? ayahMark, surahHeader, pageFrame;
+  /// The style's medallion, band, border and margin frame; null for each kind it lacks.
+  final QvpOrnament? ayahMark, surahHeader, pageFrame, marginFrame;
 
   /// The ornament of [kind], or null.
   QvpOrnament? of(QvpOrnamentKind kind) => switch (kind) {
     QvpOrnamentKind.ayahMark => ayahMark,
     QvpOrnamentKind.surahHeader => surahHeader,
     QvpOrnamentKind.pageFrame => pageFrame,
+    QvpOrnamentKind.marginFrame => marginFrame,
+    QvpOrnamentKind.lettering => null,
   };
 
-  /// True when the style has all three kinds, so it can dress a page on its own.
+  /// True when the style has all four kinds.
   bool get isComplete =>
-      ayahMark != null && surahHeader != null && pageFrame != null;
+      ayahMark != null &&
+      surahHeader != null &&
+      pageFrame != null &&
+      marginFrame != null;
+}
+
+/// One label a dressed page can carry. Each is asked for on its own. The order is
+/// `QVP_LABELS_*`.
+enum QvpDressLabel {
+  /// The name of each surah on the page, in the running head.
+  surahName,
+
+  /// The number of each surah on the page, in the running head.
+  surahNumber,
+
+  /// The juz, or the hizb for a mushaf that prints it there, in the running head.
+  juz,
+
+  /// The page's number, under the text.
+  pageNumber,
+
+  /// The marks in the margin: the quarters of a hizb, a new juz, a sajdah and a saktah.
+  marginMark,
 }
 
 /// What [QvpPage.dress] puts on the page. [style] names a mushaf and takes its medallion,
-/// band and border together. Each of [ayahMark], [surahHeader] and [pageFrame] is a
-/// [QvpOrnament], its index, or a style name, and overrides [style] for that kind. Lengths are
-/// page units.
+/// band, border and margin frame together. Each of [ayahMark], [surahHeader], [pageFrame] and
+/// [marginFrame] is a [QvpOrnament], its index, or a style name, and overrides [style] for that
+/// kind. [labels] goes round the text with a border or without one. Lengths are page units.
 @immutable
 final class QvpDressSpec {
-  /// The default takes no ornament, so set [style] or one of the kinds. Gaps default to 5 page
-  /// units, the medallion to the design's own size and the border to its own scale.
+  /// The default asks for nothing, so set [style], one of the kinds or [labels]. The sizes
+  /// default to 0, which leaves them to the design and the screen.
   const QvpDressSpec({
     this.style,
     this.ayahMark,
     this.surahHeader,
     this.pageFrame,
-    this.gap = 5,
-    this.bandGap = 5,
+    this.marginFrame,
+    this.lettering,
+    this.labels = const {},
+    this.gap = QvpDefaults.borderGap,
+    this.bandGap = 0,
     this.ayahMarkScale = 0,
-    this.pageFrameScale = 1,
+    this.pageFrameScale = 0,
+    this.labelScale = 0,
     this.lineArt = const {},
+    this.dark = false,
     this.colors = const [],
   });
 
-  /// A mushaf whose three ornaments are taken together.
+  /// A mushaf whose four ornaments are taken together.
   final String? style;
 
   /// A [QvpOrnament], its index or a style name. Null takes [style].
   final Object? ayahMark, surahHeader, pageFrame;
 
-  /// The air between the text and the border.
+  /// The ornament around the words of a margin mark, chosen as the kinds above. It shows with
+  /// [QvpDressLabel.marginMark]. Without one the words stand in the plain medallion of the
+  /// lettering.
+  final Object? marginFrame;
+
+  /// The lettering the labels are drawn in: a [QvpOrnament], its index or a style name. Null
+  /// takes the one of the border's mushaf, or the set's first.
+  final Object? lettering;
+
+  /// The labels to show. `QvpDressLabel.values.toSet()` is all of them.
+  final Set<QvpDressLabel> labels;
+
+  /// The free space between the text and the border.
   final double gap;
 
-  /// The air between a band and the border.
+  /// How far a band stays inside the text's column, on each side.
   final double bandGap;
 
   /// The medallion's size against the printed ring. 0 takes the design's own:
   /// [QvpDefaults.ayahMarkScaleScan] for a scanned mushaf and 1 for a font marker.
   final double ayahMarkScale;
 
-  /// The border's size against the design's own. The pattern scales as a whole, so a bigger
-  /// border fits fewer motifs along each edge. Nothing is stretched.
+  /// The border's size against its printed proportion. 0 is that proportion, made slimmer on
+  /// a phone. The pattern scales as a whole and repeats whole flowers, so nothing is
+  /// stretched.
   final double pageFrameScale;
 
-  /// The kinds drawn as line art, their constant-width strokes alone. Pass
-  /// `QvpOrnamentKind.values.toSet()` for all of them.
+  /// The size of the labels outside a border, and of the margin frame, against the print's.
+  /// 0 is the print's own.
+  final double labelScale;
+
+  /// The kinds drawn as line art, in the page's ink: their constant-width strokes and solid
+  /// shapes alone. A lettering has none.
   final Set<QvpOrnamentKind> lineArt;
 
+  /// True on a dark page: the engine turns the design's paper and ink tones round and keeps
+  /// its hues.
+  final bool dark;
+
   /// Repaints: `(ornament, part, colour)`. The ornament is a [QvpOrnament] or its index, and the
-  /// colour is anything [rgba] takes. A part left out keeps the design's own colour.
+  /// colour is anything [rgba] takes, drawn as given on a dark page too. A part left out keeps
+  /// the design's own colour.
   final List<(Object, int, Object)> colors;
 
-  /// This spec with the given fields changed. [style] stays. For [ayahMark], [surahHeader] and
-  /// [pageFrame], an argument left out keeps the field and null clears it.
+  /// This spec with the given fields changed. [style] stays. For [ayahMark], [surahHeader],
+  /// [pageFrame], [marginFrame] and [lettering], an argument left out keeps the field and null
+  /// clears it.
   QvpDressSpec copyWith({
     Object? ayahMark = _keep,
     Object? surahHeader = _keep,
     Object? pageFrame = _keep,
+    Object? marginFrame = _keep,
+    Object? lettering = _keep,
+    Set<QvpDressLabel>? labels,
     double? gap,
     double? bandGap,
     double? ayahMarkScale,
     double? pageFrameScale,
+    double? labelScale,
     Set<QvpOrnamentKind>? lineArt,
+    bool? dark,
     List<(Object, int, Object)>? colors,
   }) => QvpDressSpec(
     style: style,
     ayahMark: identical(ayahMark, _keep) ? this.ayahMark : ayahMark,
     surahHeader: identical(surahHeader, _keep) ? this.surahHeader : surahHeader,
     pageFrame: identical(pageFrame, _keep) ? this.pageFrame : pageFrame,
+    marginFrame: identical(marginFrame, _keep) ? this.marginFrame : marginFrame,
+    lettering: identical(lettering, _keep) ? this.lettering : lettering,
+    labels: labels ?? this.labels,
     gap: gap ?? this.gap,
     bandGap: bandGap ?? this.bandGap,
     ayahMarkScale: ayahMarkScale ?? this.ayahMarkScale,
     pageFrameScale: pageFrameScale ?? this.pageFrameScale,
+    labelScale: labelScale ?? this.labelScale,
     lineArt: lineArt ?? this.lineArt,
+    dark: dark ?? this.dark,
     colors: colors ?? this.colors,
   );
 
   /// [lineArt] as the engine's `QVP_LINE_ART_*` bits.
-  int get lineArtBits => lineArt.fold(0, (acc, k) => acc | (1 << k.index));
+  int get lineArtBits => lineArt.fold(
+    0,
+    (acc, k) => k == QvpOrnamentKind.lettering ? acc : acc | (1 << k.index),
+  );
+
+  /// [labels] as the engine's `QVP_LABELS_*` bits.
+  int get labelBits => labels.fold(0, (acc, l) => acc | (1 << l.index));
 
   static const Object _keep = Object();
 }
@@ -1994,80 +2075,105 @@ final class QvpDressInfo {
     required this.ayahMark,
     required this.surahHeader,
     required this.pageFrame,
+    required this.marginFrame,
+    required this.lettering,
     required this.ayahMarks,
     required this.surahHeaders,
     required this.frameRepeats,
-    required this.frameStretched,
+    required this.labels,
     required this.draws,
     required this.revision,
     required this.viewBox,
-    required this.overflow,
   });
 
-  /// The ornament index of each kind on the page, or null.
-  final int? ayahMark, surahHeader, pageFrame;
+  /// The ornament index of each kind on the page, or null. [lettering] is the one the labels
+  /// are drawn in, null without labels.
+  final int? ayahMark, surahHeader, pageFrame, marginFrame, lettering;
 
   /// How many medallions and bands were placed.
   final int ayahMarks, surahHeaders;
 
-  /// How many times the border's repeat was tiled. 0 when it is stretched.
+  /// How many repeats of the pattern the border's four sides hold together.
   final int frameRepeats;
 
-  /// True when the border has no slices and is stretched whole.
-  final bool frameStretched;
+  /// How many labels [QvpPage.dressLabels] lists.
+  final int labels;
 
-  /// How many entries [QvpPage.dressGeometry] holds.
+  /// How many entries [QvpPage.dressDrawList] holds.
   final int draws;
 
-  /// Counts up on every rebuild: a new dress, and every layout. Key an ornament raster on it.
+  /// Counts up when what the ornament layer shows can have changed: a new dress, a layout that
+  /// differs from the one before it, or a new page ink. Key an ornament raster on the page and
+  /// on this: each page counts its own.
   final int revision;
 
-  /// `x, y, w, h` in page units. A border grows it.
+  /// `x, y, w, h` in page units: everything the page shows, the border and the labels
+  /// included.
   final List<double> viewBox;
-
-  /// `left, top, right, bottom` in layout px: how far the border reaches past the laid-out
-  /// content. The layout's fit ([QvpLayout.fitScale]) already holds it, so a host that
-  /// draws at the fit shows the whole border.
-  final List<double> overflow;
 }
 
-/// [QvpPage.dressView]: the view for a host that scrolls the page, and the dressed box's size.
+/// One stop of a [QvpOrnamentGradient].
+typedef QvpOrnamentStop = ({double offset, int color});
+
+/// The shade of a draw. A linear one runs from (0, 0) to (1, 0) and a radial one from (0, 0)
+/// out to the unit circle, in the units of the draw's path. It goes on past both ends in the
+/// colour of the end.
 @immutable
-final class QvpDressView {
-  /// The backend fills one from `qvp_dress_view`.
-  const QvpDressView({
-    required this.view,
-    required this.width,
-    required this.height,
-  });
+final class QvpOrnamentGradient {
+  /// The backend fills one from a draw's stops.
+  const QvpOrnamentGradient({required this.radial, required this.stops});
 
-  /// Shows the dressed box with its top at 0, centred across the viewport.
-  final QvpView view;
+  /// True for a radial shade, false for a linear one.
+  final bool radial;
 
-  /// The dressed box at the asked scale, in viewport px: the size to give the canvas.
-  final double width, height;
+  /// The stops in the order of their offsets, 0 to 1. A colour is 0xRRGGBBAA.
+  final List<QvpOrnamentStop> stops;
+
+  /// The gradient as a [Shader] for a canvas in the units of the draw's path.
+  Shader toShader() {
+    // one stop is one colour: `Gradient` takes two or more
+    final two = stops.length == 1 ? [stops[0], stops[0]] : stops;
+    final colors = [for (final s in two) QvpColor.toColor(s.color)];
+    final offsets = stops.length == 1
+        ? const [0.0, 1.0]
+        : [for (final s in two) s.offset];
+    return radial
+        ? Gradient.radial(Offset.zero, 1, colors, offsets)
+        : Gradient.linear(Offset.zero, const Offset(1, 0), colors, offsets);
+  }
 }
 
-/// One entry of the ornament display list, in page units. Paint it behind the page ink.
+/// One entry of the ornament display list, in drawing order. Paint it behind the page ink.
 @immutable
 final class QvpDressDraw {
-  /// The backend fills one from `qvp_dress_geometry`.
+  /// The backend fills one from `qvp_dress_draw_list`.
   const QvpDressDraw({
     required this.path,
+    required this.transform,
     required this.color,
+    required this.gradient,
     required this.kind,
     required this.evenOdd,
     required this.stroke,
     required this.strokeWidth,
+    required this.mitre,
     required this.part,
     required this.placement,
   });
 
-  /// The outline, with the fill rule already set.
+  /// The outline, with the fill rule already set, in units of its own. Every page that wears
+  /// the set shares it.
   final Path path;
 
-  /// 0xRRGGBBAA.
+  /// From the units of [path] to page units: a 4 by 4 matrix in column order, as a canvas
+  /// transform takes it.
+  final Float64List transform;
+
+  /// 0xRRGGBBAA. With a [gradient] it is the shade's middle colour.
   final int color;
+
+  /// The shade to paint with in place of [color], or null.
+  final QvpOrnamentGradient? gradient;
 
   /// The kind of ornament the draw belongs to, so a host can paint or skip one kind.
   final QvpOrnamentKind kind;
@@ -2075,18 +2181,127 @@ final class QvpDressDraw {
   /// True when [path] fills with the even-odd rule. [path] has the rule set already.
   final bool evenOdd;
 
-  /// True to stroke the path with [strokeWidth], round caps and round joins. False to fill it.
+  /// True to stroke the path with [strokeWidth] and round caps. False to fill it.
   final bool stroke;
 
-  /// Page units.
+  /// In the units of [path].
   final double strokeWidth;
+
+  /// True for a stroke with mitred joins, up to 8 times its width. False for round joins.
+  final bool mitre;
 
   /// The part of the ornament's palette it draws.
   final int part;
 
   /// The index into [QvpPage.layoutPlacements] to draw it under, as a page draw. Null for the
-  /// border, which is drawn in layout space.
+  /// border, the labels and their frames, which are drawn in layout space.
   final int? placement;
+}
+
+/// What a label around the text says. The order is `QVP_LABEL_*`.
+enum QvpPageLabelKind {
+  /// The name of a surah.
+  surahName,
+
+  /// The number of a surah.
+  surahNumber,
+
+  /// A juz.
+  juz,
+
+  /// A hizb.
+  hizb,
+
+  /// The page's number.
+  pageNumber,
+
+  /// A mark in the margin: [QvpPageLabel.marginMark] says which.
+  marginMark,
+}
+
+/// The side of its place a label is set at. The order is `QVP_SIDE_*`.
+enum QvpLabelSide {
+  /// At the left edge.
+  left,
+
+  /// In the middle.
+  center,
+
+  /// At the right edge.
+  right,
+}
+
+/// What a mark in the margin says. The order is `QVP_MARGIN_MARK_*`.
+enum QvpMarginMark {
+  /// The first quarter of a hizb.
+  rubuAlHizb,
+
+  /// The half of a hizb.
+  nisfAlHizb,
+
+  /// Three quarters of a hizb.
+  thalathatArbaAlHizb,
+
+  /// The start of a hizb.
+  hizb,
+
+  /// The start of a juz.
+  juz,
+
+  /// A sajdah.
+  sajdah,
+
+  /// A saktah.
+  saktah,
+}
+
+/// One label around the text, in viewport px through the current layout.
+@immutable
+final class QvpPageLabel {
+  /// The backend fills one from `qvp_dress_labels`.
+  const QvpPageLabel({
+    required this.label,
+    required this.number,
+    required this.marginMark,
+    required this.x0,
+    required this.y0,
+    required this.x1,
+    required this.y1,
+    required this.side,
+    required this.isDrawn,
+    required this.inkX0,
+    required this.inkY0,
+    required this.inkX1,
+    required this.inkY1,
+    required this.baseline,
+  });
+
+  /// What the label says.
+  final QvpPageLabelKind label;
+
+  /// The surah, juz, hizb or page it names. For a margin mark it is the index of
+  /// [marginMark].
+  final int number;
+
+  /// What a mark in the margin says; null for every other label.
+  final QvpMarginMark? marginMark;
+
+  /// The free place the label stands in, for a host that writes it in a font of its own. The
+  /// labels on one side of the running head share a place, and a margin mark has the place
+  /// inside its frame, or its plain medallion.
+  final double x0, y0, x1, y1;
+
+  /// The side of its place the label is set at.
+  final QvpLabelSide side;
+
+  /// False when the set has no drawing for the label. Its ink box is then empty.
+  final bool isDrawn;
+
+  /// The box of the label's words.
+  final double inkX0, inkY0, inkX1, inkY1;
+
+  /// The label's baseline, or for a margin mark the middle of the line it is level with.
+  final double baseline;
 }
 
 // ───────────── passage ─────────────
@@ -2350,7 +2565,7 @@ final class QvpPassageLayout {
   final List<QvpDressDraw> ornaments;
 }
 
-/// Decodes QVP curve opcodes into [path]. Shared by page path caching and dress geometry.
+/// Decodes QVP curve opcodes into [path]. Shared by the page's paths and an ornament set's.
 void decodeQvpPath(
   Path path,
   Uint8List ops,

@@ -194,6 +194,25 @@ pub struct Reflowed {
     pub y1: f32,
 }
 
+impl Reflowed {
+    /// Move everything that was laid out down by `dy` page units.
+    pub(crate) fn shift(&mut self, dy: f32) {
+        let places = self.word_place.iter_mut().chain(&mut self.deco_place).chain(&mut self.sajdah_line_place);
+        for p in places.chain(self.repeats.iter_mut().map(|r| &mut r.placement)) {
+            p.dy += dy;
+        }
+        for b in &mut self.row_baseline {
+            *b += dy;
+        }
+        for (top, bottom) in &mut self.row_band {
+            *top += dy;
+            *bottom += dy;
+        }
+        self.y0 += dy;
+        self.y1 += dy;
+    }
+}
+
 /// The shape of the rows a reflow fills: the page's text block and the margins either side of
 /// it, the width and pitch of a row, where the first one starts, and whether the reader asked
 /// for no more leading than the print has.
@@ -553,22 +572,8 @@ impl Page {
         if y0.is_finite() {
             // the print reproduced: the page keeps its own origin, so its top margin survives
             let shift = if printed_lines { top - pitch / 2.0 } else { top - pitch / 2.0 - y0 };
-            for p in out.word_place.iter_mut().chain(out.deco_place.iter_mut()).chain(out.sajdah_line_place.iter_mut())
-            {
-                p.dy += shift;
-            }
-            for r in out.repeats.iter_mut() {
-                r.placement.dy += shift;
-            }
-            for b in out.row_baseline.iter_mut() {
-                *b += shift;
-            }
-            for b in out.row_band.iter_mut() {
-                b.0 += shift;
-                b.1 += shift;
-            }
-            out.y0 = y0 + shift;
-            out.y1 = y1 + shift;
+            (out.y0, out.y1) = (y0, y1);
+            out.shift(shift);
         }
     }
 }

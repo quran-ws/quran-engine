@@ -28,6 +28,7 @@ import 'package:qvp_flutter/qvp_flutter.dart';
 import 'package:qvp_flutter/src/styled_draws.dart';
 
 import 'shared/api_cases.dart';
+import 'shared/dress_cases.dart';
 import 'shared/letter_cases.dart';
 
 /// The repository root: `QVP_REPO` if set, else the nearest ancestor of the working
@@ -48,6 +49,35 @@ String _findRepo() {
 /// The first path that exists, else the last one.
 String _firstExisting(List<String> paths) =>
     paths.firstWhere((p) => File(p).existsSync(), orElse: () => paths.last);
+
+/// What the repaint boundary at [key] shows, in the pixels of the screen, four bytes each.
+Future<Uint8List> pixelsOf(WidgetTester tester, GlobalKey key) async {
+  final box = key.currentContext!.findRenderObject()!;
+  final pixels = await tester.runAsync(() async {
+    final image = await (box as RenderRepaintBoundary).toImage(
+      pixelRatio: tester.view.devicePixelRatio,
+    );
+    final data = await image.toByteData();
+    image.dispose();
+    return data!.buffer.asUint8List();
+  });
+  return pixels!;
+}
+
+/// How many pixels of [a] and [b] differ by more than 48 in a channel. The screen cuts a curve
+/// where an image does not, and the renderer then steps along it in another way, which changes
+/// a few pixels a little. A shift, or a strip that is not drawn, changes many pixels a lot.
+int pixelsApart(Uint8List a, Uint8List b) {
+  var apart = 0;
+  for (var i = 0; i < a.length; i += 4) {
+    for (var c = i; c < i + 4; c++) {
+      if ((a[c] - b[c]).abs() <= 48) continue;
+      apart++;
+      break;
+    }
+  }
+  return apart;
+}
 
 void main() {
   final repo = _findRepo();
@@ -108,10 +138,17 @@ void main() {
           : null,
       layoutScenarios: File('$repo/conformance/scenarios/layout.json')
           .readAsStringSync(),
-      dressScenarios: File('$repo/conformance/scenarios/dress.json')
+    ),
+  );
+
+  final dressOrnaments = File('$repo/conformance/qvo2-dress.hex');
+  dressCases(
+    () => DressFixture(
+      engine: engine,
+      scenario: File('$repo/conformance/scenarios/dress.json')
           .readAsStringSync(),
-      dressOrnaments: File('$repo/conformance/qvo1-dress.hex')
-          .readAsStringSync(),
+      ornaments: dressOrnaments.readAsStringSync(),
+      page042: File(pagePath).readAsBytesSync(),
     ),
   );
 
@@ -331,8 +368,11 @@ void main() {
           fy,
         );
         base = c.view;
-        final drawn = page.dressClamp(
+        final l = page.readLayout()!;
+        final drawn = engine.viewClamp(
           engine.viewPan(c.view, f(fr, 'focalX') - fx, f(fr, 'focalY') - fy),
+          l.contentW,
+          l.contentH,
           spec.viewportW,
           spec.viewportH,
         );
@@ -410,7 +450,7 @@ void main() {
 
   // The band of the page a host keeps drawn: a page that fits, a magnified page
   // drawn a band at a time, pans inside one step and across it, the host's own
-  // limits, and no screen at all; then the same page dressed.
+  // limits, and no screen at all.
   test(
     'ink band scenarios match the engine (conformance/scenarios/ink-band.json)',
     () {
@@ -438,65 +478,26 @@ void main() {
         ),
       );
       close(l.contentH, json['contentH'] as num, 'contentH');
-      void replay(List<dynamic> cases, String tag) {
-        for (final c in cases) {
-          final v = c['view'] as Map<String, dynamic>;
-          final got = p.layoutInkBand(
-            QvpView(
-              scale: (v['scale'] as num).toDouble(),
-              offsetX: (v['offsetX'] as num).toDouble(),
-              offsetY: (v['offsetY'] as num).toDouble(),
-            ),
-            (c['viewportW'] as num).toDouble(),
-            (c['viewportH'] as num).toDouble(),
-            maxHeight: (c['maxHeight'] as num).toDouble(),
-            maxPixels: (c['maxPixels'] as num).toDouble(),
-          );
-          final want = c['band'] as Map<String, dynamic>;
-          close(got.top, want['top'] as num, '$tag ${c['name']} top');
-          close(got.height, want['height'] as num, '$tag ${c['name']} height');
-        }
+      for (final c in cases) {
+        final v = c['view'] as Map<String, dynamic>;
+        final got = p.layoutInkBand(
+          QvpView(
+            scale: (v['scale'] as num).toDouble(),
+            offsetX: (v['offsetX'] as num).toDouble(),
+            offsetY: (v['offsetY'] as num).toDouble(),
+          ),
+          (c['viewportW'] as num).toDouble(),
+          (c['viewportH'] as num).toDouble(),
+          maxHeight: (c['maxHeight'] as num).toDouble(),
+          maxPixels: (c['maxPixels'] as num).toDouble(),
+        );
+        final want = c['band'] as Map<String, dynamic>;
+        final tag = 'ink band ${c['name']}';
+        close(got.top, want['top'] as num, '$tag top');
+        close(got.height, want['height'] as num, '$tag height');
       }
-
-      replay(cases, 'ink band');
       expect(cases.length, 14);
-      // The same page dressed in the synthetic set: the band is that of the dressed box,
-      // which holds the border above and below the content.
-      final dressed = json['dressed'] as Map<String, dynamic>;
-      final hex = File('$repo/conformance/${dressed['ornaments']}')
-          .readAsStringSync()
-          .replaceAll(RegExp(r'\s+'), '');
-      final set = engine.loadOrnaments(
-        Uint8List.fromList([
-          for (var i = 0; i < hex.length; i += 2)
-            int.parse(hex.substring(i, i + 2), radix: 16),
-        ]),
-      );
-      final d = dressed['dress'] as Map<String, dynamic>;
-      int k(String key) => (d[key] as num).toInt();
-      double x(String key) => (d[key] as num).toDouble();
-      final info = p.dress(
-        set,
-        QvpDressSpec(
-          ayahMark: k('ayahMark'),
-          surahHeader: k('surahHeader'),
-          pageFrame: k('pageFrame'),
-          gap: x('gap'),
-          bandGap: x('bandGap'),
-          ayahMarkScale: x('ayahMarkScale'),
-          pageFrameScale: x('pageFrameScale'),
-        ),
-      );
-      expect(info, isNotNull, reason: 'the engine refused the dress');
-      final overflow = dressed['overflow'] as List<dynamic>;
-      for (var i = 0; i < 4; i++) {
-        close(info!.overflow[i], overflow[i] as num, 'overflow[$i]');
-      }
-      final dressedCases = dressed['cases'] as List<dynamic>;
-      replay(dressedCases, 'dressed ink band');
-      expect(dressedCases.length, 17);
       p.dispose();
-      set.dispose();
     },
   );
 
@@ -746,165 +747,6 @@ void main() {
     expect(() => QvpPassage.load([two], 2, 1), throwsStateError);
   });
 
-  // A three-ornament set, one of each kind in the style "test": `ornament_bytes()` in
-  // crates/qvp-ffi/tests/abi.rs, encoded by the engine's own encoder. Each asset is a filled
-  // box (part c1) and a stroked box (part line).
-  Uint8List testOrnaments() => base64Decode(
-    'UVZPMegDAwABBHRlc3QOSGFmcyAnYW4gJ0FzaW0PQ0MtQlktTkMtU0EtNC4wC3Byb3Zpc2lvbmFsAAZhIHRlc3QCAmMx/5tkAAAE'
-    'bGluZf9BNjABAAAAAAAAAAAAAKBCAADIQgEAAKBBAACgQQAAIEIAAHBCAAIAAQAEdGVzdA5IYWZzICdhbiAnQXNpbQ9DQy1CWS1O'
-    'Qy1TQS00LjALcHJvdmlzaW9uYWwABmEgdGVzdAICYzH/m2QAAARsaW5l/0E2MAEAAAAAAAAAAAAASEQAAMhCAQAAyEIAACBBAAAW'
-    'RAAAoEICAgACAAR0ZXN0DkhhZnMgJ2FuICdBc2ltD0NDLUJZLU5DLVNBLTQuMAtwcm92aXNpb25hbAAGYSB0ZXN0AgJjMf+bZAAA'
-    'BGxpbmX/QTYwAQAAAAAAAAAAAACMQgAAyEIBAACgQAAAoEAAAHBCAAC0QgQCAAYAAAAAEwECyAETEwAAACYTAQLIATkTAAAATBMB'
-    'AsgBXxNyAAAAAYDiCQABAMCaDAH/4QkABAAAAAGA4gkAAQDAmgwB/+EJAAQAAAABgNRhAAEAwJoMAf/TYQAEAAAAAYDUYQABAMCa'
-    'DAH/02EABAAAAAHgxQgAAQDAmgwB38UIAAQAAAAB4MUIAAEAwJoMAd/FCAAE',
-  );
-
-  test('dress: ornaments load, find, dress page 604, geometry, undress, a refused spec', () {
-    final set = engine.loadOrnaments(testOrnaments());
-    expect(set.count, 3);
-    expect(set.list.length, 3);
-    final mark = set.list[0];
-    expect(mark.kind, QvpOrnamentKind.ayahMark);
-    expect(mark.lineage, QvpLineage.font);
-    expect(mark.style, 'test');
-    expect(mark.riwayah, "Hafs 'an 'Asim");
-    expect(mark.hasSlices, isFalse);
-    expect(mark.licence.id, 'CC-BY-NC-SA-4.0');
-    expect(mark.licence.status, 'provisional');
-    expect(mark.licence.redistributable, isFalse);
-    expect(mark.licence.attribution, 'a test');
-    expect(mark.parts.length, 2);
-    expect(mark.parts[1].name, 'line');
-    expect(mark.parts[1].color, 0x303641ff);
-    expect(mark.parts[1].stroke, isTrue);
-    expect(set.list[1].lineage, QvpLineage.scan);
-    expect(set.find(QvpOrnamentKind.pageFrame, 'test')?.index, 2);
-    expect(set.find(QvpOrnamentKind.ayahMark, 'nope'), isNull);
-    expect(set.ofKind(QvpOrnamentKind.surahHeader).single.index, 1);
-    final styles = set.styles();
-    expect(styles.length, 1);
-    expect(styles.single.isComplete, isTrue);
-    expect(styles.single.pageFrame?.index, 2);
-
-    final p = engine.loadPage(
-      File('$repo/dist/pages/604.qvp').readAsBytesSync(),
-    );
-    p.layout(
-      const QvpLayoutSpec(
-        viewportW: 690,
-        viewportH: 1100,
-        padTop: 20,
-        padBottom: 20,
-      ),
-    );
-    expect(p.dressInfo(), isNull);
-    expect(p.dressRevision(), 0);
-    expect(p.dressGeometry(), isEmpty);
-
-    // a style takes all three kinds, and the border's fill is repainted red
-    final info = p.dress(
-      set,
-      QvpDressSpec(
-        style: 'test',
-        ayahMarkScale: 1,
-        colors: [(set.list[2], 0, 0xff0000ff)],
-      ),
-    )!;
-    expect(p.dressSpec, isNotNull);
-    expect((info.ayahMark, info.surahHeader, info.pageFrame), (0, 1, 2));
-    expect(info.ayahMarks, greaterThan(0));
-    expect(info.surahHeaders, greaterThan(0));
-    expect(info.frameStretched, isTrue, reason: 'no slices in this set');
-    expect(info.frameRepeats, 0);
-    expect(info.viewBox[0], lessThan(0));
-    expect(info.viewBox[2], greaterThan(p.width));
-    expect(
-      info.overflow.every((v) => v > 0),
-      isTrue,
-      reason: '${info.overflow}',
-    );
-    expect(info.revision, greaterThan(0));
-    expect(p.dressRevision(), info.revision);
-
-    final draws = p.dressGeometry();
-    expect(draws.length, info.draws);
-    expect(
-      draws.length,
-      (info.ayahMarks + info.surahHeaders + 1) * 2,
-      reason: 'one fill and one stroke per placed asset',
-    );
-    expect(
-      identical(p.dressGeometry(), draws),
-      isTrue,
-      reason: 'kept until the revision changes',
-    );
-    final places = p.layoutPlacements();
-    var red = 0;
-    for (final d in draws) {
-      expect(d.path.getBounds().isEmpty, isFalse);
-      if (d.stroke) {
-        expect(d.strokeWidth, greaterThan(0));
-        expect(d.color, 0x303641ff);
-      } else if (d.kind == QvpOrnamentKind.pageFrame) {
-        expect(d.color, 0xff0000ff);
-        red++;
-      }
-      // the border belongs to no placement, and the rest are drawn under one that exists
-      expect(d.placement == null, d.kind == QvpOrnamentKind.pageFrame);
-      if (d.placement != null) expect(d.placement, lessThan(places.length));
-    }
-    expect(red, 1);
-
-    // a layout rebuilds the layer
-    p.layout(
-      const QvpLayoutSpec(
-        viewportW: 690,
-        viewportH: 2000,
-        padTop: 20,
-        padBottom: 20,
-        fillHeight: true,
-      ),
-    );
-    expect(p.dressRevision(), isNot(info.revision));
-    expect(identical(p.dressGeometry(), draws), isFalse);
-
-    // a kind key overrides the style, an index and a style name both work, and line art is a set
-    final mixed = p.dress(
-      set,
-      const QvpDressSpec(
-        style: 'test',
-        ayahMark: 0,
-        surahHeader: 'test',
-        lineArt: {QvpOrnamentKind.ayahMark},
-        pageFrameScale: 1.5,
-      ),
-    );
-    expect(mixed, isNotNull);
-    expect(
-      p
-          .dressGeometry()
-          .where((d) => d.kind == QvpOrnamentKind.ayahMark)
-          .every((d) => d.stroke),
-      isTrue,
-    );
-
-    // refused: an ornament of another kind, or nothing to dress
-    expect(p.dress(set, const QvpDressSpec(ayahMark: 1)), isNull);
-    expect(p.dressInfo(), isNull);
-    expect(p.dress(set, const QvpDressSpec()), isNull);
-    expect(p.dress(set, const QvpDressSpec(style: 'nope')), isNull);
-
-    p.dress(set, const QvpDressSpec(pageFrame: 2));
-    expect(p.dressInfo()?.pageFrame, 2);
-    p.undress();
-    expect(p.dressInfo(), isNull);
-    expect(p.dressSpec, isNull);
-    expect(p.dressRevision(), 0);
-    p.dispose();
-    set.dispose();
-    expect(set.isDisposed, isTrue);
-  });
-
   test('a removed highlight leaves no band once the clock passes its fade', () {
     final p = engine.loadPage(File(pagePath).readAsBytesSync());
     final h = p.highlight(
@@ -925,34 +767,6 @@ void main() {
     p.dispose();
   });
 
-  test(
-    'a colour-only re-dress moves the revision the ornament layer is keyed on',
-    () {
-      final set = engine.loadOrnaments(testOrnaments());
-      final p = engine.loadPage(
-        File('$repo/dist/pages/604.qvp').readAsBytesSync(),
-      );
-      expect(p.dress(set, const QvpDressSpec(style: 'test')), isNotNull);
-      final before = p.dressInfo()!.revision;
-      final colours = p.dressGeometry().map((d) => d.color).toList();
-      expect(colours, isNotEmpty);
-      // A repaint keeps the dressed box, so the page number, the style and the layout all stay
-      // put and only dressInfo().revision moves. That is why the ornament picture is keyed on
-      // the revision: a key built from the style and the ornament indices would replay the old
-      // colours for ever.
-      expect(
-        p.dress(
-          set,
-          QvpDressSpec(style: 'test', colors: [(set.list[2], 0, 0xff0000ff)]),
-        ),
-        isNotNull,
-      );
-      expect(p.dressInfo()!.revision, greaterThan(before));
-      expect(p.dressGeometry().map((d) => d.color).toList(), isNot(colours));
-      p.dispose();
-    },
-  );
-
   test('batch notifies once', () {
     final p = engine.loadPage(File(pagePath).readAsBytesSync());
     var n = 0;
@@ -971,71 +785,401 @@ void main() {
     p.dispose();
   });
 
-  testWidgets('a dressed page paints its ornament layer behind the ink', (
+  // The pixels of a view of page 042 in the plain shapes of the scenarios, on red paper: a
+  // border and labels fit in the view, a drag cannot take them off it, and a repaint keeps the
+  // reader's zoom.
+  testWidgets('a view shows the whole border and refits only when it moved', (
     tester,
   ) async {
-    final set = engine.loadOrnaments(testOrnaments());
-    final p = engine.loadPage(
-      File('$repo/dist/pages/604.qvp').readAsBytesSync(),
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
     );
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
-        child: SizedBox(width: 400, height: 640, child: QvpPageView(page: p)),
+        child: Center(
+          child: SizedBox(width: 400, height: 560, child: QvpPageView(page: p)),
+        ),
       ),
     );
     final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
-    final printed = state.controller.scale;
-    expect(p.dress(set, const QvpDressSpec(style: 'test')), isNotNull);
-    await tester.pump();
-    // a dressed page is bigger than its text, so it is fitted smaller
-    expect(state.controller.scale, lessThan(printed));
-    // the engine owns the fit: the view sits where its layout says
-    final l = p.readLayout()!;
-    expect(state.controller.scale, closeTo(l.fitScale, 1e-6));
-    expect(state.controller.offsetX, closeTo(l.fitX, 1e-3));
-    expect(state.controller.offsetY, closeTo(l.fitY, 1e-3));
-    // a drag far to the right is held by the engine, and an undressed page gets the plain clamp
-    final far = QvpView(scale: l.fitScale, offsetX: 1e5, offsetY: 1e5);
-    final held = p.dressClamp(far, 400, 640);
-    expect(held.offsetX, lessThan(1e5));
-    // a host that scrolls the page: the size is content plus overflow, the border's top at 0
-    final o = p.dressInfo()!.overflow;
-    final shown = p.dressView(1, 400);
-    expect(shown.width, closeTo(l.contentW + o[0] + o[2], 1e-3));
-    expect(shown.height, closeTo(l.contentH + o[1] + o[3], 1e-3));
-    expect(shown.view.offsetY - shown.view.scale * o[1], closeTo(0, 1e-3));
-    expect(state.stats.basePaths, greaterThan(0));
-    // A new colour keeps the dressed box, so the reader's zoom stays.
-    state.controller.set(scale: l.fitScale * 2, offsetX: -40, offsetY: -60);
-    expect(
-      p.dress(
-        set,
-        QvpDressSpec(style: 'test', colors: [(set.list[2], 0, 0xff0000ff)]),
-      ),
-      isNotNull,
+    final ctl = state.controller;
+    final printed = p.currentLayout!;
+    void fitted() {
+      final l = p.currentLayout!;
+      expect(ctl.scale, closeTo(l.fitScale, 1e-6));
+      expect(ctl.offsetX, closeTo(l.fitX, 1e-3));
+      expect(ctl.offsetY, closeTo(l.fitY, 1e-3));
+      expect(l.contentW * ctl.scale, lessThanOrEqualTo(400.001));
+      expect(l.contentH * ctl.scale, lessThanOrEqualTo(560.001));
+    }
+
+    fitted();
+    final border = QvpDressSpec(
+      pageFrame: 2,
+      labels: QvpDressLabel.values.toSet(),
     );
+    expect(p.dress(set, border), isNotNull);
     await tester.pump();
-    expect(state.controller.scale, closeTo(l.fitScale * 2, 1e-6));
-    expect((state.controller.offsetX, state.controller.offsetY), (-40, -60));
-    // A bigger border grows the box, so the page is fitted again.
-    expect(
-      p.dress(
-        set,
-        const QvpDressSpec(style: 'test', pageFrameScale: 2, gap: 20),
-      ),
-      isNotNull,
+    final l = p.currentLayout!;
+    expect(l.scale * l.fitScale, lessThan(printed.scale * printed.fitScale));
+    fitted();
+    // a drag far to the right is held at the page's own edge
+    ctl.set(scale: ctl.scale, offsetX: 1e5, offsetY: 1e5);
+    final held = engine.viewClamp(ctl.view, l.contentW, l.contentH, 400, 560);
+    expect(held.offsetX, closeTo((400 - l.contentW * ctl.scale) / 2, 1e-3));
+
+    // a new colour and a new ink move nothing, so the reader's zoom stays
+    ctl.set(scale: l.fitScale * 2, offsetX: -40, offsetY: -60);
+    final painted = QvpDressSpec(
+      pageFrame: 2,
+      labels: QvpDressLabel.values.toSet(),
+      colors: const [(2, 1, 0xff0000ff)],
     );
+    expect(p.dress(set, painted), isNotNull);
+    p.setDefaultColor('#3b2a14');
     await tester.pump();
-    expect(state.controller.scale, closeTo(p.readLayout()!.fitScale, 1e-6));
+    expect(ctl.scale, closeTo(l.fitScale * 2, 1e-6));
+    expect((ctl.offsetX, ctl.offsetY), (-40, -60));
+
+    // the same spec again with other sizes fits the page again, and so does an undress
+    expect(p.dress(set, const QvpDressSpec(pageFrame: 2, gap: 30)), isNotNull);
+    await tester.pump();
+    fitted();
     p.undress();
     await tester.pump();
-    expect(state.controller.scale, closeTo(printed, 1e-6));
-    expect(p.dressClamp(far, 400, 640).offsetX, lessThan(1e5));
+    fitted();
+    expect(p.currentLayout!.scale, printed.scale);
     await tester.pumpWidget(const SizedBox());
     p.dispose();
     set.dispose();
   });
+
+  // A border holds several times the curves of the ink. Frames in motion draw an image of it,
+  // and a page at rest draws the curves. The two must look the same, also where the view does
+  // not start on a whole pixel of the screen.
+  testWidgets('a dressed page draws its border from an image while it moves', (
+    tester,
+  ) async {
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
+    );
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    final shotKey = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: RepaintBoundary(
+          key: shotKey,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10.1, 7.4, 380, 20),
+            child: QvpPageView(page: p, paperShadow: false),
+          ),
+        ),
+      ),
+    );
+    final labels = QvpDressLabel.values.toSet();
+    expect(p.dress(set, QvpDressSpec(pageFrame: 2, labels: labels)), isNotNull);
+    await tester.pumpAndSettle();
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final ctl = state.controller, rest = ctl.view;
+    final dpr = tester.view.devicePixelRatio;
+    final size = shotKey.currentContext!.size! * dpr;
+    Future<Uint8List> shot() => pixelsOf(tester, shotKey);
+
+    // the largest difference of a channel in the pixels left of the text and above it
+    final text = p.wordBoundsView(0), l = p.currentLayout!;
+    int apart(Uint8List a, Uint8List b) {
+      final right = (10 + rest.offsetX + (l.offsetX - 4) * rest.scale) * dpr;
+      final below = (7 + rest.offsetY + (text.y0 - 4) * rest.scale) * dpr;
+      var most = 0;
+      for (var y = 0; y < size.height; y++) {
+        for (var x = 0; x < (y < below ? size.width : right); x++) {
+          final i = (y * size.width.toInt() + x) * 4;
+          for (var c = 0; c < 4; c++) {
+            most = math.max(most, (a[i + c] - b[i + c]).abs());
+          }
+        }
+      }
+      return most;
+    }
+
+    expect(state.drewOrnamentImage, isFalse);
+    final still = await shot();
+    // a fade: the page stays where it is
+    p.highlight('2:255', const QvpHighlightStyle(mode: 'ink', ms: 300));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(state.animating, isTrue);
+    expect(state.drewOrnamentImage, isTrue);
+    expect(apart(await shot(), still), lessThanOrEqualTo(3));
+    await tester.pumpAndSettle();
+    expect(state.drewOrnamentImage, isFalse, reason: 'the fade is over');
+
+    // one jump draws the curves; a pan draws the image, and the frame after it the curves
+    ctl.set(offsetY: rest.offsetY + 3);
+    await tester.pump();
+    expect(state.drewOrnamentImage, isFalse);
+    for (var i = 0; i < 3; i++) {
+      ctl.set(offsetY: rest.offsetY + 2 - i);
+      await tester.pump();
+      expect(state.drewOrnamentImage, isTrue);
+    }
+    expect(ctl.offsetY, rest.offsetY);
+    expect(apart(await shot(), still), lessThanOrEqualTo(3));
+    await tester.pump();
+    expect(state.drewOrnamentImage, isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // a pinch keeps one image while its size is near
+    final made = state.ornamentImageCount;
+    for (final (k, images) in [
+      (1.05, 0),
+      (1.1, 0),
+      (1.4, 0),
+      (1.6, 1),
+      (2.5, 2),
+    ]) {
+      ctl.set(scale: rest.scale * k, offsetX: -k, offsetY: -k);
+      await tester.pump();
+      expect(state.drewOrnamentImage, k > 1.05, reason: '×$k');
+      expect(state.ornamentImageCount - made, images, reason: '×$k');
+    }
+    // a page taken away in mid motion leaves no frame behind
+    ctl.set(scale: rest.scale, offsetX: 0, offsetY: 1);
+    await tester.pump();
+    expect(state.drewOrnamentImage, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
+    set.dispose();
+  });
+
+  // On a page larger than one image, the image is a window around the screen. It serves a pan
+  // for many frames, or it is not made: each one takes longer than a frame of the curves.
+  testWidgets('a pan of a large page takes few images of its border', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
+    );
+    final labels = QvpDressLabel.values.toSet();
+    for (final (screen, dpr) in [
+      (const Size(393, 852), 3.0),
+      (const Size(1024, 1366), 2.0),
+    ]) {
+      tester.view.devicePixelRatio = dpr;
+      tester.view.physicalSize = screen * dpr;
+      final p = engine.loadPage(File(pagePath).readAsBytesSync());
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: RepaintBoundary(
+            key: key,
+            child: QvpPageView(page: p, paperShadow: false),
+          ),
+        ),
+      );
+      p.dress(set, QvpDressSpec(pageFrame: 2, labels: labels));
+      await tester.pumpAndSettle();
+      final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+      final ctl = state.controller, rest = ctl.view;
+
+      // 40 frames of 20 px each, from the corner of the page at [scale]: how many images they
+      // take, or null when they draw the curves
+      Future<int?> pan(double scale, Offset step) async {
+        ctl.set(scale: scale, offsetX: 0, offsetY: 0);
+        await tester.pumpAndSettle();
+        final made = state.ornamentImageCount;
+        var drawn = 0;
+        for (var i = 1; i <= 40; i++) {
+          ctl.set(offsetX: -step.dx * i, offsetY: -step.dy * i);
+          await tester.pump();
+          if (state.drewOrnamentImage) drawn++;
+        }
+        if (drawn > 0) {
+          expect(drawn, greaterThan(38), reason: '$screen ×$scale');
+          final moving = await pixelsOf(tester, key);
+          await tester.pump();
+          expect(state.drewOrnamentImage, isFalse);
+          final still = await pixelsOf(tester, key);
+          expect(
+            pixelsApart(moving, still),
+            lessThan(20),
+            reason: '$screen ×$scale',
+          );
+        }
+        return drawn == 0 ? null : state.ornamentImageCount - made;
+      }
+
+      final isPhone = screen.width < 600;
+      const down = Offset(0, 20), across = Offset(20, 0);
+      final magnified = rest.scale * 4;
+      expect(await pan(magnified, down), isPhone ? lessThan(6) : isNull);
+      expect(await pan(magnified, across), isPhone ? lessThan(9) : isNull);
+
+      // the reader's own zoom breaks the rows again, so the page is tall and no wider
+      state.zoomToStep(3);
+      ctl.fit();
+      await tester.pumpAndSettle();
+      final l = p.currentLayout!;
+      expect(l.contentH * ctl.scale, greaterThan(screen.height + 20 * 40));
+      expect(await pan(ctl.scale, down), lessThan(6), reason: '$screen');
+
+      await tester.pumpWidget(const SizedBox());
+      p.dispose();
+    }
+    set.dispose();
+  });
+
+  testWidgets('the image of a border reaches every edge of the screen', (
+    tester,
+  ) async {
+    const dpr = 3.0, scale = 5.0;
+    tester.view.devicePixelRatio = dpr;
+    tester.view.physicalSize = const Size(393, 852) * dpr;
+    addTearDown(tester.view.reset);
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
+    );
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: RepaintBoundary(
+          key: key,
+          child: QvpPageView(page: p, paperShadow: false),
+        ),
+      ),
+    );
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final ctl = state.controller;
+
+    // Pans 1 px in each frame, until a second image is made or for [most] frames. Returns the
+    // number of frames before that.
+    Future<int> pan(Offset from, Offset step, int most) async {
+      // a new dress has no image yet, and the view fits the page again
+      p.dress(set, const QvpDressSpec(pageFrame: 2));
+      await tester.pumpAndSettle();
+      ctl.set(scale: scale, offsetX: from.dx, offsetY: from.dy);
+      await tester.pumpAndSettle();
+      final made = state.ornamentImageCount;
+      for (var i = 1; i <= most; i++) {
+        final at = from + step * i.toDouble();
+        ctl.set(offsetX: at.dx, offsetY: at.dy);
+        await tester.pump();
+        if (state.ornamentImageCount > made + 1) return i - 1;
+      }
+      return most;
+    }
+
+    // along the top of the border, then along its left side, there and back
+    for (final (from, step) in const [
+      (Offset(-500, -60), Offset(-1, 0)),
+      (Offset(-1000, -60), Offset(1, 0)),
+      (Offset(-60, -900), Offset(0, -1)),
+      (Offset(-60, -1800), Offset(0, 1)),
+    ]) {
+      final last = await pan(from, step, 1000);
+      expect(last, inInclusiveRange(20, 999), reason: '$step');
+      // the last frame that the first image serves
+      await pan(from, step, last);
+      expect(state.drewOrnamentImage, isTrue);
+      final moving = await pixelsOf(tester, key);
+      await tester.pump();
+      expect(state.drewOrnamentImage, isFalse);
+      final still = await pixelsOf(tester, key);
+      expect(pixelsApart(moving, still), lessThan(20), reason: '$step');
+    }
+
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
+    set.dispose();
+  });
+
+  testWidgets(
+    'a list that moves a dressed page moves the image of its border',
+    (tester) async {
+      final set = engine.loadOrnaments(
+        fromHex(dressOrnaments.readAsStringSync()),
+      );
+      final pages = [
+        for (var i = 0; i < 2; i++)
+          engine.loadPage(File(pagePath).readAsBytesSync()),
+      ];
+      final turner = PageController();
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: PageView(
+            controller: turner,
+            children: [
+              for (final p in pages)
+                QvpPageView(key: ObjectKey(p), page: p, panZoomEnabled: false),
+            ],
+          ),
+        ),
+      );
+      pages[0].dress(set, const QvpDressSpec(pageFrame: 2));
+      await tester.pumpAndSettle();
+      QvpPageViewState at(int i) =>
+          tester.state<QvpPageViewState>(find.byKey(ObjectKey(pages[i])));
+      expect(at(0).drewOrnamentImage, isFalse);
+      turner.animateToPage(
+        1,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.linear,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(at(0).drewOrnamentImage, isTrue);
+      // the page that comes in is dressed when it shows, as an app dresses it
+      pages[1].dress(set, const QvpDressSpec(pageFrame: 2));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(at(1).drewOrnamentImage, isTrue);
+      await tester.pumpAndSettle();
+      expect(at(1).drewOrnamentImage, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      turner.dispose();
+      for (final p in pages) {
+        p.dispose();
+      }
+      set.dispose();
+    },
+  );
+
+  // What a frame of a dressed page needs is there after prepare, the ink without the printed
+  // rings included: the first frame records nothing.
+  testWidgets('a dressed page that was prepared draws with no recording', (
+    tester,
+  ) async {
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
+    );
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    const view = QvpViewLayout(padTop: 11, padBottom: 13, padSide: 9);
+    p.dress(set, const QvpDressSpec(ayahMark: 0, pageFrame: 2));
+    p.layout(view.toSpec(800, 600));
+    QvpPageView.prepare(p);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: QvpPageView(page: p, layout: view),
+      ),
+    );
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    expect(state.stats.baseMs, 0, reason: 'the ink was recorded again');
+    expect(state.stats.basePaths, greaterThan(500));
+    expect(state.stats.basePaths, lessThan(p.nPaths));
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
+    set.dispose();
+  });
+
   testWidgets('a tap hands over the word, the decoration and the hit', (
     tester,
   ) async {

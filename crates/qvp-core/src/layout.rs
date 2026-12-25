@@ -6,7 +6,12 @@
 //! text width is never a knob at all (the page is always fitted to the viewport width).
 use crate::defaults;
 use crate::reflow::{Placement, ReflowSpec, Reflowed};
+use crate::surround::{Printed, Surround};
 use crate::Page;
+
+/// How much further apart than asked for the rows of a reflowed page may stand to reach the
+/// end of its border, as a share of the space between two rows.
+const MOST_SPREAD: f32 = 0.25;
 
 /// How to place lines vertically. All lengths in *viewport pixels*.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,10 +32,11 @@ pub struct LayoutSpec {
     /// height of its own to fill: it takes the rows a full page gets,
     /// `(viewport_h - pads) / grid_lines` each, centred. Never below the printed
     /// spacing: a page that cannot fit at it reports a `content_h` taller than
-    /// the viewport. A page dressed in a border fills `viewport_h` with the border
-    /// included, as [`Page::dress_view`] at scale 0 shows it. Its `content_h` is then
-    /// the text at the layout's scale, before the border shrinks the page to the
-    /// width, and is not the viewport's height.
+    /// the viewport.
+    ///
+    /// A border and the labels of a dressed page are part of the page, so they fill the box
+    /// with the text. A border is a whole number of repeats: what they leave over stays blank
+    /// around it, in equal shares.
     pub fill_height: bool,
     /// The line grid to lay the page out inside; 0 means the page's own grid
     /// ([`Page::grid`], 15 lines for this mushaf). Pass the page's line count to
@@ -40,12 +46,14 @@ pub struct LayoutSpec {
     /// ink then spans the padded viewport width instead of the full page width. On a
     /// printed layout of a dressed page, a crop that would cut into a medallion is
     /// narrowed to the medallion's edge, so every ornament stays on the laid-out page.
+    /// A page dressed in a border has no printed margins left to cut: the border stands
+    /// [`crate::DressSpec::gap`] from the text, and these two do nothing.
     pub crop_left: f32,
     pub crop_right: f32,
-    /// Upper bound on the content width as a multiple of the page's aspect ratio applied
-    /// to the viewport height: the page is never wider than
-    /// `viewport_h · page_w / page_h · max_aspect_slack`, so a landscape screen does not
-    /// stretch the lines to its full width. 0 turns the bound off.
+    /// Upper bound on the page's width inside the padding, as a multiple of its aspect ratio
+    /// applied to the height there: never wider than
+    /// `(viewport_h - pad_top - pad_bottom) · page_w / page_h · max_aspect_slack`, so a
+    /// landscape screen does not stretch the lines to its full width. 0 turns the bound off.
     pub max_aspect_slack: f32,
     /// Break the words onto other rows instead of drawing the printed lines. The page keeps
     /// its width and grows taller; the host scrolls it. `None` lays the page out as printed.
@@ -114,10 +122,10 @@ pub struct Layout {
     pub content_h: f32,
     /// Content width in viewport px (the padded page width).
     pub content_w: f32,
-    /// The laid-out page box in page units, in the space of a draw with no placement:
-    /// the left edge and top of the page inside the padding, and its width and height as
-    /// laid out. Under reflow a row is the printed width divided by the zoom, so the width
-    /// is not the printed one. A border drawn around the page goes around this box.
+    /// The laid-out text box in page units, in the space of a draw with no placement: its
+    /// left edge and top, and its width and height as laid out. On a bare page it is the page
+    /// inside the padding. Under reflow a row is the printed width divided by the zoom, so the
+    /// width is not the printed one. A border goes around this box, inside the padding.
     pub laid_left: f32,
     pub laid_top: f32,
     pub laid_width: f32,
@@ -128,26 +136,19 @@ pub struct Layout {
     /// `fit_x + fit_scale · vx`, `fit_y + fit_scale · vy`, and applies its own pan and
     /// zoom on top.
     ///
-    /// The fit shows a box: the content, plus the dress overflow on each side when the page
-    /// is dressed. A printed page shows whole: `fit_scale` shrinks the box to fit both the
-    /// viewport width and height (it is never more than 1), and the box is centred. A
-    /// reflowed page is scrolled, not shrunk: `fit_scale` is 1, the box is centred across
-    /// the viewport, and its top is at the top of the viewport.
-    ///
-    /// A dress is included. On a dressed page the box that is fitted is the content plus
-    /// the dress overflow on each side ([`Page::dress_overflow`]), so the border is in view
-    /// too. `fit_x` and `fit_y` still place the content's own origin: the overflow sits
-    /// to the left of `fit_x` and above `fit_y`. On a reflowed page the rows are made
-    /// narrower so that the border fits across the viewport. A dress, a new dress and an
-    /// undress refit the current layout.
+    /// A printed page shows whole: `fit_scale` shrinks the content to fit both the viewport
+    /// width and height (it is never more than 1), and the content is centred. A reflowed
+    /// page is scrolled, not shrunk: `fit_scale` is 1, the content is centred across the
+    /// viewport, and its top is at the top of the viewport. The border and the labels of a
+    /// dressed page are part of the content, so they are in view too.
     pub fit_scale: f32,
     pub fit_x: f32,
     pub fit_y: f32,
     /// The viewport this layout was made for, in px: what the fit is measured against.
     pub viewport_w: f32,
     pub viewport_h: f32,
-    /// The spec this layout was made from. A dress laid on a reflowed page lays it out
-    /// again from this, because the band caps how far a title may grow.
+    /// The spec this layout was made from. A page that is dressed or undressed is laid out
+    /// again from this.
     pub spec: LayoutSpec,
     /// Where each group of paths is placed. Without reflow there is one group per printed
     /// line, holding that line's `line_dy`. With reflow the groups are the page's words and
@@ -161,6 +162,10 @@ pub struct Layout {
     pub omitted_paths: Vec<u32>,
     /// The rows the words were broken onto, when this layout reflowed the page.
     pub reflow: Option<Reflowed>,
+    /// What stands around the text box: the border, and the room for labels.
+    pub(crate) around: Surround,
+    /// The left and right edges of a surah band, in the space of the laid-out text box.
+    pub(crate) column: (f32, f32),
     /// The draw list this layout built last, and the band it was for.
     pub(crate) draw_list: DrawListCache,
 }
@@ -244,17 +249,21 @@ impl Layout {
     pub fn is_reflowed(&self) -> bool {
         self.reflow.is_some()
     }
-}
 
-/// What a printed layout of a spec is measured against — see [`Page::printed_metrics`].
-struct PrintedMetrics {
-    content_w: f32,
-    scale: f32,
-    nominal: f32,
-    avail_h: f32,
-    /// The printed side margins cut, left and right, in page units: the spec's, narrowed
-    /// where a dressed medallion reaches past them ([`Page::dressed_crop`]).
-    crop: (f32, f32),
+    /// Set the fit from the viewport: a printed page shrinks to be seen whole and is never
+    /// enlarged, and a reflowed one keeps scale 1 and starts at the top.
+    fn refit(&mut self) {
+        let (vw, vh) = (self.viewport_w, self.viewport_h);
+        let (w, h) = (self.content_w, self.content_h);
+        if self.reflow.is_some() {
+            // scrolled, never shrunk: a box wider than the screen loses as much on each side
+            (self.fit_scale, self.fit_x, self.fit_y) = (1.0, (vw - w) / 2.0, 0.0);
+        } else {
+            let s = if h > 0.0 && w > 0.0 { (vh / h).min(vw / w).min(1.0) } else { 1.0 };
+            let middle = |viewport: f32, content: f32| ((viewport - content * s) / 2.0).max(0.0);
+            (self.fit_scale, self.fit_x, self.fit_y) = (s, middle(vw, w), middle(vh, h));
+        }
+    }
 }
 
 impl Page {
@@ -267,7 +276,7 @@ impl Page {
     pub fn grid(&self) -> Grid {
         Grid { lines: crate::defaults::GRID_LINES.max(self.data.lines.len() as u32), line_spacing: self.line_spacing }
     }
-    fn grid_lines(&self, spec: &LayoutSpec) -> u32 {
+    pub(crate) fn grid_lines(&self, spec: &LayoutSpec) -> u32 {
         if spec.grid_lines > 0 {
             spec.grid_lines
         } else {
@@ -281,132 +290,52 @@ impl Page {
     /// The `line_spacing` multiplier that makes this page fill the padded viewport of `spec`
     /// when fitted to width; `max` bounds the multiplier (`INFINITY` for none). 1 when the
     /// page already fills it.
+    ///
+    /// It is the spacing [`Page::layout`] gives a page with `fill_height` on, so a host sizes
+    /// what it draws beside a line by the line it gets. On a page dressed in a border the
+    /// border's repeats and the lines fill the viewport together.
     pub fn line_spacing_to_fill(&self, spec: &LayoutSpec, max: f32) -> f32 {
         if self.line_spacing <= 0.0 {
             return 1.0;
         }
         let max_gap = if max.is_finite() && max > 1.0 { (max - 1.0) * self.line_spacing } else { f32::INFINITY };
-        1.0 + self.fill_delta(spec).min(max_gap) / self.line_spacing
-    }
-    /// The leading fill-height adds between consecutive lines for `spec`, in page units: enough
-    /// that the page — or the grid a short page sits on — fills the padded viewport. Never
-    /// negative, because leading only opens up and the printed spacing is the floor.
-    ///
-    /// [`Page::layout`] and [`Page::line_spacing_to_fill`] both read this, so the spacing a host
-    /// is told about is the spacing the page is laid out with. Measured on the CROPPED width and
-    /// the bounded content width, as the layout scales it: a crop draws the page bigger, so less
-    /// paper is left over and it takes less leading to fill it. Derived apart from the layout,
-    /// the answer was several percent high on an ordinary page and a quarter high on one whose
-    /// printed margins are most of its width — and a host sizing its own furniture to a printed
-    /// row drew it that much too big.
-    ///
-    /// A page dressed in a border fills the viewport with the border included: the dressed box,
-    /// fitted to the viewport width as [`Page::dress_view`] at scale 0 fits it, is
-    /// `viewport_h` tall. The border reaches past the text above and below, so it takes less
-    /// leading than the bare page. Without a border the dressed box is the content, and the
-    /// answer is the bare one.
-    fn fill_delta(&self, spec: &LayoutSpec) -> f32 {
-        let m = self.printed_metrics(spec);
-        let short = (self.data.lines.len() as f32) < m.nominal;
-        let bare = if short {
-            (m.avail_h / (m.nominal * m.scale) - self.line_spacing).max(0.0)
-        } else {
-            ((m.avail_h / m.scale - self.height()) / (m.nominal - 1.0)).max(0.0)
-        };
-        if self.dress_frame().is_none() {
-            return bare;
-        }
-        // The dressed height rises with the leading, in straight pieces: the border's reach
-        // above and below is fixed for a frame that tiles and grows with the page for one that
-        // stretches, and a pad can hide part of it. Newton's method lands on the piece that holds
-        // the answer in a step or two; the slope is measured over one page unit.
-        let block = |delta: f32| {
-            if short {
-                m.nominal * (self.line_spacing + delta)
-            } else {
-                self.height() + (m.nominal - 1.0) * delta
-            }
-        };
-        let over = |delta: f32| self.printed_dressed_height(spec, &m, block(delta)) - spec.viewport_h;
-        let mut delta = 0.0f32;
-        for _ in 0..8 {
-            let f = over(delta);
-            if f.abs() < 1e-3 || (delta == 0.0 && f > 0.0) {
-                break;
-            }
-            let slope = over(delta + 1.0) - f;
-            if slope.is_nan() || slope <= f32::EPSILON {
-                break;
-            }
-            delta = (delta - f / slope).max(0.0);
-        }
-        delta
-    }
-
-    /// The height of a printed layout of `spec` whose block of lines is `block_h` page units
-    /// tall, in viewport px: the content and its padding, or on a dressed page the dressed box
-    /// fitted to the viewport width ([`Page::dressed_height`]).
-    fn printed_dressed_height(&self, spec: &LayoutSpec, m: &PrintedMetrics, block_h: f32) -> f32 {
-        let content_h = spec.pad_top + block_h * m.scale + spec.pad_bottom;
-        let laid =
-            (m.crop.0, spec.pad_top / m.scale, (m.content_w - spec.pad_left - spec.pad_right) / m.scale, block_h);
-        let ox = spec.pad_left - m.crop.0 * m.scale;
-        self.dressed_height(laid, m.scale, ox, m.content_w, content_h, spec.viewport_w)
+        let filled = self.printed(&LayoutSpec { fill_height: true, ..*spec });
+        1.0 + filled.delta.min(max_gap) / self.line_spacing
     }
     /// The width the page is fitted into, in viewport px: the viewport, bounded by the page's
-    /// aspect ratio when the host asks for it, so a wide screen does not stretch the lines.
-    fn content_width(&self, spec: &LayoutSpec) -> f32 {
+    /// aspect ratio when the host asks for it, so a wide screen does not stretch the lines. The
+    /// bound is on the box inside the padding, so wide side padding, such as the safe area of a
+    /// phone on its side, takes nothing from the page.
+    pub(crate) fn content_width(&self, spec: &LayoutSpec) -> f32 {
         let (pw, ph) = (self.width(), self.height());
         if spec.max_aspect_slack > 0.0 {
-            spec.viewport_w.min(spec.viewport_h * pw / ph * spec.max_aspect_slack)
+            let avail_h = (spec.viewport_h - spec.pad_top - spec.pad_bottom).max(1.0);
+            let widest = avail_h * pw / ph * spec.max_aspect_slack;
+            spec.viewport_w.min(spec.pad_left + widest + spec.pad_right)
         } else {
             spec.viewport_w
         }
     }
-    /// What a PRINTED layout of `spec` is measured against: the content width the page is fitted
-    /// into, the scale that fits it once the printed side margins are cropped, the grid it sits
-    /// on, and the padded height there is to fill.
-    fn printed_metrics(&self, spec: &LayoutSpec) -> PrintedMetrics {
-        let pw = self.width();
-        let content_w = self.content_width(spec);
-        let avail_w = (content_w - spec.pad_left - spec.pad_right).max(1.0);
-        let crop = self.dressed_crop(spec.crop_left, spec.crop_right);
-        PrintedMetrics {
-            content_w,
-            scale: avail_w / (pw - crop.0 - crop.1).max(1.0),
-            nominal: self.grid_lines(spec).max(self.data.lines.len() as u32).max(2) as f32,
-            avail_h: (spec.viewport_h - spec.pad_top - spec.pad_bottom).max(1.0),
-            crop,
-        }
-    }
-    /// The share of the padded viewport of `spec` left empty when the page is fitted to width.
-    ///
-    /// Measured the way the layout measures itself — `printed_metrics` — because a crop draws the
-    /// page bigger and an aspect bound draws it narrower, and a caller asking how much paper
-    /// is left over means the page the layout will actually draw.
+    /// The share of the padded viewport of `spec` left empty when the page is fitted to width
+    /// with its lines as printed.
     pub fn wasted_fraction(&self, spec: &LayoutSpec) -> f32 {
-        let m = self.printed_metrics(spec);
-        ((m.avail_h - self.height() * m.scale) / m.avail_h).clamp(0.0, 1.0)
+        let pads = spec.pad_top + spec.pad_bottom;
+        let page = self.printed(&LayoutSpec { fill_height: false, line_spacing: 1.0, ..*spec });
+        let avail_h = (spec.viewport_h - pads).max(1.0);
+        ((avail_h - (page.content_h - pads)) / avail_h).clamp(0.0, 1.0)
     }
     /// The height of the page laid out for `spec` at the printed pitch, in viewport px: what
-    /// [`Page::layout`] answers as `content_h` before fill-height adds any leading — the page
-    /// fitted to the cropped width, or the grid a short page sits on, plus the padding.
-    ///
-    /// A page dressed in a border answers the height of the whole page, border included: the
-    /// dressed box fitted to `viewport_w` as [`Page::dress_view`] at scale 0 fits it, which is
-    /// the height a host that scrolls the page gives its canvas. Without a border that is
-    /// `content_h`, the crop made with room for the medallions.
+    /// [`Page::layout`] answers as `content_h` before fill-height adds any leading. It is the
+    /// page fitted to the width, or the grid a short page sits on, with the padding and, on a
+    /// dressed page, the border and the labels.
     ///
     /// A host deciding whether a page fits a box, or how far it would have to shrink the page
-    /// to keep it whole, asks this BEFORE it sizes the page's canvas — the layout answers the
-    /// same number, but only for the viewport it is given. Measured the way the layout
-    /// measures itself (`printed_metrics`), so the crop, the grid and the border are never
-    /// re-derived by the host. With no padding the answer is in proportion to the width.
+    /// to keep it whole, asks this BEFORE it sizes the page's canvas: the layout answers the
+    /// same number, but only for the viewport it is given. With no padding the answer is in
+    /// proportion to the width, except where [`crate::DressSpec::page_frame_scale`] leaves the
+    /// size of a border to the engine.
     pub fn printed_height(&self, spec: &LayoutSpec) -> f32 {
-        let m = self.printed_metrics(spec);
-        let on_grid = spec.fill_height && (self.data.lines.len() as f32) < m.nominal;
-        let block_h = if on_grid { m.nominal * self.line_spacing } else { self.height() };
-        self.printed_dressed_height(spec, &m, block_h)
+        self.printed_as(&LayoutSpec { line_spacing: 1.0, ..*spec }, false).content_h
     }
 
     /// Compute and store a layout. Horizontal placement is as printed (scaled to
@@ -423,28 +352,20 @@ impl Page {
         // works exactly as it does without reflow. Rows only appear once the reader zooms in.
         if let Some(r) = spec.reflow.filter(|r| r.zoom > 1.0 + 1e-4) {
             let l = self.layout_reflow(spec, &r);
-            self.layout = Some(l);
-            self.redress();
-            return self.layout.as_ref().unwrap();
+            return self.store_layout(l);
         }
         let ph = self.height();
-        let PrintedMetrics { content_w, scale, nominal, crop, .. } = self.printed_metrics(spec);
+        let printed = self.printed(spec);
+        let column = self.printed_column(&printed.text);
+        let Printed { content_w, scale, nominal, delta, block_h, text, around, blank, content_h } = printed;
         let n = self.data.lines.len();
-        let natural = self.line_spacing;
-        // a short page has no height of its own to fill: it takes the rows a
-        // full page fills the viewport with
-        let on_grid = spec.fill_height && (n as f32) < nominal;
-        // leading only opens up: the printed line spacing is the floor
-        let delta =
-            if spec.fill_height { self.fill_delta(spec) } else { (natural * (spec.line_spacing - 1.0)).max(0.0) };
-        let line_spacing = natural + delta;
-        // laid-out height in page units: the grid's rows, or the printed page
-        // with the leading added
-        let block_h = if on_grid { nominal * line_spacing } else { ph + (nominal - 1.0) * delta };
+        let line_spacing = self.line_spacing + delta;
+        let [margin_left, margin_top, ..] = around.margin();
+        let laid_top = (spec.pad_top + blank.1) / scale + margin_top;
         // short pages: the printed page is already centred; centre the added
         // leading the same way so the page stays in the middle of the grid
         let slot0 = (nominal - n as f32) / 2.0;
-        let top_units = spec.pad_top / scale + (block_h - ph - (nominal - 1.0) * delta) / 2.0;
+        let top_units = laid_top - text.trim + (block_h - ph - (nominal - 1.0) * delta) / 2.0;
         let mut line_dy = Vec::with_capacity(n);
         for l in self.data.lines.iter() {
             let k = slot0 + (l.line_number.max(1) as f32 - 1.0).min(n as f32 - 1.0);
@@ -483,19 +404,18 @@ impl Page {
             };
             line_slots.push((top * scale, bottom * scale));
         }
-        let content_h = spec.pad_top + block_h * scale + spec.pad_bottom;
         let mut layout = Layout {
             scale,
-            offset_x: spec.pad_left - crop.0 * scale,
+            offset_x: spec.pad_left + blank.0 + (margin_left - text.left) * scale,
             offset_y: 0.0,
             line_dy,
             line_slots,
             content_h,
             content_w,
-            laid_left: crop.0,
-            laid_top: spec.pad_top / scale,
-            laid_width: (content_w - spec.pad_left - spec.pad_right) / scale,
-            laid_height: block_h,
+            laid_left: text.left,
+            laid_top,
+            laid_width: text.width,
+            laid_height: block_h - 2.0 * text.trim,
             fit_scale: 1.0,
             fit_x: 0.0,
             fit_y: 0.0,
@@ -507,13 +427,25 @@ impl Page {
             path_group: std::sync::Arc::from(Vec::new()),
             omitted_paths: if spec.surah_frames { vec![] } else { self.surah_name_ornament_paths() },
             reflow: None,
+            around,
+            column,
             draw_list: DrawListCache::default(),
         };
         layout.groups = layout.line_dy.iter().map(|&d| Placement::shifted(d)).collect();
-        self.layout = Some(layout);
-        // a border goes around the laid-out page, so it moves with it; the fit is set
-        // there too, as it fits the border when there is one
-        self.redress();
+        self.store_layout(layout)
+    }
+
+    /// Keep a layout, fit it to its viewport, and place the page's dress on it. A layout that
+    /// is the one the page has leaves the dress as it is, so a host that asks again, on a page
+    /// turn for example, still has the raster of it.
+    fn store_layout(&mut self, mut layout: Layout) -> &Layout {
+        layout.refit();
+        if self.layout.as_ref() == Some(&layout) {
+            self.refresh_dress_ink();
+        } else {
+            self.layout = Some(layout);
+            self.redress();
+        }
         self.layout.as_ref().unwrap()
     }
 
@@ -521,15 +453,22 @@ impl Page {
     ///
     /// The ink is `zoom` times the size it has at fit-to-width, so a row holds
     /// `page_w / zoom` page units and the page grows taller than the viewport. `fit_scale`
-    /// stays 1: the content is meant to be scrolled, never shrunk back to the screen. A page
-    /// dressed in a border has narrower rows, so the border fits across the viewport
-    /// (`reflow_row_width`).
+    /// stays 1: the content is meant to be scrolled, never shrunk back to the screen. The
+    /// border and the labels of a dressed page keep the size they have on the printed page,
+    /// so the rows keep their width: the border grows down by whole repeats.
     fn layout_reflow(&mut self, spec: &LayoutSpec, r: &ReflowSpec) -> Layout {
         let pw = self.width();
         let ph = self.height();
-        let content_w = self.content_width(spec);
-        let crop = (spec.crop_left.max(0.0), spec.crop_right.max(0.0));
-        let page_w = (pw - crop.0 - crop.1).max(1.0);
+        let around = self.wears_surround().then(|| self.printed(spec));
+        let content_w = around.as_ref().map_or_else(|| self.content_width(spec), |p| p.content_w);
+        let bordered = around.as_ref().is_some_and(|p| p.around.border.is_some());
+        let (left, right, page_w) = match &around {
+            Some(p) => (p.text.left, p.text.left + p.text.width, p.text.width),
+            None => {
+                let (left, right) = (spec.crop_left.max(0.0), spec.crop_right.max(0.0));
+                (left, pw - right, (pw - left - right).max(1.0))
+            }
+        };
         let zoom = if r.breaks == crate::Breaks::Printed {
             r.zoom.min(self.reflow_max_zoom(r) * (page_w / pw))
         } else {
@@ -545,27 +484,29 @@ impl Page {
         let (margin_l, margin_r) = if r.breaks == crate::Breaks::Printed {
             (0.0, 0.0)
         } else {
-            ((block.0 - crop.0).max(0.0), ((pw - crop.1) - block.1).max(0.0))
+            ((block.0 - left).max(0.0), (right - block.1).max(0.0))
         };
-        let (pad_left, avail_w) = self.reflow_row_width(content_w, spec, page_w / zoom);
         let row_w = (page_w - margin_l - margin_r).max(1.0) / zoom;
-        let scale = avail_w / (page_w / zoom);
+        let scale = match &around {
+            Some(p) => p.scale * zoom,
+            None => (content_w - spec.pad_left - spec.pad_right).max(1.0) / (page_w / zoom),
+        };
         let pitch = self.line_spacing * spec.line_spacing.max(1.0);
-        let top = spec.pad_top / scale + pitch / 2.0;
         // the reader asked for no more leading than the print has, so a page whose rows come
-        // out as the printed lines can keep the printed line positions too
-        let printed_spacing = spec.line_spacing <= 1.0 + 1e-6 && !spec.fill_height;
-        let flow = self.reflow(
-            r,
-            &crate::reflow::RowSpec {
+        // out as the printed lines can keep the printed line positions too. Inside a border the
+        // rows open up to meet its sides instead.
+        let printed_spacing = spec.line_spacing <= 1.0 + 1e-6 && !spec.fill_height && !bordered;
+        let column = self.row_column(row_w, zoom, (-margin_l / zoom, (page_w - margin_l) / zoom));
+        let rows = |pitch: f32, top: f32| {
+            let shape = crate::reflow::RowSpec {
                 block,
                 margins: (margin_l / zoom, margin_r / zoom),
                 row_w,
                 pitch,
-                top,
+                top: top + pitch / 2.0,
                 printed_spacing,
                 // A banner is drawn at `header_scale · layout scale`, and the layout scale
-                // carries the reader's zoom — so a banner left at scale 1 grows with it. Its
+                // carries the reader's zoom, so a banner left at scale 1 grows with it. Its
                 // size against the print is `header_scale · zoom`, and this holds that to what
                 // the host asked for.
                 // A dressed band holds its title too: a name that outgrows the band it is
@@ -575,17 +516,49 @@ impl Page {
                 } else {
                     f32::INFINITY
                 }
-                .min(self.band_banner_cap(avail_w / scale)),
+                .min(self.band_banner_cap(column.1 - column.0)),
                 surah_frames: spec.surah_frames,
-            },
-        );
+            };
+            self.reflow(r, &shape)
+        };
         // the content is the ink that was laid out; a page that came out as printed keeps the
         // printed page's own height, so zoom 1 gives the printed layout back whole
-        let content_h = if flow.as_printed {
-            spec.pad_top + ph * scale + spec.pad_bottom
-        } else {
-            spec.pad_top + (flow.y1 - flow.y0).max(flow.row_band.len() as f32 * pitch) * scale + spec.pad_bottom
+        let height_of = |flow: &Reflowed, pitch: f32| {
+            if flow.as_printed {
+                ph
+            } else {
+                (flow.y1 - flow.y0).max(flow.row_band.len() as f32 * pitch)
+            }
         };
+        let (flow, pitch, laid_top, laid_height, blank, around) = match around {
+            None => {
+                let top = spec.pad_top / scale;
+                let flow = rows(pitch, top);
+                let h = height_of(&flow, pitch);
+                (flow, pitch, top, h, (0.0, 0.0), Surround::default())
+            }
+            Some(p) => {
+                let mut flow = rows(pitch, 0.0);
+                let (mut around, mut h, mut spread) = (p.around.shrunk(zoom), height_of(&flow, pitch), 0.0);
+                let mut down = 0.0;
+                if bordered {
+                    // The sides of the border grow by whole repeats, so they end a little under
+                    // the last row, and the rows open up to meet them.
+                    let ink = flow.y1 - flow.y0;
+                    (around, h) = self.reflowed_surround(&p.around, zoom, ink);
+                    let gaps = (flow.row_band.len() as f32 - 1.0).max(1.0);
+                    spread = ((h - ink) / gaps).clamp(0.0, MOST_SPREAD * pitch);
+                    flow = rows(pitch + spread, 0.0);
+                    down = (h - (flow.y1 - flow.y0)).max(0.0) / 2.0;
+                }
+                let top = (spec.pad_top + p.blank.1) / scale + around.margin()[1];
+                flow.shift(top + down);
+                (flow, pitch + spread, top, h, p.blank, around)
+            }
+        };
+        let [margin_left, margin_top, _, margin_bottom] = around.margin();
+        let content_h =
+            spec.pad_top + (margin_top + laid_height + margin_bottom) * scale + 2.0 * blank.1 + spec.pad_bottom;
         let line_slots: Vec<(f32, f32)> = flow.row_band.iter().map(|(t, b)| (t * scale, b * scale)).collect();
         // one group per word, then one per decoration, then one per decoration's sajdah line:
         // a path's group follows the job it does, not only the record it belongs to
@@ -609,16 +582,16 @@ impl Page {
         Layout {
             scale,
             // the block's own left margin, kept at the reader's size
-            offset_x: pad_left + margin_l / zoom * scale,
+            offset_x: spec.pad_left + blank.0 + (margin_left + margin_l / zoom) * scale,
             offset_y: 0.0,
             line_dy: vec![0.0; self.data.lines.len()],
             line_slots,
             content_h,
             content_w,
             laid_left: -(margin_l / zoom),
-            laid_top: spec.pad_top / scale,
-            laid_width: avail_w / scale,
-            laid_height: (content_h - spec.pad_top - spec.pad_bottom) / scale,
+            laid_top,
+            laid_width: page_w / zoom,
+            laid_height,
             line_spacing: pitch,
             fit_scale: 1.0,
             fit_x: 0.0,
@@ -630,57 +603,9 @@ impl Page {
             path_group,
             omitted_paths,
             reflow: Some(flow),
+            around,
+            column,
             draw_list: DrawListCache::default(),
-        }
-    }
-
-    /// The left pad and the row width, in viewport px, of a reflowed page `content_w` px wide
-    /// whose laid-out page is `laid_w` page units wide. A reflowed page is scrolled only up
-    /// and down, so a border must fit across the screen. The border reaches `m` page units
-    /// past each side of the row, which is `m · scale` px, and `scale` is the row width over
-    /// `laid_w`. So on each side the room is the pad or the border's reach, whichever is more,
-    /// and the row takes what is left. Undressed, or without a border, the pads are kept.
-    fn reflow_row_width(&self, content_w: f32, spec: &LayoutSpec, laid_w: f32) -> (f32, f32) {
-        let (pl, pr) = (spec.pad_left, spec.pad_right);
-        let Some((ml, mr)) = self.frame_side_margins(laid_w) else {
-            return (pl, (content_w - pl - pr).max(1.0));
-        };
-        // how far the border reaches past each side, in px for each px of row
-        let (kl, kr) = (ml / laid_w.max(f32::EPSILON), mr / laid_w.max(f32::EPSILON));
-        // `row + max(pl, kl · row) + max(pr, kr · row) = content_w`. The sum of the two
-        // maxima is the largest of four straight lines, so the row is the smallest of the
-        // four rows those lines give.
-        let row = [
-            content_w - pl - pr,
-            (content_w - pl) / (1.0 + kr),
-            (content_w - pr) / (1.0 + kl),
-            content_w / (1.0 + kl + kr),
-        ]
-        .into_iter()
-        .fold(f32::INFINITY, f32::min)
-        .max(1.0);
-        (pl.max(kl * row), row)
-    }
-
-    /// Set the current layout's fit from the box it has to show: the content, plus the
-    /// dress overflow on each side when the page is dressed. A printed page shrinks to fit
-    /// that box and is never enlarged; a reflowed one keeps scale 1 and starts at the top
-    /// of the box. The centring offsets are never negative on a printed page.
-    pub(crate) fn refit(&mut self) {
-        let (l, t, r, b) = self.dress_overflow();
-        let Some(layout) = self.layout.as_mut() else { return };
-        let (vw, vh) = (layout.viewport_w, layout.viewport_h);
-        let (w, h) = (layout.content_w + l + r, layout.content_h + t + b);
-        if layout.reflow.is_some() {
-            // scrolled, never shrunk: a box wider than the screen loses as much on each side
-            layout.fit_scale = 1.0;
-            layout.fit_x = (vw - w) / 2.0 + l;
-            layout.fit_y = t;
-        } else {
-            let s = if h > 0.0 && w > 0.0 { (vh / h).min(vw / w).min(1.0) } else { 1.0 };
-            layout.fit_scale = s;
-            layout.fit_x = ((vw - w * s) / 2.0).max(0.0) + l * s;
-            layout.fit_y = ((vh - h * s) / 2.0).max(0.0) + t * s;
         }
     }
 

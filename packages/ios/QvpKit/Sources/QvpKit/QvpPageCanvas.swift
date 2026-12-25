@@ -16,10 +16,10 @@
 // so an enclosing pager (`TabView`, `ScrollView`) keeps its own swipe.
 //
 // After `page.dress(...)` or `page.undress()`, call `resetView()`: the engine lays the page out
-// again for the dress, and `resetView()` takes that layout up and fits the page with its
-// border. A host that scrolls the page itself (`hostScrolls`) gives the canvas the size of
-// `hostPageSize`, the engine's dressed box fitted to the canvas width, so the whole border is
-// on it, and plans its box with `printedHeight(forWidth:)`, which holds the border too.
+// again for the dress, and `resetView()` takes that layout up. A border and labels are part of
+// the laid-out page, so nothing else changes: a host that scrolls the page itself
+// (`hostScrolls`) gives the canvas the size of `hostPageSize`, and plans its box with
+// `printedHeight(forWidth:)`.
 #if canImport(SwiftUI)
 import SwiftUI
 import CoreGraphics
@@ -161,7 +161,6 @@ public final class QvpCanvasController {
     /// every vertical drag, with the momentum, bounce and indicator a reader expects — never
     /// shrinks the page to fit the box (`fitScale` is the host's to ignore) nor centres it as if
     /// it had (`fitX` goes with `fitScale`), keeps it at its top,
-    /// shrinks a dressed printed page only as far as its border needs to fit across the width,
     /// and caches the ink for its whole bounds, which ARE the page, rather than a band around a
     /// screen that no longer moves. A pinch still reaches the engine's zoom control.
     ///
@@ -214,22 +213,14 @@ public final class QvpCanvasController {
     /// a pinch passes through.
     public var peekScale: CGFloat { fitScale > 0 ? viewScale / fitScale : 1 }
     /// The size a host that scrolls the page (`hostScrolls`) gives the canvas, in view points: the
-    /// laid-out page grown by a dress's border, from the engine (`dressView` at scale 0). The
-    /// engine shrinks a dressed box wider than the canvas to the canvas width and never
-    /// enlarges one, so the whole border fits across. Give the canvas this height and the
-    /// border's bottom is on it. nil before the canvas has a page and a width.
-    ///
-    /// Size the canvas from this, and decide whether the page scrolls from it, never from
-    /// `currentLayout.contentH`. On a bordered page `contentH` is the text alone at the layout's
-    /// scale, before the border shrinks the page to the width. Under `fillHeight` a bordered page
-    /// that fits its box gets a height of exactly `hostViewportHeight`, border included. On an
-    /// undressed page, or one dressed without a border, this height is `contentH`.
+    /// laid-out page, with its border and its labels when it is dressed. Decide from it whether
+    /// the page scrolls. Under `fillHeight` a page that fits its box has a height of exactly
+    /// `hostViewportHeight`. nil before the canvas has a page and a width.
     public var hostPageSize: CGSize? {
         // read so an observer asks again after a relayout or a redraw (`resetView` after a dress)
         _ = layoutRevision; _ = revision
-        guard let p = page, p.isOpen, bounds.width > 0, p.currentLayout != nil else { return nil }
-        let d = p.dressView(0, viewportW: Float(bounds.width))
-        return CGSize(width: CGFloat(d.width), height: CGFloat(d.height))
+        guard let p = page, p.isOpen, bounds.width > 0, let l = p.currentLayout else { return nil }
+        return CGSize(width: CGFloat(l.contentW), height: CGFloat(l.contentH))
     }
     /// Bumped by every relayout. A host's overlay reads this beside the view transform: a page
     /// laid out into a box it fits exactly leaves `viewScale`/`viewOx`/`viewOy` at their
@@ -399,10 +390,10 @@ public final class QvpCanvasController {
     /// sizes the canvas: the layout answers the same number, but only for the bounds it already
     /// has. nil before a page is attached.
     ///
-    /// On a page dressed in a border it is the whole page, border included, fitted to `width`:
-    /// the height `hostPageSize` will have. Such a host sizes the canvas from `hostPageSize`,
-    /// not from `contentH`. With no padding the height is in proportion to the width, so a host
-    /// that shrinks a page to fit its box can divide by it.
+    /// It holds the border and the labels of a dressed page, as `hostPageSize` does. With no
+    /// padding and no border the height is in proportion to the width, so a host that shrinks a
+    /// page to fit its box can divide by it. A border takes a larger share of a narrow page: ask
+    /// again for each width.
     public func printedHeight(forWidth width: CGFloat) -> CGFloat? {
         guard let p = page, p.isOpen, width > 0 else { return nil }
         let base = baseSpec
@@ -416,10 +407,9 @@ public final class QvpCanvasController {
     }
     /// Recompute the engine layout for the current size / knobs.
     ///
-    /// Under `hostScrolls` the view at rest is the engine's fit of the page to the canvas width
-    /// (`fittedView`), and on a page dressed in a border a new layout moves it: a new crop, fill
-    /// or box fits the border again. So the view follows the layout here, and a host that sets
-    /// a knob after `page.dress(...)` needs no `resetView()`. A pinch in progress, or a magnified
+    /// Under `hostScrolls` the view at rest is the page at its own size, centred across the
+    /// canvas (`fittedView`), and a new layout can move it. So the view follows the layout here,
+    /// and a host that sets a knob needs no `resetView()`. A pinch in progress, or a magnified
     /// peek the reader is holding, keeps its own view.
     public func relayout() {
         guard let p = page, p.isOpen, bounds.width > 0, bounds.height > 0 else { return }
@@ -449,14 +439,11 @@ public final class QvpCanvasController {
     /// The engine layout `layoutRevision` last counted: the one `relayout()`, a gesture or
     /// `resetView()` took up.
     @ObservationIgnored private var layoutSeen: QvpLayout?
-    /// The transform `resetView()` applies. A printed page takes the layout's fit: the content
-    /// plus any dress overflow, shrunk to fit the view and centred. A reflowed page takes scale 1,
+    /// The transform `resetView()` applies. A printed page takes the layout's fit, shrunk to fit
+    /// the view and centred. A reflowed page, and a printed one the host scrolls, takes scale 1,
     /// centred across, its top at the top.
-    /// A printed page the host scrolls takes `dressView`: the same box fitted to the width,
-    /// never enlarged, centred across, its top at the top.
     private func fittedView() -> QvpZoomSpring.ViewTransform {
         let l = page?.currentLayout
-        // The layout's fit already holds a dress's border: the engine fits content plus overflow.
         // A reflowed page is taller than the screen on purpose: fitting its height would undo
         // the size the reader asked for. It opens at its top and the reader scrolls. So does
         // any page a host scrolls itself: a printed page too tall for the box is what that
@@ -466,10 +453,9 @@ public final class QvpCanvasController {
         // `fitScale`, so at scale 1 it pushes the page off to one side by half the width
         // the shrink would have freed. Centred at scale 1 instead — the reflow's own rule.
         if let l, l.reflowed { return (1, CGFloat(l.fitX), CGFloat(l.fitY)) }
-        if hostScrolls, let p = page, p.isOpen {
-            // the engine's view: the dressed box fitted to the width (never enlarged), centred,
-            // its top at the canvas's top
-            let v = p.dressView(0, viewportW: Float(bounds.width)).view
+        if hostScrolls, let l, let p = page {
+            // the engine's clamp centres the page across, in a canvas as tall as the page
+            let v = p.heldView(QvpView(), in: CGSize(width: bounds.width, height: CGFloat(l.contentH)))
             return (CGFloat(v.scale), CGFloat(v.offsetX), CGFloat(v.offsetY))
         }
         return (CGFloat(l?.fitScale ?? 1), CGFloat(l?.fitX ?? 0), CGFloat(l?.fitY ?? 0))
@@ -525,13 +511,9 @@ public final class QvpCanvasController {
     ///
     /// Otherwise the engine picks it, as it does for `QvpPageView`: two screens around the
     /// reader, with a top that moves in half-screen steps, so a drag inside one step is a blit
-    /// and nothing is drawn again. A page that fits in two screens is drawn whole. The band of
-    /// a dressed page holds every part of its border on the screen, except under a screen taller
-    /// than 16384 rows, where it keeps the page's ink and the top of the border can be clipped,
-    /// and the border is drawn
-    /// into a bitmap of the same band. The
-    /// limits are the bitmap's: 16384 rows, and two screens of pixels, which is the most this
-    /// canvas has ever kept for a band.
+    /// and nothing is drawn again. A page that fits in two screens is drawn whole. The ornament
+    /// layer is drawn into a bitmap of the same band. The limits are the bitmap's: 16384 rows,
+    /// and two screens of pixels, which is the most this canvas has ever kept for a band.
     func band(displayScale: CGFloat) -> (top: CGFloat, height: CGFloat) {
         if hostScrolls {
             // While a pinch runs, the engine reflows live at every step the fingers cross, and
@@ -546,9 +528,7 @@ public final class QvpCanvasController {
                 // the fingers as the page grew under them — a blank box exactly where they were.
                 //
                 // It is held to what the canvas shows, canvas rows 0 to its height, which in the
-                // same space run from `-viewOy`. A bordered page rests shrunk with its border's
-                // top above the content's origin, so a band held to the scaled content from 0
-                // left the border's top and the page's bottom unpainted under the fingers.
+                // same space run from `-viewOy`.
                 let focal = pinchFocalY - viewOy
                 let (shownTop, shownHeight) = (-viewOy, max(bounds.height, 1))
                 let height = min(hostBoxHeight * 2, shownHeight)
@@ -670,7 +650,7 @@ public final class QvpCanvasController {
             // the view the pinch began on about the point it began at, with the settled page as
             // the floor and the host's ceiling above, and holds the result against the viewport.
             var v = pinchView.zoomAbout(focalX: Float(focus.x), focalY: Float(focus.y), factor: Float(magnification), min: Float(fitScale), max: Float(maxZoom))
-            if let p = page, p.isOpen { v = p.dressClamp(v, viewportW: Float(bounds.width), viewportH: Float(bounds.height)) }
+            if let p = page { v = p.heldView(v, in: bounds) }
             viewScale = CGFloat(v.scale); viewOx = CGFloat(v.offsetX); viewOy = CGFloat(v.offsetY)
             return
         }
@@ -680,10 +660,8 @@ public final class QvpCanvasController {
         // page, and the engine finds the word under the fingers on the layout it has now.
         let c = p.zoomPinch(layoutSpec, pinchZoom, pinchView, factor: Float(magnification), focalX: Float(focus.x), focalY: Float(focus.y))
         pinchView = c.view
-        // held against the viewport, a dressed page with its border, as every pinch frame is
-        var v = c.view
-        if p.currentLayout != nil { v = p.dressClamp(v, viewportW: Float(bounds.width), viewportH: Float(bounds.height)) }
-        apply(QvpZoomChange(zoom: c.zoom, view: v, relaid: c.relaid))
+        // held against the viewport, as every pinch frame is
+        apply(QvpZoomChange(zoom: c.zoom, view: p.heldView(c.view, in: bounds), relaid: c.relaid))
     }
     func pinchEnded() {
         isPinching = false
@@ -725,9 +703,8 @@ public final class QvpCanvasController {
         let dx = isReflowed ? 0 : translation.width - lastDrag.width
         var v = currentView.pan(dx: Float(dx), dy: Float(translation.height - lastDrag.height))
         lastDrag = translation
-        // The engine holds the page against the viewport, so no drag opens a blank strip beside
-        // it; a dressed page holds its border on the screen too, not only its text.
-        if let p = page, p.isOpen { v = p.dressClamp(v, viewportW: Float(bounds.width), viewportH: Float(bounds.height)) }
+        // The engine holds the page against the viewport, so no drag opens a blank strip beside it.
+        if let p = page { v = p.heldView(v, in: bounds) }
         viewOx = CGFloat(v.offsetX); viewOy = CGFloat(v.offsetY)
         invalidate()
     }

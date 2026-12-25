@@ -22,6 +22,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.core.widget.NestedScrollView
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -41,6 +43,22 @@ import com.google.android.material.textfield.TextInputLayout
 import org.json.JSONObject
 import ws.quran.qvp.*
 import ws.quran.qvp.Target
+
+/** The paper and the dress the reader chose. Android builds the activity again when the paper turns
+ * dark or light, so they live outside it. */
+class ReaderChoices : ViewModel() {
+    var theme = "light"
+    /** The ornament of each kind, as its index in the set. No entry is the print's own, no border, or
+     * the plain medallion of a margin mark. */
+    val ornaments = HashMap<QvpOrnamentKind, Int>()
+    val labels = HashSet<QvpDressLabel>()
+    val lineArt = HashSet<QvpOrnamentKind>()
+    val colors = ArrayList<QvpPartColor>()
+    var gap = QvpDefaults.BORDER_GAP; var bandGap = 0f
+    /** 0 leaves the size to the engine: the medallion's design, and the screen the border is on. */
+    var ayahMarkScale = 0f; var pageFrameScale = 0f
+    var labelScale = 1f
+}
 
 /** Mushaf Vector Reader — Android demo. Every visual state is engine state; the view only paints. */
 class MainActivity : AppCompatActivity() {
@@ -80,14 +98,14 @@ class MainActivity : AppCompatActivity() {
     private val pathHandles = HashMap<Int, Int>()
     private var markColorsH = 0; private var hideMarksH = 0; private var ayahMarksH = 0
     private var playing = false; private var playIdx = 0
-    private var theme = "light"; private var hlMode = HighlightMode.BOTH; private var hlMs = 250; private var revealOn = false
+    private var hlMode = HighlightMode.BOTH; private var hlMs = 250; private var revealOn = false
     private val handler = Handler(Looper.getMainLooper())
 
-    // dress: which ornament of each kind (an index into the set, null for the print's own) and the knobs
-    private val dressChoice = HashMap<QvpOrnamentKind, Int?>()
-    private var dressGap = 5f; private var dressBandGap = 5f; private var dressMarkScale = 0f; private var dressFrameScale = 1f
-    private val dressLineArt = HashSet<QvpOrnamentKind>()
-    private val dressColors = ArrayList<QvpPartColor>()
+    // the paper and the dress, and the controls that show the dress
+    private val choices by lazy { ViewModelProvider(this)[ReaderChoices::class.java] }
+    private val theme get() = choices.theme
+    /** Every mushaf with a page border: the presets of the dress panel. */
+    private var dressPresets = emptyList<QvpOrnamentStyle>()
     private lateinit var dressStyleBox: MaterialAutoCompleteTextView
     private val dressKindBoxes = HashMap<QvpOrnamentKind, MaterialAutoCompleteTextView>()
     private lateinit var dressParts: ChipGroup
@@ -120,6 +138,8 @@ class MainActivity : AppCompatActivity() {
     private enum class LetterTarget { WORD, LETTER, MARK }
     private companion object {
         const val KEY_PAGE = "page"; const val KEY_SHEET = "sheet"
+        /** The kinds a mushaf dresses a page with. The lettering of the labels is a choice of its own. */
+        val DRESS_KINDS = listOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.SURAH_HEADER, QvpOrnamentKind.PAGE_FRAME, QvpOrnamentKind.MARGIN_FRAME)
         /** The letter colours of docs/EXAMPLE-APP.md, feature 12, as RGBA. */
         val LETTER_COLORS = intArrayOf(0xc62828ff.toInt(), 0x1a73e8ff, 0x0a7d32ff, 0xef6c00ff.toInt())
     }
@@ -133,6 +153,8 @@ class MainActivity : AppCompatActivity() {
         atlas = runCatching { QvpAtlas(assets.open("pages/atlas.qva").readBytes()) }.getOrNull()
         // the demo works without the ornament set: the dress panel then says where to put it
         ornaments = runCatching { QvpOrnaments(assets.open("pages/ornaments.qvo").use { it.readBytes() }) }.getOrNull()
+        dressPresets = ornaments?.styles().orEmpty().filter { it.pageFrame != null }
+        if (savedInstanceState == null) readIntent()
         // and without the tajweed scheme: an app ships only the scheme it offers, or none
         tajweedScheme = runCatching { QvpTajweed(assets.open("pages/dar-al-maarifa.qtd").use { it.readBytes() }) }.getOrNull()
             ?.let { t -> if (runCatching { readTajweedHeader(t) }.isSuccess) t else { t.close(); null } }
@@ -162,7 +184,10 @@ class MainActivity : AppCompatActivity() {
                 setOnMenuItemClickListener { setChrome(false); true }
             }
         }
-        appBar.addView(toolbar, AppBarLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // A row built in code scrolls away by default: a scroll in the sheet would then move the bar
+        // over the clock.
+        appBar.addView(toolbar, AppBarLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_NO_SCROLL })
 
         appBar.fitsSystemWindows = false
         appBar.layoutParams = CoordinatorLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -266,7 +291,8 @@ class MainActivity : AppCompatActivity() {
         val bHide = toggleButton("Hide marks") { on -> page?.let { p -> if (hideMarksH != 0) { p.removeStyle(hideMarksH); hideMarksH = 0 }; if (on) hideMarksH = p.hide(Selector.kind(QvpKind.MARK)); view.invalidate() } }
         val bMk = toggleButton("Gold ayah marks") { on -> page?.let { p -> if (ayahMarksH != 0) { p.removeStyle(ayahMarksH); ayahMarksH = 0 }; if (on) ayahMarksH = p.style(Selector.decoration(QvpDecorationKind.AYAH_MARK), 0xb8860bff.toInt(), 300, QvpLayer.THEME + 1); view.invalidate() } }
         panel.addSpaced(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row(bTaj, bHide, bMk)) })
-        panel.addSpaced(menuBox("Paper", listOf("Light", "Sepia", "Dark")) { pos -> setPaper(listOf("light", "sepia", "dark")[pos]) })
+        val papers = listOf("Light", "Sepia", "Dark")
+        panel.addSpaced(menuBox("Paper", papers, papers.indexOfFirst { it.lowercase() == theme }) { pos -> setPaper(papers[pos].lowercase()) })
         panel.addSpaced(row(textButton("Clear all") {
             clearAll(); listOf(bTaj, bHide, bMk, playBtn).forEach { it.isChecked = false }
             tajweedToggle?.isChecked = false
@@ -326,8 +352,8 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         ViewCompat.requestApplyInsets(scaffold)
-        setPaper("light")
-        loadPage(savedInstanceState?.getInt(KEY_PAGE) ?: pages.first())
+        setPaper(theme)
+        loadPage(savedInstanceState?.getInt(KEY_PAGE) ?: intent.getIntExtra(KEY_PAGE, pages.first()))
         appBar.addOnLayoutChangeListener { _, _, t, _, b, _, _, _, _ ->
             if (b - t != appBarHeight) { appBarHeight = b - t; fitPage() }
         }
@@ -359,7 +385,7 @@ class MainActivity : AppCompatActivity() {
      * itself after the system takes the process away. */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(KEY_PAGE, pageNo)
+        outState.putInt(KEY_PAGE, if (pending > 0) pending else pageNo)   // a page still loading counts
     }
 
     /** What the zoom control says it is on, so the reader can see what a pinch did. */
@@ -413,9 +439,9 @@ class MainActivity : AppCompatActivity() {
     private fun say(t: String, long: Boolean = false) =
         Snackbar.make(root, t, if (long) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT).show()
     /** A Material button that stays down: the M3 replacement for ToggleButton. */
-    private fun toggleButton(t: String, on: (Boolean) -> Unit) =
+    private fun toggleButton(t: String, checked: Boolean = false, on: (Boolean) -> Unit) =
         MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = t; isCheckable = true
+            text = t; isCheckable = true; isChecked = checked
             addOnCheckedChangeListener { _, c -> on(c) }
         }
     private fun segButton(t: String, on: () -> Unit) =
@@ -447,11 +473,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** An exposed dropdown menu: the Material replacement for Spinner. */
-    private fun menuBox(label: String, items: List<String>, on: (Int) -> Unit): View {
+    private fun menuBox(label: String, items: List<String>, at: Int = 0, on: (Int) -> Unit): View {
         val til = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedExposedDropdownMenuStyle).apply { hint = label }
         val tv = MaterialAutoCompleteTextView(til.context).apply {
             setSimpleItems(items.toTypedArray())
-            setText(items[0], false)
+            setText(items[at], false)
             setOnItemClickListener { _, _, pos, _ -> on(pos) }
         }
         til.addView(tv)
@@ -474,7 +500,7 @@ class MainActivity : AppCompatActivity() {
     /** The reader's paper and ink. The controls keep the Material colours: only the page follows
      * this choice, which is why nothing here repaints the panel. */
     private fun setPaper(t: String) {
-        theme = t
+        choices.theme = t
         val (ink, paper, _) = themes[t]!!
         view.paperColor = paper
         // The screen is the page: the app bar and the ground behind it take the paper colour and
@@ -496,145 +522,171 @@ class MainActivity : AppCompatActivity() {
         page?.setDefaultColor(ink); view.invalidate()
     }
 
-    // ---- dress: another mushaf's ornaments ------------------------------------------------
-    // The engine places every ornament. This panel only says which ornaments, and the readout is
-    // the engine's.
+    // ---- dress: another mushaf's ornaments, and the labels round the page -----------------
+    // The engine places every ornament and every label. This panel only says which, and the
+    // readout is the engine's.
 
     private val kindLabel = mapOf(QvpOrnamentKind.AYAH_MARK to "medallion", QvpOrnamentKind.SURAH_HEADER to "band",
-                                  QvpOrnamentKind.PAGE_FRAME to "border")
-    private fun ornamentLabel(o: QvpOrnament) = o.style + if (o.riwayah.isNotEmpty()) ", ${o.riwayah}" else ""
-    private fun noneLabel(kind: QvpOrnamentKind) = if (kind == QvpOrnamentKind.PAGE_FRAME) "none" else "as printed"
+                                  QvpOrnamentKind.PAGE_FRAME to "border", QvpOrnamentKind.MARGIN_FRAME to "margin frame", QvpOrnamentKind.LETTERING to "lettering")
+    private val labelNames = mapOf(QvpDressLabel.SURAH_NAME to "surah name", QvpDressLabel.SURAH_NUMBER to "surah number",
+                                   QvpDressLabel.JUZ to "juz", QvpDressLabel.PAGE_NUMBER to "page number", QvpDressLabel.MARGIN_MARK to "margin marks")
+    private fun styleLabel(style: String, riwayah: String) = style + if (riwayah.isNotEmpty()) ", $riwayah" else ""
+    private fun noneLabel(kind: QvpOrnamentKind) = when (kind) {
+        QvpOrnamentKind.PAGE_FRAME -> "none"
+        QvpOrnamentKind.MARGIN_FRAME -> "plain medallion"
+        QvpOrnamentKind.LETTERING -> "the border's own"
+        else -> "as printed"
+    }
+
+    /** What a script starts the app with, for a screenshot:
+     * `am start -n ws.quran.qvp.demo/.MainActivity --ei page 440 --es dress mushaf-qalon --es labels juz,page_number --es theme dark`. */
+    private fun readIntent() {
+        intent.getStringExtra("theme")?.takeIf { it in themes }?.let { choices.theme = it }
+        dressPresets.firstOrNull { it.style == intent.getStringExtra("dress") }?.let { choosePreset(it) }
+        intent.getStringExtra("labels")?.split(',')?.forEach { name -> QvpDressLabel.entries.firstOrNull { it.name.lowercase() == name }?.let { choices.labels.add(it) } }
+    }
+
+    /** Take the medallion, the band, the border and the margin frame of one mushaf, or the page as printed. */
+    private fun choosePreset(s: QvpOrnamentStyle?) {
+        DRESS_KINDS.forEach { choices.ornaments.remove(it) }
+        listOfNotNull(s?.ayahMark, s?.surahHeader, s?.pageFrame, s?.marginFrame).forEach { choices.ornaments[it.kind] = it.index }
+        choices.colors.clear(); choices.ayahMarkScale = 0f
+    }
 
     private fun buildDressPanel(panel: LinearLayout) {
         val set = ornaments
-        // presets: every mushaf that has all three kinds
-        val presets = set?.styles()?.filter { it.ayahMark != null && it.surahHeader != null && it.pageFrame != null }.orEmpty()
-        val (styleView, styleBox) = dropdown("Mushaf", listOf("as printed") + presets.map { s -> s.style + if (s.riwayah.isNotEmpty()) ", ${s.riwayah}" else "" }) { pos ->
-            val s = presets.getOrNull(pos - 1)
-            dressChoice[QvpOrnamentKind.AYAH_MARK] = s?.ayahMark?.index
-            dressChoice[QvpOrnamentKind.SURAH_HEADER] = s?.surahHeader?.index
-            dressChoice[QvpOrnamentKind.PAGE_FRAME] = s?.pageFrame?.index
-            dressColors.clear(); dressMarkScale = 0f
+        val (styleView, styleBox) = dropdown("Mushaf", listOf("as printed") + dressPresets.map { styleLabel(it.style, it.riwayah) }) { pos ->
+            choosePreset(dressPresets.getOrNull(pos - 1))
             showDressChoice(); showMarkScale(); dressSwatches(); applyDress()
         }
         dressStyleBox = styleBox
         panel.addSpaced(styleView)
-        // the three kinds, for mixing one mushaf's medallion with another's border
-        for (kind in QvpOrnamentKind.entries) {
-            val options = set?.ofKind(kind).orEmpty()
-            val (v, box) = dropdown(kindLabel[kind]!!.replaceFirstChar { it.uppercase() }, listOf(noneLabel(kind)) + options.map { ornamentLabel(it) }) { pos ->
-                dressChoice[kind] = options.getOrNull(pos - 1)?.index
-                dressColors.clear()
-                if (kind == QvpOrnamentKind.AYAH_MARK) { dressMarkScale = 0f; showMarkScale() }
-                showDressChoice(); dressSwatches(); applyDress()
-            }
-            dressKindBoxes[kind] = box
-            panel.addSpaced(v)
-        }
-        if (set == null) { (listOf(styleBox) + dressKindBoxes.values).forEach { (it.parent?.parent as? View)?.isEnabled = false; it.isEnabled = false } }
+        // one ornament of a kind, for mixing one mushaf's medallion with another's border
+        for (kind in DRESS_KINDS) panel.addSpaced(ornamentBox(kind))
 
-        // line art: a kind drawn as its constant-width strokes alone, in one ink
+        // the labels, each on its own. They stand in the border's plaques, or beside the page.
+        panel.addSpaced(body("Labels"))
+        panel.addSpaced(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row(*labelNames.map { (l, name) ->
+            toggleButton(name, l in choices.labels) { on -> if (on) choices.labels.add(l) else choices.labels.remove(l); dressSwatches(); applyDress() }.apply { isEnabled = set != null }
+        }.toTypedArray())) })
+        panel.addSpaced(ornamentBox(QvpOrnamentKind.LETTERING))
+        panel.addSpaced(hint("The first two pages carry no labels, as in the prints."))
+        if (set == null) (listOf(styleBox) + dressKindBoxes.values).forEach { (it.parent?.parent as? View)?.isEnabled = false; it.isEnabled = false }
+
+        // line art: a kind drawn as its pen lines alone, in one ink
         panel.addSpaced(body("Line art"))
-        panel.addSpaced(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row(*QvpOrnamentKind.entries.map { kind ->
-            toggleButton(kindLabel[kind]!!) { on ->
-                if (on) dressLineArt.add(kind) else dressLineArt.remove(kind)
-                dressColors.clear(); dressSwatches(); applyDress()
+        panel.addSpaced(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row(*DRESS_KINDS.map { kind ->
+            toggleButton(kindLabel[kind]!!, kind in choices.lineArt) { on ->
+                if (on) choices.lineArt.add(kind) else choices.lineArt.remove(kind)
+                choices.colors.clear(); dressSwatches(); applyDress()
             }
         }.toTypedArray())) })
 
-        panel.addSpaced(slider("breathing space", 0, 24, 5) { dressGap = it.toFloat(); applyDress() })
-        panel.addSpaced(slider("band to border", 0, 24, 5) { dressBandGap = it.toFloat(); applyDress() })
-        val (markView, markSlider, markValue) = scaleSlider("medallion size") { dressMarkScale = it; applyDress() }
+        panel.addSpaced(slider("breathing space", 0, 30, choices.gap.toInt()) { choices.gap = it.toFloat(); applyDress() })
+        panel.addSpaced(slider("band inset", 0, 24, choices.bandGap.toInt()) { choices.bandGap = it.toFloat(); applyDress() })
+        val (markView, markSlider, markValue) = scaleSlider("medallion size", 0.5f, 2.5f, 1f) { choices.ayahMarkScale = it; applyDress() }
         dressMarkSlider = markSlider; dressMarkValue = markValue
         panel.addSpaced(markView)
-        panel.addSpaced(scaleSlider("border size") { dressFrameScale = it; applyDress() }.first)
-        panel.addSpaced(row(textButton("As printed") {
-            QvpOrnamentKind.entries.forEach { dressChoice[it] = null }
-            dressColors.clear(); showDressChoice(); dressSwatches(); applyDress()
-        }))
+        // the lowest stop leaves the border's size to the engine
+        val auto = 0.45f
+        panel.addSpaced(scaleSlider("border size", auto, 2f, maxOf(choices.pageFrameScale, auto), { if (it > auto) "×%.2f".format(it) else "auto" }) { choices.pageFrameScale = if (it > auto) it else 0f; applyDress() }.first)
+        panel.addSpaced(scaleSlider("label size", 0.6f, 2f, choices.labelScale) { choices.labelScale = it; applyDress() }.first)
+        panel.addSpaced(row(textButton("As printed") { choosePreset(null); showDressChoice(); showMarkScale(); dressSwatches(); applyDress() }))
         // one colour well per printed part of each chosen ornament
         dressParts = ChipGroup(this)
         panel.addSpaced(dressParts)
         dressInfo = body("")
         panel.addSpaced(dressInfo)
-        showMarkScale()
+        showDressChoice(); showMarkScale(); dressSwatches()
     }
+
+    /** The menu of one kind of ornament. */
+    private fun ornamentBox(kind: QvpOrnamentKind): View {
+        val options = ornaments?.ofKind(kind).orEmpty()
+        val (v, box) = dropdown(kindLabel[kind]!!.replaceFirstChar { it.uppercase() }, listOf(noneLabel(kind)) + options.map { styleLabel(it.style, it.riwayah) }) { pos ->
+            val o = options.getOrNull(pos - 1)
+            if (o != null) choices.ornaments[kind] = o.index else choices.ornaments.remove(kind)
+            choices.colors.clear()
+            if (kind == QvpOrnamentKind.AYAH_MARK) { choices.ayahMarkScale = 0f; showMarkScale() }
+            showDressChoice(); dressSwatches(); applyDress()
+        }
+        dressKindBoxes[kind] = box
+        return v
+    }
+
+    /** The ornament chosen for each kind. The margin frame counts when the page shows the marks it goes around. */
+    private fun chosenOrnaments() = DRESS_KINDS.filter { it != QvpOrnamentKind.MARGIN_FRAME || QvpDressLabel.MARGIN_MARK in choices.labels }
+        .mapNotNull { choices.ornaments[it] }
 
     /** Dress the page as the panel says, or take the dress off, and show the engine's readout. */
     private fun applyDress() {
         val p = page ?: return
-        val set = ornaments
-        val chosen = QvpOrnamentKind.entries.mapNotNull { dressChoice[it] }
-        if (set == null || chosen.isEmpty()) {
+        val set = ornaments; val c = choices
+        val chosen = chosenOrnaments()
+        if (set == null || (chosen.isEmpty() && c.labels.isEmpty())) {
             p.undress()
             dressInfo.text = if (set == null) "no ornament set (put ornaments.qvo beside the pages)" else "as printed"
         } else {
-            val ref = { k: QvpOrnamentKind -> dressChoice[k]?.let { QvpOrnamentRef.Index(it) } ?: QvpOrnamentRef.None }
+            val ref = { k: QvpOrnamentKind -> c.ornaments[k]?.let { QvpOrnamentRef.Index(it) } }
             val info = p.dress(set, QvpDressSpec(
                 ayahMark = ref(QvpOrnamentKind.AYAH_MARK), surahHeader = ref(QvpOrnamentKind.SURAH_HEADER), pageFrame = ref(QvpOrnamentKind.PAGE_FRAME),
-                gap = dressGap, bandGap = dressBandGap, ayahMarkScale = dressMarkScale, pageFrameScale = dressFrameScale,
-                lineArt = dressLineArt.toSet(), colors = dressColors.toList()))
+                marginFrame = ref(QvpOrnamentKind.MARGIN_FRAME), lettering = ref(QvpOrnamentKind.LETTERING), labels = c.labels.toSet(),
+                gap = c.gap, bandGap = c.bandGap,
+                ayahMarkScale = c.ayahMarkScale, pageFrameScale = c.pageFrameScale, labelScale = c.labelScale,
+                lineArt = c.lineArt.toSet(), dark = theme == "dark", colors = c.colors.toList()))
             dressInfo.text = if (info == null) "the engine refused that dress" else buildString {
-                append("${info.ayahMarks} medallions · ${info.surahHeaders} band(s) · ")
-                append(when {
-                    info.pageFrame == null -> "no border"
-                    info.frameStretched -> "the whole frame is stretched (no slices)"
-                    else -> "${info.frameRepeats} border repeats tiled to this page"
-                })
-                append("\nviewBox %.1f %.1f %.1f %.1f".format(info.viewBox.x, info.viewBox.y, info.viewBox.width, info.viewBox.height))
-                for (o in chosen.map { set.list[it] }) {
+                append("${info.ayahMarks} medallions · ${info.surahHeaders} bands · ")
+                append(if (info.pageFrame == null) "no border" else "${info.frameRepeats} border repeats")
+                append(" · ${info.labels} labels")
+                for (o in (chosen + listOfNotNull(info.lettering)).map { set.list[it] }) {
                     val l = o.licence
                     append("\n${o.style} ${kindLabel[o.kind]}: ${l.id.ifEmpty { "licence unstated" }}, ${l.status}, redistributable: ${l.redistributable}")
                 }
             }
         }
-        // a border makes the page bigger than its text, so the page is fitted again
+        // the page's own size changes with its border and its labels, so it is fitted again
         view.resetView()
     }
 
-    /** The mushaf picker shows the style the three kinds agree on, or "mixed"; each kind shows its own. */
+    /** The mushaf picker shows the preset the four kinds are, or "mixed"; each kind shows its own. */
     private fun showDressChoice() {
         val set = ornaments ?: return
-        val styles = QvpOrnamentKind.entries.map { k -> dressChoice[k]?.let { set.list[it] } }
-        for (kind in QvpOrnamentKind.entries) {
-            val o = dressChoice[kind]?.let { set.list[it] }
-            dressKindBoxes[kind]?.setText(o?.let { ornamentLabel(it) } ?: noneLabel(kind), false)
-        }
-        val first = styles[0]
+        for ((kind, box) in dressKindBoxes) box.setText(choices.ornaments[kind]?.let { set.list[it] }?.let { styleLabel(it.style, it.riwayah) } ?: noneLabel(kind), false)
+        val chosen = DRESS_KINDS.map { choices.ornaments[it] }
+        val preset = dressPresets.firstOrNull { s -> listOf(s.ayahMark, s.surahHeader, s.pageFrame, s.marginFrame).map { it?.index } == chosen }
         dressStyleBox.setText(when {
-            styles.all { it == null } -> "as printed"
-            styles.all { it != null && it.style == first?.style } -> ornamentLabel(first!!)
+            chosen.all { it == null } -> "as printed"
+            preset != null -> styleLabel(preset.style, preset.riwayah)
             else -> "mixed"
         }, false)
     }
 
     /** The medallion slider shows the design's own size until the reader moves it. */
     private fun showMarkScale() {
-        if (dressMarkScale > 0f) return
-        val o = dressChoice[QvpOrnamentKind.AYAH_MARK]?.let { ornaments?.list?.getOrNull(it) }
-        val own = if (o?.lineage == QvpLineage.SCAN) QvpDefaults.AYAH_MARK_SCALE_SCAN else 1f
-        dressMarkSlider.value = own
-        dressMarkValue.text = "×%.2f (design)".format(own)
+        val set = choices.ayahMarkScale
+        val o = choices.ornaments[QvpOrnamentKind.AYAH_MARK]?.let { ornaments?.list?.getOrNull(it) }
+        val now = if (set > 0f) set else if (o?.lineage == QvpLineage.SCAN) QvpDefaults.AYAH_MARK_SCALE_SCAN else 1f
+        dressMarkSlider.value = now
+        dressMarkValue.text = "×%.2f".format(now) + if (set > 0f) "" else " (design)"
     }
 
     /** One colour well per printed part of each chosen ornament. A kind drawn as line art has one
-     * ink, so it gets one well. */
+     * ink, the page's own until the reader picks another, so it gets one well. */
     private fun dressSwatches() {
         dressParts.removeAllViews()
         val set = ornaments ?: return
-        for (kind in QvpOrnamentKind.entries) {
-            val i = dressChoice[kind] ?: continue
-            val o = set.list[i]
-            val parts = if (kind in dressLineArt) o.parts.filter { it.name == "line" } else o.parts.filter { it.color and 0xff != 0 }
+        for (i in chosenOrnaments()) {
+            val o = set.list[i]; val kind = o.kind; val line = kind in choices.lineArt
+            val parts = if (line) o.parts.filter { it.name == "line" } else o.parts.filter { it.color and 0xff != 0 }
             for (part in parts) {
-                val now = dressColors.firstOrNull { it.ornament == i && it.part == part.index }?.color ?: part.color
+                val now = choices.colors.firstOrNull { it.ornament == i && it.part == part.index }?.color ?: if (line) themes[theme]!!.first else part.color
                 dressParts.addView(Chip(this).apply {
                     text = "${kindLabel[kind]} ${part.name}"
                     chipIcon = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(QvpColor.argb(now)); setStroke(dp(1), Color.GRAY) }
                     isChipIconVisible = true
                     setOnClickListener { pickColour("${kindLabel[kind]} ${part.name}") { c ->
-                        dressColors.removeAll { it.ornament == i && it.part == part.index }
-                        if (c != null) dressColors.add(QvpPartColor(i, part.index, c))
+                        choices.colors.removeAll { it.ornament == i && it.part == part.index }
+                        if (c != null) choices.colors.add(QvpPartColor(i, part.index, c))
                         dressSwatches(); applyDress()
                     } }
                 })
@@ -665,14 +717,14 @@ class MainActivity : AppCompatActivity() {
         return til to tv
     }
 
-    /** A size slider from ×0.5 to ×2.5, with its value beside it. */
-    private fun scaleSlider(label: String, on: (Float) -> Unit): Triple<View, Slider, TextView> {
+    /** A size slider with its value beside it, in steps of 0.05. */
+    private fun scaleSlider(label: String, from: Float, to: Float, at: Float, show: (Float) -> String = { "×%.2f".format(it) }, on: (Float) -> Unit): Triple<View, Slider, TextView> {
         val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val lbl = body(label).apply { minWidth = dp(96) }
-        val v = body("×1.00").apply { minWidth = dp(34); gravity = Gravity.END }
+        val v = body(show(at)).apply { minWidth = dp(34); gravity = Gravity.END }
         val s = Slider(this).apply {
-            valueFrom = 0.5f; valueTo = 2.5f; stepSize = 0.05f; value = 1f
-            addOnChangeListener { _, value, fromUser -> if (fromUser) { v.text = "×%.2f".format(value); on(value) } }
+            valueFrom = from; valueTo = to; stepSize = 0.05f; value = at
+            addOnChangeListener { _, value, fromUser -> if (fromUser) { v.text = show(value); on(value) } }
         }
         r.addView(lbl); r.addView(s, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); r.addView(v)
         return Triple(r, s, v)

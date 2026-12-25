@@ -15,7 +15,7 @@ packages/ios/
 │   │   ├── Types.swift             constants, Selector, Target, QvpColor, records, QvpHighlightStyle, QvpTheme, QvpLayoutSpec
 │   │   ├── QvpEngine.swift         names, Arabic tools
 │   │   ├── QvpPage.swift           QvpPage (geometry copied at load and again after a letter-layer attach, CGPath per path built once) and QvpAtlas
-│   │   ├── QvpDress.swift          QvpOrnaments (ornaments.qvo) and the page's dress, undress and display list
+│   │   ├── QvpDress.swift          QvpOrnaments (ornaments.qvo), and the page's dress, undress, draw list and labels
 │   │   ├── QvpPageView.swift       UIView renderer: ornament layer → bands → cached base ink → styled ink → mask boxes; gestures; CADisplayLink
 │   │   └── QvpPageCanvas.swift     the same frame as SwiftUI Canvas (iOS 17+): QvpCanvasController + QvpPageCanvas
 │   └── Tests/QvpKitTests/          XCTest: the same assertions as the Flutter/Dart test (page 042, atlas), and the letter replay
@@ -192,22 +192,38 @@ through `onSwipe` instead of panning, so the host can flip pages; double-tap res
 ### Dress
 
 A page can wear another mushaf's ornaments: an ayah medallion, a surah band and a page
-border from an ornament set (`ornaments.qvo`). The engine places them. `QvpPageView` and
-`QvpPageCanvas` paint them behind the ink and cache the layer per dress revision. A dressed
-page is bigger than its text, so call `resetView()` after a dress to fit the border too. A
-scroll stops at the border, not at the text.
+border from an ornament set (`ornaments.qvo`). It can also show labels around its text: the
+surah's name and number, the juz, the page number and the margin marks. Each label is on or
+off by itself, with a border and without one.
+
+The border and the labels are part of the page. Its layout holds them inside the padding, and
+the engine fits them to any screen: it repeats the pattern of a border a whole number of times
+and never stretches it. `QvpPageView` and `QvpPageCanvas` paint them behind the ink and cache
+the layer per dress revision. A dress lays the page out again, so call `resetView()` after it.
 
 ```swift
 let set = try QvpOrnaments(path: pagesDir + "/ornaments.qvo")
-let info = page.dress(set, DressSpec(style: "mushaf-qalon", pageFrame: .absent, lineArt: [.surahHeader]))
+let info = page.dress(set, DressSpec(style: "mushaf-qalon", labels: [.surahName, .juz, .pageNumber]))
 view.resetView()
-// info?.ayahMarks, info?.overflow; set.list[i].licence says what each design may be published under
+// info?.ayahMarks, info?.frameRepeats, info?.labels; set.list[i].licence says what each design may be published under
+
+// line art and no border, on a dark page
+page.dress(set, DressSpec(style: "mushaf-qalon", pageFrame: .absent, lineArt: [.ayahMark, .surahHeader], dark: true))
+for label in page.dressLabels() where !label.isDrawn {
+    // write it in a font of your own: label.label, label.number, and its place from (x0, y0) to (x1, y1)
+}
 page.undress()
 ```
 
-A kind left nil takes the `style`'s ornament. `.absent` leaves the kind as printed. A host
-that draws the layer itself reads `page.dressGeometry()`: one `CGPath` per draw, with the
-placement index it goes under.
+A kind left nil takes the `style`'s ornament. `.absent` leaves the kind as printed. `gap` is
+the air between the text and the border, and 0 for `pageFrameScale` leaves the border's size
+to the engine. `marginFrame` is the ornament around the words of a margin mark, and shows with
+the `.marginMark` label. A lettering holds the drawn names, digits and marks of one mushaf.
+With `lettering` nil, the labels take the one that belongs to the border. `docs/API.md`,
+"Dress", has the rules in full.
+
+A host that draws the layer itself reads `page.dressDrawList()`: each `OrnamentDraw` has a
+`CGPath`, its transform, a colour or a gradient, and the index of the placement it goes under.
 
 ### QvpPageCanvas (SwiftUI, iOS 17+ / macOS 14+)
 

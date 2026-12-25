@@ -34,7 +34,7 @@ object QvpDefaults {
     const val GRID_LINES = 15; const val ASPECT_SLACK = 1.15f
     const val MASK_BLOCK = 0xd9d4c8ff.toInt(); const val MASK_PAD = 0.6f; const val MASK_RADIUS = 0.8f
     const val REVEAL_LIT = 1; const val REVEAL_GREY = 0xc9c4b8ff.toInt(); const val CROP_PAD = 2f
-    const val AYAH_MARK_SCALE_SCAN = 1.5f
+    const val AYAH_MARK_SCALE_SCAN = 1.5f; const val BORDER_GAP = 12f
     // the reader's pinch and swipe: the engine's own limits, which every platform holds to
     const val MIN_ZOOM = 0.5f; const val MAX_ZOOM = 12f; const val ZOOMED_THRESHOLD = 1.02f
     const val SWIPE_AXIS_RATIO = 1.5f; const val SWIPE_DISTANCE = 40f; const val SWIPE_VELOCITY = 500f
@@ -53,7 +53,7 @@ object QvpDefaults {
         "gridLines" to GRID_LINES, "aspectSlack" to ASPECT_SLACK,
         "maskBlock" to MASK_BLOCK, "maskPad" to MASK_PAD, "maskRadius" to MASK_RADIUS,
         "revealLit" to REVEAL_LIT, "revealGrey" to REVEAL_GREY, "cropPad" to CROP_PAD,
-        "ayahMarkScaleScan" to AYAH_MARK_SCALE_SCAN,
+        "ayahMarkScaleScan" to AYAH_MARK_SCALE_SCAN, "borderGap" to BORDER_GAP,
         "minZoom" to MIN_ZOOM, "maxZoom" to MAX_ZOOM, "zoomedThreshold" to ZOOMED_THRESHOLD,
         "swipeAxisRatio" to SWIPE_AXIS_RATIO, "swipeDistance" to SWIPE_DISTANCE, "swipeVelocity" to SWIPE_VELOCITY,
         "zoomSnapHysteresis" to ZOOM_SNAP_HYSTERESIS, "zoomQuantum" to ZOOM_QUANTUM,
@@ -325,7 +325,7 @@ data class QvpReflowSpec(val zoom: Float, val fill: QvpFill = QvpFill.CENTRED, v
 data class QvpLayoutSpec(val viewportW: Float, val viewportH: Float, val padTop: Float = 0f, val padBottom: Float = 0f, val padLeft: Float = 0f, val padRight: Float = 0f,
                          val lineSpacing: Float = 1f, val fillHeight: Boolean = false, val gridLines: Int = 0,
                          /** Printed side margins to cut, page units (0 = keep). */ val cropLeft: Float = 0f, val cropRight: Float = 0f,
-                         /** The content is never wider than viewportH·pageW/pageH·slack (0 = no bound). */ val maxAspectSlack: Float = 0f,
+                         /** The page inside the padding is never wider than its height there·pageW/pageH·slack (0 = no bound). */ val maxAspectSlack: Float = 0f,
                          /** Break the words onto rows of the page's own width; null lays it out as printed. */ val reflow: QvpReflowSpec? = null,
                          /** How big a banner (surah name, basmalah) may get as the reader zooms in, as a multiple of
                           * its printed size. 0 = uncapped (it grows until it fills the row); 1 = held at the print.
@@ -379,12 +379,10 @@ data class QvpGrid(val lines: Int, val lineSpacing: Float)
 /** Page → viewport. On a printed page, viewX = offsetX + x*scale ; viewY = offsetY + (y + lineDy[line])*scale. A reflowed
  *  page ([reflowed]) moves words, not lines, so [lineDy] places no path there: draw through [QvpPage.layoutDrawList] and
  *  [QvpPage.layoutPlacements], and ask [QvpPage.wordBoundsView] where a word is. [lineDy] and the slots then hold the rows.
- *  Draw at fitX + fitScale*viewX, fitY + fitScale*viewY, and put the host's pan and zoom on top. The fit shows a box:
- *  the content, plus the dress overflow on each side when the page is dressed ([QvpDressInfo.overflow]). On a printed
- *  page [fitScale] shrinks the box to fit both the viewport width and height (never above 1), and the box is centred. On
- *  a reflowed page [fitScale] is 1 and the host scrolls: the box is centred across the viewport, and its top is at the
- *  top of the viewport. [fitX] and [fitY] place the content's own origin, so the overflow sits to their left and above
- *  them. */
+ *  Draw at fitX + fitScale*viewX, fitY + fitScale*viewY, and put the host's pan and zoom on top. On a printed page
+ *  [fitScale] shrinks the content to fit both the viewport width and height (never above 1), and the content is centred.
+ *  On a reflowed page [fitScale] is 1 and the host scrolls: the content is centred across the viewport, and its top is at
+ *  the top of the viewport. A page border and the labels around it are part of the content ([QvpPage.dress]). */
 class QvpLayout(val scale: Float, val offsetX: Float, val offsetY: Float, val contentW: Float, val contentH: Float, val lineSpacing: Float, val lineDy: FloatArray, val slotTop: FloatArray, val slotBottom: FloatArray,
                 val fitScale: Float = 1f, val fitX: Float = 0f, val fitY: Float = 0f,
                 /** True when this layout broke the words onto rows of its own, and how many it made. */
@@ -504,16 +502,20 @@ class QvpPassageLayout(
     /** Where the host draws its ellipsis after a cut, from the last row's top to its baseline. Null
      * when nothing was cut. */
     val ellipsis: RectF?,
-    /** A dressed passage's medallions ([QvpPassage.dress]), in page units: paint them behind the ink,
-     * each under the placement its [QvpOrnamentDraw.placement] indexes. Empty when undressed. */
+    /** A dressed passage's medallions ([QvpPassage.dress]): paint them behind the ink, each under
+     * the placement its [QvpOrnamentDraw.placement] indexes. Empty when undressed. */
     val ornaments: List<QvpOrnamentDraw> = emptyList(),
 )
 
-// ── dress: another mushaf's ornaments ──
-/** What an ornament replaces (QVP_ORNAMENT_*). */
-enum class QvpOrnamentKind(val id: Int) { AYAH_MARK(0), SURAH_HEADER(1), PAGE_FRAME(2) }
-/** Where an ornament's artwork came from (QVP_LINEAGE_*): a scanned mushaf or a font. */
-enum class QvpLineage(val id: Int) { SCAN(0), FONT(1) }
+// ── dress: another mushaf's ornaments, and the labels around the text ──
+/** What an ornament replaces, or for a lettering the labels it draws (QVP_ORNAMENT_*). */
+enum class QvpOrnamentKind(val id: Int) {
+    AYAH_MARK(0), SURAH_HEADER(1), PAGE_FRAME(2), MARGIN_FRAME(3), LETTERING(4);
+    /** The QVP_LINE_ART_* bit of this kind. A lettering has none. */
+    internal val lineArtBit: Int get() = if (this == LETTERING) 0 else 1 shl id
+}
+/** Where an ornament's artwork came from (QVP_LINEAGE_*): a scan of a print, a font, or the publisher's own outlines. */
+enum class QvpLineage(val id: Int) { SCAN(0), FONT(1), VECTOR(2) }
 /** What an ornament may be published under. Read it before you publish a page that wears it. */
 data class QvpLicence(val id: String, val status: String, val redistributable: Boolean, val attribution: String)
 /** One printed colour of an ornament's design. [color] is 0xRRGGBBAA; alpha 0 is a slot the design
@@ -531,87 +533,168 @@ sealed interface QvpOrnamentRef {
     data object None : QvpOrnamentRef
 }
 
-/** One ornament of a set: a medallion, a band or a border, from a mushaf or a font. */
+/** One ornament of a set: a medallion, a band, a border, a margin frame or a lettering. [hasPlaques]
+ * is true for a border that holds the labels inside itself. */
 data class QvpOrnament(val index: Int, val kind: QvpOrnamentKind, val lineage: QvpLineage, val style: String, val riwayah: String,
-                       val hasSlices: Boolean, val licence: QvpLicence, val parts: List<QvpOrnamentPart>) : QvpOrnamentRef
+                       val hasPlaques: Boolean, val licence: QvpLicence, val parts: List<QvpOrnamentPart>) : QvpOrnamentRef
 
-/** One mushaf or font of a set, with the ornament it has of each kind, or null. */
+/** One mushaf or font of a set, with the ornament it has of each kind, or null. The letterings are no
+ * part of a style: [QvpOrnaments.ofKind] lists them. */
 data class QvpOrnamentStyle(val style: String, val riwayah: String, val lineage: QvpLineage,
-                            val ayahMark: QvpOrnament?, val surahHeader: QvpOrnament?, val pageFrame: QvpOrnament?)
+                            val ayahMark: QvpOrnament?, val surahHeader: QvpOrnament?, val pageFrame: QvpOrnament?,
+                            val marginFrame: QvpOrnament?)
 
 /** Repaint one part of one ornament: [color] is 0xRRGGBBAA. */
 data class QvpPartColor(val ornament: Int, val part: Int, val color: Int)
 
+/** The labels a dress can show around the text (QVP_LABELS_*). [JUZ] is the hizb in a mushaf that
+ * names hizbs. */
+enum class QvpDressLabel(val id: Int) { SURAH_NAME(0), SURAH_NUMBER(1), JUZ(2), PAGE_NUMBER(3), MARGIN_MARK(4) }
+
 /**
- * What a dress asks for. [style] names a mushaf and takes its medallion, band and border together.
- * [ayahMark], [surahHeader] and [pageFrame] override the style for their kind; null keeps the style's.
- * [gap] is the air between the text and the border, and [bandGap] the air between a band and the
- * border, in page units. [ayahMarkScale] sizes the medallion against the printed ring: 0 takes the
- * design's own ([QvpDefaults.AYAH_MARK_SCALE_SCAN] for a scan, 1 for a font). [pageFrameScale]
- * sizes the border against the design's own; the pattern scales as a whole. [lineArt] draws those
- * kinds as their strokes alone. [colors] repaints parts; every part left out keeps the design's own.
+ * What a dress asks for. A border and labels are part of the page: its layout holds them inside the
+ * padding, and fits, fills and scrolls with them as it does without.
+ *
+ * [style] names a mushaf and takes its medallion, band, border and margin frame together.
+ * [ayahMark], [surahHeader], [pageFrame] and [marginFrame] override the style for their kind; null
+ * keeps the style's.
+ *
+ * [labels] are the labels around the text. They work with a border and without one, and pages 1 and
+ * 2 show none, as in print. A margin mark stands in the [marginFrame], and without one in the plain
+ * medallion of the lettering. [lettering] is what the labels are drawn in: null takes the lettering
+ * printed with the border, or the first of the set.
+ *
+ * [gap] is the air between the text and the border, the same on all four sides, and [bandGap] how
+ * far a surah band stays inside the text column on each side, both in page units.
+ *
+ * [ayahMarkScale] sizes the medallion against the printed ring: 0 takes the design's own
+ * ([QvpDefaults.AYAH_MARK_SCALE_SCAN] for a scan, 1 for a font). [pageFrameScale] sizes the border
+ * against the printed proportion. The pattern scales as a whole, so a bigger border has fewer
+ * flowers along each side, and nothing is stretched. 0 is the printed proportion, but no more than
+ * a narrow screen has room for. [labelScale] sizes the labels outside a border and the margin frame
+ * against the print's; 0 is 1.
+ *
+ * [lineArt] draws those kinds as line art, their constant-width strokes alone, in the page's ink.
+ * [dark] says that the page is dark: every colour of a design keeps its hue, its pen lines turn
+ * light, its pale tints dark, and its strong colours take a middle lightness.
+ *
+ * [colors] repaints parts, and the colours are used as they are. Every part left out keeps the
+ * design's own. A lettering has two parts: 0 is the labels, in the page's ink, and 1 the plain
+ * medallion of a margin mark, in a tint of the colour the border is mostly painted in.
  */
 data class QvpDressSpec(
     val style: String? = null,
     val ayahMark: QvpOrnamentRef? = null,
     val surahHeader: QvpOrnamentRef? = null,
     val pageFrame: QvpOrnamentRef? = null,
-    val gap: Float = 5f,
-    val bandGap: Float = 5f,
+    val marginFrame: QvpOrnamentRef? = null,
+    val lettering: QvpOrnamentRef? = null,
+    val labels: Set<QvpDressLabel> = emptySet(),
+    val gap: Float = QvpDefaults.BORDER_GAP,
+    val bandGap: Float = 0f,
     val ayahMarkScale: Float = 0f,
-    val pageFrameScale: Float = 1f,
+    val pageFrameScale: Float = 0f,
+    val labelScale: Float = 0f,
     val lineArt: Set<QvpOrnamentKind> = emptySet(),
+    val dark: Boolean = false,
     val colors: List<QvpPartColor> = emptyList(),
 ) {
+    /** The choices record of the bridge, for [set]: a style name is resolved here, before the spec
+     * goes to the engine. */
+    internal fun choices(set: QvpOrnaments) = intArrayOf(
+        indexOf(set, QvpOrnamentKind.AYAH_MARK), indexOf(set, QvpOrnamentKind.SURAH_HEADER), indexOf(set, QvpOrnamentKind.PAGE_FRAME),
+        indexOf(set, QvpOrnamentKind.MARGIN_FRAME), indexOf(set, QvpOrnamentKind.LETTERING), labelBits(), lineArtBits(), if (dark) 1 else 0)
+    /** The sizes record of the bridge. */
+    internal fun sizes() = floatArrayOf(gap, bandGap, ayahMarkScale, pageFrameScale, labelScale)
+    /** The QVP_LABELS_* bits of [labels]. */
+    internal fun labelBits(): Int = labels.fold(0) { m, l -> m or (1 shl l.id) }
     /** The QVP_LINE_ART_* bits of [lineArt]. */
-    internal fun lineArtBits(): Int = lineArt.fold(0) { m, k -> m or (1 shl k.id) }
+    internal fun lineArtBits(): Int = lineArt.fold(0) { m, k -> m or k.lineArtBit }
     internal fun colorTriples(): IntArray? =
         if (colors.isEmpty()) null else IntArray(colors.size * 3) { k -> colors[k / 3].let { c -> when (k % 3) { 0 -> c.ornament; 1 -> c.part; else -> c.color } } }
     /** The index of the ornament of [kind] this spec takes from [set], or -1, QVP_NONE as the bridge
-     * passes it: a style name is resolved here, before the spec goes to the engine. */
-    internal fun indexOf(set: QvpOrnaments, kind: QvpOrnamentKind): Int {
+     * passes it. The style takes four kinds together; a lettering is chosen by itself. */
+    private fun indexOf(set: QvpOrnaments, kind: QvpOrnamentKind): Int {
+        val whole = style?.let { QvpOrnamentRef.Style(it) }
         val ref = when (kind) {
-            QvpOrnamentKind.AYAH_MARK -> ayahMark
-            QvpOrnamentKind.SURAH_HEADER -> surahHeader
-            QvpOrnamentKind.PAGE_FRAME -> pageFrame
+            QvpOrnamentKind.AYAH_MARK -> ayahMark ?: whole
+            QvpOrnamentKind.SURAH_HEADER -> surahHeader ?: whole
+            QvpOrnamentKind.PAGE_FRAME -> pageFrame ?: whole
+            QvpOrnamentKind.MARGIN_FRAME -> marginFrame ?: whole
+            QvpOrnamentKind.LETTERING -> lettering
         }
-        return when (val r = ref ?: style?.let { QvpOrnamentRef.Style(it) }) {
+        return when (ref) {
             null, QvpOrnamentRef.None -> -1
-            is QvpOrnament -> r.index
-            is QvpOrnamentRef.Index -> r.index
-            is QvpOrnamentRef.Style -> set.find(kind, r.style)?.index ?: -1
+            is QvpOrnament -> ref.index
+            is QvpOrnamentRef.Index -> ref.index
+            is QvpOrnamentRef.Style -> set.find(kind, ref.style)?.index ?: -1
         }
     }
     companion object {
-        /** Every kind as line art. */
-        val ALL_LINE_ART: Set<QvpOrnamentKind> = QvpOrnamentKind.entries.toSet()
+        /** Every label. */
+        val ALL_LABELS: Set<QvpDressLabel> = QvpDressLabel.entries.toSet()
+        /** Every kind that has line art, as line art. */
+        val ALL_LINE_ART: Set<QvpOrnamentKind> = QvpOrnamentKind.entries.filter { it.lineArtBit != 0 }.toSet()
     }
 }
 
 /** A box in page units: x, y, width, height. */
 data class QvpViewBox(val x: Float, val y: Float, val width: Float, val height: Float)
-/** How far something reaches past each side, in viewport px. */
-data class QvpInsets(val left: Float, val top: Float, val right: Float, val bottom: Float) {
-    companion object { val ZERO = QvpInsets(0f, 0f, 0f, 0f) }
-}
-/** [QvpPage.dressView]: the view for a host that scrolls the page, and the dressed box's size. */
-data class QvpDressView(val view: QvpView, val width: Float, val height: Float)
 
 /**
- * What a dress put on the page. The three ornament indices are null for a kind left as printed.
- * [viewBox] is the page box the border grew, in page units. [overflow] is how far the border reaches
- * past the laid-out content on each side, in layout px. The layout's fit ([QvpLayout.fitScale]) already
- * holds it, so a host that draws at the fit shows the whole border. [revision] counts up on every rebuild (a new dress, and every layout).
+ * What a dress put on the page. The four ornament indices are null for a kind left as printed, and
+ * [lettering] is null when the page shows no label. [ayahMarks] and [surahHeaders] count the
+ * medallions and the bands placed, [frameRepeats] the repeats of the border, [labels] the labels
+ * shown and [draws] the draws of the display list.
+ *
+ * [revision] counts up when what the ornament layer shows can have changed: a new dress, a layout
+ * that differs from the one before it, or a new page ink, which the labels and the line art take.
+ * Cache a raster of the layer on it. [viewBox] is the page box in page units, the border and the
+ * room for the labels included.
  */
-data class QvpDressInfo(val ayahMark: Int?, val surahHeader: Int?, val pageFrame: Int?, val ayahMarks: Int, val surahHeaders: Int,
-                        val frameRepeats: Int, val frameStretched: Boolean, val draws: Int, val revision: Int,
-                        val viewBox: QvpViewBox, val overflow: QvpInsets) {
+data class QvpDressInfo(val ayahMark: Int?, val surahHeader: Int?, val pageFrame: Int?, val marginFrame: Int?, val lettering: Int?,
+                        val ayahMarks: Int, val surahHeaders: Int, val frameRepeats: Int, val labels: Int, val draws: Int, val revision: Int,
+                        val viewBox: QvpViewBox) {
     internal companion object {
         fun of(v: IntArray): QvpDressInfo {
             val id = { x: Int -> if (x == -1) null else x }
             val f = { k: Int -> Float.fromBits(v[k]) }
-            return QvpDressInfo(id(v[0]), id(v[1]), id(v[2]), v[3], v[4], v[5], v[6] != 0, v[7], v[8],
-                                QvpViewBox(f(9), f(10), f(11), f(12)), QvpInsets(f(13), f(14), f(15), f(16)))
+            return QvpDressInfo(id(v[0]), id(v[1]), id(v[2]), id(v[3]), id(v[4]), v[5], v[6], v[7], v[8], v[9], v[10],
+                                QvpViewBox(f(11), f(12), f(13), f(14)))
+        }
+    }
+}
+
+/** What a label around the text says (QVP_LABEL_*). */
+enum class QvpPageLabelKind(val id: Int) { SURAH_NAME(0), SURAH_NUMBER(1), JUZ(2), HIZB(3), PAGE_NUMBER(4), MARGIN_MARK(5) }
+/** The side of its place a label is set at (QVP_SIDE_*). */
+enum class QvpLabelSide(val id: Int) { LEFT(0), CENTER(1), RIGHT(2) }
+/** What a mark in the margin says (QVP_MARGIN_MARK_*). */
+enum class QvpMarginMark(val id: Int) { RUBU_AL_HIZB(0), NISF_AL_HIZB(1), THALATHAT_ARBA_AL_HIZB(2), HIZB(3), JUZ(4), SAJDAH(5), SAKTAH(6) }
+
+/**
+ * One label around the text, in viewport px through the current layout. [number] is the surah, juz,
+ * hizb or page it names; for a margin mark it is the id of [marginMark], which is null for every
+ * other label.
+ *
+ * [x0] to [y1] is the free place the label stands in, for a host that writes it in a font of its
+ * own, and [side] the side of the place it is set at. The labels on one side of the running head
+ * share a place, and a margin mark has the place inside its frame, or its plain medallion. [inkX0]
+ * to [inkY1] is the box of the words. [isDrawn] is false when the set has no drawing for the label,
+ * and the ink box is then empty. [baseline] is the label's baseline, or for a margin mark the
+ * middle of the line it is level with.
+ */
+data class QvpPageLabel(val label: QvpPageLabelKind, val number: Int, val marginMark: QvpMarginMark?,
+                        val x0: Float, val y0: Float, val x1: Float, val y1: Float, val side: QvpLabelSide, val isDrawn: Boolean,
+                        val inkX0: Float, val inkY0: Float, val inkX1: Float, val inkY1: Float, val baseline: Float) {
+    internal companion object {
+        /** The label at [k] of the bridge's records, 13 floats each. */
+        fun of(v: FloatArray, k: Int): QvpPageLabel {
+            val o = k * 13
+            val label = QvpPageLabelKind.entries[v[o].toInt()]; val number = v[o + 3].toInt()
+            return QvpPageLabel(label, number, if (label == QvpPageLabelKind.MARGIN_MARK) QvpMarginMark.entries.getOrNull(number) else null,
+                                v[o + 4], v[o + 5], v[o + 6], v[o + 7], QvpLabelSide.entries[v[o + 1].toInt()], v[o + 2] != 0f,
+                                v[o + 8], v[o + 9], v[o + 10], v[o + 11], v[o + 12])
         }
     }
 }

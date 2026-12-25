@@ -169,24 +169,29 @@ object Marshal {
 
     // ── dress ──
     private val ORNAMENT_KINDS = QvpOrnamentKind.entries.associateBy { it.name.lowercase() }
-    /** 'ayah_mark' | 'surah_header' | 'page_frame' (or QVP_ORNAMENT_*) → [QvpOrnamentKind], or null. */
+    private val DRESS_LABELS = QvpDressLabel.entries.associateBy { it.name.lowercase() }
+    /** 'ayah_mark' | 'surah_header' | 'page_frame' | 'margin_frame' | 'lettering' (or QVP_ORNAMENT_*) → [QvpOrnamentKind], or null. */
     fun ornamentKind(v: Any?): QvpOrnamentKind? = when (v) {
         is String -> ORNAMENT_KINDS[v.lowercase()]
         is Number -> QvpOrnamentKind.entries.getOrNull(v.toInt())
         else -> null
     }
+    /** 'surah_name' | 'surah_number' | 'juz' | 'page_number' | 'margin_mark' → [QvpDressLabel], or null. */
+    private fun dressLabel(v: Any?): QvpDressLabel? = (v as? String)?.let { DRESS_LABELS[it.lowercase()] }
     /** One kind of a JS spec: an index, a style name, or null for none (JS has already put the style in each kind). */
     private fun ornamentRef(v: Any?): QvpOrnamentRef = when (v) {
         is Number -> QvpOrnamentRef.Index(v.toInt())
         is String -> QvpOrnamentRef.Style(v)
         else -> QvpOrnamentRef.None
     }
-    /** {ayahMark, surahHeader, pageFrame, gap, bandGap, ayahMarkScale, pageFrameScale, lineArt: [kind], colors: [[ornament, part, colour]]} → [QvpDressSpec].
-     * A missing number keeps the library's default. A missing kind draws none. */
+    /** {ayahMark, surahHeader, pageFrame, marginFrame, lettering, labels: [label], gap, bandGap, ayahMarkScale, pageFrameScale,
+     * labelScale, lineArt: [kind], dark, colors: [[ornament, part, colour]]} → [QvpDressSpec].
+     * A missing number keeps the library's default. A missing kind draws none, and a missing lettering is the border's own. */
     fun dressSpec(v: Any?): QvpDressSpec {
         val m = v as? Map<*, *> ?: return QvpDressSpec()
         val d = QvpDressSpec()
         val lineArt = (m["lineArt"] as? Iterable<*>)?.mapNotNull { ornamentKind(it) }?.toSet() ?: emptySet()
+        val labels = (m["labels"] as? Iterable<*>)?.mapNotNull { dressLabel(it) }?.toSet() ?: emptySet()
         val colors = (m["colors"] as? Iterable<*>)?.mapNotNull { t ->
             val l = (t as? Iterable<*>)?.toList() ?: return@mapNotNull null
             val o = num(l.getOrNull(0)) ?: return@mapNotNull null
@@ -194,21 +199,28 @@ object Marshal {
             QvpPartColor(o, part, color(l.getOrNull(2), 0))
         } ?: emptyList()
         return QvpDressSpec(style = null, ayahMark = ornamentRef(m["ayahMark"]), surahHeader = ornamentRef(m["surahHeader"]), pageFrame = ornamentRef(m["pageFrame"]),
-            gap = flt(m["gap"], d.gap), bandGap = flt(m["bandGap"], d.bandGap), ayahMarkScale = flt(m["ayahMarkScale"], d.ayahMarkScale),
-            pageFrameScale = flt(m["pageFrameScale"], d.pageFrameScale), lineArt = lineArt, colors = colors)
+            marginFrame = ornamentRef(m["marginFrame"]), lettering = ornamentRef(m["lettering"]), labels = labels,
+            gap = flt(m["gap"], d.gap), bandGap = flt(m["bandGap"], d.bandGap),
+            ayahMarkScale = flt(m["ayahMarkScale"], d.ayahMarkScale), pageFrameScale = flt(m["pageFrameScale"], d.pageFrameScale),
+            labelScale = flt(m["labelScale"], d.labelScale), lineArt = lineArt, dark = bool(m["dark"], d.dark), colors = colors)
     }
     /** 0xRRGGBBAA as JS reads it: unsigned. */
     private fun rgbaJs(c: Int): Long = c.toLong() and 0xffffffffL
     fun ornamentPart(p: QvpOrnamentPart): Map<String, Any?> = mapOf("index" to p.index, "color" to rgbaJs(p.color), "stroke" to p.stroke, "name" to p.name)
     fun ornament(o: QvpOrnament): Map<String, Any?> = mapOf("index" to o.index, "kind" to o.kind.name.lowercase(), "lineage" to o.lineage.name.lowercase(),
-        "style" to o.style, "riwayah" to o.riwayah, "hasSlices" to o.hasSlices,
+        "style" to o.style, "riwayah" to o.riwayah, "hasPlaques" to o.hasPlaques,
         "licence" to mapOf("id" to o.licence.id, "status" to o.licence.status, "redistributable" to o.licence.redistributable, "attribution" to o.licence.attribution),
         "parts" to o.parts.map { ornamentPart(it) })
     fun dressInfo(i: QvpDressInfo): Map<String, Any?> = mapOf("ayahMark" to i.ayahMark, "surahHeader" to i.surahHeader, "pageFrame" to i.pageFrame,
-        "ayahMarks" to i.ayahMarks, "surahHeaders" to i.surahHeaders, "frameRepeats" to i.frameRepeats, "frameStretched" to i.frameStretched,
+        "marginFrame" to i.marginFrame, "lettering" to i.lettering, "ayahMarks" to i.ayahMarks, "surahHeaders" to i.surahHeaders, "frameRepeats" to i.frameRepeats, "labels" to i.labels,
         "draws" to i.draws, "revision" to i.revision,
-        "viewBox" to listOf(i.viewBox.x, i.viewBox.y, i.viewBox.width, i.viewBox.height),
-        "overflow" to listOf(i.overflow.left, i.overflow.top, i.overflow.right, i.overflow.bottom))
+        "viewBox" to listOf(i.viewBox.x, i.viewBox.y, i.viewBox.width, i.viewBox.height))
+    /** One label, its boxes put through [x] and [y], which give view dp. A margin mark's number is what it says. */
+    fun pageLabel(l: QvpPageLabel, x: (Float) -> Float, y: (Float) -> Float): Map<String, Any?> = mapOf("label" to l.label.name.lowercase(),
+        "number" to (l.marginMark?.name?.lowercase() ?: l.number), "side" to l.side.name.lowercase(), "isDrawn" to l.isDrawn,
+        "x0" to x(l.x0), "y0" to y(l.y0), "x1" to x(l.x1), "y1" to y(l.y1),
+        "ink" to if (l.isDrawn) mapOf("x0" to x(l.inkX0), "y0" to y(l.inkY0), "x1" to x(l.inkX1), "y1" to y(l.inkY1)) else null,
+        "baseline" to y(l.baseline))
 
     // ── Kotlin → JS ──
     /**

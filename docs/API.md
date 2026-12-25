@@ -141,23 +141,25 @@ const L = page.layout({viewportW, viewportH, padTop, padBottom, padLeft, padRigh
 // L = {scale, offsetX, offsetY, contentW, contentH, lineSpacing, lineDy[], slots[], fitScale, fitX, fitY}
 page.layoutLineSpacingToFill(spec)   // the lineSpacing multiplier that fills the padded viewport of spec
 page.layoutWastedFraction(spec)      // the share of the padded viewport left empty at fit-to-width
-page.layoutPrintedHeight(spec)       // the page's height at the printed pitch: contentH before fill-height adds leading (with a border: the whole dressed page)
+page.layoutPrintedHeight(spec)       // the page's height at the printed pitch: contentH before fill-height adds leading
 page.grid                            // {lines, lineSpacing}: the mushaf's line count and the printed spacing
 page.lineSpacing                     // the printed line spacing of this page, in page units
 ```
 
 **The fit.** `fitScale`, `fitX`, `fitY` is the view transform for the laid-out content. A
 host draws at `fitX + fitScale·viewX`, `fitY + fitScale·viewY` and applies its own pan and
-zoom on top. The fit shows a box: the content, plus the dress overflow on each side when
-the page is dressed (see the dress section below). A printed page shows whole: `fitScale`
-shrinks the box to fit both the viewport width and height (it is never more than 1), and
-the box is centred. A reflowed page is scrolled, not shrunk: `fitScale` is 1, the box is
-centred across the viewport, and its top is at the top of the viewport. `maxAspectSlack` bounds the content width to
-`viewportH·pageW/pageH·slack` so a landscape screen does not stretch the lines (0 = no
-bound; the examples use 1.15). `cropLeft`/`cropRight` cut the printed side margins (page
-units) so the ink spans the padded width. On a dressed page a crop never cuts into a
-medallion: a crop that would is narrowed to the medallion's edge. Wrappers compute none of
-this; the engine's answers for forty viewport cases are in `conformance/scenarios/layout.json`.
+zoom on top. A printed page shows whole: `fitScale` shrinks the content to fit both the
+viewport width and height (it is never more than 1), and the content is centred. A reflowed
+page is scrolled, not shrunk: `fitScale` is 1, the content is centred across the viewport,
+and its top is at the top of the viewport. The content of a dressed page includes its border
+and its labels (see the dress section below). `maxAspectSlack` bounds the width of the page
+inside the padding to `(viewportH - padTop - padBottom)·pageW/pageH·slack`, so a landscape
+screen does not stretch the lines (0 = no bound; the examples use 1.15). `cropLeft`/`cropRight`
+cut the printed side margins (page units) so the ink spans the padded width. On a dressed page
+a crop never cuts into a medallion: a crop that would is narrowed to the medallion's edge. On a
+page with a border the crops do nothing, because the border goes around the text column.
+Wrappers compute none of this; the engine's answers for forty viewport cases are in
+`conformance/scenarios/layout.json`.
 
 **`bannerZoom` caps how big a surah name or a basmalah gets as the reader zooms in**, as a
 multiple of its PRINTED size. 0 (the default) leaves it uncapped: the drawing grows with the
@@ -466,8 +468,7 @@ layout:
 
 - `maxHeight` is the tallest band the host can draw. 0 takes `QVP_DEFAULT_MAX_INK_HEIGHT`
   (4096), a height that every GPU these wrappers run on can draw. No band is taller than
-  `maxHeight`. A screen taller than it gets a band of exactly `maxHeight`, or for a dressed page
-  whose bare page fits, one 0.01 px under it (see below).
+  `maxHeight`, and a screen taller than it gets a band of exactly `maxHeight`.
 - `maxPixels` is how many pixels the host keeps for one band, its width times its height. 0
   means no limit. A host with a byte budget passes the budget divided by its bytes per pixel.
   The budget can shrink the band from two screens down to one screen, but not below: a band
@@ -483,29 +484,8 @@ a view with no scale, a viewport with no height, or a scale, viewport height or 
 is NaN or infinite has no screen to put a band around, so the band is the whole page however
 tall it is.
 
-A dressed page's border stands over the content's top and bottom by the dress overflow, and a
-stroked border by half its stroke more, since a stroke is centred on its outline. That
-overflow counts against both limits, rounded up to whole viewport px, plus one px for the
-antialiased edge. The host draws the border into the band and adds no rows of its own. The
-overflow to the left and right does not change the band, which is as wide as the viewport.
-
-- The dressed box fits: the band is that box, the content plus the overflow above and below.
-- Neither the dressed box nor the bare page fits: the band is the bare page's band, to the
-  bit. It covers the screen, and so every part of the border on it.
-- Only the bare page fits, so the page bands because of its border: the band steps as the bare
-  page's would, with the step rounded down to whole viewport px, so its ink stays on the pixel
-  grid of the whole page. A band that follows the reader (under 2 px of slack) has its top
-  rounded down and is one px taller, which can pass `maxPixels` by one row, when `maxHeight`
-  has room for it.
-- The same, under a screen taller than `maxHeight`, which no band covers: the band is 0.01 px
-  under `maxHeight` tall, so a host that rounds its rows up stays under `maxHeight`. It holds the whole bare page and starts at the top of the dress box
-  (`overflow[1]` over the content, without the stroke), or as near it as `maxHeight` allows.
-  The rest of the border is not drawn. This is where hosts started their ornament layer before
-  the band held the border.
-- No screen: the band is everything the dress draws above, on and below the page, not rounded.
-
-A page whose dressed box is just over a limit that its bare page fits under now bands, so a pan
-can draw it again where it was drawn whole before. That costs time, not pixels.
+A dressed page needs no rule of its own. Its border and labels are part of the content, so the
+band that holds the ink holds them too, and a host draws the ornaments into the same band.
 
 A host that draws in device pixels passes the view, the viewport and the limits in device
 pixels, as `CanvasRenderer` does. The band comes back in layout px either way.
@@ -548,8 +528,7 @@ overflows.
 Every page view follows one rule for a pinch. On each frame the engine zooms about the focal
 point the gesture began on, by the factor of the whole gesture. The host then pans the answer
 by the drift of the focal point since the gesture began (`viewPan`), so two fingers also drag
-the page, and holds the result with `dressClamp` (`viewClamp` over the dressed box). The view
-that the engine zooms is different for each control:
+the page, and holds the result with `viewClamp`. The view that the engine zooms is different for each control:
 
 - Under `magnify`, `viewZoomAbout` or `zoomPinch` takes the view the gesture began on, because
   the factor already covers the whole gesture.
@@ -1076,100 +1055,156 @@ Drive the highlight with `moveHighlight(h, T.word(i))`.
 returns a standalone SVG string with the current colours (masks, themes and highlights'
 ink applied). The medallion is kept only when the whole ayah is inside the crop.
 
-## Dress (another mushaf's ornaments)
+## Dress (another mushaf's ornaments and labels)
 
 A page carries the King Fahd Complex's own medallions, surah bands and page furniture.
-`dress` puts other ornaments on it: an ayah medallion, a surah band and a page border from
-another printed mushaf or from a font, and hands back a display list to paint behind the
-ink.
+`dress` puts other ornaments on it: an ayah medallion, a surah band, a page border and a margin
+frame from another printed mushaf, or a medallion from a font. It also puts the labels of a
+printed page around the text: the surah's name and number, the juz, the page number and the
+margin marks. A margin frame is the ornament around the words of a margin mark.
+The page then gives a display list to paint behind the ink.
 
 ```js
 const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));
-const info = page.dress(set, { style: 'mushaf-qalon' });            // its medallion, band and border
-const marker = set.find('ayah_mark', 'font-003-regular');
-const mixed = page.dress(set, { style: 'mushaf-qalon', ayahMark: marker, gap: 5 });   // a kind key overrides the style
-// → {ayahMark, surahHeader, pageFrame, ayahMarks, surahHeaders, frameRepeats, frameStretched, draws, revision, viewBox, overflow}
-for (const o of page.dressGeometry()) { /* {path, color, kind, evenOdd, stroke, strokeWidth, part, placement} */ }
+page.layout(spec);
+page.dress(set, { style: 'mushaf-qalon' });                          // its medallion, band and border, and its margin frame
+page.dress(set, { style: 'mushaf-qalon', labels: ['surah_name', 'juz', 'page_number'] });
+page.dress(set, { style: 'mushaf-qalon', ayahMark: 'font-003-regular' });   // a kind key overrides the style
+page.dress(set, { labels: true, dark: true });                       // every label, no ornament, on a dark page
+page.dress(set, { labels: ['margin_mark'], marginFrame: 'mushaf-warsh' });  // the margin marks alone, in their ornament
+page.dressInfo();        // {ayahMark, surahHeader, pageFrame, marginFrame, lettering, ayahMarks, surahHeaders, frameRepeats, labels, draws, revision, viewBox}
+page.dressDrawList();    // [{path, transform, color, kind, evenOdd, stroke, strokeWidth, mitre, gradient, part, placement}]
+page.dressLabels();      // [{label, number, side, isDrawn, x0, y0, x1, y1, ink, baseline}]
 page.undress();
 ```
 
-`set.list` is every ornament the set holds: `{index, kind, lineage, style, riwayah,
-hasSlices, licence, parts}`, and `set.styles()` groups it by mushaf with the ornament of each
-kind. A dress names a `style`, which takes that mushaf's medallion, band and border together,
-or up to one ornament per kind, as an ornament, its index or a style name; a kind key
-overrides the style for that kind. `parts` is the design's printed palette, and `colors:
-[[ornament, part, colour]]` repaints any of them. The design's slot is the transparent
-window it leaves for the number, the name or the text area. The paper of a scanned design,
-its pure white `c1`, is left open too, so the host's page shows through; repaint `c1` to put a
-paper colour back. `gap` is the air between the text and the border, and `bandGap` the air between a band and
-the border, both in page units; a band is centred in the column. `ayahMarkScale` sizes the
-medallion against the printed ring (0, the default, takes the design's own: 1.5 for a scanned
-mushaf's cartouche, which wants more room than the ring's box, and 1 for a font marker).
-`pageFrameScale` sizes the border against the design's own: the pattern scales as a whole,
-so a bigger border fits fewer motifs along each edge and a smaller one more, and nothing is
-stretched. A frame without slices keeps its printed proportions. `lineArt` draws kinds as line
-art, their constant-width strokes alone, so
-there is one ink: `true` for every kind, or a list such as `['surah_header']` for the bands
-alone. Under reflow a band holds its title: the engine caps the title's growth so the tallest
-title on the page stays inside the band's slot, the way `bannerZoom` does. A scanned design's line art is the catalogue's own `line.svg`, stroke for stroke; a
-font marker has no linework, so its fills are drawn as outlines in its darkest ink instead.
+| key | what it takes | default |
+|---|---|---|
+| `style` | a mushaf of the set: its medallion, band, border and margin frame together | none |
+| `ayahMark`, `surahHeader`, `pageFrame`, `marginFrame` | an ornament of that kind, its index or its style name. It overrides `style` for that kind | the style's |
+| `labels` | `true` for every label, or a list of `surah_name`, `surah_number`, `juz`, `page_number`, `margin_mark` | none |
+| `lettering` | what the labels are drawn in: an ornament of that kind, its index or its style name | the one printed with the border, or the first of the set |
+| `gap` | the air between the text and the border, in page units | 12 |
+| `bandGap` | how far a surah band stays inside the text column on each side, in page units | 0 |
+| `ayahMarkScale` | the medallion's size against the printed ring | the design's own: 1.5 for a scanned mushaf, 1 for a font |
+| `pageFrameScale` | the border's size against its printed proportion | the printed proportion, but no more than a narrow screen has room for |
+| `labelScale` | the size of the labels outside a border, and of the margin frame, against the print's | 1 |
+| `lineArt` | `true` for every kind, or a list of `ayah_mark`, `surah_header`, `page_frame`, `margin_frame` | none |
+| `dark` | `true` when the page is dark | `false` |
+| `colors` | `[[ornament, part, colour]]`, used as they are | the design's own |
+
+`set.list` is every ornament of the set: `{index, kind, lineage, style, riwayah, hasPlaques,
+licence, parts}`. `set.styles()` groups them by mushaf, with the ornament of each kind. A
+lettering belongs to no style, because several mushafs share one: `set.ofKind('lettering')`
+lists them. `parts` is the design's printed palette, and `colors` repaints any part of it.
+The slot of a design is the transparent window it leaves for the number, the name or the
+text. The paper of a scanned design, its pure white `c1`, is left open too, so the host's
+page shows through. Repaint `c1` to put a paper colour back.
+
+**A border is part of the page.** The padding of a layout runs from the edge of the viewport
+to the edge of the artwork. `contentW`, `contentH` and the fit hold the text, the border and
+the labels, so a dressed page fits, fills, scrolls and zooms like a bare one, and a host needs
+no other call for it. `dress` and `undress` lay the page out again from its own spec. The web
+wrapper reads that layout into `page.currentLayout`. The border goes around the text column.
+The print sets that column left of the middle of the sheet, by 3.4 page units on a right page
+and by 1.4 on a left one. A page with a border stands in the middle.
+
+**The ornament never stretches.** Each side of a border is a whole number of repeats of the
+pattern between two corners. The two directions take one scale, and the second half of a side
+mirrors the first. For each page the engine looks for the counts that keep the pattern close
+to its printed size and the air around the text even. What the counts leave over stays blank
+around the border.
+
+- A printed page keeps its proportions, and the border goes around it.
+- With `fillHeight`, the border fills the padded viewport and the lines open up inside it. A
+  viewport that is too wide for that, such as a phone on its side, shows the printed page whole
+  through `fitScale`. So does a viewport that only a border more than a quarter bigger would
+  fill.
+- Under reflow, the border and the labels keep the size they have on the printed page. The
+  rows keep their width, and the border grows down by whole repeats. A band holds its title:
+  the engine caps the title's growth, as `bannerZoom` does.
+- With `pageFrameScale` 0, a side of the border takes at most 7.5 % of the content width up to
+  430 px. The limit fades out from there to 700 px.
+
+**Each label is on or off by itself**, with a border and without one. A border with plaques
+(`hasPlaques`) holds the surah, the juz and the page number inside itself. Around every other
+page they stand outside, and the layout makes room for them.
+
+- The running head names the surah that most lines of the page belong to, and the juz of most
+  lines. A page on which two or more surahs start names each of them. A lettering whose mushaf
+  names hizbs gives the hizb in place of the juz (`label` is then `hizb`).
+- The margin marks stand in the outer margin: the right side of an odd page and the left side
+  of an even one. They name the juz, the hizb and its quarters, the sajdahs and the saktahs.
+  They are the marks that the lettering's mushaf prints, or all of these in a set without a
+  lettering.
+- A margin mark stands in the `marginFrame`. Its words set its height: the straight lines between
+  its two ends get longer, and no ornament changes its shape. Without a `marginFrame`, the words
+  stand in the plain medallion of the lettering. A `marginFrame` shows with `margin_mark`, and
+  alone it asks for nothing.
+- The marks take the same room on every page, so the text keeps one size. A page without a mark
+  stands in the middle. A page with one does too when the viewport is wide enough. On a phone
+  it moves aside by half of the mark's room.
+- Pages 1 and 2 show no labels, and their border shows no plaques, as in the prints. The room
+  for the labels stays, so the text does not jump when the reader turns the page.
+
+`page.dressLabels()` lists the labels from the top down, in viewport px. `x0, y0, x1, y1` is
+the free place a label stands in, `side` is the side of it the label is set at, and `ink` is
+the box of its words. The free place of a margin mark is inside its frame, or its plain
+medallion. `isDrawn` is false when the set has no drawing for a label. A host can then write that
+label in a font of its own.
 
 **Every ornament is placed from a measurement**, never a fixed offset: the medallion from
-the printed ring's centre and radius, with the design's slot centre on the ring centre; the
-band from the surah title's box across the text column; the border from the laid-out page
-box. The same rules apply on every page.
+the printed ring's centre and radius, with the design's slot centre on the ring centre, the
+band from the surah title's box across the text column, and the border and the labels from the
+laid-out text. The same rules apply on every page.
 
 **A dress the engine cannot place is refused.** `dress` returns null, and the page is left
 undressed, when:
 
 - an index is out of range;
 - an ornament is of another kind than its key (a band given as `ayahMark`);
-- a band or a border has no slot, so there is no window to put the title or the text in;
-- every kind is left out.
+- a band has no slot, so there is no window to put the title in;
+- a border or a margin frame has no pieces;
+- the spec asks for nothing: no label, and no ornament but a margin frame.
 
-**Paint the display list behind the page ink.** Only the printed ring and the native band
-are hidden; the numeral inside the ring is the print's own ink and stays on top. Each draw
-carries a `placement`, the same index a page draw carries into the layout's placements, so
-a host applies the transform it already applies to the ink: a medallion follows its word
-onto its row under reflow, and a band follows its title. The border carries `null` and is
-drawn in layout space. `CanvasRenderer` does all of this.
+**Paint the display list behind the page ink.** The engine hides only the printed ring and
+the native band. The numeral inside the ring is the print's own ink and stays on top. For each
+draw, a host does these steps:
 
-**A dressed page is bigger than its text.** `viewBox` is the page box the border grew, in
-page units, and `overflow` is how far the border reaches past the laid-out content on each
-side, in layout px. Without a border, `viewBox` is the laid-out page (the cropped page, or
-a reflowed page's rows) and the overflow is zero: medallions and bands stay inside it. The
-layout's fit includes the dress: `fitScale`, `fitX` and `fitY` fit
-the content plus the overflow in the viewport, so a host that draws at the layout's fit shows
-the whole border with no arithmetic of its own. `fitX` and `fitY` still place the content's
-origin, and the overflow sits to their left and above them. A printed page shrinks to fit
-the dressed box and is never enlarged. A reflowed page keeps `fitScale` at 1 and puts the top
-of the border at the top of the viewport. `dress` and `undress` lay the current layout out
-again from its own spec, and the web wrapper reads it again into `page.currentLayout`. To keep a pan inside the dressed
-box, clamp with `page.dressClamp(view, viewportW, viewportH)` in place of
-`engine.viewClamp`: a drag then reaches the border's edges and never goes past them. A host
-that scrolls the page itself calls `page.dressView(scale, viewportW)`. It returns the view
-that puts the dressed box's top at 0 and centres it across the viewport. It also returns the
-box's `width` and `height`: the size to give the canvas. A `scale` of 0 asks the engine to fit
-the dressed box to `viewportW`. The scale is then `min(1, viewportW / dressed width)`, so the
-whole border fits across and the page is never enlarged. A reflowed dressed page needs no
-such step: the engine narrows its rows so the border fits across the viewport.
+1. Apply the transform of the layout placement that `placement` names, as it does for the ink.
+   A medallion then follows its word onto its row under reflow, and a band follows its title.
+   `placement` is null for the border, the labels and their frames: they take the layout's scale
+   and offset alone.
+2. Apply the draw's own `transform`, from the units of its path into page units.
+3. Fill the path, with the even-odd rule when `evenOdd` is true, or stroke it when `stroke` is
+   true. `strokeWidth` is in the units of the path. A stroke has round caps, and mitred joins
+   up to 8 times its width when `mitre` is true, round joins otherwise.
+4. Paint with `color`, or with `gradient` when the draw has one. A linear gradient runs from
+   (0, 0) to (1, 0) in the units of the path, and a radial one from (0, 0) out to the unit
+   circle. The end colours extend past both ends.
 
-**Sizing a bordered page.** A host that scrolls the page itself plans its box with
-`layoutPrintedHeight(spec)`: on a page dressed in a border that is the dressed box fitted to
-`viewportW`, the height `dressView(0, viewportW)` gives the canvas. With no padding it is in
-proportion to the width. Under `fillHeight` a bordered page that fits fills `viewportH` with
-the border included: `dressView(0, viewportW).height` is `viewportH`. Its `contentH` is then the
-text alone, at the layout's scale before the border shrinks the page to the width, so size the
-canvas from `dressView`, never from `contentH`. A new
-layout re-places the dress and bumps `revision` (on every rebuild: a new dress, and every
-layout); a host that rasterises the layer keys its cache on that number.
+`CanvasRenderer` and the page views of the other packages do all of this. A host that keeps
+the layer as an image keys it on the page and on `dressInfo().revision`. The revision counts up
+on a new dress, on a layout that differs from the one before it, and on a new page ink. Each
+page counts its own, and a new page can take the address of a freed one, so drop the image with
+its page. In C, `qvp_dress_outline` gives the path of a draw by its number. A number names one
+outline for as long as the set is loaded, so a host builds each native path once and shares it
+between the pages that wear the set.
+
+**Line art, dark pages and colours.** `lineArt` draws a kind as its pen lines alone, in the
+page's ink. A font marker has no pen lines, so its fills are drawn as outlines. `dark` keeps
+the hue of every colour of a design and changes its lightness: the pen lines turn light, the
+pale tints turn dark, and the strong colours take a middle lightness. `colors` are used as
+they are, on a light page and on a dark one. A lettering has two parts: 0 is the labels, in
+the page's ink, and 1 is the plain medallion of a margin mark, in a tint of the colour the
+border is mostly painted in.
 
 **The ornaments are not part of the pages.** The data release carries an `ornaments.qvo`
 of the assets whose licence is confirmed (`docs/DATA.md`). A fuller set is built from a
 `quran-ws/quran-assets` checkout by `qvp-convert ornaments`. Each ornament carries its own
 `licence` (`{id, status, redistributable, attribution}`) and the engine reports it so a host
 can say so on screen. Read it before you publish a dressed page. The terms of the mushaf
-ornaments do not cover printing, and `redistributable` does not say so.
+ornaments do not allow printing inside Saudi Arabia, and `redistributable` does not say so.
 
 ## Tajweed (a printed mushaf's colours)
 
@@ -1310,14 +1345,14 @@ CanvasRenderer.drawPassage(ctx, passage.layout(spec), { 42: page }, { dpr })   /
   It is the medallion the page prints, or the design a dress puts on it.
 - `passage.dress(set, spec)` (`qvp_passage_dress`) puts the medallion of another mushaf on the
   passage. It takes the set and the spec of `page.dress` (the dress section above). It uses only
-  the medallion: `ayahMark` or the style's medallion, `ayahMarkScale`, its line art and its
-  colours. Each design goes on its printed ring by the page's rule. The ring leaves the draw list
-  and the numeral stays on top.
+  the medallion: `ayahMark` or the style's medallion, `ayahMarkScale`, its line art, `dark` and
+  its colours. Each design goes on its printed ring by the page's rule. The ring leaves the draw
+  list and the numeral stays on top.
 - The layout makes room for every outline that the design can draw, in colour and as line art.
   So line art in dark mode moves no row break. One row, wrapped rows, the medallion after a cut
   and a medallion alone all take the design.
-- `layout.ornaments` (`qvp_passage_dress_geometry`) holds the medallions of a dressed layout. It
-  is the table of `page.dressGeometry()`, with each draw under one of `layout.placements`. Paint
+- `layout.ornaments` (`qvp_passage_dress_draw_list`) holds the medallions of a dressed layout. It
+  is the list of `page.dressDrawList()`, with each draw under one of `layout.placements`. Paint
   it behind the ink, as the draw helpers do.
 - A spec with no medallion is refused, and the passage stays undressed. `passage.undress()`
   brings the printed medallions back. A change of dress drops the layout, so lay the passage out
@@ -1438,7 +1473,7 @@ function in the header has no row here, or a row names a function the header lac
 | layout | `qvp_zoom_level_candidates` | `page.zoomLevelCandidates(spec, nominal, band, floor)` | Return every zoom that the search weighs for one step, with its cost. |
 | layout | `qvp_layout_line_spacing_to_fill` | `page.layoutLineSpacingToFill(spec, max)` | Return the `lineSpacing` multiplier that fills the padded viewport of a spec when fitted to width. |
 | layout | `qvp_layout_wasted_fraction` | `page.layoutWastedFraction(spec)` | Return the share of the padded viewport of a spec left empty when the page is fitted to width. |
-| layout | `qvp_layout_printed_height` | `page.layoutPrintedHeight(spec)` | Return the page's height laid out for a spec at the printed pitch, in viewport px: `contentH` before fill-height adds any leading. On a page dressed in a border, the dressed box fitted to the viewport width. |
+| layout | `qvp_layout_printed_height` | `page.layoutPrintedHeight(spec)` | Return the page's height laid out for a spec at the printed pitch, in viewport px: `contentH` before fill-height adds any leading. |
 | layout | `qvp_word_bounds_view` | `page.wordBoundsView(i)` | Return a word's bounds in viewport pixels through the current layout. |
 | styles | `qvp_style_add` | `page.style(selector, colour, ms, layer)` | Add a colour rule for a selector on a layer; returns a handle, 0 for a bad selector. |
 | styles | `qvp_style_add_letters` | `page.styleLetters(query, colour, {ms, layer})` | Add one colour rule for the letters that a query finds. Returns a handle, or 0 for a bad query. |
@@ -1493,15 +1528,15 @@ function in the header has no row here, or a row names a function the header lac
 | dress | `qvp_ornaments_load` | `engine.loadOrnaments(bytes)` | Decode an ornament set; null on a malformed file; the bytes are copied. |
 | dress | `qvp_ornaments_free` | `set.free()` | Free the ornament set. |
 | dress | `qvp_ornament_count` | `set.count` | Return how many ornaments the set holds. |
-| dress | `qvp_ornament_info` | `set.list[i]` | Return one ornament: kind, lineage, style, riwayah, licence and part count. |
+| dress | `qvp_ornament_info` | `set.list[i]` | Return one ornament: kind, lineage, style, riwayah, licence, part count, and whether it holds labels inside itself. |
 | dress | `qvp_ornament_find` | `set.find(kind, style)` | Return the ornament of one kind in one style, or null. The C call returns its index, or −1. |
 | dress | `qvp_ornament_part` | `set.list[i].parts[k]` | Return one printed colour of an ornament: colour, stroke flag and name. |
-| dress | `qvp_dress` | `page.dress(set, spec)` | Place the chosen ornaments on the page from its measurements. |
-| dress | `qvp_undress` | `page.undress()` | Take the ornaments off; the printed rings and bands come back. |
-| dress | `qvp_dress_info` | `page.dressInfo()` | Return the readout: chosen ornaments, counts, revision, grown page box and overflow. |
-| dress | `qvp_dress_geometry` | `page.dressGeometry()` | Return the ornament display list, with a layout placement on each draw. |
-| dress | `qvp_dress_clamp` | `page.dressClamp(view, viewportW, viewportH)` | Clamp a view to the content plus the dress overflow, so a drag reaches the border and stops there. |
-| dress | `qvp_dress_view` | `page.dressView(scale, viewportW)` | Return `{view, width, height}` for a host that scrolls the page: the dressed box at `scale`, centred, with its top at 0, and its size. A `scale` of 0 fits the box to `viewportW`, never above 1. |
+| dress | `qvp_dress` | `page.dress(set, spec)` | Put the chosen ornaments and labels on the page, and lay it out again with them. Returns 0 for a spec it refuses. |
+| dress | `qvp_undress` | `page.undress()` | Take the ornaments and the labels off, and lay the page out again. The printed rings and bands come back. |
+| dress | `qvp_dress_info` | `page.dressInfo()` | Return the readout: the chosen ornaments and lettering, the counts, the revision and the page box with the border and the labels. |
+| dress | `qvp_dress_draw_list` | `page.dressDrawList()` | Return the ornament display list in drawing order: an outline number, a colour or a gradient, a transform and a layout placement for each draw. |
+| dress | `qvp_dress_outline` | `page.dressDrawList()[i].path` | Return the path of an outline by its number. |
+| dress | `qvp_dress_labels` | `page.dressLabels()` | Return the labels of the page from the top down, in viewport px: what each one says, its place, its side, its ink box and its baseline. |
 | tajweed | `qvp_tajweed_load` | `engine.loadTajweed(bytes)` | Decode a tajweed scheme (`draws/<scheme>.qtd`); null on a malformed file; the bytes are copied. |
 | tajweed | `qvp_tajweed_free` | `tajweed.free()` | Free the scheme. |
 | tajweed | `qvp_tajweed_header` | `tajweed.header` | Return the header JSON: the scheme, the text its offsets count in, and the classes with their labels and colours. |
@@ -1538,7 +1573,8 @@ function in the header has no row here, or a row names a function the header lac
 | passage | `qvp_passage_placements` | `layout.placements` | Return what a passage draw list's placement indexes. |
 | passage | `qvp_passage_dress` | `passage.dress(set, spec)` | Put the ayah medallion of another mushaf on the passage, from the spec a page takes; 0 when the spec names no medallion, which leaves the passage undressed. A change of dress drops the layout. |
 | passage | `qvp_passage_undress` | `passage.undress()` | Take the dress off: the printed medallions come back. |
-| passage | `qvp_passage_dress_geometry` | `layout.ornaments` | Return the medallions of a dressed passage's last layout, as `qvp_dress_geometry` lists a page's, each under a placement of the layout. |
+| passage | `qvp_passage_dress_draw_list` | `layout.ornaments` | Return the medallions of a dressed passage's last layout, as `qvp_dress_draw_list` lists a page's, each under a placement of the layout. |
+| passage | `qvp_passage_dress_outline` | `layout.ornaments[i].path` | Return the path of an outline by its number, as `qvp_dress_outline` does. |
 | names | `qvp_name_count` | `engine.nameCount(table)` | Return how many ids a name table has. |
 | names | `qvp_name` | `engine.name(table, id)` | Return the name of an id in a table; empty outside the table. |
 | names | `qvp_name_id` | `engine.nameId(table, name)` | Return the id of a name in a table; 255 when the table has no such name. |

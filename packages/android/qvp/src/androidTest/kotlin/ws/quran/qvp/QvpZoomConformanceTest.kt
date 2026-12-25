@@ -121,7 +121,8 @@ class QvpZoomConformanceTest {
                     val tag = "${g.getString("mode")} drifting pinch, frame $i"
                     val c = page.zoomPinch(spec, start, if (start.mode == QvpZoomMode.MAGNIFY) began else base, f.f("factor"), fx, fy)
                     base = c.view
-                    val drawn = page.dressClamp(QvpEngine.viewPan(c.view, f.f("focalX") - fx, f.f("focalY") - fy), spec.viewportW, spec.viewportH)
+                    val l = page.currentLayout!!
+                    val drawn = QvpEngine.viewClamp(QvpEngine.viewPan(c.view, f.f("focalX") - fx, f.f("focalY") - fy), l.contentW, l.contentH, spec.viewportW, spec.viewportH)
                     val want = zoom(f.getJSONObject("zoom"))
                     assertEquals(tag, want.mode, c.zoom.mode); assertEquals(tag, want.step, c.zoom.step)
                     close(c.zoom.zoom, want.zoom.toDouble(), "$tag zoom")

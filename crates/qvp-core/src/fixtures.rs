@@ -267,6 +267,139 @@ pub(crate) fn page_with_surah_frame(frame: bool) -> (Page, Option<u32>, u32, u32
     (Page::from_data(data).unwrap(), frame_path, title_path, decoration)
 }
 
+/// The text column of [`mushaf_page`]: how wide it is, and its centre on a right and on a left
+/// page, as the print has them.
+pub(crate) const COLUMN_W: f32 = 325.5;
+pub(crate) const COLUMN_CENTRE: [f32; 2] = [169.0, 171.0];
+
+/// A page of a mushaf in its real size: 345 by 550 units, 15 lines, a text column that stands
+/// off the centre of the sheet. Every line has words across the column but line 7, which holds
+/// the title of the surah that begins there: the last two ayahs of surah 2 stand above it, and
+/// surah 3 below. An ayah ends on every third line, with a ring at the left end. The ayah on
+/// lines 4 to 6 begins the quarter `quarter`, counted from 1; 0 marks none.
+pub(crate) fn mushaf_page(number: u16, quarter: u16) -> PageData {
+    const HEADER_LINE: i32 = 6;
+    let q = 100.0;
+    let at = |v: f32| (v * q).round() as i32;
+    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| square(at(x0), at(y0), at(x1), at(y1));
+    let centre = COLUMN_CENTRE[usize::from(number.is_multiple_of(2))];
+    let (left, right) = (centre - COLUMN_W / 2.0, centre + COLUMN_W / 2.0);
+    let mut data = PageData {
+        header: Header { version: VERSION, quant: 100, page: number, flags: 0, width: 345.0, height: 550.0 },
+        lines: vec![],
+        ayahs: vec![],
+        words: vec![],
+        paths: vec![],
+        decorations: vec![],
+        glyphs: vec![],
+        insts: vec![],
+        ops: vec![],
+        strings: vec!["كلمة".to_owned()],
+    };
+    let (mut surah, mut ayah) = (2, 285);
+    for line in 0..15i32 {
+        let (y0, y1) = (8.0 + 36.6 * line as f32, 28.0 + 36.6 * line as f32);
+        let first_word = data.words.len() as u16;
+        if line == HEADER_LINE {
+            (surah, ayah) = (surah + 1, 1);
+            let (first_path, bbox) =
+                add_path(&mut data, &rect(centre - 30.0, y0 + 2.0, centre + 30.0, y1 - 2.0), PathKind::HeaderInk);
+            data.decorations.push(DecoRec {
+                kind: DecoKind::SurahName,
+                surah,
+                ayah: 0,
+                text: NONE_U16,
+                first_path,
+                n_paths: 1,
+                line: line as u16,
+                bbox,
+            });
+            data.lines.push(LineRec { line_number: line as u8 + 1, first_word, n_words: 0, bbox: IBox::EMPTY });
+            continue;
+        }
+        // three lines to an ayah, the title's line between two of them
+        let row = if line < HEADER_LINE { line } else { line - HEADER_LINE - 1 };
+        let ends = row % 3 == 2 || line == 14;
+        let words_left = if ends { left + 20.0 } else { left };
+        let pitch = (right - words_left + 8.0) / 5.0;
+        let mut on_line = IBox::EMPTY;
+        for w in 0..5u16 {
+            let x1 = right - pitch * w as f32;
+            let (first_path, bbox) = add_path(&mut data, &rect(x1 - pitch + 8.0, y0, x1, y1), PathKind::Body);
+            on_line.union(&bbox);
+            data.words.push(WordRec {
+                surah,
+                ayah,
+                word: (row % 3) as u16 * 5 + w + 1,
+                line_index: line as u16,
+                ayah_index: data.ayahs.len() as u16,
+                text: 0,
+                rasm_imlai: 0,
+                qpc: 0,
+                rasm: 0,
+                search: 0,
+                first_path,
+                n_paths: 1,
+                bbox,
+            });
+        }
+        data.lines.push(LineRec { line_number: line as u8 + 1, first_word, n_words: 5, bbox: on_line });
+        if !ends {
+            continue;
+        }
+        let cy = (y0 + y1) / 2.0;
+        let (first_path, mut bbox) =
+            add_path(&mut data, &rect(left, cy - 8.0, left + 16.0, cy + 8.0), PathKind::AyahMarkOrnament);
+        let numeral = add_path(&mut data, &rect(left + 5.0, cy - 3.0, left + 11.0, cy + 3.0), PathKind::AyahNumber);
+        bbox.union(&numeral.1);
+        let first = data.words.iter().position(|w| (w.surah, w.ayah) == (surah, ayah)).unwrap_or(0);
+        let mut of_ayah = IBox::EMPTY;
+        data.words[first..].iter().for_each(|w| of_ayah.union(&w.bbox));
+        let begins = if data.ayahs.len() == 1 { quarter } else { 0 };
+        let flags = match begins {
+            0 => 0,
+            n if n % 8 == 1 => AF_JUZ_START | AF_HIZB_START | AF_RUBU_AL_HIZB_START,
+            n if n % 4 == 1 => AF_HIZB_START | AF_RUBU_AL_HIZB_START,
+            _ => AF_RUBU_AL_HIZB_START,
+        };
+        data.ayahs.push(AyahRec {
+            surah,
+            ayah,
+            fragment: 1,
+            fragments: 1,
+            flags,
+            first_word: first as u16,
+            n_words: (data.words.len() - first) as u16,
+            ayah_mark_decoration: data.decorations.len() as u16,
+            rubu_al_hizb: begins,
+            bbox: of_ayah,
+        });
+        data.decorations.push(DecoRec {
+            kind: DecoKind::AyahMark,
+            surah,
+            ayah,
+            text: NONE_U16,
+            first_path,
+            n_paths: 2,
+            line: line as u16,
+            bbox,
+        });
+        ayah += 1;
+    }
+    data.canonicalize_ops();
+    data
+}
+
+/// [`mushaf_page`], loaded, with no quarter on it.
+pub(crate) fn mushaf(number: u16) -> Page {
+    Page::from_data(mushaf_page(number, 0)).unwrap()
+}
+
+/// The ornament set of plain shapes, [`testing::ornament_set`], ready for drawing.
+pub(crate) fn ornaments() -> std::sync::Arc<crate::Ornaments> {
+    std::sync::Arc::new(testing::ornament_set().into())
+}
+
 /// Where a point of a path, in page units, lands in the viewport under `layout`.
 pub(crate) fn placed_point(page: &Page, layout: &Layout, path: u32, x: f32, y: f32) -> (f32, f32) {
     let line = page.geometry().table[path as usize].line;

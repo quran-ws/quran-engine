@@ -224,12 +224,16 @@ class _ReaderPageState extends State<ReaderPage>
   String copied = '';
   bool panelOpen = true;
   double lastHitUs = 0;
-  // ── dress: the ornament of each kind (an index of the set, or null for the print's own) ──
-  int? dressMark, dressHeader, dressFrame;
-  double dressGap = 5,
-      dressBandGap = 5,
+  // ── dress: the ornament of each kind (an index of the set, or null for the print's own), and
+  // the labels round the text. A size of 0 is the design's own, and for the border the engine's
+  // choice for the screen. ──
+  final Map<QvpOrnamentKind, int?> dressPicks = {};
+  Set<QvpDressLabel> dressLabels = {};
+  double dressGap = QvpDefaults.borderGap,
+      dressBandGap = 0,
       dressMarkScale = 0,
-      dressFrameScale = 1;
+      dressFrameScale = 0,
+      dressLabelScale = 1;
   Set<QvpOrnamentKind> dressLineArt = {};
   List<(int, int, int)> dressColors = [];
   // ── letters: the optional letter layer NNN.qvl ──
@@ -321,6 +325,7 @@ class _ReaderPageState extends State<ReaderPage>
     if (old.themeName != widget.themeName) {
       ink = pal.ink;
       _applyTheme();
+      _applyDress(); // the engine paints the ornaments for a dark page or a light one
     }
   }
 
@@ -385,41 +390,55 @@ class _ReaderPageState extends State<ReaderPage>
     runSearch();
   }
 
-  // ── dress: another mushaf's ornaments. The engine places everything. This panel only says
-  // which ornaments, and the readout is the engine's. ──
+  // ── dress: another mushaf's ornaments and labels. The engine places everything. This panel
+  // only says which, and the readout is the engine's. ──
   void _applyDress() {
     final p = page, set = ornaments;
     if (p == null) return;
-    if (set == null ||
-        (dressMark == null && dressHeader == null && dressFrame == null)) {
+    if (set == null || (_worn.isEmpty && dressLabels.isEmpty)) {
       if (p.dressSpec != null) p.undress();
     } else {
       p.dress(
         set,
         QvpDressSpec(
-          ayahMark: dressMark,
-          surahHeader: dressHeader,
-          pageFrame: dressFrame,
+          ayahMark: dressPicks[QvpOrnamentKind.ayahMark],
+          surahHeader: dressPicks[QvpOrnamentKind.surahHeader],
+          pageFrame: dressPicks[QvpOrnamentKind.pageFrame],
+          marginFrame: dressPicks[QvpOrnamentKind.marginFrame],
+          lettering: dressPicks[QvpOrnamentKind.lettering],
+          labels: dressLabels,
           gap: dressGap,
           bandGap: dressBandGap,
           ayahMarkScale: dressMarkScale,
           pageFrameScale: dressFrameScale,
+          labelScale: dressLabelScale,
           lineArt: dressLineArt,
-          colors: [for (final c in dressColors) (c.$1, c.$2, c.$3)],
+          dark: widget.themeName == 'dark',
+          colors: dressColors,
         ),
       );
     }
     setState(() {});
   }
 
-  /// Takes every kind from one mushaf, or the print's own when [style] is null.
-  void _dressStyle(String? style) {
-    final s = style == null
-        ? null
-        : ornaments?.styles().where((x) => x.style == style).firstOrNull;
-    dressMark = s?.ayahMark?.index;
-    dressHeader = s?.surahHeader?.index;
-    dressFrame = s?.pageFrame?.index;
+  /// The ornament chosen for each kind. The margin frame counts when the page shows the marks
+  /// it goes around.
+  List<int> get _worn => _dressKinds
+      .where(
+        (k) =>
+            k != QvpOrnamentKind.marginFrame ||
+            dressLabels.contains(QvpDressLabel.marginMark),
+      )
+      .map((k) => dressPicks[k])
+      .whereType<int>()
+      .toList();
+
+  /// Takes the medallion, the band, the border and the margin frame from one mushaf, or the
+  /// print's own when [style] is null.
+  void _dressStyle(QvpOrnamentStyle? style) {
+    for (final k in _dressKinds) {
+      dressPicks[k] = style?.of(k)?.index;
+    }
     dressColors = [];
     dressMarkScale = 0;
     _applyDress();
@@ -1834,10 +1853,26 @@ class _ReaderPageState extends State<ReaderPage>
   }
 
   // ── Dress ──
+  /// The kinds a mushaf is chosen for as a whole. The lettering of the labels is apart.
+  static const _dressKinds = [
+    QvpOrnamentKind.ayahMark,
+    QvpOrnamentKind.surahHeader,
+    QvpOrnamentKind.pageFrame,
+    QvpOrnamentKind.marginFrame,
+  ];
   static const _kindLabel = {
     QvpOrnamentKind.ayahMark: 'medallion',
     QvpOrnamentKind.surahHeader: 'band',
     QvpOrnamentKind.pageFrame: 'border',
+    QvpOrnamentKind.marginFrame: 'margin frame',
+    QvpOrnamentKind.lettering: 'lettering',
+  };
+  static const _labelLabel = {
+    QvpDressLabel.surahName: 'surah name',
+    QvpDressLabel.surahNumber: 'surah number',
+    QvpDressLabel.juz: 'juz',
+    QvpDressLabel.pageNumber: 'page number',
+    QvpDressLabel.marginMark: 'margin marks',
   };
   static const _swatches = [
     0x231f20ff,
@@ -1857,37 +1892,24 @@ class _ReaderPageState extends State<ReaderPage>
     }
     String label(QvpOrnament o) =>
         '${o.style}${o.riwayah.isNotEmpty ? ', ${o.riwayah}' : ''}';
-    final picks = {
-      QvpOrnamentKind.ayahMark: dressMark,
-      QvpOrnamentKind.surahHeader: dressHeader,
-      QvpOrnamentKind.pageFrame: dressFrame,
-    };
     void pick(QvpOrnamentKind k, int? i) {
-      switch (k) {
-        case QvpOrnamentKind.ayahMark:
-          dressMark = i;
-          dressMarkScale = 0;
-        case QvpOrnamentKind.surahHeader:
-          dressHeader = i;
-        case QvpOrnamentKind.pageFrame:
-          dressFrame = i;
-      }
+      dressPicks[k] = i;
+      if (k == QvpOrnamentKind.ayahMark) dressMarkScale = 0;
       dressColors = [];
       _applyDress();
     }
 
-    // the mushaf picker shows the style the three kinds agree on, or "mixed"
-    final presets = set.styles().where((s) => s.isComplete).toList();
-    final chosen = [
-      for (final i in picks.values) i == null ? null : set.list[i].style,
-    ];
-    final same =
-        chosen.every((s) => s == chosen.first) &&
-        (chosen.first == null || presets.any((s) => s.style == chosen.first));
-    final styleValue = same ? chosen.first : 'mixed';
+    // the mushafs that have a border, and the one the four choices come from
+    final presets = set.styles().where((s) => s.pageFrame != null).toList();
+    final isPrinted = _dressKinds.every((k) => dressPicks[k] == null);
+    final preset = presets
+        .where((s) => _dressKinds.every((k) => s.of(k)?.index == dressPicks[k]))
+        .firstOrNull;
+    final styleValue = isPrinted ? null : preset?.style ?? 'mixed';
 
     // the medallion slider shows the design's own size until the reader moves it
-    final mark = dressMark == null ? null : set.list[dressMark!];
+    final markIndex = dressPicks[QvpOrnamentKind.ayahMark];
+    final mark = markIndex == null ? null : set.list[markIndex];
     final ownMarkScale = mark != null && mark.lineage == QvpLineage.scan
         ? QvpDefaults.ayahMarkScaleScan
         : 1.0;
@@ -1945,19 +1967,19 @@ class _ReaderPageState extends State<ReaderPage>
     );
 
     // One colour well per part of each chosen ornament. A kind drawn as line art has one ink.
+    // Line art starts at the page's ink, which is what the engine draws it in.
     final wells = <Widget>[];
-    for (final e in picks.entries) {
-      final i = e.value;
-      if (i == null) continue;
-      final o = set.list[i];
-      final parts = dressLineArt.contains(o.kind)
+    for (final i in _worn) {
+      final o = set.list[i], isLineArt = dressLineArt.contains(o.kind);
+      final parts = isLineArt
           ? o.parts.where((x) => x.name == 'line')
           : o.parts.where((x) => (x.color & 0xff) != 0);
       for (final part in parts) {
         final repainted = dressColors
             .where((c) => c.$1 == i && c.$2 == part.index)
             .firstOrNull;
-        final shown = repainted?.$3 ?? part.color;
+        final own = isLineArt ? ink : part.color;
+        final shown = repainted?.$3 ?? own;
         wells.add(
           PopupMenuButton<int>(
             tooltip: '${_kindLabel[o.kind]} ${part.name}',
@@ -1966,11 +1988,11 @@ class _ReaderPageState extends State<ReaderPage>
                 for (final x in dressColors)
                   if (!(x.$1 == i && x.$2 == part.index)) x,
               ];
-              if (c != part.color) dressColors.add((i, part.index, c));
+              if (c != own) dressColors.add((i, part.index, c));
               _applyDress();
             },
             itemBuilder: (_) => [
-              for (final c in [part.color, ..._swatches])
+              for (final c in [own, ..._swatches])
                 PopupMenuItem(
                   value: c,
                   child: Row(
@@ -1985,7 +2007,11 @@ class _ReaderPageState extends State<ReaderPage>
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        c == part.color ? 'the design\'s own' : QvpColor.hex(c),
+                        c == own
+                            ? (isLineArt
+                                  ? 'the page\'s ink'
+                                  : 'the design\'s own')
+                            : QvpColor.hex(c),
                       ),
                     ],
                   ),
@@ -2015,26 +2041,53 @@ class _ReaderPageState extends State<ReaderPage>
     // the readout is the engine's
     final info = p.dressInfo();
     String readout;
-    if (dressMark == null && dressHeader == null && dressFrame == null) {
+    if (_worn.isEmpty && dressLabels.isEmpty) {
       readout = 'as printed';
     } else if (info == null) {
       readout = 'the engine refused that dress';
     } else {
       readout =
-          '${info.ayahMarks} medallions · ${info.surahHeaders} band(s) · '
-          '${info.pageFrame == null
-              ? 'no border'
-              : info.frameStretched
-              ? 'the whole frame is stretched (no slices)'
-              : '${info.frameRepeats} border repeats tiled to this page'}'
-          '\nviewBox ${info.viewBox.map((v) => v.toStringAsFixed(1)).join(' ')}';
-      for (final i in picks.values) {
-        if (i == null) continue;
-        final o = set.list[i];
+          '${info.ayahMarks} medallions · ${info.surahHeaders} bands · '
+          '${info.pageFrame == null ? 'no border' : '${info.frameRepeats} border repeats'}'
+          ' · ${info.labels} labels';
+      for (final i in [..._worn, info.lettering].whereType<int>()) {
+        final o = set.list[i], l = o.licence;
         readout +=
-            '\n${o.style} ${_kindLabel[o.kind]}: ${o.licence.id.isEmpty ? 'licence unstated' : o.licence.id}, ${o.licence.status}, redistributable: ${o.licence.redistributable}';
+            '\n${o.style} ${_kindLabel[o.kind]}: '
+            '${l.id.isEmpty ? 'licence unstated' : l.id}, ${l.status}, '
+            'redistributable: ${l.redistributable}';
       }
     }
+
+    Widget chips<K>(
+      String text,
+      Map<K, String> names,
+      Set<K> on,
+      ValueChanged<Set<K>> f,
+    ) => Wrap(
+      spacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(text, style: const TextStyle(fontSize: 12)),
+        for (final e in names.entries)
+          FilterChip(
+            label: Text(e.value),
+            selected: on.contains(e.key),
+            onSelected: (v) =>
+                f({...on.where((x) => x != e.key), if (v) e.key}),
+          ),
+      ],
+    );
+
+    Widget ornament(QvpOrnamentKind k, String none) =>
+        dropdown<int?>(_kindLabel[k]!, dressPicks[k], [
+          DropdownMenuItem(value: null, child: Text(none)),
+          for (final o in set.ofKind(k))
+            DropdownMenuItem(
+              value: o.index,
+              child: Text(label(o), overflow: TextOverflow.ellipsis),
+            ),
+        ], (v) => pick(k, v));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2052,53 +2105,40 @@ class _ReaderPageState extends State<ReaderPage>
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-            if (!same)
+            if (styleValue == 'mixed')
               const DropdownMenuItem(value: 'mixed', child: Text('mixed')),
           ],
           (v) {
-            if (v != 'mixed') _dressStyle(v);
+            if (v == 'mixed') return;
+            _dressStyle(presets.where((s) => s.style == v).firstOrNull);
           },
         ),
-        for (final k in QvpOrnamentKind.values)
-          dropdown<int?>(_kindLabel[k]!, picks[k], [
-            DropdownMenuItem(
-              value: null,
-              child: Text(
-                k == QvpOrnamentKind.pageFrame ? 'none' : 'as printed',
-              ),
-            ),
-            for (final o in set.ofKind(k))
-              DropdownMenuItem(
-                value: o.index,
-                child: Text(label(o), overflow: TextOverflow.ellipsis),
-              ),
-          ], (v) => pick(k, v)),
-        Wrap(
-          spacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text('line art', style: TextStyle(fontSize: 12)),
-            for (final k in QvpOrnamentKind.values)
-              FilterChip(
-                label: Text(_kindLabel[k]!),
-                selected: dressLineArt.contains(k),
-                onSelected: (on) {
-                  dressLineArt = {
-                    ...dressLineArt.where((x) => x != k),
-                    if (on) k,
-                  };
-                  dressColors = [];
-                  _applyDress();
-                },
-              ),
-          ],
+        ornament(QvpOrnamentKind.ayahMark, 'as printed'),
+        ornament(QvpOrnamentKind.surahHeader, 'as printed'),
+        ornament(QvpOrnamentKind.pageFrame, 'none'),
+        ornament(QvpOrnamentKind.marginFrame, 'plain medallion'),
+        chips('labels', _labelLabel, dressLabels, (v) {
+          dressLabels = v;
+          _applyDress();
+        }),
+        ornament(QvpOrnamentKind.lettering, 'the border\'s own'),
+        _hint('The first two pages carry no labels, as in the prints.'),
+        chips(
+          'line art',
+          {for (final k in _dressKinds) k: _kindLabel[k]!},
+          dressLineArt,
+          (v) {
+            dressLineArt = v;
+            dressColors = [];
+            _applyDress();
+          },
         ),
         slider(
           'breathing space',
           dressGap,
           0,
-          24,
-          24,
+          30,
+          30,
           dressGap.round().toString(),
           (v) {
             dressGap = v;
@@ -2106,7 +2146,7 @@ class _ReaderPageState extends State<ReaderPage>
           },
         ),
         slider(
-          'band to border',
+          'band inset',
           dressBandGap,
           0,
           24,
@@ -2129,15 +2169,30 @@ class _ReaderPageState extends State<ReaderPage>
             _applyDress();
           },
         ),
+        // the lowest stop leaves the size to the engine
         slider(
           'border size',
-          dressFrameScale,
-          0.5,
-          2.5,
-          40,
-          '×${dressFrameScale.toStringAsFixed(2)}',
+          dressFrameScale > 0 ? dressFrameScale : 0.45,
+          0.45,
+          2,
+          31,
+          dressFrameScale > 0
+              ? '×${dressFrameScale.toStringAsFixed(2)}'
+              : 'auto',
           (v) {
-            dressFrameScale = v;
+            dressFrameScale = v < 0.475 ? 0 : v;
+            _applyDress();
+          },
+        ),
+        slider(
+          'label size',
+          dressLabelScale,
+          0.6,
+          2,
+          28,
+          '×${dressLabelScale.toStringAsFixed(2)}',
+          (v) {
+            dressLabelScale = v;
             _applyDress();
           },
         ),
@@ -2147,7 +2202,10 @@ class _ReaderPageState extends State<ReaderPage>
             child: Wrap(spacing: 10, runSpacing: 6, children: wells),
           ),
         OutlinedButton(
-          onPressed: () => _dressStyle(null),
+          onPressed: () {
+            dressLabels = {};
+            _dressStyle(null);
+          },
           child: const Text('As printed'),
         ),
         const SizedBox(height: 6),

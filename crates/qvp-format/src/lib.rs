@@ -549,40 +549,8 @@ pub fn decode_cmds(ops: &[u8], ox: i32, oy: i32) -> Result<Vec<Cmd>, Error> {
 
 // ───────────────────────────── test support ─────────────────────────────
 
-/// Support for the malformed-file tests of this crate and of `qvp-core`: a seeded
-/// generator and the single-byte mutation sweep, so both suites walk the same mutations.
 #[doc(hidden)]
-pub mod testing {
-    /// The seed every sweep starts from. One seed, so a failure names a reproducible
-    /// offset and byte on every machine.
-    pub const SEED: u64 = 0x5eed;
-
-    /// A small linear congruential generator.
-    pub struct Lcg(pub u64);
-
-    impl Lcg {
-        /// The next 31 random bits.
-        pub fn step(&mut self) -> u32 {
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            (self.0 >> 33) as u32
-        }
-    }
-
-    /// Call `check` on `rounds` copies of `clean`, each with one byte set to a random
-    /// value, with the offset and the value that were written.
-    pub fn each_mutation(clean: &[u8], rounds: usize, mut check: impl FnMut(usize, u8, &[u8])) {
-        let mut rng = Lcg(SEED);
-        let mut bytes = clean.to_vec();
-        for _ in 0..rounds {
-            let at = rng.step() as usize % bytes.len();
-            let value = rng.step() as u8;
-            let kept = bytes[at];
-            bytes[at] = value;
-            check(at, value, &bytes);
-            bytes[at] = kept;
-        }
-    }
-}
+pub mod testing;
 
 // ───────────────────────────── errors ─────────────────────────────
 

@@ -7,8 +7,18 @@
 
   /** The absent index of the C ABI (QVP_NONE). */
   const NONE = 0xffffffff;
-  const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame'];
-  const LINEAGE = ['scan', 'font'];
+  const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering'];
+  const LINEAGE = ['scan', 'font', 'vector'];
+  /** The labels a dressed page can show around its text (QVP_LABELS_*), by the name `dress` takes. */
+  const LABELS = { surah_name: 1, surah_number: 2, juz: 4, page_number: 8, margin_mark: 16 };
+  // what a label says (QVP_LABEL_*), its side (QVP_SIDE_*) and what a margin mark says (QVP_MARGIN_MARK_*), by id
+  const LABEL = ['surah_name', 'surah_number', 'juz', 'hizb', 'page_number', 'margin_mark'];
+  const SIDE = ['left', 'center', 'right'];
+  const MARGIN_MARK = ['rubu_al_hizb', 'nisf_al_hizb', 'thalathat_arba_al_hizb', 'hizb', 'juz', 'sajdah', 'saktah'];
+  /** how many points of ornament paths a set keeps: about 10 MB, 5 borders of the deepest design */
+  const ORNAMENT_POINTS = 1e6;
+  /** how many ops a Path2D is given before the next run of it is started */
+  const PATH_RUN = 256;
   /** the tallest canvas a browser reliably makes, in device px */
   const MAX_CANVAS_PX = 16384;
 // the reader's zoom control: what a pinch does to the page
@@ -17,7 +27,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   /** The defaults every wrapper shares (QVP_DEFAULT_* in qvp.h; the parity check compares them). */
   const DEFAULTS = { INK: 0x231f20ff, HIGHLIGHT_INK: 0x1a73e8ff, HIGHLIGHT_BAND: 0xd6a3264d, HIGHLIGHT_PAD_X: 1.2, HIGHLIGHT_PAD_Y: 0, HIGHLIGHT_SEAM: 0.25,
     SELECTION_BAND: 0x2d6fd640, SELECTION_PAD_X: 0.6, GAP_BIAS: 0.6, TAP_DISTANCE: 6, GRID_LINES: 15, ASPECT_SLACK: 1.15, MASK_BLOCK: 0xd9d4c8ff, MASK_PAD: 0.6, MASK_RADIUS: 0.8,
-    REVEAL_LIT: 1, REVEAL_GREY: 0xc9c4b8ff, CROP_PAD: 2, AYAH_MARK_SCALE_SCAN: 1.5,
+    REVEAL_LIT: 1, REVEAL_GREY: 0xc9c4b8ff, CROP_PAD: 2, AYAH_MARK_SCALE_SCAN: 1.5, BORDER_GAP: 12,
     MIN_ZOOM: 0.5, MAX_ZOOM: 12, ZOOMED_THRESHOLD: 1.02, SWIPE_AXIS_RATIO: 1.5, SWIPE_DISTANCE: 40, SWIPE_VELOCITY: 500,
     ZOOM_SNAP_HYSTERESIS: 0.03, ZOOM_QUANTUM: 0.01, REFLOW_RELAX: 0.5, REFLOW_MAX_STRETCH: 2, MAX_INK_HEIGHT: 4096 };
   /** The path kinds (QVP_KIND_*): what a path draws. */
@@ -67,6 +77,41 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   }
   /** Get a 0xRRGGBBAA colour as a CSS `rgba()` string. */
   const css = c => `rgba(${(c >>> 24) & 255},${(c >>> 16) & 255},${(c >>> 8) & 255},${(c & 255) / 255})`;
+
+  /** Build the Path2D of the ops `from` to `to`, whose points start at index `k`. Where there is
+   * no Path2D, as in node, the path is an empty stand-in. */
+  function path2d(ops, from, to, pts, k) {
+    const make = () => typeof Path2D === 'function' ? new Path2D() : { moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {}, closePath() {}, addPath() {} };
+    let p = make(), whole = null, start = from;
+    for (let o = from; o < to; o++) {
+      switch (ops[o]) {
+        case 0:
+          // Chrome copies the whole path on every segment added to it, so a long path is put
+          // together from short runs. A border's outline takes a twentieth of the time.
+          if (o - start >= PATH_RUN) { whole = whole || make(); whole.addPath(p); p = make(); start = o; }
+          p.moveTo(pts[k], pts[k + 1]); k += 2; break;
+        case 1: p.lineTo(pts[k], pts[k + 1]); k += 2; break;
+        case 2: p.quadraticCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); k += 4; break;
+        case 3: p.bezierCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]); k += 6; break;
+        case 4: p.closePath(); break;
+      }
+    }
+    if (!whole) return p;
+    whole.addPath(p);
+    return whole;
+  }
+
+  /** Paint one draw of a dress into `c`, whose transform takes page units to the canvas. */
+  function paintOrnament(c, o) {
+    c.transform(...o.transform);
+    let paint = css(o.color);
+    if (o.gradient) {
+      paint = o.gradient.kind === 'radial' ? c.createRadialGradient(0, 0, 0, 0, 0, 1) : c.createLinearGradient(0, 0, 1, 0);
+      for (const stop of o.gradient.stops) paint.addColorStop(stop.offset, css(stop.color));
+    }
+    if (o.stroke) { c.strokeStyle = paint; c.lineWidth = o.strokeWidth; c.lineCap = 'round'; c.lineJoin = o.mitre ? 'miter' : 'round'; c.miterLimit = 8; c.stroke(o.path); }
+    else { c.fillStyle = paint; c.fill(o.path, o.evenOdd ? 'evenodd' : 'nonzero'); }
+  }
 
   /**
    * Make a selector: what a style rule applies to (QVP_SELECTOR_*). A word, a path and a
@@ -228,12 +273,9 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       this._spill.push(b);
       return b.p;
     }
-    /** Run `fn`, an engine call with inputs that may outgrow their regions, then free the
-     * blocks it took. Nests: an inner call frees its own blocks only. */
-    /** Resolve a dress spec ({style, ayahMark, surahHeader, pageFrame, gap, bandGap,
-     * ayahMarkScale, pageFrameScale, lineArt, colors}), write it as a QvpDressSpec and give its
+    /** Resolve a dress spec (see `QvpPage.dress`), write it as a QvpDressSpec and give its
      * address to `call`, with the colour triples alive across the call. */
-    _withDressSpec(set, { style = null, ayahMark = style, surahHeader = style, pageFrame = style, gap = 5, bandGap = 5, ayahMarkScale = 0, pageFrameScale = 1, lineArt = false, colors = [] } = {}, call) {
+    _withDressSpec(set, { style = null, ayahMark = style, surahHeader = style, pageFrame = style, marginFrame = style, lettering = null, labels = false, gap = DEFAULTS.BORDER_GAP, bandGap = 0, ayahMarkScale = 0, pageFrameScale = 0, labelScale = 0, lineArt = false, dark = false, colors = [] } = {}, call) {
       // An ornament is a non-negative integer index or an object with one, such as an entry
       // of `set.list`. Anything else (an entry of `set.styles()`, NaN) is a caller's mistake.
       const ornamentIndex = (v, key) => {
@@ -247,51 +289,46 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
         return ornamentIndex(v, key);
       };
       const ayah = index(ayahMark, 'ayah_mark', 'ayahMark'), header = index(surahHeader, 'surah_header', 'surahHeader'), frame = index(pageFrame, 'page_frame', 'pageFrame');
+      const margin = index(marginFrame, 'margin_frame', 'marginFrame'), letters = index(lettering, 'lettering', 'lettering');
       const triples = [];
       colors.forEach(([o, part, colour], k) => triples.push(ornamentIndex(o, `colors[${k}]`), part, rgba(colour)));
-      const lineMask = lineArt === true ? 7 : Array.isArray(lineArt) ? lineArt.reduce((m, k) => m | (1 << ORNAMENT_KIND.indexOf(k)), 0) : 0;
+      const lineMask = lineArt === true ? 15 : Array.isArray(lineArt) ? lineArt.reduce((m, k) => m | (1 << ORNAMENT_KIND.indexOf(k)), 0) : 0;
+      const labelBit = name => { if (!(name in LABELS)) throw new TypeError(`dress: no label '${name}': one of ${Object.keys(LABELS).join(', ')}`); return LABELS[name]; };
+      const labelMask = labels === true ? 31 : Array.isArray(labels) ? labels.reduce((m, name) => m | labelBit(name), 0) : 0;
       return this._withInputs(() => {
         // the colour triples first: a long list takes a new block, which can move the memory
         const cp = triples.length ? this.putU32(Uint32Array.from(triples), IN.TRIPLES) : 0;
-        const s = this.scratch2 + 36864, d = this.dv();   // the dress spec (QvpDressSpec, 40 bytes)
-        d.setUint32(s, ayah, true); d.setUint32(s + 4, header, true); d.setUint32(s + 8, frame, true);
-        d.setFloat32(s + 12, gap, true); d.setFloat32(s + 16, bandGap, true); d.setFloat32(s + 20, ayahMarkScale, true); d.setFloat32(s + 24, pageFrameScale, true); d.setUint32(s + 28, lineMask, true);
-        d.setUint32(s + 32, cp, true); d.setUint32(s + 36, triples.length / 3, true);
+        const s = this.scratch2 + 36864, d = this.dv();   // the dress spec (QvpDressSpec, 60 bytes)
+        [ayah, header, frame, margin, letters, labelMask].forEach((v, i) => d.setUint32(s + i * 4, v, true));
+        [gap, bandGap, ayahMarkScale, pageFrameScale, labelScale].forEach((v, i) => d.setFloat32(s + 24 + i * 4, v, true));
+        d.setUint32(s + 44, lineMask, true); d.setUint32(s + 48, dark ? 1 : 0, true);
+        d.setUint32(s + 52, cp, true); d.setUint32(s + 56, triples.length / 3, true);
         return call(s);
       });
     }
-    /** An ornament display list as Path2D plus paint, in page units: [{path, color, kind,
-     * evenOdd, stroke, strokeWidth, part, placement}]. `fill` writes a QvpDressGeometry at the
-     * address it gets. A `placement` of QVP_NONE is null. */
-    _readOrnaments(fill) {
-      const P = typeof Path2D === 'function' ? Path2D : class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} };
+    /** The display list of a dress, as `QvpPage.dressDrawList` gives it. `read` writes a
+     * QvpDressDraws at the address it gets, and `outline(number, at)` a QvpOutline. */
+    _readDraws(set, read, outline) {
       const s = this.scratch;
-      fill(s);
-      const d = this.dv(), n = d.getUint32(s + 20, true);
+      read(s);
+      const d = this.dv(), at = d.getUint32(s, true), n = d.getUint32(s + 4, true), stopsAt = d.getUint32(s + 8, true), nStops = d.getUint32(s + 12, true);
       if (!n) return [];
-      const opsPtr = d.getUint32(s, true), opsLen = d.getUint32(s + 4, true), ptsPtr = d.getUint32(s + 8, true), ptsLen = d.getUint32(s + 12, true), tabPtr = d.getUint32(s + 16, true);
-      const ops = new Uint8Array(this.mem.buffer, opsPtr, opsLen);
-      const pts = new Float32Array(this.mem.buffer, ptsPtr, ptsLen);
-      const t = new Uint32Array(this.mem.buffer.slice(tabPtr, tabPtr + n * 36));
-      const tf = new Float32Array(t.buffer);
-      const out = new Array(n);
-      for (let i = 0; i < n; i++) {
-        const p = new P();
-        let o = t[i * 9], oe = o + t[i * 9 + 1], k = t[i * 9 + 2];
-        for (; o < oe; o++) {
-          switch (ops[o]) {
-            case 0: p.moveTo(pts[k], pts[k + 1]); k += 2; break;
-            case 1: p.lineTo(pts[k], pts[k + 1]); k += 2; break;
-            case 2: p.quadraticCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); k += 4; break;
-            case 3: p.bezierCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]); k += 6; break;
-            case 4: p.closePath(); break;
-          }
-        }
-        const flags = t[i * 9 + 5], placement = t[i * 9 + 8];
-        out[i] = { path: p, color: t[i * 9 + 4], kind: ORNAMENT_KIND[flags & 0xff], evenOdd: !!(flags & 0x100), stroke: !!(flags & 0x200), strokeWidth: tf[i * 9 + 6], part: t[i * 9 + 7], placement: placement === NONE ? null : placement };
-      }
-      return out;
+      // copied out first: the engine makes an outline when it is asked for it, which can move the memory
+      const u = new Uint32Array(this.mem.buffer.slice(at, at + n * 56)), f = new Float32Array(u.buffer);
+      const su = new Uint32Array(this.mem.buffer.slice(stopsAt, stopsAt + nStops * 8)), sf = new Float32Array(su.buffer);
+      return Array.from({ length: n }, (_, i) => {
+        const o = i * 14, flags = u[o + 2], placement = u[o + 5], first = u[o + 6], count = u[o + 7];
+        const stops = Array.from({ length: count }, (_, k) => ({ offset: sf[(first + k) * 2], color: su[(first + k) * 2 + 1] }));
+        return {
+          path: set._path(u[o], outline), transform: Array.from(f.subarray(o + 8, o + 14)), color: u[o + 1], kind: ORNAMENT_KIND[flags & 0xff],
+          evenOdd: !!(flags & 0x100), stroke: !!(flags & 0x200), strokeWidth: f[o + 3], mitre: !!(flags & 0x400),
+          gradient: count ? { kind: flags & 0x1000 ? 'radial' : 'linear', stops } : null,
+          part: u[o + 4], placement: placement === NONE ? null : placement,
+        };
+      });
     }
+    /** Run `fn`, an engine call with inputs that may outgrow their regions, then free the
+     * blocks it took. Nests: an inner call frees its own blocks only. */
     _withInputs(fn) {
       const from = this._spill.length;
       try { return fn(); } finally { while (this._spill.length > from) { const b = this._spill.pop(); this.ex.qvp_dealloc(b.p, b.len); } }
@@ -487,7 +524,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       this._readGeometry();
       // true once a letter layer is attached: the renderer then keys its draw list on the draw revision
       this._letters = false;
-      this.ornaments = null; this.ornamentsRevision = -1;
+      // the ornament set the page wears, and its display list as last read
+      this._worn = null; this.ornaments = null; this.ornamentsRevision = -1;
       this.words = Array.from({ length: this.nWords }, (_, i) => this._word(i));
       this.ayahs = Array.from({ length: this.nAyahs }, (_, i) => this._ayah(i));
       this.lines = Array.from({ length: this.nLines }, (_, i) => this._line(i));
@@ -519,79 +557,111 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     free() { if (this._h) { this.e.ex.qvp_page_free(this._h); this._h = 0; this.e._live.delete(this); } }
     // ── dress: another mushaf's ornaments ──
     /**
-     * Put other ornaments on the page: up to one per kind. `style` names a mushaf and
-     * takes its medallion, band and border together. Each of `ayahMark`, `surahHeader`
-     * and `pageFrame` is an ornament of the set, its index, or a style name (the ornament
-     * of that kind in that style), and overrides the style for that kind; leave one out
-     * for none. Any other value, such as an entry of `set.styles()`, throws a `TypeError`. `colors` is a
-     * list of `[ornament, part, colour]`; every part left out keeps the design's own.
-     * `gap` is the air between the text and the border and `bandGap` the air between a band
-     * and the border, both in page units. `ayahMarkScale` sizes the medallion against the
-     * printed ring (0, the default, takes the design's own: `DEFAULTS.AYAH_MARK_SCALE_SCAN`
-     * for a scanned mushaf, 1 for a font marker). `pageFrameScale` sizes the border against the
-     * design's own: the pattern scales as a whole, so a bigger border fits fewer motifs
-     * along each edge; nothing is stretched. `lineArt` draws kinds as line art, their constant-width strokes alone: `true` for
-     * every kind, or a list of kinds (`'ayah_mark'`, `'surah_header'`, `'page_frame'`).
-     * Returns the readout, or null when the engine refused the spec (an index out of
-     * range, an ornament of another kind, a band or border with no slot, or nothing to
-     * dress). Replaces any previous
-     * dress.
+     * Put other ornaments on the page, up to one per kind, and labels around its text. A border
+     * and labels are part of the page: its layout holds them inside the padding, and fits, fills
+     * and scrolls with them as it does without.
+     *
+     * `style` names a mushaf and takes its medallion, band, border and margin frame together.
+     * Each of `ayahMark`, `surahHeader`, `pageFrame` and `marginFrame` is an ornament of the set,
+     * its index, or a style name (the ornament of that kind in that style), and overrides the
+     * style for that kind; leave one out for none. Any other value, such as an entry of
+     * `set.styles()`, throws a `TypeError`.
+     *
+     * `labels` is what stands around the text: `true` for everything, or a list of
+     * `'surah_name'`, `'surah_number'`, `'juz'`, `'page_number'` and `'margin_mark'`. They work
+     * with a border and without one, and pages 1 and 2 show none, as in print. A margin mark
+     * stands in the `marginFrame`, and without one in the plain medallion of the lettering.
+     * `lettering` is what the labels are drawn in, an ornament of that kind or its style name;
+     * left out, it is the one printed with the border. `labelScale` sizes the labels outside a
+     * border and the margin frame against the print's (0 is 1).
+     *
+     * `gap` is the air between the text and the border, the same on all four sides, and `bandGap`
+     * how far a surah band stays inside the text column, both in page units. `ayahMarkScale`
+     * sizes the medallion against the printed ring (0, the default, takes the design's own:
+     * `DEFAULTS.AYAH_MARK_SCALE_SCAN` for a scanned mushaf, 1 for a font marker).
+     * `pageFrameScale` sizes the border against the printed proportion: the pattern scales as a
+     * whole, so a bigger border has fewer flowers along each side, and nothing is stretched. 0,
+     * the default, is the printed proportion, but no more than a narrow screen has room for.
+     *
+     * `lineArt` draws kinds as line art, their constant-width strokes alone, in the page's ink:
+     * `true` for every kind, or a list of kinds (`'ayah_mark'`, `'surah_header'`,
+     * `'page_frame'`, `'margin_frame'`). `dark` says the page is dark: every colour of a design
+     * keeps its hue, its pen lines turn light, its pale tints dark, and its strong colours take a
+     * middle lightness.
+     *
+     * `colors` is a list of `[ornament, part, colour]`, used as they are; every part left out
+     * keeps the design's own. A lettering has two parts: 0 is the labels, in the page's ink, and 1
+     * the plain medallion of a margin mark, in a tint of the colour the border is mostly painted
+     * in, or of the page's ink.
+     *
+     * Returns the readout, or null when the engine refused the spec (an index out of range, an
+     * ornament of another kind, a band with no slot, a frame with no pieces, or nothing asked
+     * for). Replaces any previous dress.
      */
     dress(set, spec = {}) {
       this.ornaments = null;
       const ok = this.e._withDressSpec(set, spec, s => this.e.ex.qvp_dress(this.h, set.h, s));
-      // the engine refits the current layout to the border (or back without it)
+      this._worn = ok ? set : null;
+      // the engine laid the page out again, with the border and the labels or without them
       if (this.currentLayout) this.layoutCurrent();
       return ok ? this.dressInfo() : null;
     }
-    /** Take the ornaments off: the printed rings and bands come back, and the layout's fit is
-     * the undressed one again. */
-    undress() { this.e.ex.qvp_undress(this.h); this.ornaments = null; if (this.currentLayout) this.layoutCurrent(); }
-    /** `engine.viewClamp` for the dressed box: the content plus the dress overflow, so a drag
-     * reaches the border and never goes past it. An undressed page gets the plain clamp. */
-    dressClamp(view, viewportW, viewportH) {
-      const i = this.e._putView(view, this.e.scratch2 + 32768);
-      this.e.ex.qvp_dress_clamp(this.h, i, viewportW, viewportH, this.e.scratch);
-      return this.e._getView(this.e.scratch);
-    }
-    /** For a host that scrolls the page itself: {view, width, height}. `view` shows the
-     * dressed box (content plus dress overflow) at `scale`, centred across `viewportW` (at
-     * x = 0 when wider) with its top at y = 0; `width` and `height` are the box's size at
-     * that scale, the size to give the canvas. An undressed page gets its content centred
-     * at the top and the content's size. */
-    dressView(scale, viewportW) {
-      const s = this.e.scratch;
-      this.e.ex.qvp_dress_view(this.h, scale, viewportW, s, s + 16);
-      const d = this.e.dv();
-      return { view: this.e._getView(s), width: d.getFloat32(s + 16, true), height: d.getFloat32(s + 20, true) };
-    }
+    /** Take the ornaments and the labels off: the printed rings and bands come back, and the
+     * page is laid out again without them. */
+    undress() { this.e.ex.qvp_undress(this.h); this._worn = null; this.ornaments = null; if (this.currentLayout) this.layoutCurrent(); }
     /** The readout, or null when the page is not dressed: {ayahMark, surahHeader, pageFrame,
-     * ayahMarks, surahHeaders, frameRepeats, frameStretched, draws, revision, viewBox,
-     * overflow}. `viewBox` is [x, y, w, h] in page units; a border grows it. `overflow` is
-     * [left, top, right, bottom] in layout px. The layout's `fitScale`, `fitX` and `fitY`
-     * already fit the content plus this overflow, and `dressClamp` clamps to it. */
+     * marginFrame, lettering, ayahMarks, surahHeaders, frameRepeats, labels, draws, revision,
+     * viewBox}. The first five are ornament indices or null; `lettering` is the one the labels are
+     * drawn in. `viewBox` is [x, y, w, h] in page units, the border and the labels included. */
     dressInfo() {
       const s = this.e.scratch;
       if (!this.e.ex.qvp_dress_info(this.h, s)) return null;
-      const d = this.e.dv(), u = i => d.getUint32(s + i * 4, true), f = i => d.getFloat32(s + i, true);
+      const d = this.e.dv(), u = i => d.getUint32(s + i * 4, true), f = i => d.getFloat32(s + i * 4, true);
       const id = v => v === NONE ? null : v;
-      return { ayahMark: id(u(0)), surahHeader: id(u(1)), pageFrame: id(u(2)), ayahMarks: u(3), surahHeaders: u(4), frameRepeats: u(5), frameStretched: !!u(6), draws: u(7), revision: u(8),
-        viewBox: [f(36), f(40), f(44), f(48)], overflow: [f(52), f(56), f(60), f(64)] };
+      return { ayahMark: id(u(0)), surahHeader: id(u(1)), pageFrame: id(u(2)), marginFrame: id(u(3)), lettering: id(u(4)), ayahMarks: u(5), surahHeaders: u(6), frameRepeats: u(7), labels: u(8), draws: u(9), revision: u(10),
+        viewBox: [f(11), f(12), f(13), f(14)] };
     }
-    /** Counts up whenever the ornament layer is rebuilt: a new dress, or a layout that
-     * moved the page under the border. 0 when undressed. */
+    /** Counts up when what the ornament layer shows can have changed: a new dress, a layout that
+     * differs from the one before it, or a new page ink, which the labels and the line art take.
+     * Each page counts its own, so key an ornament raster on the page too. 0 when undressed. */
     dressRevision() { const i = this.dressInfo(); return i ? i.revision : 0; }
     /**
-     * The ornament display list as Path2D plus paint, in page units: [{path, color, kind,
-     * evenOdd, stroke, strokeWidth, part, placement}]. Draw it behind the page ink. A
-     * draw's `placement` is the layout placement index a page draw carries, or null for
-     * the border, which is drawn with no group transform.
+     * The ornament display list in drawing order: [{path, transform, color, kind, evenOdd,
+     * stroke, strokeWidth, mitre, gradient, part, placement}]. Draw it behind the page ink.
+     * `path` is a Path2D in units of its own, shared by every page that wears the set, and
+     * `transform` the six numbers of a canvas transform from there into page units. `strokeWidth`
+     * is in the path's units; a stroke has round caps, and mitred joins when `mitre` is true.
+     * `gradient` is null or {kind: 'linear' | 'radial', stops: [{offset, color}]}: from (0, 0) to
+     * (1, 0), or from (0, 0) out to the unit circle, in the path's units. `placement` is the
+     * layout placement index a page draw carries, or null for the border, the labels and their
+     * frames, which are drawn with no group transform.
      */
-    dressGeometry() {
+    dressDrawList() {
       const rev = this.dressRevision();
       if (this.ornaments && this.ornamentsRevision === rev) return this.ornaments;
       this.ornamentsRevision = rev;
-      return (this.ornaments = this.e._readOrnaments(s => this.e.ex.qvp_dress_geometry(this.h, s)));
+      const ex = this.e.ex;
+      return (this.ornaments = this._worn ? this.e._readDraws(this._worn, s => ex.qvp_dress_draw_list(this.h, s), (number, at) => ex.qvp_dress_outline(this.h, number, at)) : []);
+    }
+    /**
+     * The labels around the text, from the top down, in viewport px through the current layout:
+     * [{label, number, side, isDrawn, x0, y0, x1, y1, ink, baseline}]. `label` is
+     * `'surah_name'`, `'surah_number'`, `'juz'`, `'hizb'`, `'page_number'` or `'margin_mark'`.
+     * `number` is the surah, juz, hizb or page it names, or for a margin mark what it says
+     * (`'nisf_al_hizb'`, `'sajdah'` and the like). The box is the free place the label stands in
+     * and `side` the side of it the label is set at, for a host that writes the label in a font
+     * of its own; the labels on one side of the running head share a place. `isDrawn` is false and
+     * `ink` null when the set has no drawing for the label.
+     */
+    dressLabels() {
+      const [at, n] = this.e.collect(44, (out, cap) => this.e.ex.qvp_dress_labels(this.h, out, cap));
+      const d = this.e.dv();
+      return Array.from({ length: n }, (_, i) => {
+        const o = at + i * 44, f = k => d.getFloat32(o + 8 + k * 4, true), isDrawn = !!d.getUint8(o + 2);
+        const label = LABEL[d.getUint8(o)], number = d.getUint32(o + 4, true);
+        return { label, number: label === 'margin_mark' ? MARGIN_MARK[number] : number, side: SIDE[d.getUint8(o + 1)], isDrawn,
+          x0: f(0), y0: f(1), x1: f(2), y1: f(3), ink: isDrawn ? { x0: f(4), y0: f(5), x1: f(6), y1: f(7) } : null, baseline: f(8) };
+      });
     }
 
     // ── geometry ──
@@ -608,20 +678,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     buildPaths() {
       if (this.paths) return this.paths;
       const t = this.table, ops = this.ops, pts = this.pts, out = new Array(this.nPaths);
-      for (let i = 0; i < this.nPaths; i++) {
-        const p = new Path2D();
-        let o = t[i * 8], oe = o + t[i * 8 + 1], k = t[i * 8 + 2];
-        for (; o < oe; o++) {
-          switch (ops[o]) {
-            case 0: p.moveTo(pts[k], pts[k + 1]); k += 2; break;
-            case 1: p.lineTo(pts[k], pts[k + 1]); k += 2; break;
-            case 2: p.quadraticCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); k += 4; break;
-            case 3: p.bezierCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]); k += 6; break;
-            case 4: p.closePath(); break;
-          }
-        }
-        out[i] = p;
-      }
+      for (let i = 0; i < this.nPaths; i++) out[i] = path2d(ops, t[i * 8], t[i * 8] + t[i * 8 + 1], pts, t[i * 8 + 2]);
       return (this.paths = out);
     }
 
@@ -909,7 +966,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     layoutLineSpacingToFill(spec, max = 0) { const s = this.e.scratch; this._writeLayoutSpec(spec, s); return this.e.ex.qvp_layout_line_spacing_to_fill(this.h, s, max); }
     /** the share of the padded viewport left empty when the page is fitted to width */
     layoutWastedFraction(spec) { const s = this.e.scratch; this._writeLayoutSpec(spec, s); return this.e.ex.qvp_layout_wasted_fraction(this.h, s); }
-    /** the page's height laid out for `spec` at the printed pitch, in viewport px: contentH before fill-height adds leading, padding included. On a page dressed in a border, the whole page with the border: the dressed box fitted to the viewport width, as dressView at scale 0 fits it */
+    /** the page's height laid out for `spec` at the printed line pitch, in viewport px: contentH before fill-height adds leading, padding included. On a page dressed in a border or with labels, the height that holds them too */
     layoutPrintedHeight(spec) { const s = this.e.scratch; this._writeLayoutSpec(spec, s); return this.e.ex.qvp_layout_printed_height(this.h, s); }
     /** the grid this page is laid out inside: the mushaf's line count and the printed line spacing */
     get grid() { this.e.ex.qvp_page_grid(this.h, this.e.scratch); const d = this.e.dv(); return { lines: d.getUint32(this.e.scratch, true), lineSpacing: d.getFloat32(this.e.scratch + 4, true) }; }
@@ -1306,24 +1363,25 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       L.draws = this._collect(ex.qvp_passage_draw_list, nDraws, 12, (v, o) => ({ page: v.getUint32(o, true), path: v.getUint32(o + 4, true), placement: v.getUint32(o + 8, true) }));
       const nPlacements = ex.qvp_passage_placements(this.h, 0, 0);
       L.placements = this._collect(ex.qvp_passage_placements, nPlacements, 16, (v, o) => ({ dx: v.getFloat32(o, true), dy: v.getFloat32(o + 4, true), kx: v.getFloat32(o + 8, true), ky: v.getFloat32(o + 12, true) }));
-      // a dressed passage's medallions, as `page.dressGeometry()` lists a page's; empty when undressed
-      L.ornaments = this.e._readOrnaments(g => ex.qvp_passage_dress_geometry(this.h, g));
+      // a dressed passage's medallions, as `page.dressDrawList()` lists a page's; empty when undressed
+      L.ornaments = this._worn ? this.e._readDraws(this._worn, g => ex.qvp_passage_dress_draw_list(this.h, g), (number, at) => ex.qvp_passage_dress_outline(this.h, number, at)) : [];
       return (this.currentLayout = L);
     }
     /** Put the ayah medallion of another mushaf on the passage, as `page.dress` puts it on a
      * page: takes the same set and spec, and uses only the medallion of it (`ayahMark`, or the
-     * `style`'s medallion, with `ayahMarkScale`, `lineArt` and `colors`). Each design goes on its
+     * `style`'s medallion, with `ayahMarkScale`, `lineArt`, `dark` and `colors`). Each design goes on its
      * printed ring as on the page; the ring leaves the draw list and the numeral stays. The
      * layout makes room for the design, the same in colour and as line art. Returns false, and
      * leaves the passage undressed, when the spec names no medallion. A change of dress drops
      * the layout: call `layout` again, whose `ornaments` are the medallions to draw. */
     dress(set, spec = {}) {
       const ok = this.e._withDressSpec(set, spec, s => this.e.ex.qvp_passage_dress(this.h, set.h, s));
+      this._worn = ok ? set : null;
       this.currentLayout = null;
       return !!ok;
     }
     /** Take the dress off: the printed medallions come back. Lay the passage out again. */
-    undress() { this.e.ex.qvp_passage_undress(this.h); this.currentLayout = null; }
+    undress() { this.e.ex.qvp_passage_undress(this.h); this._worn = null; this.currentLayout = null; }
     /** The draw list of the last layout as its pages style it now: [{page, path, placement}].
      * With a letter layer, a cut path whose pieces differ in colour on its page is listed as its
      * pieces, in its place and under its placement. Draw each path in its page's colour
@@ -1343,15 +1401,18 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   }
 
   /**
-   * The ornaments of other mushafs and fonts, from `ornaments.qvo`. None of these
-   * outlines is part of a QVP page. Each ornament says what it may be redistributed under.
-   * Read `licence` before you publish a page wearing it.
+   * The ornaments of other mushafs and fonts, from `ornaments.qvo`, and the labels printed
+   * around their pages. None of these outlines is part of a QVP page. Each ornament says what it
+   * may be redistributed under. Read `licence` before you publish a page wearing it.
    */
   class QvpOrnaments {
     constructor(engine, handle) {
       this.e = engine; this._h = handle;
       this.count = engine.ex.qvp_ornament_count(handle);
-      /** every ornament: {index, kind, lineage, style, riwayah, hasSlices, licence, parts} */
+      // the paths built so far, by outline number, and how many points they hold
+      this._paths = new Map(); this._points = 0;
+      /** every ornament: {index, kind, lineage, style, riwayah, hasPlaques, licence, parts}.
+       * `hasPlaques` is true for a border that holds the labels inside itself */
       this.list = Array.from({ length: this.count }, (_, i) => this._ornament(i));
       engine._live.add(this);   // last: a set the engine refuses to describe is freed by loadOrnaments, not by engine.free
     }
@@ -1366,7 +1427,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       if (!this.e.ex.qvp_ornament_info(this.h, i, s)) throw refused('qvp_ornament_info', i, 'the ornament set');
       const d = this.e.dv(), u = k => d.getUint32(s + k * 4, true);
       return {
-        index: i, kind: ORNAMENT_KIND[u(0)], lineage: LINEAGE[u(1)], style: this.e.qstr(s + 24), riwayah: this.e.qstr(s + 32), hasSlices: !!u(3),
+        index: i, kind: ORNAMENT_KIND[u(0)], lineage: LINEAGE[u(1)], style: this.e.qstr(s + 24), riwayah: this.e.qstr(s + 32), hasPlaques: !!u(3),
         licence: { id: this.e.qstr(s + 40), status: this.e.qstr(s + 48), redistributable: !!u(4), attribution: this.e.qstr(s + 56) },
         // one entry per printed colour; `slot` in a design's palette is the window it leaves open; it has alpha 0
         parts: Array.from({ length: u(2) }, (_, k) => this._part(i, k)),
@@ -1378,18 +1439,37 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const d = this.e.dv();
       return { index: k, color: d.getUint32(s, true), stroke: !!d.getUint32(s + 4, true), name: this.e.qstr(s + 8) };
     }
-    /** the ornament of `kind` ('ayah_mark' | 'surah_header' | 'page_frame') in `style`, or null */
+    /** The path of an outline, built the first time a draw names it. A number is one outline for
+     * as long as the set is loaded, so a page turn builds no path. A border has other outlines at
+     * other counts of repeats, and a margin frame at another height; past the limit the set drops
+     * every path and starts over. `read` writes a QvpOutline at the address it gets. */
+    _path(number, read) {
+      let path = this._paths.get(number);
+      if (path) return path;
+      const s = this.e.scratch2 + 4096;
+      if (!read(number, s)) throw refused('qvp_dress_outline', number, 'the ornament set');
+      const d = this.e.dv(), nPts = d.getUint32(s + 12, true);
+      const ops = new Uint8Array(this.e.mem.buffer, d.getUint32(s, true), d.getUint32(s + 4, true)), pts = new Float32Array(this.e.mem.buffer, d.getUint32(s + 8, true), nPts);
+      path = path2d(ops, 0, ops.length, pts, 0);
+      if (this._points + nPts / 2 > ORNAMENT_POINTS) { this._paths.clear(); this._points = 0; }
+      this._points += nPts / 2;
+      this._paths.set(number, path);
+      return path;
+    }
+    /** the ornament of `kind` ('ayah_mark' | 'surah_header' | 'page_frame' | 'margin_frame' | 'lettering') in `style`, or null */
     find(kind, style) { const i = this.e._withInputs(() => this.e.ex.qvp_ornament_find(this.h, ORNAMENT_KIND.indexOf(kind), ...this.e.putStr(style))); return i < 0 ? null : this.list[i]; }
     /** the ornaments of one kind */
     ofKind(kind) { return this.list.filter(o => o.kind === kind); }
     /** every style in the set, with the ornament it has of each kind or null:
-     * [{style, riwayah, lineage, ayahMark, surahHeader, pageFrame}], in the set's order */
+     * [{style, riwayah, lineage, ayahMark, surahHeader, pageFrame, marginFrame}], in the set's
+     * order. The letterings are no part of a style: `ofKind('lettering')` lists them. */
     styles() {
       const out = [];
       for (const o of this.list) {
+        if (o.kind === 'lettering') continue;
         let s = out.find(x => x.style === o.style);
-        if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null }; out.push(s); }
-        s[{ ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame' }[o.kind]] = o;
+        if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null }; out.push(s); }
+        s[{ ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame', margin_frame: 'marginFrame' }[o.kind]] = o;
       }
       return out;
     }
@@ -1432,47 +1512,37 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       /// How much ink to keep ready at once: a page that fits is drawn once and scrolling never
       /// draws again. About 17 MB for a page of this mushaf at the first zoom step.
       this.inkBudget = 64 << 20;
-      // the ornament layer's raster, its key, and the layout it was drawn under
-      this.ornamentLayer = null; this.ornamentKey = ''; this.ornamentFor = null;
+      // the ornament layer's raster, the page it shows and its key
+      this.ornamentLayer = null; this.ornamentPage = null; this.ornamentKey = '';
       this.stats = { baseMs: 0, overlayMs: 0, basePaths: 0, overlayPaths: 0, bands: 0 };
     }
     /**
-     * The ornament layer, behind everything else. Each draw carries the placement its
-     * ink is drawn under, so it moves with its word or title under any layout; the
-     * border carries none and sits in layout space. Rasterised once per band, like the
-     * base ink, so a scroll inside the band is one blit: a tiled border is hundreds of
-     * outlines and nothing about it changes while a highlight animates or the reader
-     * scrolls. The engine's band of a dressed page holds every part of the border on the
-     * screen, except under a screen taller than the tallest band, where the band keeps the
-     * page's ink and the top of the border can be clipped. So the layer is the band, the same
-     * rows as the base ink. A new layout
-     * redraws it, as it moves the placements.
+     * The ornament layer, behind everything else. Each draw carries the placement its ink is
+     * drawn under, so it moves with its word or title under any layout; the border and the labels
+     * carry none and sit in layout space. Rasterised once per band, like the base ink, so a
+     * scroll inside the band is one blit and nothing is drawn again while a highlight animates.
+     * The border is part of the page's content, so the engine's band holds it and the layer is
+     * the same rows as the base ink. A layout that moves something counts as a new revision.
      */
     drawOrnaments(c, page, view, dpr, bandTop, bandH, bandView) {
       const info = page.dressInfo();
-      if (!info) { this.ornamentLayer = null; this.ornamentKey = ''; this.ornamentFor = null; return; }
+      if (!info) { this.ornamentLayer = null; this.ornamentPage = null; this.ornamentKey = ''; return; }
       // the band, held to the tallest canvas a browser makes, which the band reaches only by rounding
       const W = this.canvas.width, H = Math.min(MAX_CANVAS_PX, Math.max(1, Math.ceil(bandH * dpr)));
-      const L = page.currentLayout;
-      // `page.h` is the page's engine handle, unique while the page is open: two dressed pages
-      // drawn by one renderer with no layout would otherwise share a revision and a raster
-      const key = `${page.h}|${view.scale.toFixed(4)}|${view.offsetX.toFixed(1)}|${bandTop.toFixed(1)}|${dpr}|${info.revision}|${W}x${H}`;
-      if (!this.ornamentLayer || key !== this.ornamentKey || this.ornamentFor !== L) {
+      // The raster is the page object's own, as the draw list is: the engine can give a freed page's
+      // address to the next page, and each page counts its dress revisions from the start.
+      const key = `${view.scale.toFixed(4)}|${view.offsetX.toFixed(1)}|${bandTop.toFixed(1)}|${dpr}|${info.revision}|${W}x${H}`;
+      if (!this.ornamentLayer || page !== this.ornamentPage || key !== this.ornamentKey) {
         if (!this.ornamentLayer) this.ornamentLayer = document.createElement('canvas');
         this.ornamentLayer.width = W; this.ornamentLayer.height = H;
         const b = this.ornamentLayer.getContext('2d');
         const v = bandView;
-        let cur = -2;
-        for (const o of page.dressGeometry()) {
-          if (o.placement !== cur) {
-            const [a, d, tx, ty] = o.placement === null ? this.placementTransform(page, v, { dx: 0, dy: 0, kx: 1, ky: 1 }, dpr) : this.groupTransform(page, v, o.placement, dpr);
-            b.setTransform(a, 0, 0, d, tx, ty);
-            cur = o.placement;
-          }
-          if (o.stroke) { b.strokeStyle = css(o.color); b.lineWidth = o.strokeWidth; b.lineCap = 'round'; b.lineJoin = 'round'; b.stroke(o.path); }
-          else { b.fillStyle = css(o.color); b.fill(o.path, o.evenOdd ? 'evenodd' : 'nonzero'); }
+        for (const o of page.dressDrawList()) {
+          const [sx, sy, tx, ty] = o.placement === null ? this.placementTransform(page, v, { dx: 0, dy: 0, kx: 1, ky: 1 }, dpr) : this.groupTransform(page, v, o.placement, dpr);
+          b.setTransform(sx, 0, 0, sy, tx, ty);
+          paintOrnament(b, o);
         }
-        this.ornamentKey = key; this.ornamentFor = L;
+        this.ornamentPage = page; this.ornamentKey = key;
       }
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.drawImage(this.ornamentLayer, 0, Math.round(dpr * (view.offsetY + bandTop)));
@@ -1505,15 +1575,10 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const pageOf = n => { const p = pages instanceof Map ? pages.get(n) : pages[n]; if (!p) throw new Error('the passage draws page ' + n + ', which was not given'); return p; };
       const k = dpr * layout.scale;
       // a dressed passage's medallions go behind the ink, each under its word's placement
-      let cur = -1;
       for (const o of layout.ornaments || []) {
-        if (o.placement !== cur) {
-          const p = layout.placements[o.placement];
-          c.setTransform(k * p.kx, 0, 0, k * p.ky, dpr * (x + layout.scale * p.dx), dpr * (y + layout.scale * p.dy));
-          cur = o.placement;
-        }
-        if (o.stroke) { c.strokeStyle = css(o.color); c.lineWidth = o.strokeWidth; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(o.path); }
-        else { c.fillStyle = css(o.color); c.fill(o.path, o.evenOdd ? 'evenodd' : 'nonzero'); }
+        const p = layout.placements[o.placement];
+        c.setTransform(k * p.kx, 0, 0, k * p.ky, dpr * (x + layout.scale * p.dx), dpr * (y + layout.scale * p.dy));
+        paintOrnament(c, o);
       }
       const colors = new Map();
       const colorOf = ink === 'page'
@@ -1521,8 +1586,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
         : ink;
       const perPath = typeof colorOf === 'function';
       if (!perPath) c.fillStyle = css(rgba(ink));
-      let page = null, paths = null;
-      cur = -1;
+      let page = null, paths = null, cur = -1;
       for (const dr of draws) {
         if (!page || page.page !== dr.page) { page = pageOf(dr.page); paths = page.buildPaths(); }
         if (dr.placement !== cur) {
@@ -1634,5 +1698,5 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
   }
 
-  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, FORM, LAYER, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
+  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, FORM, LAYER, LABELS, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
 })(typeof window !== 'undefined' ? window : globalThis);

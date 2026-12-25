@@ -190,6 +190,12 @@ extension QvpPage {
         qvp_view_clamp(&v, contentW, contentH, viewportW, viewportH, &out)
         return QvpView(out)
     }
+    /// `viewClamp` over the page as it is laid out, border and labels included, in a view of
+    /// `size` points. A page with no layout is not held.
+    func heldView(_ view: QvpView, in size: CGSize) -> QvpView {
+        guard isOpen, let l = currentLayout else { return view }
+        return viewClamp(view, contentW: l.contentW, contentH: l.contentH, viewportW: Float(size.width), viewportH: Float(size.height))
+    }
     /// The view that holds a point inside a word at a place on the screen, then clamps: how a
     /// pinch keeps its place when the layout reflows under it.
     public func viewAnchor(_ view: QvpView, word: Int, nx: Float, ny: Float, toX: Float, toY: Float, viewportW: Float, viewportH: Float) -> QvpView {
