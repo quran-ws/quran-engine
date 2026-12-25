@@ -61,7 +61,7 @@ import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
 
 const bytes = async url => new Uint8Array(await (await fetch(url)).arrayBuffer())
 const engine = await QvpEngine.init(await bytes(wasmUrl))
-const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v0.8.0/042.qvp'))
+const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v0.9.0/042.qvp'))
 
 const canvas = document.getElementById('page')
 const { width, height } = canvas.getBoundingClientRect()

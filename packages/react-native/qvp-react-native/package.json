@@ -1,6 +1,6 @@
 {
   "name": "@quran.ws/qvp-react-native",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "React Native view for rendering Quran mushaf pages on Android and iOS with the QVP vector engine: word and letter touch, tajweed colours, highlights.",
   "main": "src/index.tsx",
   "types": "src/index.tsx",

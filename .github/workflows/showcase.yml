@@ -79,10 +79,10 @@ jobs:
             pages
             pages-letters
             index
-          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}-${{ vars.QVP_SVG_TAG || 'v2.0.1' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}-${{ vars.QVP_SVG_TAG || 'v2.0.1' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       - name: Fetch the page source
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.8.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}
           QVP_SVG_TAG: ${{ vars.QVP_SVG_TAG || 'v2.0.1' }}
           QVP_SYNC: letters
         run: scripts/sync-test-data.sh
@@ -94,8 +94,8 @@ jobs:
           cargo run -p qvp-convert --release -- batch pages dist/site-pages
           cargo run -p qvp-convert --release -- letters pages-letters pages dist/site-letters
 
-      # The ornaments of the Madinah mushafs, for the dress scene. The commit is the one that
-      # scripts/sync-test-data.sh builds the set of the tests from.
+      # The ornaments of the Madinah mushafs, for the dress scene: the set that the data
+      # release holds, built from the same commit of quran-ws/quran-assets.
       - uses: actions/checkout@v7
         with:
           repository: quran-ws/quran-assets
