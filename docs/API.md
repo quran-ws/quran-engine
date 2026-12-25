@@ -1203,7 +1203,7 @@ of the assets whose licence is confirmed (`docs/DATA.md`). A fuller set is built
 `quran-ws/quran-assets` checkout by `qvp-convert ornaments`. Each ornament carries its own
 `licence` (`{id, status, redistributable, attribution}`) and the engine reports it so a host
 can say so on screen. Read it before you publish a dressed page. The terms of the mushaf
-ornaments do not cover printing, and `redistributable` does not say so.
+ornaments do not allow printing inside Saudi Arabia, and `redistributable` does not say so.
 
 ## Tajweed (a printed mushaf's colours)
 

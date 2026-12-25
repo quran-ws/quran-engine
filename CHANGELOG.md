@@ -67,6 +67,9 @@ All notable changes to the engine and its packages. The format follows
   and `QvpDressView` are gone. `QvpDressDraw` has a `transform`, a `gradient` and `mitre`.
 - **Breaking.** React Native: `dressClamp` and `dressView` are gone. `viewClamp` holds a dressed
   page.
+- The King Fahd Complex permits all use of its ornaments except printing inside Saudi Arabia. The
+  documentation and the notice of the data releases excluded all printing before
+  (`docs/DATA.md`).
 
 ### Fixed
 - The borders of `mushaf-qalon`, `mushaf-hafs-adi`, `mushaf-hafs-madinah-mumtaza` and

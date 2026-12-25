@@ -83,10 +83,10 @@ on 2029-09-13 and must be replaced in GitHub before then.
    and `dist/quran-engine-pages-hafs-kfgqpc.tar.gz` with its `.sha256`. For a release with an
    ornament set, build the set first, from a checkout of quran-assets:
    `cargo run -p qvp-convert --release -- ornaments <checkout> dist/pages/ornaments.qvo --redistributable`.
-   Then set `QVP_ASSETS_COMMIT` to the commit of the checkout. The script refuses the set that
-   `scripts/sync-test-data.sh` builds, because that set has ornaments with a provisional
-   licence. In step 5, upload the same file as a separate asset beside the tarball, for users
-   who fetch the set on its own.
+   Then set `QVP_ASSETS_COMMIT` to the commit of the checkout. `scripts/sync-test-data.sh` builds
+   the same set, from the commit that it names. The script refuses a set that has an ornament
+   whose licence is not confirmed. In step 5, upload the same file as a separate asset beside
+   the tarball, for users who fetch the set on its own.
 5. `gh release create data-vX.Y.Z` with the tarball, the checksum, a sample page and, when
    there is one, `dist/pages/ornaments.qvo`.
    `publish-cdn.yml` mirrors it to `cdn.quran.ws/qvp/` under an immutable folder.

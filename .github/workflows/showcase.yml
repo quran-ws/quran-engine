@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: quran-ws/quran-assets
-          ref: 5e9e140993f01764d9ae73c8eaef29311c46fb59
+          ref: 1bd275f0e5cccc6b4803c80131c024a02d5236fd
           path: quran-assets
       - name: Build the ornament set
         run: cargo run -p qvp-convert --release -- ornaments quran-assets dist/site-pages/ornaments.qvo --redistributable

@@ -147,6 +147,4 @@ The WebAssembly engine grew from 663 to 756 KB, and from 250 to 288 KB with gzip
 
 ## Left open
 
-- The licence of the four ornaments of 1414 and of the letterings is `provisional`. A set built
-  with `--redistributable` leaves them out.
 - The page data marks no eighths of a hizb, so the engine shows no mark for them.

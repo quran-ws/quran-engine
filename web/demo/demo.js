@@ -801,8 +801,8 @@
         card('drCard', '', info ? tt`علامات الآيات: ${info.ayahMarks}. رؤوس السور: ${info.surahHeaders}. الإطار: ${info.pageFrame === null ? tr('لا يوجد') : tr('موجود')}.` : tr('تعذّر تطبيق هذه الزخارف.'));
       }
       // the source of the ornaments on the page, and their licence, as the set states them
-      const worn = set && style ? set.list.find(o => o.style === style) : null;
-      $('drFine').textContent = worn ? [tr('مصدر الزخارف: مشروع quran-assets.'), worn.lineage === 'scan' ? tr('الزخارف منقولة عن مصاحف مجمع الملك فهد لطباعة المصحف الشريف.') : '', worn.licence.id ? tr('الرخصة: ') + worn.licence.id + '.' : ''].filter(Boolean).join(' ') : '';
+      const worn = !set ? null : style ? set.list.find(o => o.style === style) : labels.size ? set.ofKind('lettering')[0] : null;
+      $('drFine').textContent = worn ? [tr('مصدر الزخارف: مشروع quran-assets.'), worn.lineage !== 'font' ? tr('الزخارف منقولة عن مصاحف مجمع الملك فهد لطباعة المصحف الشريف.') : '', worn.licence.id ? tr('الرخصة: ') + worn.licence.id + '.' : ''].filter(Boolean).join(' ') : '';
       for (const c of $('drStyles').children) c.classList.toggle('on', c.dataset.style === style);
       for (const b of sec.querySelectorAll('[data-label]')) b.classList.toggle('on', labels.has(b.dataset.label));
       $('drLine').classList.toggle('on', lineArt);

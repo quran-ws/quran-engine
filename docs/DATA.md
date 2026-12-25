@@ -43,12 +43,16 @@ and fixed there; the converter never patches data.
 is `confirmed` go in. `scripts/package-data.sh` refuses a set that holds any ornament
 whose licence is not confirmed.
 
-The set has the ayah marker, the surah header, the page border and the margin frame of eight
+The set has the ayah marker, the surah header, the page border and the margin frame of nine
 mushafs of the King Fahd Glorious Qur'an Printing Complex. A margin frame is the ornament around
-the words of a margin mark. The designs belong to the Complex, which permits reuse and
-republication for any purpose other than printing. Their licence id is `LicenseRef-KFGQPC`.
-`redistributable` is true for them, and it does not cover printing. The evidence is in
-`sources/licenses/` of `quran-ws/quran-assets`.
+the words of a margin mark. The set also has five letterings: the surah names, the juz and hizb
+names, the page digits and the margin marks of the Hafs, Duri, Qalun, Shu'bah and Warsh mushafs.
+They are the outlines of the Complex's own page files.
+
+The designs belong to the Complex, which permits all use except printing inside Saudi Arabia. The
+usage rights that it publishes also rule out the import of printed mushafs into the Kingdom for
+sale. The licence id is `LicenseRef-KFGQPC`. `redistributable` is true for these ornaments, and it
+does not state the exceptions. The evidence is in `sources/licenses/` of `quran-ws/quran-assets`.
 
 | style | mushaf |
 |---|---|
@@ -56,6 +60,7 @@ republication for any purpose other than printing. Their licence id is `LicenseR
 | `mushaf-hafs-adi` | Hafs, the ordinary mushaf |
 | `mushaf-hafs-madinah-kabir` | Hafs, Madinah, large |
 | `mushaf-hafs-madinah-mumtaza` | Hafs, Madinah, mumtaza |
+| `mushaf-hafs-madinah-mumtaza-1414` | Hafs, Madinah, mumtaza, the print of 1414 AH |
 | `mushaf-qalon` | Qalun |
 | `mushaf-shubah` | Shu'bah |
 | `mushaf-sousi` | Susi |
@@ -65,14 +70,6 @@ A border is a set of pieces with whole repeats: the engine puts it together for 
 never stretches it. A margin frame is a set of pieces too, and its straight lines take the length
 that the words need. The catalogue draws the pieces from the prints, and draws a design once for
 the mushafs that share it.
-
-Two kinds of ornament have a `provisional` licence, so `--redistributable` leaves them out until
-the catalogue holds the evidence for them:
-
-- `mushaf-hafs-madinah-mumtaza-1414`, the four ornaments of the Hafs mumtaza mushaf of 1414 AH.
-- The five letterings: the surah names, the juz and hizb names, the page digits and the margin
-  marks of the Hafs, Duri, Qalun, Shu'bah and Warsh mushafs, from the outlines of the Complex's
-  own page files.
 
 A set without a lettering still works. The engine reports the place of each label, and a host
 can write it in a font of its own.
@@ -253,9 +250,10 @@ that naming) and is never rewritten; a correction is a new version.
   `qpc` text of the words sidecars, so one scheme serves every page. `scripts/sync-tajweed.sh`
   fetches them into `dist/tajweed/`.
 - `scripts/sync-test-data.sh` fetches the release into `dist/pages/` for development and
-  tests. It builds `ornaments.qvo` itself, from a pinned commit of `quran-ws/quran-assets`, with
-  the ornaments whose licence is `provisional`. `QVP_ORNAMENTS_TAG` names a data release to fetch
-  the set from. `scripts/sync-example-data.sh` copies the 29-page example set into an example app.
+  tests. It builds `ornaments.qvo` itself, from a pinned commit of `quran-ws/quran-assets` and
+  with `--redistributable`, as for a data release. `QVP_ORNAMENTS_TAG` names a data release to
+  fetch the set from. `scripts/sync-example-data.sh` copies the 29-page example set into an
+  example app.
 
 ## Terms
 

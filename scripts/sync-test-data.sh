@@ -64,7 +64,7 @@ fi
 
 # The ornament set, from its own source. It replaces the copy in the data tarball. The commit
 # is the one that .github/workflows/showcase.yml builds the set of the site from.
-assets_commit="${QVP_ASSETS_COMMIT:-5e9e140993f01764d9ae73c8eaef29311c46fb59}"
+assets_commit="${QVP_ASSETS_COMMIT:-1bd275f0e5cccc6b4803c80131c024a02d5236fd}"
 orn_tag="${QVP_ORNAMENTS_TAG:-}"
 orn_source="${orn_tag:-quran-assets@$assets_commit}"
 if [ -n "${QVP_KEEP_PAGES:-}" ] && [ -f dist/pages/atlas.qva ]; then
@@ -88,7 +88,7 @@ else
   if [ -z "$orn_tag" ]; then
     mkdir "$work/assets"
     tar -xzf "$orn_file" -C "$work/assets" --strip-components=1
-    cargo run --quiet -p qvp-convert --release -- ornaments "$work/assets" "$work/ornaments.qvo" >/dev/null
+    cargo run --quiet -p qvp-convert --release -- ornaments "$work/assets" "$work/ornaments.qvo" --redistributable >/dev/null
   fi
   mv "$work/ornaments.qvo" dist/pages/ornaments.qvo
   echo "$orn_source" > dist/pages/.ornaments-tag
