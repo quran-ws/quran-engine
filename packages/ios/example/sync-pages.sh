@@ -3,7 +3,7 @@
 # ornaments.qvo when the source has one), which the app bundles as a folder reference. example/pages/ is a build artefact (gitignored); the Swift
 # package ships no data.
 # The letter layers (NNN.qvl) come from $QVP_LETTERS, else dist/letters, else the page source
-# (data-v0.8.0 ships them beside the pages), when there are any.
+# (data-v0.9.0 ships them beside the pages), when there are any.
 # They are optional: without them the letter controls of the app are disabled. A layer
 # attaches only to the page file it was built with (docs/EXAMPLE-APP.md).
 #
@@ -20,7 +20,7 @@ cd "$(dirname "$0")"
 ROOT=$(cd ../../.. && pwd)
 
 REPO="${QVP_DATA_REPO:-quran-ws/quran-engine}"
-TAG="${QVP_DATA_TAG:-data-v0.8.0}"
+TAG="${QVP_DATA_TAG:-data-v0.9.0}"
 ASSET=quran-engine-pages-hafs-kfgqpc.tar.gz
 BASE="https://github.com/$REPO/releases/download/$TAG"
 SRC="${QVP_PAGES:-$ROOT/dist/pages}"
@@ -29,16 +29,16 @@ LETTERS="${QVP_LETTERS:-$ROOT/dist/letters}"
 # The ornament set for the dress panel. It is optional: the demo works without it.
 # scripts/sync-test-data.sh puts it in dist/pages and records its source there. The set in the
 # tarball of a data release up to data-v0.8.0 has an older format that the engine does not read,
-# so it is not copied. $QVP_ORNAMENTS_TAG names a data release to download a set from.
+# so a set that this script downloads comes from its own release.
+ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v0.9.0}"
 copy_ornaments() {
   if [ -f "$1/.ornaments-tag" ] || [ -n "${QVP_PAGES:-}" ]; then
     if [ -f "$1/ornaments.qvo" ]; then cp "$1/ornaments.qvo" pages/; fi
-  elif [ -n "${QVP_ORNAMENTS_TAG:-}" ] \
-    && curl -fsL "https://github.com/$REPO/releases/download/$QVP_ORNAMENTS_TAG/ornaments.qvo" -o pages/ornaments.qvo.part; then
+  elif curl -fsL "https://github.com/$REPO/releases/download/$ORNAMENTS_TAG/ornaments.qvo" -o pages/ornaments.qvo.part; then
     mv pages/ornaments.qvo.part pages/ornaments.qvo
   else
     rm -f pages/ornaments.qvo pages/ornaments.qvo.part
-    echo "no ornament set: run scripts/sync-test-data.sh, which builds it, then this script again"
+    echo "no ornament set: could not fetch it from $ORNAMENTS_TAG"
   fi
 }
 

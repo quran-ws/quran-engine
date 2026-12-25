@@ -11,12 +11,12 @@
 #                 schema/FORMAT.md. It unpacks to 614 MB. Only QVP_SYNC=letters fetches it.
 #
 # Environment:
-#   QVP_DATA_TAG   data release tag (default data-v0.8.0)
-#   QVP_ASSETS_COMMIT  commit of quran-ws/quran-assets that dist/pages/ornaments.qvo is built
-#                  from, which needs cargo. The data releases up to data-v0.8.0 hold a set in
-#                  the QVO1 format, and this engine does not read it.
-#   QVP_ORNAMENTS_TAG  data release to fetch the ornament set from, in place of the build. A set
-#                  does not depend on the page files, so its release can be newer than theirs.
+#   QVP_DATA_TAG   data release tag (default data-v0.9.0)
+#   QVP_ORNAMENTS_TAG  data release that dist/pages/ornaments.qvo comes from (default
+#                  data-v0.9.0, the first with a set in the QVO2 format). An ornament set does
+#                  not depend on the page files, so its release can be newer than theirs.
+#   QVP_ASSETS_COMMIT  commit of quran-ws/quran-assets to build the ornament set from, in place
+#                  of the released one. It needs cargo. For ornaments that no release has yet.
 #   QVP_SVG_TAG    quran-svg-elements release tag (default v2.0.1)
 #   QVP_KEEP_PAGES keep dist/pages as it is, whatever built it
 #   QVP_SYNC       what to fetch: `all` (default), `pages` or `letters`. `pages` fetches the
@@ -42,7 +42,7 @@ if [ "$sync" = letters ]; then
   esac
 fi
 
-tag="${QVP_DATA_TAG:-data-v0.8.0}"
+tag="${QVP_DATA_TAG:-data-v0.9.0}"
 asset="quran-engine-pages-hafs-kfgqpc.tar.gz"
 base="https://github.com/quran-ws/quran-engine/releases/download/$tag"
 
@@ -62,11 +62,10 @@ else
   echo "fetched  dist/pages ($tag, checksum verified)"
 fi
 
-# The ornament set, from its own source. It replaces the copy in the data tarball. The commit
-# is the one that .github/workflows/showcase.yml builds the set of the site from.
-assets_commit="${QVP_ASSETS_COMMIT:-8833082d3b56c0e9042946de09cc1c3e750f6304}"
-orn_tag="${QVP_ORNAMENTS_TAG:-}"
-orn_source="${orn_tag:-quran-assets@$assets_commit}"
+# The ornament set, from its own source. It replaces the copy in the data tarball.
+orn_tag="${QVP_ORNAMENTS_TAG:-data-v0.9.0}"
+assets_commit="${QVP_ASSETS_COMMIT:-}"
+if [ -n "$assets_commit" ]; then orn_source="quran-assets@$assets_commit"; else orn_source="$orn_tag"; fi
 if [ -n "${QVP_KEEP_PAGES:-}" ] && [ -f dist/pages/atlas.qva ]; then
   echo "skipped  dist/pages/ornaments.qvo (QVP_KEEP_PAGES is set)"
 elif [ -f dist/pages/ornaments.qvo ] && [ "$(cat dist/pages/.ornaments-tag 2>/dev/null)" = "$orn_source" ]; then
@@ -74,7 +73,7 @@ elif [ -f dist/pages/ornaments.qvo ] && [ "$(cat dist/pages/.ornaments-tag 2>/de
 else
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
-  if [ -n "$orn_tag" ]; then
+  if [ -z "$assets_commit" ]; then
     orn_url="https://github.com/quran-ws/quran-engine/releases/download/$orn_tag/ornaments.qvo"
     orn_file="$work/ornaments.qvo"
   else
@@ -85,14 +84,14 @@ else
     echo "error: could not fetch $orn_url" >&2
     exit 1
   }
-  if [ -z "$orn_tag" ]; then
+  if [ -n "$assets_commit" ]; then
     mkdir "$work/assets"
     tar -xzf "$orn_file" -C "$work/assets" --strip-components=1
     cargo run --quiet -p qvp-convert --release -- ornaments "$work/assets" "$work/ornaments.qvo" --redistributable >/dev/null
   fi
   mv "$work/ornaments.qvo" dist/pages/ornaments.qvo
   echo "$orn_source" > dist/pages/.ornaments-tag
-  if [ -n "$orn_tag" ]; then how=fetched; else how="built   "; fi
+  if [ -z "$assets_commit" ]; then how=fetched; else how="built   "; fi
   echo "${how}  dist/pages/ornaments.qvo ($orn_source)"
 fi
 

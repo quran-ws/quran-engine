@@ -50,7 +50,8 @@ All notable changes to the engine and its packages. The format follows
   `qvp_passage_dress_geometry`. A draw names an outline by its number and carries the transform
   that places it, so a host builds each path once and keeps it for every page.
 - **Breaking.** An ornament set is a `QVO2` file (`docs/FORMAT.md`). The engine refuses the
-  `QVO1` file of releases up to `data-v0.8.0`.
+  `QVO1` file of releases up to `data-v0.8.0`. Take `ornaments.qvo` of `data-v0.9.0`, whose pages
+  are byte-identical to those of `data-v0.8.0`.
 - Line art takes the ink of the page. `gap` is 12 page units by default, and `bandGap` is 0: a
   band is as wide as the text column.
 - `revision` of the dress info counts up on a new dress, on a layout that differs from the one
