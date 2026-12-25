@@ -355,7 +355,7 @@ impl Contour {
         let before = last.points().iter().rev().skip(1).copied().chain([from]);
         before.map(|p| [at[0] - p[0], at[1] - p[1]]).find_map(|[x, y]| {
             let length = x.hypot(y);
-            (length > 1e-3).then(|| Tip { at, heading: [x / length, y / length] })
+            (length > 1e-3).then_some(Tip { at, heading: [x / length, y / length] })
         })
     }
 
