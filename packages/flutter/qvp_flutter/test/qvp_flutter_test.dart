@@ -64,6 +64,21 @@ Future<Uint8List> pixelsOf(WidgetTester tester, GlobalKey key) async {
   return pixels!;
 }
 
+/// How many pixels of [a] and [b] differ by more than 48 in a channel. The screen cuts a curve
+/// where an image does not, and the renderer then steps along it in another way, which changes
+/// a few pixels a little. A shift, or a strip that is not drawn, changes many pixels a lot.
+int pixelsApart(Uint8List a, Uint8List b) {
+  var apart = 0;
+  for (var i = 0; i < a.length; i += 4) {
+    for (var c = i; c < i + 4; c++) {
+      if ((a[c] - b[c]).abs() <= 48) continue;
+      apart++;
+      break;
+    }
+  }
+  return apart;
+}
+
 void main() {
   final repo = _findRepo();
   final libPath =
@@ -991,15 +1006,9 @@ void main() {
           await tester.pump();
           expect(state.drewOrnamentImage, isFalse);
           final still = await pixelsOf(tester, key);
-          // The screen cuts a curve where the image does not, and the renderer then steps along
-          // it in another way: a few pixels at that edge differ. A shift changes every edge.
-          var other = 0;
-          for (var i = 0; i < still.length; i++) {
-            if ((moving[i] - still[i]).abs() > 3) other++;
-          }
           expect(
-            other,
-            lessThan(still.length / 10000),
+            pixelsApart(moving, still),
+            lessThan(20),
             reason: '$screen ×$scale',
           );
         }
@@ -1023,6 +1032,72 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       p.dispose();
     }
+    set.dispose();
+  });
+
+  testWidgets('the image of a border reaches every edge of the screen', (
+    tester,
+  ) async {
+    const dpr = 3.0, scale = 5.0;
+    tester.view.devicePixelRatio = dpr;
+    tester.view.physicalSize = const Size(393, 852) * dpr;
+    addTearDown(tester.view.reset);
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
+    );
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: RepaintBoundary(
+          key: key,
+          child: QvpPageView(page: p, paperShadow: false),
+        ),
+      ),
+    );
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final ctl = state.controller;
+
+    // Pans 1 px in each frame, until a second image is made or for [most] frames. Returns the
+    // number of frames before that.
+    Future<int> pan(Offset from, Offset step, int most) async {
+      // a new dress has no image yet, and the view fits the page again
+      p.dress(set, const QvpDressSpec(pageFrame: 2));
+      await tester.pumpAndSettle();
+      ctl.set(scale: scale, offsetX: from.dx, offsetY: from.dy);
+      await tester.pumpAndSettle();
+      final made = state.ornamentImageCount;
+      for (var i = 1; i <= most; i++) {
+        final at = from + step * i.toDouble();
+        ctl.set(offsetX: at.dx, offsetY: at.dy);
+        await tester.pump();
+        if (state.ornamentImageCount > made + 1) return i - 1;
+      }
+      return most;
+    }
+
+    // along the top of the border, then along its left side, there and back
+    for (final (from, step) in const [
+      (Offset(-500, -60), Offset(-1, 0)),
+      (Offset(-1000, -60), Offset(1, 0)),
+      (Offset(-60, -900), Offset(0, -1)),
+      (Offset(-60, -1800), Offset(0, 1)),
+    ]) {
+      final last = await pan(from, step, 1000);
+      expect(last, inInclusiveRange(20, 999), reason: '$step');
+      // the last frame that the first image serves
+      await pan(from, step, last);
+      expect(state.drewOrnamentImage, isTrue);
+      final moving = await pixelsOf(tester, key);
+      await tester.pump();
+      expect(state.drewOrnamentImage, isFalse);
+      final still = await pixelsOf(tester, key);
+      expect(pixelsApart(moving, still), lessThan(20), reason: '$step');
+    }
+
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
     set.dispose();
   });
 

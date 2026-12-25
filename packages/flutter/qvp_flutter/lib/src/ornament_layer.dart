@@ -136,12 +136,14 @@ final class OrnamentLayer {
     if (seen.isEmpty) return false;
     final scale = view.scale * dpr, ratio = scale / _scale;
     final fits = isSteady ? ratio == 1 : ratio > 2 / 3 && ratio < 3 / 2;
+    // half a pixel of the screen for the rounding in the engine's numbers
+    final slack = 0.5 / scale;
     if (_image == null ||
         !fits ||
-        seen.left < _part.left - 0.5 ||
-        seen.right > _part.right + 0.5 ||
-        seen.top < _part.top - 0.5 ||
-        seen.bottom > _part.bottom + 0.5) {
+        seen.left < _part.left - slack ||
+        seen.right > _part.right + slack ||
+        seen.top < _part.top - slack ||
+        seen.bottom > _part.bottom + slack) {
       if (!_makeImage(page, l, view, seen, size, dpr, origin)) return false;
     }
     final k = scale / _scale;
