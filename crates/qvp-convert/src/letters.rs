@@ -396,7 +396,7 @@ impl Builder<'_> {
             if self.page.paths[path as usize].kind != PathKind::Body {
                 return Err(err(format!("words page path {i} is in no letter and is not a body")));
             }
-            let cmds = parse_d(p.attribute("d").unwrap_or(""), &wtf, self.quant).map_err(&err)?;
+            let cmds = parse_d(p.attribute("d").unwrap_or(""), &wtf, self.quant).map_err(err)?;
             let evenodd = self.page.paths[path as usize].flags & PF_EVENODD != 0;
             bodies.push((i, path, Outline::new(&cmds, evenodd, self.quant)));
         }
