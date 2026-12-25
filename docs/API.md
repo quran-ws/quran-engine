@@ -1116,7 +1116,8 @@ around the border.
 - A printed page keeps its proportions, and the border goes around it.
 - With `fillHeight`, the border fills the padded viewport and the lines open up inside it. A
   viewport that is too wide for that, such as a phone on its side, shows the printed page whole
-  through `fitScale`.
+  through `fitScale`. So does a viewport that only a border more than a quarter bigger would
+  fill.
 - Under reflow, the border and the labels keep the size they have on the printed page. The
   rows keep their width, and the border grows down by whole repeats. A band holds its title:
   the engine caps the title's growth, as `bannerZoom` does.

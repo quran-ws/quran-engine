@@ -237,6 +237,34 @@ fn every_released_border_suits_every_screen() {
     }
 }
 
+/// A border takes room from the text, and on no screen more than a third of its size: phones,
+/// tablets and windows of every shape, a wide one and a tall one.
+#[test]
+fn every_released_border_leaves_the_text_its_size() {
+    let Some(set) = released_ornaments() else { return };
+    let Some(mut p) = common::page(3) else { return };
+    for i in of_kind(&set, OrnamentKind::PageFrame) {
+        let style = set.set().ornaments[i as usize].style.clone();
+        for labels in [0, LABELS_ALL] {
+            for w in [320.0, 430.0, 565.0, 700.0, 834.0, 1440.0] {
+                for shape in 0..40 {
+                    let h = w * (0.55 + 0.045 * shape as f32);
+                    let spec = LayoutSpec { fill_height: true, max_aspect_slack: 1.15, ..screen(w, h) };
+                    let mut size = |page_frame: u32| {
+                        // a page with neither a border nor labels is a bare one
+                        let worn = p.dress(&set, &DressSpec { page_frame, labels, ..DressSpec::default() }).is_some();
+                        assert!(worn || (page_frame, labels) == (NONE, 0));
+                        let l = p.layout(&spec);
+                        l.scale * l.fit_scale
+                    };
+                    let share = size(i) / size(NONE);
+                    assert!(share > 0.66, "{style}, labels {labels}, {w}x{h}: the text has {share} of its size");
+                }
+            }
+        }
+    }
+}
+
 /// A page dressed in a medallion and no border is placed as the undressed page, printed or
 /// reflowed: the same fit and the same resting place at every zoom step. Page 264 in a phone
 /// reader, the case where a reflowed page was once pushed hundreds of px to the left.

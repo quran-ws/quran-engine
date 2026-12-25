@@ -57,6 +57,11 @@ A box that is more than 3 % wider than the best border is not filled. The page k
 printed proportions and `fitScale` shows it whole. This is what a phone on its side and a
 desktop get.
 
+A box that only a much bigger border would fill is not filled either. The limit is a quarter
+above the wanted size. A design of long repeats has few sizes that fit. On the shape of an
+upright tablet, the size that filled the box best was 2.5 times the wanted one, and it left the
+text half its size.
+
 ### 3. The border is part of the page
 
 The padding runs from the viewport to the edge of the artwork, and the content size holds the

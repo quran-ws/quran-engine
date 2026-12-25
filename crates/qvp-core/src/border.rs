@@ -75,6 +75,9 @@ const AIR: f32 = 4.0;
 /// The most of a box that may stay blank beside a border as tall as the box. A box wider than
 /// that is not filled: it shows a printed page.
 const BLANK_BESIDE: f32 = 0.03;
+/// How much bigger than wanted a border that fills a box may be drawn. A design of long repeats
+/// has few sizes that fill a box, and without this limit one of several times the size wins.
+const BIGGEST: f32 = 1.25;
 /// A plaque 20 % longer than the printed one costs as much as one 10 % shorter: a name has
 /// to fit in it.
 const LONGER: f32 = 0.2;
@@ -286,7 +289,8 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
 
 /// The border that fills a box best, around text that can grow down. The air beside the text
 /// is the air asked for. What the counts leave over stays blank around the border. `None`
-/// when the box is too wide for text at least `text.h` tall.
+/// when the box is too wide for text at least `text.h` tall, or only a border much bigger than
+/// wanted fills it.
 pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
     let plaques = plaques_of(b, text.plaques);
     let band = 2.0 * b.inset;
@@ -299,7 +303,7 @@ pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
     let tallest = REACH * space.shape * (want_w + (band + beside) * text.unit + space.beside) / text.unit;
     for upright in runs(b, tallest) {
         let mut consider = |unit: f32, width: f32, plain: &Run| {
-            if (upright.length - band) * unit - 2.0 * gap < text.h {
+            if unit > BIGGEST * text.unit || (upright.length - band) * unit - 2.0 * gap < text.h {
                 return;
             }
             let wide = (width + beside) * unit + space.beside;
@@ -439,7 +443,8 @@ mod tests {
     use super::*;
     use qvp_format::ornaments::Plaque;
 
-    /// The lengths of two real designs: a plain one, and the one with short edges and plaques.
+    /// The lengths of real designs: a plain one, one of long repeats, and the one with short edges
+    /// and plaques.
     fn plain() -> Border {
         let piece = |first| Outlines { first, count: 1 };
         Border {
@@ -453,6 +458,10 @@ mod tests {
             edge: piece(2),
             ..Border::default()
         }
+    }
+    /// The deepest printed design, whose repeat is the longest of all.
+    fn long_repeats() -> Border {
+        Border { axis: 328.42, repeat: 435.0, inset: 268.7, outset: 47.9, width: 1961.84, ..plain() }
     }
     fn with_plaque() -> Border {
         let piece = |first| Outlines { first, count: 1 };
@@ -561,6 +570,25 @@ mod tests {
             assert!(worst < 0.05, "{worst} of the box is blank");
             let wide = Space { shape: 1.2, above: 0.0, below: 0.0, beside: 0.0 };
             assert_eq!(filling(&b, &PAGE, &wide), None);
+        }
+    }
+
+    /// A design of long repeats has few sizes that fill a box. Where none of them is close to the
+    /// size wanted, the page is shown as printed, and huge ornaments do not squeeze its text.
+    #[test]
+    fn a_border_that_fills_a_box_is_close_to_the_size_wanted() {
+        for b in [plain(), with_plaque(), long_repeats()] {
+            let printed = (PAGE.w + 2.0 * PAGE.gap) / (b.width - 2.0 * b.inset);
+            for unit in [printed, 0.45 * printed] {
+                let text = Text { unit, ..PAGE };
+                for k in 0..200 {
+                    let space = Space { shape: 1.0 + 0.01 * k as f32, above: 28.0, below: 22.0, beside: 0.0 };
+                    if let Some(fit) = filling(&b, &text, &space) {
+                        let size = fit.unit / unit;
+                        assert!((0.6..=BIGGEST).contains(&size), "{}: {size} times the size", space.shape);
+                    }
+                }
+            }
         }
     }
 
