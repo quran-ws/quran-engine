@@ -97,8 +97,8 @@ design, and around a page with no border, the labels stand outside.
 
 The curves of a border are up to seven times those of a page. So a draw is an outline number,
 a transform and a paint, and the host asks for each outline once. The numbers stay the same as
-long as the set is loaded, so all pages share the native paths. The hosts also keep the layer
-as an image for as long as the dress revision stays the same.
+long as the set is loaded, so all pages share the native paths. The hosts also keep an image of
+the layer for as long as the page and its dress revision stay the same.
 
 ### 7. A rule for dark pages
 

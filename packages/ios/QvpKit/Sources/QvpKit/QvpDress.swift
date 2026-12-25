@@ -284,7 +284,7 @@ public struct DressInfo: Equatable {
     public let draws: Int
     /// Counts up when what the ornament layer shows can have changed: a new dress, a layout
     /// that differs from the one before it, or a new page ink, which the labels and the line art
-    /// take. Cache the ornament raster on it.
+    /// take. Cache the ornament raster on the page and on this: each page counts its own.
     public let revision: Int
     /// x, y, w, h in page units, the border and the room for the labels included.
     public let viewBox: [Float]

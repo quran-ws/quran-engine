@@ -2103,7 +2103,8 @@ final class QvpDressInfo {
   final int draws;
 
   /// Counts up when what the ornament layer shows can have changed: a new dress, a layout that
-  /// differs from the one before it, or a new page ink. Key an ornament raster on it.
+  /// differs from the one before it, or a new page ink. Key an ornament raster on the page and
+  /// on this: each page counts its own.
   final int revision;
 
   /// `x, y, w, h` in page units: everything the page shows, the border and the labels

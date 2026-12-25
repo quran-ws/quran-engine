@@ -623,7 +623,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     /** Counts up when what the ornament layer shows can have changed: a new dress, a layout that
      * differs from the one before it, or a new page ink, which the labels and the line art take.
-     * 0 when undressed. */
+     * Each page counts its own, so key an ornament raster on the page too. 0 when undressed. */
     dressRevision() { const i = this.dressInfo(); return i ? i.revision : 0; }
     /**
      * The ornament display list in drawing order: [{path, transform, color, kind, evenOdd,
@@ -1512,8 +1512,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       /// How much ink to keep ready at once: a page that fits is drawn once and scrolling never
       /// draws again. About 17 MB for a page of this mushaf at the first zoom step.
       this.inkBudget = 64 << 20;
-      // the ornament layer's raster and its key
-      this.ornamentLayer = null; this.ornamentKey = '';
+      // the ornament layer's raster, the page it shows and its key
+      this.ornamentLayer = null; this.ornamentPage = null; this.ornamentKey = '';
       this.stats = { baseMs: 0, overlayMs: 0, basePaths: 0, overlayPaths: 0, bands: 0 };
     }
     /**
@@ -1526,13 +1526,13 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      */
     drawOrnaments(c, page, view, dpr, bandTop, bandH, bandView) {
       const info = page.dressInfo();
-      if (!info) { this.ornamentLayer = null; this.ornamentKey = ''; return; }
+      if (!info) { this.ornamentLayer = null; this.ornamentPage = null; this.ornamentKey = ''; return; }
       // the band, held to the tallest canvas a browser makes, which the band reaches only by rounding
       const W = this.canvas.width, H = Math.min(MAX_CANVAS_PX, Math.max(1, Math.ceil(bandH * dpr)));
-      // `page.h` is the page's engine handle, unique while the page is open: two dressed pages
-      // drawn by one renderer would otherwise share a revision and a raster
-      const key = `${page.h}|${view.scale.toFixed(4)}|${view.offsetX.toFixed(1)}|${bandTop.toFixed(1)}|${dpr}|${info.revision}|${W}x${H}`;
-      if (!this.ornamentLayer || key !== this.ornamentKey) {
+      // The raster is the page object's own, as the draw list is: the engine can give a freed page's
+      // address to the next page, and each page counts its dress revisions from the start.
+      const key = `${view.scale.toFixed(4)}|${view.offsetX.toFixed(1)}|${bandTop.toFixed(1)}|${dpr}|${info.revision}|${W}x${H}`;
+      if (!this.ornamentLayer || page !== this.ornamentPage || key !== this.ornamentKey) {
         if (!this.ornamentLayer) this.ornamentLayer = document.createElement('canvas');
         this.ornamentLayer.width = W; this.ornamentLayer.height = H;
         const b = this.ornamentLayer.getContext('2d');
@@ -1542,7 +1542,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
           b.setTransform(sx, 0, 0, sy, tx, ty);
           paintOrnament(b, o);
         }
-        this.ornamentKey = key;
+        this.ornamentPage = page; this.ornamentKey = key;
       }
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.drawImage(this.ornamentLayer, 0, Math.round(dpr * (view.offsetY + bandTop)));

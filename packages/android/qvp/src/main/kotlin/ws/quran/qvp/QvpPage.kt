@@ -135,7 +135,8 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun undress() { QvpNative.undress(h); wornPaths = null; dressDraws = null; readLayout(); touch() }
     /** The readout, or null when the page is not dressed. */
     fun dressInfo(): QvpDressInfo? = QvpNative.dressInfo(h)?.let { QvpDressInfo.of(it) }
-    /** [QvpDressInfo.revision], or 0 when undressed. Key a raster of the ornament layer on it. */
+    /** [QvpDressInfo.revision], or 0 when undressed. Key a raster of the ornament layer on the page
+     * and on this: each page counts its own. */
     fun dressRevision(): Int = dressInfo()?.revision ?: 0
     /** The ornament display list, in drawing order. Paint it behind the page ink. Read once per
      * [dressRevision]; empty when the page is not dressed. */

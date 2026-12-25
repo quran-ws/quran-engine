@@ -234,7 +234,8 @@ typedef struct { uint32_t ayah_mark, surah_header, page_frame, margin_frame, let
                  uint32_t line_art; uint8_t dark, _pad[3]; const uint32_t* colors; uint32_t n_colors; } QvpDressSpec;
 /* lettering: the one the labels are drawn in, QVP_NONE when the page shows none. revision: counts up on a new dress, on a
    layout that differs from the one before it, and on a new page ink, which the labels and the line art take: cache the
-   ornament raster against it. view_box: x, y, w, h in page units, the border and the room for the labels included. */
+   ornament raster against it. Each page counts its own, and a new page can take the address of a freed one, so drop the
+   raster with its page. view_box: x, y, w, h in page units, the border and the room for the labels included. */
 typedef struct { uint32_t ayah_mark, surah_header, page_frame, margin_frame, lettering, n_ayah_marks, n_surah_headers, n_frame_repeats, n_labels, n_draws, revision; float view_box[4]; } QvpDressInfo;
 /* one placed outline. outline: its number, for qvp_dress_outline. transform: a, b, c, d, e, f of an SVG matrix, from the
    outline's own units into page units. stroke_width: in the outline's units, 0 when filled; a stroke has round caps, and

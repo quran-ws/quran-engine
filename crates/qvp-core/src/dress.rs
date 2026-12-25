@@ -175,7 +175,8 @@ pub struct Dress {
     pub n_frame_repeats: u32,
     /// Counts up when what is painted can have changed: a new dress, a layout that differs from
     /// the one before it, and a new page ink. A host caches the raster of this layer, and this
-    /// is what tells it the raster is stale.
+    /// is what tells it the raster is stale. Each page counts its own, so a raster belongs to
+    /// one page.
     pub revision: u32,
     pub(crate) worn: Worn,
 }

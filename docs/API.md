@@ -1184,11 +1184,12 @@ draw, a host does these steps:
    circle. The end colours extend past both ends.
 
 `CanvasRenderer` and the page views of the other packages do all of this. A host that keeps
-the layer as an image keys it on `dressInfo().revision`, which counts up on a new dress, on a
-layout that differs from the one before it, and on a new page ink. In C, `qvp_dress_outline`
-gives the path of a draw by its number. A number names one outline for as long as the set is
-loaded, so a host builds each native path once and shares it between the pages that wear the
-set.
+the layer as an image keys it on the page and on `dressInfo().revision`. The revision counts up
+on a new dress, on a layout that differs from the one before it, and on a new page ink. Each
+page counts its own, and a new page can take the address of a freed one, so drop the image with
+its page. In C, `qvp_dress_outline` gives the path of a draw by its number. A number names one
+outline for as long as the set is loaded, so a host builds each native path once and shares it
+between the pages that wear the set.
 
 **Line art, dark pages and colours.** `lineArt` draws a kind as its pen lines alone, in the
 page's ink. A font marker has no pen lines, so its fills are drawn as outlines. `dark` keeps
