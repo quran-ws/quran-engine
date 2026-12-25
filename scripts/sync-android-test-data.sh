@@ -2,7 +2,7 @@
 # Fetch the pages and the scenario files the Android instrumentation tests read. Page data is
 # not part of the SDK. Input: QVP_PAGES, dist/pages or the data release named by QVP_DATA_TAG.
 # Output: packages/android/qvp/src/androidTest/assets/{NNN.qvp, passage.json, zoom.json, hit.json, ink-band.json,
-# dress.json, qvo1-dress.hex, letters.json, qvp1-letters*.hex, qvl1-letters*.hex}. The letter files are synthetic pages and
+# dress.json, qvo2-dress.hex, letters.json, qvp1-letters*.hex, qvl1-letters*.hex}. The letter files are synthetic pages and
 # letter layers from conformance/, not page data.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,13 +11,13 @@ tag="${QVP_DATA_TAG:-data-v0.8.0}"
 destination="packages/android/qvp/src/androidTest/assets"
 mkdir -p "$destination"
 
-# 001 and 042 carry the page tests. The rest are what conformance/scenarios/passage.json loads,
+# 001, 042 and 604 carry the page tests. The rest are what conformance/scenarios/passage.json loads,
 # read from the file so a new scenario on a new page is picked up here.
 # Not mapfile: the bash 3.2 that macOS ships has no mapfile. The list goes through a variable
 # because bash 3.2 rejects a here-document inside a process substitution.
 page_list="$(python3 - <<'PY'
 import json
-pages = {1, 42}
+pages = {1, 42, 604}
 for case in json.load(open("conformance/scenarios/passage.json"))["cases"]:
     pages.update(case["pages"])
 for p in sorted(pages):
@@ -61,7 +61,8 @@ cp conformance/scenarios/zoom.json "$destination/zoom.json"
 cp conformance/scenarios/hit.json "$destination/hit.json"
 cp conformance/scenarios/ink-band.json "$destination/ink-band.json"
 cp conformance/scenarios/dress.json "$destination/dress.json"
-cp conformance/qvo1-dress.hex "$destination/"
+rm -f "$destination"/qvo*-dress.hex
+cp conformance/qvo2-dress.hex "$destination/"
 cp conformance/scenarios/letters.json "$destination/letters.json"
 cp conformance/qvp1-letters*.hex conformance/qvl1-letters*.hex "$destination/"
 
@@ -110,4 +111,4 @@ for name in sorted(checked):
     if actual != expected[name]:
         raise SystemExit(f"{name} checksum mismatch: {actual}")
 PY
-echo "Android test data ready: $destination/{$(IFS=,; echo "${pages[*]}")}.qvp, passage.json, zoom.json, hit.json, ink-band.json, dress.json, qvo1-dress.hex, letters.json and the letter fixtures, and 042.qvl and dar-al-maarifa.qtd when there"
+echo "Android test data ready: $destination/{$(IFS=,; echo "${pages[*]}")}.qvp, passage.json, zoom.json, hit.json, ink-band.json, dress.json, qvo2-dress.hex, letters.json and the letter fixtures, and 042.qvl and dar-al-maarifa.qtd when there"

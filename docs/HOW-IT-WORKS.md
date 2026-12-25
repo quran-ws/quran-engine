@@ -139,6 +139,23 @@ turns it into letter rules for any page, under one handle. Removing the handle r
 ink. A mark that the mushaf colours apart from its letter, such as a dagger alef, takes its
 colour alone. An app that does not show tajweed loads no scheme. See `API.md`, "Tajweed".
 
+### Another mushaf's frame
+
+The page file holds the ornaments of one mushaf. An **ornament set** (`ornaments.qvo`) holds
+those of others: ayah medallions, surah bands, page borders, and the labels a printed mushaf
+sets around its text. A page is **dressed** in any of them, each on or off by itself.
+
+The engine measures the page and places each ornament: a medallion on the printed ring, a band
+around the surah title, a border around the text. A border is a pattern, so the engine builds
+each side from whole repeats between two corners. It looks for the counts that keep the pattern
+close to its printed size and the air around the text even. The ornament never stretches: what
+the counts leave over stays blank around it. So one design goes around a phone page, a tablet
+page and a long page of large text.
+
+The border and the labels are part of the laid-out page. The page's fit, its scroll height and
+the reader's pan and zoom include them, and an app needs no code for them. The engine returns a
+list of outlines, each with a transform and a colour, and the app paints it behind the text.
+
 ### Following a recitation
 
 A **highlight** is a rule plus, optionally, a band: one shape behind the words that covers
@@ -207,5 +224,10 @@ or the colour of an outline.
 | cut path | a page path that joins several letters in one outline. The letter layer divides it into pieces |
 | piece | the part of a cut path that draws one letter. The engine numbers the pieces after the page's own paths |
 | counter | the hole inside the body of a letter, such as the loop of a waw or a meem |
+| ornament set | the optional file (`ornaments.qvo`) with the medallions, surah bands, page borders and labels of other mushafs |
+| dress | what a page wears of an ornament set: up to one ornament of each kind, and the labels around the text |
+| repeat | one period of a border's pattern, from flower to flower. A side is a whole number of them |
+| lettering | the names, digits and margin marks of one printed mushaf, as outlines |
+| plaque | a place for a label inside a border |
 | tajweed scheme | the colours of one printed tajweed mushaf, as a `.qtd` file: for each word, the characters each colour takes |
 | draw revision | a number that changes when the draw list changes while the layout stays the same, such as when a cut path starts or stops drawing its pieces |

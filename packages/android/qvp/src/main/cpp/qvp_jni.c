@@ -358,14 +358,6 @@ jfloatArray FN(viewPan)(JNIEnv* env, jclass c, jfloatArray view, jfloat dx, jflo
 jfloatArray FN(viewClamp)(JNIEnv* env, jclass c, jfloatArray view, jfloat cw, jfloat ch, jfloat vw, jfloat vh) {
     QvpView in = view_of(env, view), out; qvp_view_clamp(&in, cw, ch, vw, vh, &out); return view_out(env, out);
 }
-jfloatArray FN(dressClamp)(JNIEnv* env, jclass c, jlong h, jfloatArray view, jfloat vw, jfloat vh) {
-    QvpView in = view_of(env, view), out; qvp_dress_clamp(PG(h), &in, vw, vh, &out); return view_out(env, out);
-}
-/* {scale, offsetX, offsetY, width, height}: the view and the dressed box's size, for a host that scrolls */
-jfloatArray FN(dressView)(JNIEnv* env, jclass c, jlong h, jfloat scale, jfloat vw) {
-    QvpView v; float size[2]; qvp_dress_view(PG(h), scale, vw, &v, size);
-    float f[5] = { v.scale, v.offset_x, v.offset_y, size[0], size[1] }; return floats(env, f, 5);
-}
 jfloatArray FN(viewAnchor)(JNIEnv* env, jclass c, jlong h, jfloatArray view, jint word, jfloat nx, jfloat ny, jfloat toX, jfloat toY, jfloat vw, jfloat vh) {
     QvpView in = view_of(env, view), out; qvp_view_anchor(PG(h), &in, (uint32_t)word, nx, ny, toX, toY, vw, vh, &out); return view_out(env, out);
 }
@@ -779,10 +771,10 @@ jlong FN(ornamentsLoad)(JNIEnv* env, jclass c, jbyteArray bytes) {
 }
 void FN(ornamentsFree)(JNIEnv* env, jclass c, jlong h) { qvp_ornaments_free((QvpOrnaments*)(intptr_t)h); }
 jint FN(ornamentCount)(JNIEnv* env, jclass c, jlong h) { return (jint)qvp_ornament_count(OR(h)); }
-/* QvpOrnament's numbers {kind, lineage, nParts, hasSlices, redistributable}; null when there is no such ornament */
+/* QvpOrnament's numbers {kind, lineage, nParts, hasPlaques, redistributable}; null when there is no such ornament */
 jintArray FN(ornamentInfo)(JNIEnv* env, jclass c, jlong h, jint i) {
     QvpOrnament o = {0}; if (!qvp_ornament_info(OR(h), (uint32_t)i, &o)) return NULL;
-    jint v[5] = { (jint)o.kind, (jint)o.lineage, (jint)o.n_parts, (jint)o.has_slices, (jint)o.redistributable };
+    jint v[5] = { (jint)o.kind, (jint)o.lineage, (jint)o.n_parts, (jint)o.has_plaques, (jint)o.redistributable };
     return ints(env, v, 5);
 }
 /* QvpOrnament's strings {style, riwayah, licenseId, licenseStatus, attribution} */
@@ -809,56 +801,80 @@ jstring FN(ornamentPartName)(JNIEnv* env, jclass c, jlong h, jint i, jint part) 
     QvpOrnamentPart p = {0}; if (!qvp_ornament_part(OR(h), (uint32_t)i, (uint32_t)part, &p)) return NULL;
     return qstr(env, p.name);
 }
-/* QvpDressSpec by value: an ornament index of -1 is QVP_NONE; colours are (ornament, part, rgba)
+/* QvpDressSpec: choices are the ints {ayahMark, surahHeader, pageFrame, lettering (-1 for QVP_NONE), labels, lineArt,
+   dark}, sizes the floats {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale}, and colours (ornament, part, rgba)
    triples, or null for the designs' own. The colours stay pinned in *col until the caller releases them. */
-static QvpDressSpec dress_spec(JNIEnv* env, jint ayahMark, jint surahHeader, jint pageFrame, jfloat gap, jfloat bandGap,
-                               jfloat ayahMarkScale, jfloat pageFrameScale, jint lineArt, jintArray colors, jint** col) {
+static QvpDressSpec dress_spec(JNIEnv* env, jintArray choices, jfloatArray sizes, jintArray colors, jint** col) {
+    jint i[7]; (*env)->GetIntArrayRegion(env, choices, 0, 7, i);
+    jfloat f[5]; (*env)->GetFloatArrayRegion(env, sizes, 0, 5, f);
     jsize n = colors ? (*env)->GetArrayLength(env, colors) : 0;
     *col = n ? (*env)->GetIntArrayElements(env, colors, NULL) : NULL;
     QvpDressSpec s;
     memset(&s, 0, sizeof s);
-    s.ayah_mark = (uint32_t)ayahMark; s.surah_header = (uint32_t)surahHeader; s.page_frame = (uint32_t)pageFrame;
-    s.gap = gap; s.band_gap = bandGap; s.ayah_mark_scale = ayahMarkScale; s.page_frame_scale = pageFrameScale;
-    s.line_art = (uint32_t)lineArt; s.colors = (const uint32_t*)*col; s.n_colors = (uint32_t)(n / 3);
+    s.ayah_mark = (uint32_t)i[0]; s.surah_header = (uint32_t)i[1]; s.page_frame = (uint32_t)i[2]; s.lettering = (uint32_t)i[3];
+    s.labels = (uint32_t)i[4]; s.line_art = (uint32_t)i[5]; s.dark = i[6] ? 1u : 0u;
+    s.gap = f[0]; s.band_gap = f[1]; s.ayah_mark_scale = f[2]; s.page_frame_scale = f[3]; s.label_scale = f[4];
+    s.colors = (const uint32_t*)*col; s.n_colors = (uint32_t)(n / 3);
     return s;
 }
-jboolean FN(dress)(JNIEnv* env, jclass c, jlong h, jlong set, jint ayahMark, jint surahHeader, jint pageFrame,
-                   jfloat gap, jfloat bandGap, jfloat ayahMarkScale, jfloat pageFrameScale, jint lineArt, jintArray colors) {
+jboolean FN(dress)(JNIEnv* env, jclass c, jlong h, jlong set, jintArray choices, jfloatArray sizes, jintArray colors) {
     jint* col;
-    QvpDressSpec s = dress_spec(env, ayahMark, surahHeader, pageFrame, gap, bandGap, ayahMarkScale, pageFrameScale, lineArt, colors, &col);
+    QvpDressSpec s = dress_spec(env, choices, sizes, colors, &col);
     int r = qvp_dress(PG(h), OR(set), &s);
     if (col) (*env)->ReleaseIntArrayElements(env, colors, col, JNI_ABORT);
     return r ? JNI_TRUE : JNI_FALSE;
 }
 void FN(undress)(JNIEnv* env, jclass c, jlong h) { qvp_undress(PG(h)); }
-/* QvpDressInfo: {ayahMark, surahHeader, pageFrame (-1 for none), nAyahMarks, nSurahHeaders, nFrameRepeats,
-   frameStretched, nDraws, revision}, then viewBox[4] and overflow[4] as float bits; null when not dressed */
+/* QvpDressInfo: {ayahMark, surahHeader, pageFrame, lettering (-1 for none), nAyahMarks, nSurahHeaders, nFrameRepeats,
+   nLabels, nDraws, revision}, then viewBox[4] as float bits; null when not dressed */
 jintArray FN(dressInfo)(JNIEnv* env, jclass c, jlong h) {
     QvpDressInfo d = {0}; if (!qvp_dress_info(PG(h), &d)) return NULL;
-    jint v[17] = { (jint)d.ayah_mark, (jint)d.surah_header, (jint)d.page_frame, (jint)d.n_ayah_marks, (jint)d.n_surah_headers,
-                   (jint)d.n_frame_repeats, (jint)d.frame_stretched, (jint)d.n_draws, (jint)d.revision };
-    for (int k = 0; k < 4; k++) { v[9 + k] = ibits(d.view_box[k]); v[13 + k] = ibits(d.overflow[k]); }
-    return ints(env, v, 17);
+    jint v[14] = { (jint)d.ayah_mark, (jint)d.surah_header, (jint)d.page_frame, (jint)d.lettering, (jint)d.n_ayah_marks, (jint)d.n_surah_headers,
+                   (jint)d.n_frame_repeats, (jint)d.n_labels, (jint)d.n_draws, (jint)d.revision };
+    for (int k = 0; k < 4; k++) v[10 + k] = ibits(d.view_box[k]);
+    return ints(env, v, 14);
 }
-/* QvpDressGeometry, as the page geometry comes: the ops, the points, and 9 ints per draw {opStart, opCount,
-   ptStart, ptCount, colour, flags, strokeWidth (float bits), part, placement (-1 for the border)} */
-jbyteArray FN(dressGeomOps)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_dress_geometry(PG(h), &g); return bytes_out(env, g.ops, g.ops_len); }
-jfloatArray FN(dressGeomPts)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_dress_geometry(PG(h), &g); return floats(env, g.pts, (jsize)g.pts_len); }
-jintArray FN(dressGeomTable)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_dress_geometry(PG(h), &g); return ints(env, (const jint*)g.table, (jsize)(g.n_draws * 9)); }
-/* a passage in another mushaf's medallion: the spec a page takes, of which only the medallion counts. The geometry
-   comes as the page's does; each placement indexes passagePlacements */
-jboolean FN(passageDress)(JNIEnv* env, jclass c, jlong h, jlong set, jint ayahMark, jint surahHeader, jint pageFrame,
-                          jfloat gap, jfloat bandGap, jfloat ayahMarkScale, jfloat pageFrameScale, jint lineArt, jintArray colors) {
+/* The ornament display list. The draws are QvpOrnamentDraw as it lies in memory, 14 ints each: {outline, colour, flags,
+   strokeWidth (float bits), part, placement (-1 for the border and the labels), firstStop, nStops, transform[6] (float
+   bits)}. The stops are 2 ints each: {offset (float bits), colour}. */
+_Static_assert(sizeof(QvpOrnamentDraw) == 14 * sizeof(jint), "QvpOrnamentDraw is 14 ints");
+_Static_assert(sizeof(QvpGradientStop) == 2 * sizeof(jint), "QvpGradientStop is 2 ints");
+static jintArray draws_out(JNIEnv* env, const QvpDressDraws* d) { return ints(env, (const jint*)d->draws, (jsize)(d->n_draws * 14)); }
+static jintArray stops_out(JNIEnv* env, const QvpDressDraws* d) { return ints(env, (const jint*)d->stops, (jsize)(d->n_stops * 2)); }
+jintArray FN(dressDraws)(JNIEnv* env, jclass c, jlong h) { QvpDressDraws d = {0}; qvp_dress_draw_list(PG(h), &d); return draws_out(env, &d); }
+jintArray FN(dressStops)(JNIEnv* env, jclass c, jlong h) { QvpDressDraws d = {0}; qvp_dress_draw_list(PG(h), &d); return stops_out(env, &d); }
+/* the path of one outline, its ops and its points as the page geometry has them; empty when no draw names it */
+jbyteArray FN(dressOutlineOps)(JNIEnv* env, jclass c, jlong h, jint number) { QvpOutline o = {0}; qvp_dress_outline(PG(h), (uint32_t)number, &o); return bytes_out(env, o.ops, o.ops_len); }
+jfloatArray FN(dressOutlinePts)(JNIEnv* env, jclass c, jlong h, jint number) { QvpOutline o = {0}; qvp_dress_outline(PG(h), (uint32_t)number, &o); return floats(env, o.pts, (jsize)o.pts_len); }
+/* 13 per label: label, side, isDrawn, number, x0, y0, x1, y1, inkX0, inkY0, inkX1, inkY1, baseline */
+jfloatArray FN(dressLabels)(JNIEnv* env, jclass c, jlong h) {
+    uint32_t n = qvp_dress_labels(PG(h), NULL, 0);
+    if (!n) return floats(env, NULL, 0);
+    QvpPageLabel* l = (QvpPageLabel*)malloc(n * sizeof(QvpPageLabel));
+    qvp_dress_labels(PG(h), l, n);
+    float* v = (float*)malloc(n * 13 * sizeof(float));
+    for (uint32_t i = 0; i < n; i++) {
+        float* o = v + i * 13;
+        o[0] = l[i].label; o[1] = l[i].side; o[2] = l[i].is_drawn; o[3] = (float)l[i].number;
+        o[4] = l[i].x0; o[5] = l[i].y0; o[6] = l[i].x1; o[7] = l[i].y1;
+        o[8] = l[i].ink_x0; o[9] = l[i].ink_y0; o[10] = l[i].ink_x1; o[11] = l[i].ink_y1; o[12] = l[i].baseline;
+    }
+    jfloatArray a = floats(env, v, (jsize)(n * 13)); free(v); free(l); return a;
+}
+/* a passage in another mushaf's medallion: the spec a page takes, of which only the medallion counts. The draws, the
+   stops and the outlines come as a page's do; each placement indexes passagePlacements */
+jboolean FN(passageDress)(JNIEnv* env, jclass c, jlong h, jlong set, jintArray choices, jfloatArray sizes, jintArray colors) {
     jint* col;
-    QvpDressSpec s = dress_spec(env, ayahMark, surahHeader, pageFrame, gap, bandGap, ayahMarkScale, pageFrameScale, lineArt, colors, &col);
+    QvpDressSpec s = dress_spec(env, choices, sizes, colors, &col);
     int r = qvp_passage_dress(PS(h), OR(set), &s);
     if (col) (*env)->ReleaseIntArrayElements(env, colors, col, JNI_ABORT);
     return r ? JNI_TRUE : JNI_FALSE;
 }
 void FN(passageUndress)(JNIEnv* env, jclass c, jlong h) { qvp_passage_undress(PS(h)); }
-jbyteArray FN(passageDressGeomOps)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_passage_dress_geometry(PS(h), &g); return bytes_out(env, g.ops, g.ops_len); }
-jfloatArray FN(passageDressGeomPts)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_passage_dress_geometry(PS(h), &g); return floats(env, g.pts, (jsize)g.pts_len); }
-jintArray FN(passageDressGeomTable)(JNIEnv* env, jclass c, jlong h) { QvpDressGeometry g = {0}; qvp_passage_dress_geometry(PS(h), &g); return ints(env, (const jint*)g.table, (jsize)(g.n_draws * 9)); }
+jintArray FN(passageDressDraws)(JNIEnv* env, jclass c, jlong h) { QvpDressDraws d = {0}; qvp_passage_dress_draw_list(PS(h), &d); return draws_out(env, &d); }
+jintArray FN(passageDressStops)(JNIEnv* env, jclass c, jlong h) { QvpDressDraws d = {0}; qvp_passage_dress_draw_list(PS(h), &d); return stops_out(env, &d); }
+jbyteArray FN(passageDressOutlineOps)(JNIEnv* env, jclass c, jlong h, jint number) { QvpOutline o = {0}; qvp_passage_dress_outline(PS(h), (uint32_t)number, &o); return bytes_out(env, o.ops, o.ops_len); }
+jfloatArray FN(passageDressOutlinePts)(JNIEnv* env, jclass c, jlong h, jint number) { QvpOutline o = {0}; qvp_passage_dress_outline(PS(h), (uint32_t)number, &o); return floats(env, o.pts, (jsize)o.pts_len); }
 
 /* ───────── tajweed: a printed mushaf's colour scheme ───────── */
 /* A scheme is its own handle. A class index of -1 is QVP_NONE, which takes every class; the class under

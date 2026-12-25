@@ -1,6 +1,6 @@
 // Gesture checks against the running demo: tap → word highlight (exposed as the page's accessibility
 // value), tap on empty paper → cleared, pinch → zoom (the engine stats keep reporting), search sheet,
-// fill-screen mode hides the bars behind a floating button, the letter controls. Run:
+// fill-screen mode hides the bars behind a floating button, the letter controls, the dress sheet. Run:
 //   xcodebuild test -scheme Demo -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:DemoUITests
 import XCTest
 
@@ -86,6 +86,29 @@ final class DemoUITests: XCTestCase {
             XCTAssertEqual(info.label, "no letter layer for this page")
             XCTAssertFalse(app.buttons["Clear letters"].isEnabled, "the letter controls should be disabled without a layer")
         }
+    }
+
+    /// Feature 13. A mushaf's border with two labels, then a third label from the sheet. With no
+    /// ornament set beside the pages, the sheet says so.
+    func testDressSheet() {
+        let app = launch(["-qvpDress", "mushaf-qalon", "-qvpLabels", "surah_name,juz"])
+        app.buttons["Dress"].tap()
+        let info = app.staticTexts["dressReadout"]
+        let pageNumber = app.switches["Page number"]
+        for _ in 0..<4 where !pageNumber.isHittable { app.swipeUp() }
+        guard pageNumber.isEnabled else {
+            for _ in 0..<8 where !info.exists { app.swipeUp() }
+            return XCTAssertTrue(info.label.hasPrefix("No ornament set"), info.label)
+        }
+        // A busy simulator can lose a tap, so the value of the switch decides.
+        let toggle = pageNumber.switches.firstMatch
+        for _ in 0..<3 where toggle.value as? String != "1" {
+            toggle.tap()
+            let isOn = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
+            _ = XCTWaiter().wait(for: [isOn], timeout: 2)
+        }
+        for _ in 0..<12 where !info.exists { app.swipeUp() }
+        XCTAssertTrue(info.label.contains("border repeats · 3 labels"), "the engine's readout: \(info.label)")
     }
 
     func testSearchSheetFindsWords() {

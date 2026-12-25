@@ -213,20 +213,26 @@ all 604 pages, and a new data release (`docs/standards/RELEASING.md`).
 `QVL1` has its own version, the u16 at offset 4 of a letter layer. It does not change
 with the page format version, and a change to one format does not change the other.
 
-## QVO1: an ornament set
+## QVO2: an ornament set
 
-An ornament set holds the ayah medallions, surah bands and page frames of other mushafs
-and fonts, converted from the `quran-ws/quran-assets` catalogue. The reference
-implementation is `crates/qvp-format/src/ornaments.rs`. Coordinates are asset units, the
-asset's own viewBox space, quantised by `quant` (1000 by default). A `str` is a varint
-length followed by that many UTF-8 bytes. A `f32` is four bytes, little-endian.
+An ornament set holds the ayah medallions, surah bands and page borders of other mushafs and
+fonts, and the labels those mushafs print around their text. The converter builds it from the
+`quran-ws/quran-assets` catalogue. The reference implementation is
+`crates/qvp-format/src/ornaments.rs`. A reader refuses a `QVO1` file, the version before it: its
+borders were whole drawings cut into slices.
+
+A number is a varint unless the table names a type. A `str` is a varint length and that many
+UTF-8 bytes. An `f32` and a `u32` are four bytes, little-endian. A `flag` is one byte, 0 or 1. A
+`run` is two varints, the first path and the path count, into the paths of the file. A run may
+serve more than one ornament.
 
 | field | type |
 |---|---|
-| magic | `QVO1` |
-| quant | u16 |
+| magic | `QVO2` |
 | ornament count | varint |
 | ornaments | one record each, below |
+| gradient count | varint |
+| gradients | one record each, below |
 | path count | varint |
 | paths | one record each, below |
 | opcode length | varint |
@@ -235,22 +241,70 @@ length followed by that many UTF-8 bytes. A `f32` is four bytes, little-endian.
 The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc operation.
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.
 
-**Ornament**: `kind` u8 (0 ayah mark, 1 surah header, 2 page frame), `lineage` u8 (0 scan,
-1 font), `style` str, `riwayah` str, `license_id` str, `license_status` str,
-`redistributable` varint (0 or 1), `attribution` str, `part count` varint, then per part
-`name` str, `color` u32 (`0xRRGGBBAA`), `stroke` varint; then one **asset**; then
-`has_slices` varint, and when 1: `corner_w`, `corner_h`, `repeat_h`, `repeat_v` as f32,
-`rotate` varint, and three assets (corner, horizontal edge, vertical edge). `rotate` 1
-turns the corners: the top-right and bottom-left are 180° turns of the corner and the
-bottom-right is a plain copy. `rotate` 0 mirrors them. Rotate turns the corners only. The
-straight runs are always mirrored, as the catalogue assembles them.
+**Ornament**: `kind` u8 (0 ayah mark, 1 surah header, 2 page frame, 3 lettering), `lineage` u8
+(0 scan, 1 font, 2 the publisher's own outlines), `quant` u16 (the steps in one asset unit),
+`style` str, `riwayah` str, `license_id` str, `license_status` str, `redistributable` flag,
+`attribution` str, part count, then per part `name` str, `color` u32 (`0xRRGGBBAA`) and `stroke`
+flag. The asset follows: `view_box` 4 × f32 (`x, y, w, h`), `has_slot` flag, when 1 `slot`
+4 × f32, and a run. Then `extra` u8 says what else the ornament has: 0 nothing, 1 a border, 2 a
+lettering.
 
-**Asset**: `view_box` 4 × f32 (`x, y, w, h`), `has_slot` varint, when 1 `slot` 4 × f32,
-`first_path` varint, `path count` varint.
+**Border** (a page frame): lengths in asset units, then the runs of its pieces.
 
-**Path**: `part` varint, `flags` u8 (1 even-odd, 2 stroke), `stroke_width` zigzag in
-quantised asset units (0 when filled), `op_off` varint, `op_len` varint. A path's
-bounding box is derived at load.
+| field | type | meaning |
+|---|---|---|
+| `axis` | f32 | from the corner to the axis of the first flower |
+| `repeat` | f32 | from flower to flower |
+| `repeat_short` | f32 | the same for the short edge, 0 when the design has none |
+| `inset` | f32 | how deep the border goes into the page |
+| `outset` | f32 | how far the artwork stands out over the outer line |
+| `width` | f32 | outer line to outer line across the printed page |
+| `corner`, `joint`, `edge`, `edge_short` | 4 runs | the pieces |
+| `has_plaque` | flag | when 1, the plaque follows |
+| plaque | 8 × f32, 2 runs | `end`, `least`, `name`, `number`, the text box as three lengths, `outset`, then the end piece and the bar |
+| line layers | count, varints | the filled layers that line art keeps beside the pen lines |
+| `ground` | varint | the part the border is mostly painted in |
+| `lettering` | str | the style of the lettering printed with it, or empty |
+
+**Lettering**: `border_width`, `page_number`, `digit_scale` and `mark_gap` as f32,
+`center_by_ink` flag, then for the surah and for the juz `on_right` flag and `inset`,
+`baseline`, `gap` as f32. The labels follow: a count, then per label `kind` u8 (0 surah, 1 juz,
+2 hizb, 3 digit), `number`, `width`, `height`, `baseline`, `ink start` and `ink end` as f32, and
+a run. The margin marks follow: a count, then per mark `kind` u8 (0 `rubu_al_hizb`,
+1 `nisf_al_hizb`, 2 `thalathat_arba_al_hizb`, 3 `hizb`, 4 `juz`, 5 `sajdah`, 6 `saktah`),
+`with_sajdah` flag, `surah`, `ayah`, then `width`, `height`, `words x`, `words y` and `drop` as
+f32, the run of the medallion, the run of the words, and a count of numbers. Per number: `of` u8
+(0 juz, 1 hizb), `center_x`, `baseline`, `scale` and `spacing` as f32.
+
+**Gradient**: `kind` u8 (0 linear, 1 radial), `matrix` 6 × f32, stop count, then per stop
+`offset` f32 and `color` u32. The matrix is `a, b, c, d, e, f` of an SVG matrix. It puts the
+line from (0, 0) to (1, 0), or the unit circle round (0, 0), on the asset.
+
+**Path**: `part`, `layer`, `flags` u8 (1 even-odd, 2 stroke, 4 gradient), with flag 2
+`stroke_width` as a zigzag varint in quantised asset units, with flag 4 the index of the
+gradient, then `op_len`. The opcodes of the paths lie in the order of the paths, so a length is
+enough. A path's bounding box is derived at load.
+
+### How a border is put together
+
+A piece is drawn for the top side. x runs along the side from the page's corner and y runs into
+the page, both from the outer line. The left side is the top side with x and y swapped, and the
+other two sides are mirror images of these, so one drawing makes the four sides and the four
+corners.
+
+A side runs from corner to corner: a corner, then edges with a joint (a flower) between each
+two, then the corner again. Its length is `2 · axis + n · repeat`, plus the short edges. The
+second half of a side is the mirror image of the first. A side with plaques has a plaque in
+place of some edges. A plaque is two ends and a bar between them, a run of straight lines. The bar
+is the only piece that is ever stretched, along its lines.
+
+The layers are drawn from the lowest number up, and within a layer the parts in their order. The
+flat paths of a part come before its gradients. The flat paths of one layer and one part are one
+shape across all the pieces, so no joint shows. The shape is filled by the nonzero rule, and the
+pieces overlap where they meet. A mirror image runs the other way round, so a reader turns its
+fills back, or the overlap would be a hole. Strokes that meet at a joint are drawn as one line.
+Drawn one by one, their round ends lie over each other and paint the edges of the line twice,
+which leaves a dark spot on a line about as thin as a pixel. Each gradient is drawn by itself.
 
 ## QVL1: the letter layer of one page
 

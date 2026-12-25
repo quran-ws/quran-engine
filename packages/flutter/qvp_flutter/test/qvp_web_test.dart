@@ -28,6 +28,7 @@ import 'package:qvp_flutter/qvp_flutter.dart';
 import 'package:qvp_flutter/src/backend/qvp_backend_web.dart';
 
 import 'shared/api_cases.dart';
+import 'shared/dress_cases.dart';
 import 'shared/letter_cases.dart';
 
 /// Runs on the Dart VM. Sends {name: base64 or null} for each file the test reads. The
@@ -50,7 +51,7 @@ void hybridMain(StreamChannel<Object?> channel) {
     'dar-al-maarifa.qtd': '$repo/dist/tajweed/dar-al-maarifa.qtd',
     'layout.json': '$repo/conformance/scenarios/layout.json',
     'dress.json': '$repo/conformance/scenarios/dress.json',
-    'qvo1-dress.hex': '$repo/conformance/qvo1-dress.hex',
+    'qvo2-dress.hex': '$repo/conformance/qvo2-dress.hex',
     'letters.json': '$repo/conformance/scenarios/letters.json',
   };
   // the hex fixtures letters.json names, as text
@@ -129,8 +130,15 @@ void main() {
       letters042: files['042.qvl'],
       tajweed: files['dar-al-maarifa.qtd'],
       layoutScenarios: utf8.decode(need('layout.json')),
-      dressScenarios: utf8.decode(need('dress.json')),
-      dressOrnaments: utf8.decode(need('qvo1-dress.hex')),
+    ),
+  );
+
+  dressCases(
+    () => DressFixture(
+      engine: engine,
+      scenario: utf8.decode(need('dress.json')),
+      ornaments: utf8.decode(need('qvo2-dress.hex')),
+      page042: need('042.qvp'),
     ),
   );
 

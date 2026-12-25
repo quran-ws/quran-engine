@@ -18,7 +18,7 @@ and under what terms an app may use it.
 | `surah-names/surah-names.woff2` | all titles as OpenType/CFF glyphs at private-use code points |
 | `surah-names/surah-names.css`, `surah-names/map.json` | browser classes and the code-point and metadata map |
 | `VERSION.json` | provenance: data version, source release, engine commit, format version, page and surah-name counts, digests of every generated data file, and, when a set was packaged, an `ornaments` record (source, source commit, redistributable only) |
-| `ornaments.qvo` | the ornament set in the QVO1 format: every asset of `quran-ws/quran-assets` whose licence is confirmed. From `data-v0.7.0`: the 24 ornaments of eight mushafs and 40 font-derived ayah markers. Before: the markers only |
+| `ornaments.qvo` | the ornament set (`docs/FORMAT.md`): every asset of `quran-ws/quran-assets` whose licence is confirmed. From `data-v0.7.0`: the ornaments of eight mushafs and the font-derived ayah markers. Before: the markers only. The releases up to `data-v0.8.0` hold a QVO1 set, for engine versions up to 0.12.0. This engine reads a QVO2 set |
 
 The data covers 604 pages, 77,432 words, 6,236 ayahs and 114 surahs. The individual QVPs
 add about 0.35 MB, the WOFF2 font about 0.13 MB, and the optional SVG and combined forms
@@ -43,11 +43,11 @@ and fixed there; the converter never patches data.
 is `confirmed` go in. `scripts/package-data.sh` refuses a set that holds any ornament
 whose licence is not confirmed.
 
-From `data-v0.7.0` the set has the ayah marker, the surah header and the page frame of eight
-mushafs of the King Fahd Glorious Qur'an Printing Complex. The designs belong to the
-Complex, which permits reuse and republication for any purpose other than printing. Their
-licence id is `LicenseRef-KFGQPC`. `redistributable` is true for them, and it does not cover
-printing. The evidence is in `sources/licenses/` of `quran-ws/quran-assets`.
+The set has the ayah marker, the surah header and the page border of eight mushafs of the King
+Fahd Glorious Qur'an Printing Complex. The designs belong to the Complex, which permits reuse and
+republication for any purpose other than printing. Their licence id is `LicenseRef-KFGQPC`.
+`redistributable` is true for them, and it does not cover printing. The evidence is in
+`sources/licenses/` of `quran-ws/quran-assets`.
 
 | style | mushaf |
 |---|---|
@@ -59,6 +59,21 @@ printing. The evidence is in `sources/licenses/` of `quran-ws/quran-assets`.
 | `mushaf-shubah` | Shu'bah |
 | `mushaf-sousi` | Susi |
 | `mushaf-warsh` | Warsh |
+
+A border is a set of pieces with whole repeats: the engine puts it together for each page and
+never stretches it. The catalogue draws the pieces from the prints, and draws a design once for
+the mushafs that share it.
+
+Two kinds of ornament have a `provisional` licence, so `--redistributable` leaves them out until
+the catalogue holds the evidence for them:
+
+- `mushaf-hafs-madinah-mumtaza-1414`, the border of the Hafs mumtaza mushaf of 1414 AH.
+- The five letterings: the surah names, the juz and hizb names, the page digits and the margin
+  marks of the Hafs, Duri, Qalun, Shu'bah and Warsh mushafs, from the outlines of the Complex's
+  own page files.
+
+A set without a lettering still works. The engine reports the place of each label, and a host
+can write it in a font of its own.
 
 Seven font markers have unverified terms and are in no release.
 
@@ -236,7 +251,9 @@ that naming) and is never rewritten; a correction is a new version.
   `qpc` text of the words sidecars, so one scheme serves every page. `scripts/sync-tajweed.sh`
   fetches them into `dist/tajweed/`.
 - `scripts/sync-test-data.sh` fetches the release into `dist/pages/` for development and
-  tests; `scripts/sync-example-data.sh` copies the 29-page example set into an example app.
+  tests. It builds `ornaments.qvo` itself, from a pinned commit of `quran-ws/quran-assets`, with
+  the ornaments whose licence is `provisional`. `QVP_ORNAMENTS_TAG` names a data release to fetch
+  the set from. `scripts/sync-example-data.sh` copies the 29-page example set into an example app.
 
 ## Terms
 

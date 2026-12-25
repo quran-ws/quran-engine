@@ -35,7 +35,6 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             baseKey = null
             readPage = null
             ornamentLayer = null; ornamentKey = null; ornamentProbe.page = null
-            readOverflow()
             selectionHandle = 0
             // A step means the same size to the reader on any page: the engine chose every page's
             // steps so the ink barely changes across a turn. So the step carries over, and the new
@@ -171,8 +170,9 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private fun fling(vy: Float) {
         val pg = page?.takeIf { it.isOpen } ?: return
         // The engine says how far the page may travel: clamp a view pushed past each end.
-        val top = pg.dressClamp(QvpView(viewScale, viewOx, FAR), width.toFloat(), height.toFloat()).offsetY
-        val bottom = pg.dressClamp(QvpView(viewScale, viewOx, -FAR), width.toFloat(), height.toFloat()).offsetY
+        val l = pg.currentLayout ?: return
+        val top = held(l, QvpView(viewScale, viewOx, FAR)).offsetY
+        val bottom = held(l, QvpView(viewScale, viewOx, -FAR)).offsetY
         flingTop = top
         val max = kotlin.math.max(0f, top - bottom).toInt()
         scroller.forceFinished(true)
@@ -182,23 +182,16 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var flingTop = 0f
     /** Hold the page against the viewport, so no drag opens a blank strip beside it. */
     private fun clampView() {
-        val pg = page?.takeIf { it.isOpen } ?: return
-        if (pg.currentLayout == null) return
-        val v = pg.dressClamp(QvpView(viewScale, viewOx, viewOy), width.toFloat(), height.toFloat())
+        val l = page?.takeIf { it.isOpen }?.currentLayout ?: return
+        val v = held(l, currentView)
         // Land the page on whole device pixels. A fractional offset makes every blit of the ink
         // a resample and the text reads as soft or ragged; the shift is under one pixel, so the
         // scroll loses nothing a reader can see.
         viewOx = kotlin.math.round(v.offsetX); viewOy = kotlin.math.round(v.offsetY)
     }
-    /** How far the dress border reaches past the content on each side, in layout px. Zero when the
-     * page is not dressed. Only sizes the paper; the fit and the clamp are the engine's. */
-    private var overflowNow = QvpInsets.ZERO
-    /** Ask the engine for the dress once and keep its overflow for the gestures in between. Called
-     * where the dress can have changed: a new page, a layout, a reset and every draw. */
-    private fun readOverflow(info: QvpDressInfo? = page?.takeIf { it.isOpen }?.dressInfo()): QvpDressInfo? {
-        overflowNow = info?.overflow ?: QvpInsets.ZERO
-        return info
-    }
+    /** [v] held against this view: the engine's clamp over the page as it is laid out, border and
+     * labels included. */
+    private fun held(l: QvpLayout, v: QvpView) = QvpEngine.viewClamp(v, l.contentW, l.contentH, width.toFloat(), height.toFloat())
 
     /** Scroll the page by [by] points, held against the viewport. */
     fun scrollPage(by: Float) {
@@ -409,14 +402,12 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val p = page ?: return
         if (width == 0 || height == 0) return
         p.layout(layoutSpecInForce())
-        readOverflow()
         baseKey = null; invalidate()
     }
     fun resetView() {
         val l = page?.currentLayout
-        readOverflow()
-        // The engine's fit: a printed page scaled to the viewport with its border, a reflowed one
-        // at scale 1 from its top. The clamp holds it against the viewport.
+        // The engine's fit: a printed page scaled to the viewport, a reflowed one at scale 1 from
+        // its top. The clamp holds it against the viewport.
         viewScale = l?.fitScale ?: 1f; fitScale = viewScale; viewOx = l?.fitX ?: 0f; viewOy = l?.fitY ?: 0f
         if (l != null && width > 0 && height > 0) clampView()
         invalidate()
@@ -563,7 +554,6 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val styled = styled
         val ink = p.defaultInk
         val dressed = dressNow
-        overflowNow = dressed?.overflow ?: QvpInsets.ZERO
         measureBand()
         val top = bandTop; val bandH = bandHeight
         val place = bandBitmap(top, bandH, viewOy)
@@ -571,14 +561,14 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (l !== hashedLayout) { hashedLayout = l; lineDyHash = l.lineDy.contentHashCode() }
         // The key holds where the band starts, never where the reader has scrolled to, so a drag
         // inside the band is one blit and nothing is drawn again.
-        probe.set(p.pageNo, viewScale, viewOx, top, ink, l.lineSpacing, lineDyHash, styledKey, width, bandPx, zoom.zoom, l.rows, dressed?.revision ?: 0, drawRevision)
+        // One page number can be loaded twice, and each instance counts its own dress and draw
+        // revisions: their keys have the instance too.
+        val instance = if (dressed != null || p.letterLayer) p.serial else 0
+        probe.set(p.pageNo, instance, viewScale, viewOx, top, ink, l.lineSpacing, lineDyHash, styledKey, width, bandPx, zoom.zoom, l.rows, dressed?.revision ?: 0, drawRevision)
         if (TRACE) android.util.Log.i("QVPTRACE", "band top=$top h=$bandH px=$bandPx contentH=${l.contentH * viewScale} viewOy=$viewOy viewScale=$viewScale height=$height rows=${l.rows}")
         if (paperColor != Color.TRANSPARENT) {
-            // the paper runs under the border of a dressed page too
-            val o = dressed?.overflow ?: QvpInsets.ZERO
             paint.color = paperColor
-            canvas.drawRect(viewOx - o.left * viewScale, viewOy - o.top * viewScale,
-                            viewOx + (l.contentW + o.right) * viewScale, viewOy + (l.contentH + o.bottom) * viewScale, paint)
+            canvas.drawRect(viewOx, viewOy, viewOx + l.contentW * viewScale, viewOy + l.contentH * viewScale, paint)
         }
         if (dressed != null) drawOrnaments(canvas, p, dressed, top, bandH) else if (ornamentLayer != null) { ornamentLayer = null; ornamentKey = null }
         highlightLayer.draw(canvas, paint, viewScale, viewOx, viewOy)
@@ -635,19 +625,17 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var ornamentLayer: Bitmap? = null
     private var ornamentKey: OrnamentKey? = null
     private val ornamentProbe = OrnamentKey()
-    private val ornamentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val ornamentPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     var lastOrnamentMs = 0.0; var lastOrnamentDraws = 0
         private set
 
     /**
      * The ornament layer of a dressed page, behind everything else. Each draw goes under the
      * placement its ink is drawn under, so a medallion follows its word and a band its title; the
-     * border has none and sits in layout space. A tiled border is hundreds of outlines and nothing
-     * about it changes while a highlight animates or the reader scrolls inside the band, so the
-     * layer is drawn once per band, view scale and dress revision, and blitted after that. The
-     * engine's band of a dressed page holds every part of the border on the screen, except under a
-     * screen taller than the 4096-row ceiling, where the band keeps the page's ink and the top of
-     * the border can be clipped. So the layer is the band, the same rows as the base ink.
+     * border and the labels have none and sit in layout space. A border is hundreds of draws and
+     * nothing about it changes while a highlight animates or the reader scrolls inside the band, so
+     * the layer is drawn once per band, view scale and dress revision, and blitted after that. It is
+     * the band, the same rows as the base ink.
      */
     private fun drawOrnaments(canvas: Canvas, p: QvpPage, info: QvpDressInfo, top: Float, bandH: Float) {
         if (width <= 0) { ornamentLayer = null; ornamentKey = null; return }
@@ -666,16 +654,13 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             // the layer's top row is `top` down the page
             val dy = place.drawDy
             var cur = Int.MIN_VALUE; var n = 0
-            for (o in p.dressGeometry()) {
+            for (o in p.dressDrawList()) {
                 val g = o.placement ?: -1
                 if (g != cur) {
                     val q = if (o.placement == null) QvpPlacement.IDENTITY else places.getOrElse(g) { QvpPlacement.IDENTITY }
                     bc.setMatrix(placementMatrix(q, dy)); cur = g
                 }
-                ornamentPaint.color = QvpColor.argb(o.color)
-                if (o.stroke) { ornamentPaint.style = Paint.Style.STROKE; ornamentPaint.strokeWidth = o.strokeWidth }
-                else ornamentPaint.style = Paint.Style.FILL
-                bc.drawPath(o.path, ornamentPaint); n++
+                o.paint(bc, ornamentPaint); n++
             }
             ornamentKey = key.copy(); lastOrnamentMs = (System.nanoTime() - t0) / 1e6; lastOrnamentDraws = n
         }
@@ -704,12 +689,12 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** What the view drew the cached ink for. A frame fills [probe] in place and compares, and
      * the view keeps a copy only when it draws the ink again. Floats compare as `Float.compare`
      * does, so -0 and 0 differ, as their text did in the string key before. */
-    private data class InkKey(var page: Int = 0, var scale: Float = 0f, var offsetX: Float = 0f, var top: Float = 0f, var ink: Int = 0,
+    private data class InkKey(var page: Int = 0, var instance: Int = 0, var scale: Float = 0f, var offsetX: Float = 0f, var top: Float = 0f, var ink: Int = 0,
                               var lineSpacing: Float = 0f, var lineDy: Int = 0, var styled: Int = 0, var width: Int = 0, var bandPx: Int = 0,
                               var zoom: Float = 0f, var rows: Int = 0, var dress: Int = 0, var drawRevision: Int = 0) {
-        fun set(page: Int, scale: Float, offsetX: Float, top: Float, ink: Int, lineSpacing: Float, lineDy: Int, styled: Int, width: Int,
+        fun set(page: Int, instance: Int, scale: Float, offsetX: Float, top: Float, ink: Int, lineSpacing: Float, lineDy: Int, styled: Int, width: Int,
                 bandPx: Int, zoom: Float, rows: Int, dress: Int, drawRevision: Int) {
-            this.page = page; this.scale = scale; this.offsetX = offsetX; this.top = top; this.ink = ink; this.lineSpacing = lineSpacing
+            this.page = page; this.instance = instance; this.scale = scale; this.offsetX = offsetX; this.top = top; this.ink = ink; this.lineSpacing = lineSpacing
             this.lineDy = lineDy; this.styled = styled; this.width = width; this.bandPx = bandPx; this.zoom = zoom; this.rows = rows; this.dress = dress
             this.drawRevision = drawRevision
         }

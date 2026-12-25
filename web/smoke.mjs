@@ -106,7 +106,7 @@ let refused = false;
 try { engine.loadOrnaments(new Uint8Array([0x51, 0x56, 0x50, 0x31, 0, 0])); } catch { refused = true; }
 if (!refused) throw new Error('loadOrnaments accepted a page file');
 console.log('ok  loadOrnaments refuses foreign bytes');
-// With a set and a page on disk, the whole path: dress, dressInfo, dressGeometry, undress.
+// With a set and a page on disk, the whole path: dress, dressInfo, dressDrawList, dressLabels, undress.
 const dataDir = new URL('../dist/pages/', import.meta.url);
 const setPath = new URL('ornaments.qvo', dataDir), pagePath = new URL('604.qvp', dataDir);
 if (!existsSync(pagePath)) {
@@ -123,16 +123,10 @@ if (!existsSync(pagePath)) {
   if (page.dressInfo() !== null) throw new Error('an undressed page reports a dress');
   const info = page.dress(set, { ayahMark: marker, surahHeader: set.find('surah_header', marker.style), pageFrame: set.find('page_frame', marker.style) });
   if (!info || info.ayahMarks < 1 || info.revision < 1) throw new Error('dress failed: ' + JSON.stringify(info));
-  const draws = page.dressGeometry();
-  if (draws.length !== info.draws) throw new Error(`dressGeometry gave ${draws.length} draws, info says ${info.draws}`);
-  if (!draws.every(d => typeof d.placement === 'number' && typeof d.color === 'number')) throw new Error('a draw lacks its placement or colour');
+  const draws = page.dressDrawList();
+  if (draws.length !== info.draws) throw new Error(`dressDrawList gave ${draws.length} draws, info says ${info.draws}`);
+  if (!draws.every(d => d.path && d.transform.length === 6 && typeof d.color === 'number' && (d.placement === null || d.placement >= 0))) throw new Error('a draw lacks its path, its matrix, its colour or its placement');
   if (page.dressRevision() !== info.revision) throw new Error('dressRevision disagrees with dressInfo');
-  // a host that scrolls the page: the size is content plus overflow, the border's top at 0
-  page.layout({ viewportW: 390, viewportH: 844 });
-  const lay = page.currentLayout, over = page.dressInfo().overflow;
-  const shown = page.dressView(1, 390);
-  if (Math.abs(shown.width - (lay.contentW + over[0] + over[2])) > 1e-3 || Math.abs(shown.height - (lay.contentH + over[1] + over[3])) > 1e-3) throw new Error('dressView size is not content plus overflow: ' + JSON.stringify(shown));
-  if (Math.abs(shown.view.offsetY - shown.view.scale * over[1]) > 1e-3) throw new Error('dressView does not put the border top at 0: ' + JSON.stringify(shown));
   const wrongKind = set.list.find(o => o.kind !== 'ayah_mark');
   if (!wrongKind) console.log('skip dress by wrong kind: the set holds ayah marks only');
   else if (page.dress(set, { ayahMark: wrongKind }) !== null) throw new Error('an ornament of the wrong kind was accepted');
@@ -172,9 +166,20 @@ if (!existsSync(pagePath)) {
     // line art for one kind: the bands keep only their strokes, the medallions keep their fills
     const lined = page.dress(set, { ayahMark: style, surahHeader: style, pageFrame: style, lineArt: ['surah_header'] });
     if (!lined || lined.draws >= named.draws || lined.ayahMarks !== named.ayahMarks) throw new Error('line art for the bands changed the wrong draws');
-    const linedDraws = page.dressGeometry();
+    const linedDraws = page.dressDrawList();
     if (!linedDraws.filter(d => d.kind === 'surah_header').every(d => d.stroke)) throw new Error('a line-art band kept a fill');
     if (!linedDraws.some(d => d.kind === 'ayah_mark' && !d.stroke)) throw new Error('the medallions lost their fills');
+    // a border and labels are part of the page: the viewport holds them, inside the padding
+    page.layout({ viewportW: 390, viewportH: 844, padTop: 24, padBottom: 16, padLeft: 8, padRight: 8 });
+    const worn = page.dress(set, { style, labels: ['surah_name', 'juz', 'page_number'] });
+    const L = page.currentLayout, [x, y, w, h] = worn.viewBox;
+    const box = [L.offsetX + x * L.scale, L.offsetY + y * L.scale, L.offsetX + (x + w) * L.scale, L.offsetY + (y + h) * L.scale];
+    [8, 24, L.contentW - 8, L.contentH - 16].forEach((v, i) => { if (Math.abs(box[i] - v) > 0.1) throw new Error(`the border is not inside the padding: ${box}`); });
+    const labels = page.dressLabels();
+    if (labels.length !== worn.labels || !labels.some(l => l.label === 'page_number' && l.number === 604) || !labels.some(l => l.label === 'juz' && l.number === 30)) throw new Error('dressLabels: ' + JSON.stringify(labels));
+    let threwLabel = null;
+    try { page.dress(set, { style, labels: ['surah-name'] }); } catch (e) { threwLabel = e; }
+    if (!(threwLabel instanceof TypeError) || !threwLabel.message.includes("'surah-name'")) throw new Error('an unknown label name was accepted');
   }
   page.undress();
   set.free(); set.free(); page.free();

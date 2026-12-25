@@ -10,8 +10,8 @@ import QuartzCore
 /// Gestures: tap → gap-aware hit-test → `onWordTap` / `onDecorationTap` / `onEmptyTap`; long-press +
 /// drag → whole-word selection (engine `select`, band in the selection layer); pinch / pan on
 /// top of the engine layout; double-tap resets the view (or runs `onDoubleTap` when set).
-/// After `page.dress(...)` or `page.undress()`, call `resetView()`: a dressed page is fitted
-/// with its border.
+/// After `page.dress(...)` or `page.undress()`, call `resetView()`: the engine lays the page out
+/// again for the dress.
 public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollViewDelegate {
     public var page: QvpPage? {
         didSet {
@@ -90,8 +90,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     /// is taller than the screen, is read with.
     public func scroll(by dy: CGFloat) {
         guard let p = page, p.isOpen, p.currentLayout != nil else { return }
-        // a dressed page holds its border on the screen too, not only its text
-        let v = p.dressClamp(currentView.pan(dx: 0, dy: Float(dy)), viewportW: Float(bounds.width), viewportH: Float(bounds.height))
+        let v = p.heldView(currentView.pan(dx: 0, dy: Float(dy)), in: bounds.size)
         viewOx = CGFloat(v.offsetX); viewOy = CGFloat(v.offsetY)
         refresh()
     }
@@ -117,7 +116,8 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     public private(set) var lastBasePaths = 0, lastOverlayPaths = 0, lastBands = 0
     public private(set) var animating = false
 
-    private var base: CGImage?
+    /// The band of ink on the screen.
+    private(set) var base: CGImage?
     private var baseKey = ""
     /// The band of page content, as one image in a layer of its own. Scrolling moves the layer
     /// and draws nothing: the reader's finger only changes where the band sits on screen.
@@ -260,7 +260,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
             // the drift and holds it against the viewport.
             var v = pinchView.zoomAbout(focalX: Float(pinchFocal.x), focalY: Float(pinchFocal.y), factor: Float(g.scale), min: Float(fitScale), max: Float(maxZoom))
                 .pan(dx: driftX, dy: driftY)
-            if let p = page, p.isOpen, p.currentLayout != nil { v = p.dressClamp(v, viewportW: Float(bounds.width), viewportH: Float(bounds.height)) }
+            if let p = page { v = p.heldView(v, in: bounds.size) }
             viewScale = CGFloat(v.scale); viewOx = CGFloat(v.offsetX); viewOy = CGFloat(v.offsetY)
             invalidateContent()
             return
@@ -272,8 +272,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         // fingers on the layout it has now.
         let c = p.zoomPinch(layoutSpec, pinchZoom, pinchView, factor: Float(g.scale), focalX: Float(pinchFocal.x), focalY: Float(pinchFocal.y))
         pinchView = c.view
-        var v = c.view.pan(dx: driftX, dy: driftY)
-        if p.currentLayout != nil { v = p.dressClamp(v, viewportW: Float(bounds.width), viewportH: Float(bounds.height)) }
+        let v = p.heldView(c.view.pan(dx: driftX, dy: driftY), in: bounds.size)
         apply(QvpZoomChange(zoom: c.zoom, view: v, relaid: c.relaid))
     }
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
@@ -291,7 +290,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         // The engine moves the view and holds it against the viewport, so no drag opens a blank
         // strip beside the page.
         var v = currentView.pan(dx: Float(d.x), dy: Float(d.y))
-        if let p = page, p.isOpen, p.currentLayout != nil { v = p.dressClamp(v, viewportW: Float(bounds.width), viewportH: Float(bounds.height)) }
+        if let p = page { v = p.heldView(v, in: bounds.size) }
         viewOx = CGFloat(v.offsetX); viewOy = CGFloat(v.offsetY)
         refresh()
     }
@@ -370,21 +369,14 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         viewScale = f.scale; fitScale = f.scale; viewOx = f.offsetX; viewOy = f.offsetY
         invalidateContent()
     }
-    /// The transform `resetView()` applies. A printed page takes the layout's fit: the content
-    /// plus any dress overflow, shrunk to fit the view and centred. A reflowed page takes scale 1,
-    /// centred across, its top at the top.
+    /// The transform `resetView()` applies. A printed page takes the layout's fit, shrunk to fit
+    /// the view and centred. A reflowed page takes scale 1, centred across, its top at the top.
     private func fittedView() -> QvpZoomSpring.ViewTransform {
         let l = page?.currentLayout
-        // The layout's fit already holds a dress's border: the engine fits content plus overflow.
         // A reflowed page is taller than the screen on purpose: fitting its height would undo
         // the size the reader asked for. It opens at its top and the reader scrolls.
         if let l, l.reflowed { return (1, CGFloat(l.fitX), CGFloat(l.fitY)) }
         return (CGFloat(l?.fitScale ?? 1), CGFloat(l?.fitX ?? 0), CGFloat(l?.fitY ?? 0))
-    }
-    /// How far a dress's border reaches past the laid-out content, in layout px: nil when the
-    /// page in hand is not dressed. Only the page in hand: a page drawn ahead is drawn bare.
-    private func dressOverflow(_ p: QvpPage) -> DressOverflow? {
-        p === page ? p.dressOverflow : nil
     }
     /// Ease from the released transform to the fitted one on a display link of its own.
     private func springBack() {
@@ -407,9 +399,10 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         let dy = (l.flatMap { line < $0.lineDy.count ? $0.lineDy[line] : nil }) ?? 0
         return transform(QvpPlacement(dx: 0, dy: dy, kx: 1, ky: 1))
     }
-    /// Page units → view points under one placement (engine layout + pan/zoom).
-    func transform(_ q: QvpPlacement, offsetY: CGFloat? = nil) -> CGAffineTransform {
-        let l = page?.currentLayout
+    /// Page units → view points under one placement (engine layout + pan/zoom). `layout` is the
+    /// one of a page drawn ahead: nil is the page in hand.
+    func transform(_ q: QvpPlacement, offsetY: CGFloat? = nil, layout: QvpLayout? = nil) -> CGAffineTransform {
+        let l = layout ?? page?.currentLayout
         let ls = CGFloat(l?.scale ?? 1)
         let s = viewScale * ls
         return CGAffineTransform(a: s * CGFloat(q.kx), b: 0, c: 0, d: s * CGFloat(q.ky),
@@ -574,10 +567,6 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         scroller.showsVerticalScrollIndicator = reflowed
         let size = CGSize(width: bounds.width, height: reflowed ? max(contentH, bounds.height) : bounds.height)
         if scroller.contentSize != size { scroller.contentSize = size }
-        // a dressed page's border stands above and below the reflowed rows
-        let o = page.flatMap(dressOverflow)
-        let inset = reflowed && o != nil ? UIEdgeInsets(top: o!.top * viewScale, left: 0, bottom: o!.bottom * viewScale, right: 0) : .zero
-        if scroller.contentInset != inset { scroller.contentInset = inset }
         contentHost.frame = CGRect(origin: .zero, size: size)
         // the reader's place is one number, kept on both sides of it
         if reflowed, !scroller.isDragging, !scroller.isDecelerating, abs(scroller.contentOffset.y + viewOy) > 0.5 {
@@ -649,13 +638,13 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         // The key holds where the band starts, never where the reader has scrolled to, so a
         // drag inside the band changes nothing.
         // the ornament layer is drawn into the band, so its revision is part of the key
-        let dress = p === page ? p.dressInfo() : nil
+        let dress = p.dressInfo()
         // The cache is shared by every page instance of one number, so a page reloaded or
         // prepared again finds its ink. With a letter layer, another instance at the same draw
-        // revision can draw a cut path whole where this one draws its pieces: key it on the
-        // instance too. A page with no layer keeps the key it had.
-        let instance = p.lettersAttached ? "@\(UInt(bitPattern: ObjectIdentifier(p)))" : ""
-        let key = "\(p.pageNo)\(instance)|\(viewScale)|\(viewOx)|\(top)|\(ink)|\(l.lineSpacing)|\(l.scale)|\(hasher.finalize())|\(W)x\(bandPx)|\(z.zoom)|\(l.rows)|\(dress?.revision ?? -1)|\(drawRevision)"
+        // revision can draw a cut path whole where this one draws its pieces, and at the same
+        // dress revision another instance can wear another border: key both on the instance too.
+        let instance = p.lettersAttached || dress != nil ? "@\(p.serial)" : ""
+        let key = "\(p.pageNo)\(instance)|\(viewScale)|\(viewOx)|\(top)|\(ink)|\(l.lineSpacing)|\(l.scale)|\(l.offsetX)|\(hasher.finalize())|\(W)x\(bandPx)|\(z.zoom)|\(l.rows)|\(dress?.revision ?? -1)|\(drawRevision)"
         if reuse, let kept = cachedInk(key) { return (key, kept) }
 
         let t0 = CACurrentMediaTime()
@@ -671,9 +660,13 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
             bc.setFillColor(paper.cgColor)
             bc.fill(p.paperRect(l, scale: viewScale, ox: viewOx, oy: off))
         }
-        // the ornament layer, behind everything but the paper
-        if dress != nil, let layer = ornaments.image(p, key: "\(viewScale)|\(viewOx)|\(top)", width: W, height: bandPx, scale: scale,
-                                                         transform: { self.transform($0, offsetY: off) }) {
+        // where a placement of this page goes in the band
+        let at = { (q: QvpPlacement) in self.transform(q, offsetY: off, layout: l) }
+        // the ornament layer, behind everything but the paper. Only the page in hand is drawn
+        // over and over, so only its layer is kept as an image.
+        if dress != nil, p !== page {
+            p.paintOrnaments(in: bc, transform: at)
+        } else if dress != nil, let layer = ornaments.image(p, key: "\(viewScale)|\(viewOx)|\(top)", width: W, height: bandPx, scale: scale, transform: at) {
             bc.saveGState()
             bc.translateBy(x: 0, y: CGFloat(bandPx) / scale); bc.scaleBy(x: 1, y: -1)
             bc.draw(layer, in: CGRect(x: 0, y: 0, width: CGFloat(W) / scale, height: CGFloat(bandPx) / scale))
@@ -686,7 +679,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         let place = { (i: Int) -> QvpPlacement in i < places.count ? places[i] : .identity }
         var cur = -1, n = 0
         for d in draws where !styledSet.contains(d.path) {
-            if d.placement != cur { if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(transform(place(d.placement), offsetY: off)); cur = d.placement }
+            if d.placement != cur { if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(at(place(d.placement))); cur = d.placement }
             bc.addPath(paths(p)[d.path]); bc.fillPath(using: p.pathEvenOdd(d.path) ? .evenOdd : .winding); n += 1
         }
         if cur >= 0 { bc.restoreGState() }
@@ -696,7 +689,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         let colors = Dictionary(styled, uniquingKeysWith: { a, _ in a })
         for d in draws {
             guard let col = colors[d.path], col & 0xff != 0 else { continue }
-            if d.placement != cur { if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(transform(place(d.placement), offsetY: off)); cur = d.placement }
+            if d.placement != cur { if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(at(place(d.placement))); cur = d.placement }
             bc.setFillColor(QvpColor.cgColor(col)); bc.addPath(paths(p)[d.path]); bc.fillPath(using: p.pathEvenOdd(d.path) ? .evenOdd : .winding)
         }
         if cur >= 0 { bc.restoreGState() }
@@ -711,11 +704,8 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     /// The band of one page worth drawing, in view points down the page. The engine picks it:
     /// the whole page when it fits, otherwise two screens around the reader, with a top that
     /// moves in steps. Its limits are the bitmap's, in device pixels made points: 16384 rows,
-    /// and the ink budget at four bytes a pixel.
-    /// The band of a dressed page holds every part of its border on the screen, except under a
-    /// screen taller than 16384 rows, where it keeps the page's ink and the top of the border can
-    /// be clipped, and this view
-    /// draws the border into the same bitmap as the ink, so the band is the bitmap.
+    /// and the ink budget at four bytes a pixel. The ornament layer is drawn into the same
+    /// bitmap as the ink.
     private func band(for p: QvpPage, offsetY: CGFloat, scale: CGFloat) -> (top: CGFloat, height: CGFloat) {
         let s = max(scale, 1)
         let view = QvpView(scale: Float(viewScale), offsetX: Float(viewOx), offsetY: Float(offsetY))

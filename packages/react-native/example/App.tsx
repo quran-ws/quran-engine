@@ -7,7 +7,7 @@ import { PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   QvpPageView, QvpAtlas, QvpOrnaments, QvpTajweed, Qvp, useQvp, Sel, T, KIND, DECORATION, LAYER, LETTER_PART, DEFAULTS, rgba,
-  type Dress, type LetterHit, type DressInfo, type Ornament, type OrnamentKind,
+  type Dress, type LetterHit, type DressInfo, type DressLabel, type Ornament, type OrnamentKind,
   type Word, type Deco, type Highlight, type StyleRule, type Theme, type Mask, type Reveal, type Match, type SelectionInfo, type PageInfo, type Stats, type HighlightMode, type Selector,
 } from '@quran.ws/qvp-react-native';
 
@@ -19,9 +19,12 @@ const THEMES = {
   dark: { ink: '#e8e4dc', paper: '#1e2126', bg: '#15171b', fg: '#e8e4dc', panel: '#1e2126', line: '#3a3f47' },
 } as const;
 type ThemeName = keyof typeof THEMES;
-/** The three kind pickers of the dress panel: the kind, its spec key, its label. */
+/** The kinds a mushaf is chosen for as a whole: the kind, its spec key, its label. The lettering of the labels is apart. */
 const DRESS_KINDS = [['ayah_mark', 'ayahMark', 'medallion'], ['surah_header', 'surahHeader', 'band'], ['page_frame', 'pageFrame', 'border']] as const;
-type DressKey = (typeof DRESS_KINDS)[number][1];
+type DressKey = (typeof DRESS_KINDS)[number][1] | 'lettering';
+const NO_DRESS: Record<DressKey, number | null> = { ayahMark: null, surahHeader: null, pageFrame: null, lettering: null };
+const KIND_LABEL: Record<OrnamentKind, string> = { ayah_mark: 'medallion', surah_header: 'band', page_frame: 'border', lettering: 'lettering' };
+const LABEL_NAMES: [DressLabel, string][] = [['surah_name', 'surah name'], ['surah_number', 'surah number'], ['juz', 'juz'], ['page_number', 'page number'], ['margin_mark', 'margin marks']];
 /** A colour well has no native picker here: a tap steps through these, then back to the design's own. */
 const WELL_COLORS = ['#b8860b', '#1a73e8', '#0a7d32', '#c62828', '#7b1fa2', '#231f20'];
 /** Feature 12 of docs/EXAMPLE-APP.md: what a tap colours, and the four colours of a letter rule. */
@@ -107,11 +110,13 @@ function Demo() {
   const [note, setNote] = useState('');
   // dress: which ornaments, and the knobs; the engine places everything
   const [ornaments, setOrnaments] = useState<QvpOrnaments | null>(null);
-  const [dressPick, setDressPick] = useState<Record<DressKey, number | null>>({ ayahMark: null, surahHeader: null, pageFrame: null });
-  const [dressGap, setDressGap] = useState(5);
-  const [dressBandGap, setDressBandGap] = useState(5);
+  const [dressPick, setDressPick] = useState(NO_DRESS);
+  const [dressLabels, setDressLabels] = useState<DressLabel[]>([]);
+  const [dressGap, setDressGap] = useState(DEFAULTS.BORDER_GAP);
+  const [dressBandGap, setDressBandGap] = useState(0);
   const [ayahMarkScale, setAyahMarkScale] = useState(0);
-  const [pageFrameScale, setPageFrameScale] = useState(1);
+  const [pageFrameScale, setPageFrameScale] = useState(0);
+  const [labelScale, setLabelScale] = useState(1);
   const [lineArt, setLineArt] = useState<OrnamentKind[]>([]);
   const [dressColors, setDressColors] = useState<[number, number, string][]>([]);
   const [dressInfo, setDressInfo] = useState<DressInfo | null>(null);
@@ -276,19 +281,22 @@ function Demo() {
   }, [hideMarks, gold, pathOn, letterRules, tajweed, tajweedOn, legendOff]);
   const markTheme = useMemo<Theme | null>(() => (markColors ? { diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', sifr: '#ef6c00', ms: 200 } : null), [markColors]);
   const reveal = useMemo<Reveal | null>(() => (revealOn ? { lit: 2, grey: theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: th.ink, ms: 150, at: revealPosition } : null), [revealOn, revealPosition, theme, th.ink]);
+  const isPrinted = dressPick.ayahMark === null && dressPick.surahHeader === null && dressPick.pageFrame === null;
+  // `dark` is part of the spec, so a change of theme dresses the page again
   const dress = useMemo<Dress | null>(() => {
-    if (!ornaments || (dressPick.ayahMark === null && dressPick.surahHeader === null && dressPick.pageFrame === null)) return null;
-    return { ornaments, ...dressPick, gap: dressGap, bandGap: dressBandGap, ayahMarkScale, pageFrameScale, lineArt, colors: dressColors };
-  }, [ornaments, dressPick, dressGap, dressBandGap, ayahMarkScale, pageFrameScale, lineArt, dressColors]);
+    if (!ornaments || (isPrinted && dressLabels.length === 0)) return null;
+    return { ornaments, ...dressPick, labels: dressLabels, gap: dressGap, bandGap: dressBandGap, ayahMarkScale, pageFrameScale, labelScale, lineArt, dark: theme === 'dark', colors: dressColors };
+  }, [ornaments, isPrinted, dressPick, dressLabels, dressGap, dressBandGap, ayahMarkScale, pageFrameScale, labelScale, lineArt, theme, dressColors]);
 
   // ── dress panel ──
-  const fullStyles = useMemo(() => (ornaments ? ornaments.styles().filter(s => s.ayahMark && s.surahHeader && s.pageFrame) : []), [ornaments]);
+  // the mushafs that have a border
+  const presets = useMemo(() => (ornaments ? ornaments.styles().filter(s => s.pageFrame) : []), [ornaments]);
   const chosen = DRESS_KINDS.map(([, key]) => (dressPick[key] === null || !ornaments ? null : ornaments.list[dressPick[key]!]));
-  // the mushaf picker shows the style the three kinds agree on, or "mixed"
-  const dressStyle = chosen.every(o => o?.style === chosen[0]?.style) ? chosen[0]?.style ?? '' : 'mixed';
+  // the mushaf picker shows the mushaf the three choices come from, or "mixed"
+  const dressStyle = isPrinted ? '' : presets.find(s => DRESS_KINDS.every(([, key]) => (s[key]?.index ?? null) === dressPick[key]))?.style ?? 'mixed';
   const pickStyle = (style: string) => {
-    const s = fullStyles.find(x => x.style === style);
-    setDressPick({ ayahMark: s?.ayahMark?.index ?? null, surahHeader: s?.surahHeader?.index ?? null, pageFrame: s?.pageFrame?.index ?? null });
+    const s = presets.find(x => x.style === style);
+    setDressPick(prev => ({ ...prev, ayahMark: s?.ayahMark?.index ?? null, surahHeader: s?.surahHeader?.index ?? null, pageFrame: s?.pageFrame?.index ?? null }));
     setDressColors([]); setAyahMarkScale(0);
   };
   const pickKind = (key: DressKey, index: number | null) => {
@@ -296,24 +304,27 @@ function Demo() {
     setDressColors([]);
     if (key === 'ayahMark') setAyahMarkScale(0);
   };
-  const undress = () => { setDressPick({ ayahMark: null, surahHeader: null, pageFrame: null }); setDressColors([]); };
+  const undress = () => { pickStyle(''); setDressLabels([]); };
   // the medallion slider shows the design's own size until the reader moves it
   const markOwn = chosen[0]?.lineage === 'scan' ? DEFAULTS.AYAH_MARK_SCALE_SCAN : 1;
-  // one well per printed part; a kind drawn as line art has one ink, so it gets one well
-  const wells = chosen.flatMap(o => (o ? (lineArt.includes(o.kind) ? o.parts.filter(x => x && x.name === 'line') : o.parts.filter(x => x && (x.color & 255) !== 0)).map(part => ({ o, part })) : []));
+  // One well per part. A kind drawn as line art has one ink, which starts at the page's, as the engine draws it.
+  const wells = chosen.flatMap(o => {
+    if (!o) return [];
+    const isLineArt = lineArt.includes(o.kind);
+    return o.parts.filter(x => x && (isLineArt ? x.name === 'line' : (x.color & 255) !== 0)).map(part => ({ o, part, own: isLineArt ? th.ink : partColor(part.color) }));
+  });
   const stepWell = (o: Ornament, part: number, own: string) => setDressColors(prev => {
     const at = prev.find(c => c[0] === o.index && c[1] === part);
     const next = WELL_COLORS[at ? WELL_COLORS.indexOf(at[2]) + 1 : 0];
     const rest = prev.filter(c => !(c[0] === o.index && c[1] === part));
     return next && next !== own ? [...rest, [o.index, part, next]] : rest;
   });
+  const worn = !ornaments || !dressInfo ? [] : [dressInfo.ayahMark, dressInfo.surahHeader, dressInfo.pageFrame, dressInfo.lettering].flatMap(i => (i === null ? [] : [ornaments.list[i]]));
   const dressReadout = !ornaments ? 'no ornament set (put ornaments.qvo beside the pages)'
     : !dress ? 'as printed'
     : !dressInfo ? 'the engine refused that dress'
-    : `${dressInfo.ayahMarks} medallions · ${dressInfo.surahHeaders} band(s) · ` +
-      (dressInfo.pageFrame === null ? 'no border' : dressInfo.frameStretched ? 'the whole frame is stretched (no slices)' : `${dressInfo.frameRepeats} border repeats tiled to this page`) +
-      `\nviewBox ${dressInfo.viewBox.map(v => v.toFixed(1)).join(' ')}` +
-      chosen.filter((o): o is Ornament => !!o).map(o => `\n${o.style} ${o.kind}: ${o.licence.id || 'licence unstated'}, ${o.licence.status}, redistributable: ${o.licence.redistributable}`).join('');
+    : `${dressInfo.ayahMarks} medallions · ${dressInfo.surahHeaders} bands · ${dressInfo.pageFrame === null ? 'no border' : `${dressInfo.frameRepeats} border repeats`} · ${dressInfo.labels} labels` +
+      worn.map(o => `\n${o.style} ${KIND_LABEL[o.kind]}: ${o.licence.id || 'licence unstated'}, ${o.licence.status}, redistributable: ${o.licence.redistributable}`).join('');
 
   const maskAyah = () => {
     const target = selAyah ? T.ayah(selAyah[0], selAyah[1]) : selWord ? T.ayah(selWord.surah, selWord.ayah) : 'page';
@@ -486,35 +497,41 @@ function Demo() {
         <Section title="Dress (another mushaf's ornaments)" fg={th.fg} />
         {ornaments && (<>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <Text style={[st.small, { color: th.fg, alignSelf: 'center', width: 64 }]}>mushaf</Text>
+            <Text style={[st.small, st.pickLabel, { color: th.fg }]}>mushaf</Text>
             <Btn small label="as printed" on={dressStyle === ''} onPress={() => pickStyle('')} />
-            {fullStyles.map(s => <Btn key={s.style} small label={s.style + (s.riwayah ? ', ' + s.riwayah : '')} on={dressStyle === s.style} onPress={() => pickStyle(s.style)} />)}
+            {presets.map(s => <Btn key={s.style} small label={s.style + (s.riwayah ? ', ' + s.riwayah : '')} on={dressStyle === s.style} onPress={() => pickStyle(s.style)} />)}
             {dressStyle === 'mixed' && <Btn small label="mixed" on onPress={() => {}} />}
           </ScrollView>
-          {DRESS_KINDS.map(([kind, key, label]) => (
+          {([...DRESS_KINDS.map(([kind, key]) => [kind, key, kind === 'page_frame' ? 'none' : 'as printed']), ['lettering', 'lettering', "the border's own"]] as [OrnamentKind, DressKey, string][]).map(([kind, key, none]) => (
             <ScrollView key={kind} horizontal showsHorizontalScrollIndicator={false}>
-              <Text style={[st.small, { color: th.fg, alignSelf: 'center', width: 64 }]}>{label}</Text>
-              <Btn small label={kind === 'page_frame' ? 'none' : 'as printed'} on={dressPick[key] === null} onPress={() => pickKind(key, null)} />
+              <Text style={[st.small, st.pickLabel, { color: th.fg }]}>{KIND_LABEL[kind]}</Text>
+              <Btn small label={none} on={dressPick[key] === null} onPress={() => pickKind(key, null)} />
               {ornaments.ofKind(kind).map(o => <Btn key={o.index} small label={o.style + (o.riwayah ? ', ' + o.riwayah : '')} on={dressPick[key] === o.index} onPress={() => pickKind(key, o.index)} />)}
             </ScrollView>
           ))}
           <View style={st.row}>
+            <Text style={[st.small, { color: th.fg }]}>labels </Text>
+            {LABEL_NAMES.map(([l, name]) => <Btn key={l} small label={name} on={dressLabels.includes(l)} onPress={() => setDressLabels(prev => (prev.includes(l) ? prev.filter(x => x !== l) : [...prev, l]))} />)}
+          </View>
+          <Text style={[st.small, { color: th.fg, opacity: 0.7 }]}>The first two pages carry no labels, as in the prints.</Text>
+          <View style={st.row}>
             <Text style={[st.small, { color: th.fg }]}>line art </Text>
             {DRESS_KINDS.map(([kind, , label]) => <Btn key={kind} small label={label} on={lineArt.includes(kind)} onPress={() => { setLineArt(prev => (prev.includes(kind) ? prev.filter(k => k !== kind) : [...prev, kind])); setDressColors([]); }} />)}
           </View>
-          <Slider label="breathing space" min={0} max={24} value={dressGap} onChange={setDressGap} fg={th.fg} />
-          <Slider label="band to border" min={0} max={24} value={dressBandGap} onChange={setDressBandGap} fg={th.fg} />
+          <Slider label="breathing space" min={0} max={30} value={dressGap} onChange={setDressGap} fg={th.fg} />
+          <Slider label="band inset" min={0} max={24} value={dressBandGap} onChange={setDressBandGap} fg={th.fg} />
           <Slider label="medallion size" min={0.5} max={2.5} step={0.05} value={ayahMarkScale || markOwn} onChange={setAyahMarkScale} fg={th.fg} fmt={v => '×' + v.toFixed(2) + (ayahMarkScale ? '' : ' (design)')} />
-          <Slider label="border size" min={0.5} max={2.5} step={0.05} value={pageFrameScale} onChange={setPageFrameScale} fg={th.fg} fmt={v => '×' + v.toFixed(2)} />
+          {/* the lowest stop leaves the size to the engine */}
+          <Slider label="border size" min={0.45} max={2} step={0.05} value={pageFrameScale || 0.45} onChange={v => setPageFrameScale(v < 0.475 ? 0 : v)} fg={th.fg} fmt={v => (pageFrameScale ? '×' + v.toFixed(2) : 'auto')} />
+          <Slider label="label size" min={0.6} max={2} step={0.05} value={labelScale} onChange={setLabelScale} fg={th.fg} fmt={v => '×' + v.toFixed(2)} />
           {wells.length > 0 && (
             <View style={st.row}>
-              {wells.map(({ o, part }) => {
-                const own = partColor(part.color);
+              {wells.map(({ o, part, own }) => {
                 const set = dressColors.find(c => c[0] === o.index && c[1] === part.index);
                 return (
                   <Pressable key={`${o.index}:${part.index}`} onPress={() => stepWell(o, part.index, own)} style={st.well}>
                     <View style={[st.wellSwatch, { backgroundColor: set ? set[2] : own, borderColor: th.line }]} />
-                    <Text style={[st.small, { color: th.fg }]}>{o.kind.replace('_', ' ')} {part.name}</Text>
+                    <Text style={[st.small, { color: th.fg }]}>{KIND_LABEL[o.kind]} {part.name}</Text>
                   </Pressable>
                 );
               })}
@@ -556,6 +573,7 @@ const st = StyleSheet.create({
   btnText: { fontSize: 12, color: '#444' },
   section: { fontSize: 10.5, fontWeight: 'bold', opacity: 0.7, marginTop: 12, marginBottom: 2 },
   small: { fontSize: 11 },
+  pickLabel: { alignSelf: 'center', width: 64 },
   result: { fontSize: 16, textAlign: 'right', paddingVertical: 2 },
   selWord: { fontSize: 26, textAlign: 'right' },
   mono: { fontFamily: 'monospace', fontSize: 10.5 },

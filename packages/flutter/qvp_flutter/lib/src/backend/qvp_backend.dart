@@ -5,6 +5,7 @@
 // ignore_for_file: public_member_api_docs
 import 'dart:typed_data';
 
+import '../ornament_paint.dart';
 import '../types.dart';
 
 export 'qvp_backend_native.dart'
@@ -395,15 +396,11 @@ abstract interface class QvpBackend {
   // ── Dress ──
   bool dress(PageHandle page, OrnamentsHandle set, QvpDressSpec spec);
   void undress(PageHandle page);
-  QvpView dressClamp(
-    PageHandle page,
-    QvpView view,
-    double viewportW,
-    double viewportH,
-  );
-  QvpDressView dressView(PageHandle page, double scale, double viewportW);
   QvpDressInfo? dressInfo(PageHandle page);
-  List<QvpDressDraw> dressGeometry(PageHandle page);
+
+  /// [paths] keeps the paths of the set the page wears.
+  List<QvpDressDraw> dressDrawList(PageHandle page, OrnamentPaths paths);
+  List<QvpPageLabel> dressLabels(PageHandle page);
 
   // ── Crop ──
   QvpCropBounds? cropBounds(
@@ -448,7 +445,13 @@ abstract interface class QvpBackend {
   (PassageHandle, List<QvpPassageText> ayahs, double lineSpacing)
   passageLoadAyahMark(List<PageHandle> pages, int surah, int ayah);
   void passageFree(PassageHandle handle);
-  QvpPassageLayout? passageLayout(PassageHandle handle, QvpPassageSpec spec);
+
+  /// [paths] keeps the paths of the set the passage wears; null when it wears none.
+  QvpPassageLayout? passageLayout(
+    PassageHandle handle,
+    QvpPassageSpec spec,
+    OrnamentPaths? paths,
+  );
   bool passageDress(
     PassageHandle handle,
     OrnamentsHandle set,

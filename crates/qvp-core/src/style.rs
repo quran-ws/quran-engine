@@ -246,6 +246,13 @@ impl StyleEngine {
             self.dirty = true;
         }
     }
+    /// The colour the page's own text has: that of the last rule for the whole page on the
+    /// highest layer, as a theme sets, or the default ink. A rule that hides the text is not a
+    /// colour: what is drawn in the page's ink keeps the one it had.
+    pub(crate) fn page_ink(&self) -> Rgba {
+        let whole = self.rules.iter().filter(|r| matches!(r.sel, Selector::Page) && r.paint.color & 0xff != 0);
+        whole.max_by_key(|r| r.layer).map_or(self.default_ink, |r| r.paint.color)
+    }
     pub fn len(&self) -> usize {
         self.rules.len()
     }
@@ -515,6 +522,7 @@ impl Page {
         // a change of rules or state is the one time a cut path can start to differ from its
         // pieces; the clock only brings them back together, which `tick` checks
         self.update_swaps(None);
+        self.refresh_dress_ink();
     }
 
     /// Give path `pi` the target paint `p`: start its transition, or settle it now. True when

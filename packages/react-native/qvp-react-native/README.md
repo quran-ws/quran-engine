@@ -151,30 +151,43 @@ through `onPassageLayout`, and the view takes its height from it.
 
 ## Dress
 
-A page can wear another mushaf's ornaments: an ayah medallion, a surah band and a page border
-from an ornament set (`ornaments.qvo`, in the data release). The engine places each ornament.
-The native view paints the layer behind the ink and fits the border into the view.
+A page can wear another mushaf's ornaments: an ayah medallion, a surah band and a page
+border from an ornament set (`ornaments.qvo`, in the data release). It can also show labels
+around its text: the surah's name and number, the juz, the page number and the margin marks.
+Each label is on or off by itself, with a border and without one.
+
+The border and the labels are part of the page. Its layout holds them inside the padding, and
+the engine fits them to any screen: it repeats the pattern of a border a whole number of times
+and never stretches it. The native view paints the layer behind the ink.
 
 ```tsx
 const set = await QvpOrnaments.load('asset://pages/ornaments.qvo');
 const medallion = await set.find('ayah_mark', 'font-003-regular');
 <QvpPageView
   pageUri="asset://pages/604.qvp"
-  dress={{ ornaments: set, style: 'mushaf-qalon', ayahMark: medallion, gap: 5, lineArt: ['surah_header'] }}
-  onDressChanged={({ info }) => console.log(info?.ayahMarks, info?.frameRepeats)}   // null: refused
+  dress={{ ornaments: set, style: 'mushaf-qalon', ayahMark: medallion, labels: ['surah_name', 'juz', 'page_number'] }}
+  onDressChanged={({ info }) => console.log(info?.ayahMarks, info?.frameRepeats, info?.labels)}   // null: refused
 />
 ```
 
 - `style` takes a mushaf's medallion, band and border together. A kind key (`ayahMark`,
   `surahHeader`, `pageFrame`) overrides the style for that kind. It takes an ornament, an
   index or a style name. `null` is none.
-- The knobs are `gap`, `bandGap`, `ayahMarkScale` (0 takes the design's own size),
-  `pageFrameScale`, `lineArt` (`true` or a list of kinds) and `colors` (`[ornament, part, colour]`).
+- `labels` is `true` for all of them or a list of `DRESS_LABEL` names. `lettering` names the
+  drawn letters they use. Without it they take the letters that belong to the border.
+- The knobs are `gap` (the air between the text and the border), `bandGap`, `ayahMarkScale`,
+  `pageFrameScale`, `labelScale`, `lineArt` (`true` or a list of kinds), `dark` for a dark page
+  and `colors` (`[ornament, part, colour]`). 0 for a scale leaves the size to the design and
+  the screen.
 - `set.list` gives each ornament with its `licence` and `parts`. `set.styles()` groups the
   ornaments by mushaf, and `set.ofKind(kind)` filters them. Read the licence before you
   publish a dressed page.
 - The prop dresses every page the view loads. `qvp.dress(set, spec)`, `qvp.undress()`,
-  `qvp.dressInfo()` and `qvp.dressRevision()` act on the page in the view now. Do not mix them with the `dress` prop on one view.
+  `qvp.dressInfo()`, `qvp.dressLabels()` and `qvp.dressRevision()` act on the page in the view
+  now. Do not mix the first two with the `dress` prop on one view.
+- `qvp.dressLabels()` lists the labels in dp of the view: the free place of each one and the
+  box of its ink. `isDrawn` is false when the set has no drawing for a label, so the app can
+  write it there in a font of its own.
 
 ## Letters
 

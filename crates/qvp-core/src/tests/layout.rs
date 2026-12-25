@@ -118,6 +118,17 @@ fn layout_fit_crop_and_aspect_bound() {
     // 115 px of content in a 100 px viewport: the fit shrinks it and centres what remains
     let fit = 100.0 / 115.0;
     assert!((l.fit_scale - fit).abs() < 1e-6 && (l.fit_x - (1000.0 - 115.0 * fit) / 2.0).abs() < 1e-3, "{l:?}");
+    // the bound is on the box inside the padding: the safe area of a phone on its side takes
+    // nothing from the page
+    let side = LayoutSpec {
+        viewport_w: 1000.0,
+        viewport_h: 110.0,
+        pad_top: 10.0,
+        max_aspect_slack: 1.15,
+        ..Default::default()
+    };
+    let l = p.layout(&LayoutSpec { pad_left: 60.0, pad_right: 60.0, ..side }).clone();
+    assert!((l.content_w - 235.0).abs() < 1e-3 && (l.scale - p.layout(&side).scale).abs() < 1e-6, "{l:?}");
     // cropping 10 units off each printed margin: 80 units fill the 200 px width, the origin
     // moves left by the cropped margin
     let l = p

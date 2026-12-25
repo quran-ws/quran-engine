@@ -723,58 +723,22 @@ class QvpBindings {
         )
       >();
 
-  void dressClamp(
+  void dressDrawList(
     ffi.Pointer<QvpPageC> arg0,
-    ffi.Pointer<QvpViewC> arg1,
-    double viewportW,
-    double viewportH,
-    ffi.Pointer<QvpViewC> out,
+    ffi.Pointer<QvpDressDrawsC> out,
   ) {
-    return _dressClamp(arg0, arg1, viewportW, viewportH, out);
+    return _dressDrawList(arg0, out);
   }
 
-  late final _dressClampPtr =
+  late final _dressDrawListPtr =
       _lookup<
         ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Pointer<QvpPageC>,
-            ffi.Pointer<QvpViewC>,
-            ffi.Float,
-            ffi.Float,
-            ffi.Pointer<QvpViewC>,
-          )
+          ffi.Void Function(ffi.Pointer<QvpPageC>, ffi.Pointer<QvpDressDrawsC>)
         >
-      >('qvp_dress_clamp');
-  late final _dressClamp = _dressClampPtr
+      >('qvp_dress_draw_list');
+  late final _dressDrawList = _dressDrawListPtr
       .asFunction<
-        void Function(
-          ffi.Pointer<QvpPageC>,
-          ffi.Pointer<QvpViewC>,
-          double,
-          double,
-          ffi.Pointer<QvpViewC>,
-        )
-      >();
-
-  void dressGeometry(
-    ffi.Pointer<QvpPageC> arg0,
-    ffi.Pointer<QvpDressGeometryC> out,
-  ) {
-    return _dressGeometry(arg0, out);
-  }
-
-  late final _dressGeometryPtr =
-      _lookup<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Pointer<QvpPageC>,
-            ffi.Pointer<QvpDressGeometryC>,
-          )
-        >
-      >('qvp_dress_geometry');
-  late final _dressGeometry = _dressGeometryPtr
-      .asFunction<
-        void Function(ffi.Pointer<QvpPageC>, ffi.Pointer<QvpDressGeometryC>)
+        void Function(ffi.Pointer<QvpPageC>, ffi.Pointer<QvpDressDrawsC>)
       >();
 
   int dressInfo(ffi.Pointer<QvpPageC> arg0, ffi.Pointer<QvpDressInfoC> out) {
@@ -792,37 +756,50 @@ class QvpBindings {
         int Function(ffi.Pointer<QvpPageC>, ffi.Pointer<QvpDressInfoC>)
       >();
 
-  void dressView(
+  int dressLabels(
     ffi.Pointer<QvpPageC> arg0,
-    double scale,
-    double viewportW,
-    ffi.Pointer<QvpViewC> out,
-    ffi.Pointer<ffi.Float> outSize,
+    ffi.Pointer<QvpPageLabelC> out,
+    int cap,
   ) {
-    return _dressView(arg0, scale, viewportW, out, outSize);
+    return _dressLabels(arg0, out, cap);
   }
 
-  late final _dressViewPtr =
+  late final _dressLabelsPtr =
       _lookup<
         ffi.NativeFunction<
-          ffi.Void Function(
+          ffi.Uint32 Function(
             ffi.Pointer<QvpPageC>,
-            ffi.Float,
-            ffi.Float,
-            ffi.Pointer<QvpViewC>,
-            ffi.Pointer<ffi.Float>,
+            ffi.Pointer<QvpPageLabelC>,
+            ffi.Uint32,
           )
         >
-      >('qvp_dress_view');
-  late final _dressView = _dressViewPtr
+      >('qvp_dress_labels');
+  late final _dressLabels = _dressLabelsPtr
       .asFunction<
-        void Function(
-          ffi.Pointer<QvpPageC>,
-          double,
-          double,
-          ffi.Pointer<QvpViewC>,
-          ffi.Pointer<ffi.Float>,
-        )
+        int Function(ffi.Pointer<QvpPageC>, ffi.Pointer<QvpPageLabelC>, int)
+      >();
+
+  int dressOutline(
+    ffi.Pointer<QvpPageC> arg0,
+    int number,
+    ffi.Pointer<QvpOutlineC> out,
+  ) {
+    return _dressOutline(arg0, number, out);
+  }
+
+  late final _dressOutlinePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<QvpPageC>,
+            ffi.Uint32,
+            ffi.Pointer<QvpOutlineC>,
+          )
+        >
+      >('qvp_dress_outline');
+  late final _dressOutline = _dressOutlinePtr
+      .asFunction<
+        int Function(ffi.Pointer<QvpPageC>, int, ffi.Pointer<QvpOutlineC>)
       >();
 
   ffi.Pointer<ffi.Char> engineName() {
@@ -2424,25 +2401,48 @@ class QvpBindings {
         )
       >();
 
-  void passageDressGeometry(
+  void passageDressDrawList(
     ffi.Pointer<QvpPassageC> arg0,
-    ffi.Pointer<QvpDressGeometryC> out,
+    ffi.Pointer<QvpDressDrawsC> out,
   ) {
-    return _passageDressGeometry(arg0, out);
+    return _passageDressDrawList(arg0, out);
   }
 
-  late final _passageDressGeometryPtr =
+  late final _passageDressDrawListPtr =
       _lookup<
         ffi.NativeFunction<
           ffi.Void Function(
             ffi.Pointer<QvpPassageC>,
-            ffi.Pointer<QvpDressGeometryC>,
+            ffi.Pointer<QvpDressDrawsC>,
           )
         >
-      >('qvp_passage_dress_geometry');
-  late final _passageDressGeometry = _passageDressGeometryPtr
+      >('qvp_passage_dress_draw_list');
+  late final _passageDressDrawList = _passageDressDrawListPtr
       .asFunction<
-        void Function(ffi.Pointer<QvpPassageC>, ffi.Pointer<QvpDressGeometryC>)
+        void Function(ffi.Pointer<QvpPassageC>, ffi.Pointer<QvpDressDrawsC>)
+      >();
+
+  int passageDressOutline(
+    ffi.Pointer<QvpPassageC> arg0,
+    int number,
+    ffi.Pointer<QvpOutlineC> out,
+  ) {
+    return _passageDressOutline(arg0, number, out);
+  }
+
+  late final _passageDressOutlinePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<QvpPassageC>,
+            ffi.Uint32,
+            ffi.Pointer<QvpOutlineC>,
+          )
+        >
+      >('qvp_passage_dress_outline');
+  late final _passageDressOutline = _passageDressOutlinePtr
+      .asFunction<
+        int Function(ffi.Pointer<QvpPassageC>, int, ffi.Pointer<QvpOutlineC>)
       >();
 
   void passageFree(ffi.Pointer<QvpPassageC> arg0) {
@@ -4754,37 +4754,28 @@ final class QvpDivisionC extends ffi.Struct {
     ..ref.ayahIndex = ayahIndex;
 }
 
-final class QvpDressGeometryC extends ffi.Struct {
-  external ffi.Pointer<ffi.Uint8> ops;
-
-  @ffi.Uint32()
-  external int opsLen;
-
-  external ffi.Pointer<ffi.Float> pts;
-
-  @ffi.Uint32()
-  external int ptsLen;
-
-  external ffi.Pointer<ffi.Uint32> table;
+final class QvpDressDrawsC extends ffi.Struct {
+  external ffi.Pointer<QvpOrnamentDrawC> draws;
 
   @ffi.Uint32()
   external int nDraws;
 
-  static ffi.Pointer<QvpDressGeometryC> $allocate(
+  external ffi.Pointer<QvpGradientStopC> stops;
+
+  @ffi.Uint32()
+  external int nStops;
+
+  static ffi.Pointer<QvpDressDrawsC> $allocate(
     ffi.Allocator $allocator, {
-    required ffi.Pointer<ffi.Uint8> ops,
-    required int opsLen,
-    required ffi.Pointer<ffi.Float> pts,
-    required int ptsLen,
-    required ffi.Pointer<ffi.Uint32> table,
+    required ffi.Pointer<QvpOrnamentDrawC> draws,
     required int nDraws,
-  }) => $allocator<QvpDressGeometryC>()
-    ..ref.ops = ops
-    ..ref.opsLen = opsLen
-    ..ref.pts = pts
-    ..ref.ptsLen = ptsLen
-    ..ref.table = table
-    ..ref.nDraws = nDraws;
+    required ffi.Pointer<QvpGradientStopC> stops,
+    required int nStops,
+  }) => $allocator<QvpDressDrawsC>()
+    ..ref.draws = draws
+    ..ref.nDraws = nDraws
+    ..ref.stops = stops
+    ..ref.nStops = nStops;
 }
 
 final class QvpDressInfoC extends ffi.Struct {
@@ -4798,6 +4789,9 @@ final class QvpDressInfoC extends ffi.Struct {
   external int pageFrame;
 
   @ffi.Uint32()
+  external int lettering;
+
+  @ffi.Uint32()
   external int nAyahMarks;
 
   @ffi.Uint32()
@@ -4807,7 +4801,7 @@ final class QvpDressInfoC extends ffi.Struct {
   external int nFrameRepeats;
 
   @ffi.Uint32()
-  external int frameStretched;
+  external int nLabels;
 
   @ffi.Uint32()
   external int nDraws;
@@ -4817,9 +4811,6 @@ final class QvpDressInfoC extends ffi.Struct {
 
   @ffi.Array.multi([4])
   external ffi.Array<ffi.Float> viewBox;
-
-  @ffi.Array.multi([4])
-  external ffi.Array<ffi.Float> overflow;
 }
 
 final class QvpDressSpecC extends ffi.Struct {
@@ -4831,6 +4822,12 @@ final class QvpDressSpecC extends ffi.Struct {
 
   @ffi.Uint32()
   external int pageFrame;
+
+  @ffi.Uint32()
+  external int lettering;
+
+  @ffi.Uint32()
+  external int labels;
 
   @ffi.Float()
   external double gap;
@@ -4844,37 +4841,22 @@ final class QvpDressSpecC extends ffi.Struct {
   @ffi.Float()
   external double pageFrameScale;
 
+  @ffi.Float()
+  external double labelScale;
+
   @ffi.Uint32()
   external int lineArt;
+
+  @ffi.Uint8()
+  external int dark;
+
+  @ffi.Array.multi([3])
+  external ffi.Array<ffi.Uint8> pad;
 
   external ffi.Pointer<ffi.Uint32> colors;
 
   @ffi.Uint32()
   external int nColors;
-
-  static ffi.Pointer<QvpDressSpecC> $allocate(
-    ffi.Allocator $allocator, {
-    required int ayahMark,
-    required int surahHeader,
-    required int pageFrame,
-    required double gap,
-    required double bandGap,
-    required double ayahMarkScale,
-    required double pageFrameScale,
-    required int lineArt,
-    required ffi.Pointer<ffi.Uint32> colors,
-    required int nColors,
-  }) => $allocator<QvpDressSpecC>()
-    ..ref.ayahMark = ayahMark
-    ..ref.surahHeader = surahHeader
-    ..ref.pageFrame = pageFrame
-    ..ref.gap = gap
-    ..ref.bandGap = bandGap
-    ..ref.ayahMarkScale = ayahMarkScale
-    ..ref.pageFrameScale = pageFrameScale
-    ..ref.lineArt = lineArt
-    ..ref.colors = colors
-    ..ref.nColors = nColors;
 }
 
 final class QvpGeometryC extends ffi.Struct {
@@ -4908,6 +4890,22 @@ final class QvpGeometryC extends ffi.Struct {
     ..ref.ptsLen = ptsLen
     ..ref.table = table
     ..ref.nPaths = nPaths;
+}
+
+final class QvpGradientStopC extends ffi.Struct {
+  @ffi.Float()
+  external double offset;
+
+  @ffi.Uint32()
+  external int color;
+
+  static ffi.Pointer<QvpGradientStopC> $allocate(
+    ffi.Allocator $allocator, {
+    required double offset,
+    required int color,
+  }) => $allocator<QvpGradientStopC>()
+    ..ref.offset = offset
+    ..ref.color = color;
 }
 
 final class QvpGridC extends ffi.Struct {
@@ -5578,7 +5576,7 @@ final class QvpOrnamentC extends ffi.Struct {
   external int nParts;
 
   @ffi.Uint32()
-  external int hasSlices;
+  external int hasPlaques;
 
   @ffi.Uint32()
   external int redistributable;
@@ -5597,6 +5595,35 @@ final class QvpOrnamentC extends ffi.Struct {
   external QvpStrC attribution;
 }
 
+final class QvpOrnamentDrawC extends ffi.Struct {
+  @ffi.Uint32()
+  external int outline;
+
+  @ffi.Uint32()
+  external int color;
+
+  @ffi.Uint32()
+  external int flags;
+
+  @ffi.Float()
+  external double strokeWidth;
+
+  @ffi.Uint32()
+  external int part;
+
+  @ffi.Uint32()
+  external int placement;
+
+  @ffi.Uint32()
+  external int firstStop;
+
+  @ffi.Uint32()
+  external int nStops;
+
+  @ffi.Array.multi([6])
+  external ffi.Array<ffi.Float> transform;
+}
+
 final class QvpOrnamentPartC extends ffi.Struct {
   @ffi.Uint32()
   external int color;
@@ -5608,6 +5635,30 @@ final class QvpOrnamentPartC extends ffi.Struct {
 }
 
 final class QvpOrnamentsC extends ffi.Opaque {}
+
+final class QvpOutlineC extends ffi.Struct {
+  external ffi.Pointer<ffi.Uint8> ops;
+
+  @ffi.Uint32()
+  external int opsLen;
+
+  external ffi.Pointer<ffi.Float> pts;
+
+  @ffi.Uint32()
+  external int ptsLen;
+
+  static ffi.Pointer<QvpOutlineC> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<ffi.Uint8> ops,
+    required int opsLen,
+    required ffi.Pointer<ffi.Float> pts,
+    required int ptsLen,
+  }) => $allocator<QvpOutlineC>()
+    ..ref.ops = ops
+    ..ref.opsLen = opsLen
+    ..ref.pts = pts
+    ..ref.ptsLen = ptsLen;
+}
 
 final class QvpPageC extends ffi.Opaque {}
 
@@ -5655,6 +5706,82 @@ final class QvpPageInfoC extends ffi.Struct {
     ..ref.nWords = nWords
     ..ref.nPaths = nPaths
     ..ref.nDecorations = nDecorations;
+}
+
+final class QvpPageLabelC extends ffi.Struct {
+  @ffi.Uint8()
+  external int label;
+
+  @ffi.Uint8()
+  external int side;
+
+  @ffi.Uint8()
+  external int isDrawn;
+
+  @ffi.Uint8()
+  external int pad;
+
+  @ffi.Uint32()
+  external int number;
+
+  @ffi.Float()
+  external double x0;
+
+  @ffi.Float()
+  external double y0;
+
+  @ffi.Float()
+  external double x1;
+
+  @ffi.Float()
+  external double y1;
+
+  @ffi.Float()
+  external double inkX0;
+
+  @ffi.Float()
+  external double inkY0;
+
+  @ffi.Float()
+  external double inkX1;
+
+  @ffi.Float()
+  external double inkY1;
+
+  @ffi.Float()
+  external double baseline;
+
+  static ffi.Pointer<QvpPageLabelC> $allocate(
+    ffi.Allocator $allocator, {
+    required int label,
+    required int side,
+    required int isDrawn,
+    required int pad,
+    required int number,
+    required double x0,
+    required double y0,
+    required double x1,
+    required double y1,
+    required double inkX0,
+    required double inkY0,
+    required double inkX1,
+    required double inkY1,
+    required double baseline,
+  }) => $allocator<QvpPageLabelC>()
+    ..ref.label = label
+    ..ref.side = side
+    ..ref.isDrawn = isDrawn
+    ..ref.pad = pad
+    ..ref.number = number
+    ..ref.x0 = x0
+    ..ref.y0 = y0
+    ..ref.x1 = x1
+    ..ref.y1 = y1
+    ..ref.inkX0 = inkX0
+    ..ref.inkY0 = inkY0
+    ..ref.inkX1 = inkX1
+    ..ref.inkY1 = inkY1
+    ..ref.baseline = baseline;
 }
 
 final class QvpPassageAyahC extends ffi.Struct {

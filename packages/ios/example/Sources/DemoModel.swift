@@ -64,16 +64,21 @@ final class DemoModel: ObservableObject {
     @Published var flipImage: UIImage?
     @Published var flipOffset: CGFloat = 0
 
-    // ── dress: another mushaf's ornaments. The engine places everything; the panel only says
-    // which ornaments, and the readout is the engine's. -1 is "as printed" (no border). ──
+    // ── dress: another mushaf's ornaments, and labels around the page (docs/EXAMPLE-APP.md,
+    // feature 13). The engine places everything; the panel only says which, and the readout is
+    // the engine's. -1 is "as printed": no border, and the lettering that goes with the border. ──
     @Published var dressAyahMark = -1 { didSet { if dressAyahMark != oldValue { dressColors = []; dressMarkScale = 0; applyDress() } } }
     @Published var dressSurahHeader = -1 { didSet { if dressSurahHeader != oldValue { dressColors = []; applyDress() } } }
     @Published var dressPageFrame = -1 { didSet { if dressPageFrame != oldValue { dressColors = []; applyDress() } } }
-    @Published var dressGap: Double = 5 { didSet { if dressGap != oldValue { applyDress() } } }
-    @Published var dressBandGap: Double = 5 { didSet { if dressBandGap != oldValue { applyDress() } } }
+    @Published var dressLabels: Set<DressLabel> = [] { didSet { if dressLabels != oldValue { applyDress() } } }
+    @Published var dressLettering = -1 { didSet { if dressLettering != oldValue { applyDress() } } }
+    @Published var dressGap = Double(QvpDefaults.BORDER_GAP) { didSet { if dressGap != oldValue { applyDress() } } }
+    @Published var dressBandGap: Double = 0 { didSet { if dressBandGap != oldValue { applyDress() } } }
     /// 0 is the design's own size.
     @Published var dressMarkScale: Double = 0 { didSet { if dressMarkScale != oldValue { applyDress() } } }
-    @Published var dressFrameScale: Double = 1 { didSet { if dressFrameScale != oldValue { applyDress() } } }
+    /// 0 leaves the border's size to the engine.
+    @Published var dressFrameScale: Double = 0 { didSet { if dressFrameScale != oldValue { applyDress() } } }
+    @Published var dressLabelScale: Double = 1 { didSet { if dressLabelScale != oldValue { applyDress() } } }
     @Published var dressLineArt: Set<OrnamentKind> = [] { didSet { if dressLineArt != oldValue { dressColors = []; applyDress() } } }
     @Published var dressColors: [OrnamentColor] = [] { didSet { if dressColors != oldValue { applyDress() } } }
     @Published var dressReadout = ""
@@ -144,7 +149,8 @@ final class DemoModel: ObservableObject {
     /// `-qvpScroll 900` scrolls that many points down a reflowed page; `-qvpTurns 6` turns
     /// that many pages forward, to check what a page turn keeps. `-qvpLetters 1|2` makes a tap
     /// take a letter or a mark, when the page has a letter layer. `-qvpTajweed 0` starts with the
-    /// tajweed colours off.
+    /// tajweed colours off. `-qvpDress mushaf-douri -qvpLabels surah_name,juz,page_number` opens
+    /// in a border with those labels, `-qvpLineArt 1` as line art.
     private func applyLaunchArguments() {
         let d = UserDefaults.standard
         if let t = d.string(forKey: "qvpTheme"), Self.themes[t] != nil { theme = t }
@@ -170,6 +176,7 @@ final class DemoModel: ObservableObject {
         }
         if d.bool(forKey: "qvpControls") { controlsShown = true }
         if let s = d.string(forKey: "qvpDress") { dressStyle = s }
+        if let l = d.string(forKey: "qvpLabels") { dressLabels = Set(l.split(separator: ",").compactMap { n in DressLabel.allCases.first { $0.name == n } }) }
         if let t = d.string(forKey: "qvpLetters").flatMap(Int.init), lettersOn { letterTarget = min(max(t, 0), 2) }
         if d.bool(forKey: "qvpLineArt") { dressLineArt = Set(OrnamentKind.allCases) }
     }
@@ -203,54 +210,64 @@ final class DemoModel: ObservableObject {
     }
     func loadPage(_ n: Int) {
         let target = Swift.min(Swift.max(n, Self.pages.lowerBound), Self.pages.upperBound)
-        let name = String(format: "%03d", target)
-        guard let u = Bundle.main.url(forResource: name, withExtension: "qvp", subdirectory: "pages"), let bytes = try? Data(contentsOf: u) else { showToast("no page \(name) in the app bundle — run Demo/sync-pages.sh"); return }
-        let t0 = CACurrentMediaTime()
-        guard let p = try? QvpPage(bytes: bytes) else { showToast("qvp_page_load failed for \(name)"); return }
-        _ = p.buildPaths()
-        loadMs = (CACurrentMediaTime() - t0) * 1000; pageBytes = bytes.count
-        if let wu = Bundle.main.url(forResource: "\(name).words", withExtension: "json", subdirectory: "pages"), let wd = try? Data(contentsOf: wu) { _ = p.attachWords(wd) }
-        // the letter layer is optional: with none, or one the engine refuses, the letter controls are disabled
-        var hasLetters = false
-        if let lu = Bundle.main.url(forResource: name, withExtension: "qvl", subdirectory: "pages"), let ld = try? Data(contentsOf: lu) { hasLetters = p.attachLetters(ld) }
+        guard let next = ready.removeValue(forKey: target) ?? open(target) else { showToast("no page \(target) in the app bundle — run Demo/sync-pages.sh"); return }
+        let p = next.page
+        loadMs = next.loadMs; pageBytes = next.byteCount
         stopPlay(); playing = false; page?.close(); page = p; pageNo = target
         pageField = "\(target)"
         selWordIdx = -1; selAyah = nil; hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0
         tajweed = 0; hideMarksH = 0; ayahMarksH = 0; markColours = false; hideMarks = false; goldAyahMarks = false; revealOn = false
-        letterRules = []; lettersOn = hasLetters; letterInfo = hasLetters ? "" : Self.noLetterLayer
-        if !hasLetters { letterTarget = 0 }
-        p.setDefaultColor(themeSpec.ink)
-        // the rules belong to the page that closed: colour the new one
-        tajweedHandles = []
-        applyTajweed(p)
+        letterRules = []; lettersOn = next.hasLetters; letterInfo = next.hasLetters ? "" : Self.noLetterLayer
+        if !next.hasLetters { letterTarget = 0 }
+        tajweedHandles = next.tajweedHandles
         view.page = p
-        applyDress()
+        showDress()
         announce(); showMeta(); showTitle(); runSearch(); hud()
-        prepareNeighbours(around: target)
+        prepareNeighbours()
+    }
+    /// A page of the bundle with everything the reader has chosen for every page.
+    private struct ReadyPage { let page: QvpPage, loadMs: Double, byteCount: Int, hasLetters: Bool, tajweedHandles: [Int] }
+    private func open(_ n: Int) -> ReadyPage? {
+        let name = String(format: "%03d", n)
+        let file = { (name: String, type: String) in Bundle.main.url(forResource: name, withExtension: type, subdirectory: "pages").flatMap { try? Data(contentsOf: $0) } }
+        guard let bytes = file(name, "qvp") else { return nil }
+        let t0 = CACurrentMediaTime()
+        guard let p = try? QvpPage(bytes: bytes) else { return nil }
+        _ = p.buildPaths()
+        let ms = (CACurrentMediaTime() - t0) * 1000
+        if let words = file("\(name).words", "json") { _ = p.attachWords(words) }
+        // the letter layer is optional: with none, or one the engine refuses, the letter controls are disabled
+        let hasLetters = file(name, "qvl").map { p.attachLetters($0) } ?? false
+        p.setDefaultColor(themeSpec.ink)
+        let handles = addTajweed(p, transitionMs: 0)
+        dress(p)
+        return ReadyPage(page: p, loadMs: ms, byteCount: bytes.count, hasLetters: hasLetters, tajweedHandles: handles)
     }
 
-    /// Draw the pages on either side at the size the reader is reading, once this turn has
-    /// settled, so the next turn shows ink that is already drawn. Kept off the turn itself: it
-    /// is work, and the point is that the reader never waits for it.
-    private var prepared: [Int: QvpPage] = [:]
-    private func prepareNeighbours(around n: Int) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            guard let self, self.pageNo == n else { return }
-            for m in [n + 1, n - 1] where Self.pages.contains(m) {
-                let name = String(format: "%03d", m)
-                let p: QvpPage
-                if let kept = self.prepared[m] { p = kept } else {
-                    guard let u = Bundle.main.url(forResource: name, withExtension: "qvp", subdirectory: "pages"),
-                          let bytes = try? Data(contentsOf: u), let loaded = try? QvpPage(bytes: bytes) else { continue }
-                    loaded.setDefaultColor(self.themeSpec.ink)
-                    self.prepared[m] = loaded
-                    p = loaded
-                }
-                self.view.prepare(p)
+    /// The pages on either side, opened and drawn at the size the reader is reading once a turn
+    /// has settled, so the next turn shows a page that is already drawn. Kept off the turn
+    /// itself: it is work, and the point is that the reader never waits for it.
+    private var ready: [Int: ReadyPage] = [:]
+    private var preparing: DispatchWorkItem?
+    private func prepareNeighbours() {
+        preparing?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let beside = [self.pageNo + 1, self.pageNo - 1].filter(Self.pages.contains)
+            for (k, v) in self.ready where !beside.contains(k) { v.page.close(); self.ready[k] = nil }
+            for m in beside {
+                if self.ready[m] == nil { self.ready[m] = self.open(m) }
+                if let p = self.ready[m]?.page { self.view.prepare(p) }
             }
-            // only the two beside the reader are worth keeping open
-            for (k, v) in self.prepared where k < n - 1 || k > n + 1 { v.close(); self.prepared[k] = nil }
         }
+        preparing = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+    /// The reader changed what every page looks like: open the pages on either side again.
+    private func dropNeighbours() {
+        for v in ready.values { v.page.close() }
+        ready = [:]
+        prepareNeighbours()
     }
     private func showTitle() {
         guard let p = page else { return }
@@ -335,6 +352,8 @@ final class DemoModel: ObservableObject {
     private func applyTheme() {
         view.paperColor = UIColor(rgba: themeSpec.paper)
         page?.setDefaultColor(themeSpec.ink); view.setNeedsDisplay()
+        // a dress has colours for a dark page and for a light one
+        if page?.dressInfo() != nil { applyDress() } else { dropNeighbours() }
     }
     func clearAll() {
         guard let p = page else { return }
@@ -398,23 +417,21 @@ final class DemoModel: ObservableObject {
     private func tajweedLabel(_ t: QvpTajweed, _ c: Int) -> String {
         c < t.classes.count ? Self.bilingual(t.classes[c].label) : "class \(c)"
     }
-    /// Take the page's tajweed rules off and add the ones the switches ask for: one handle for
-    /// every class when the whole legend is on, else one handle per class of each entry on.
-    private func applyTajweed(_ on: QvpPage? = nil) {
-        guard let p = on ?? page, p.isOpen else { return }
+    /// Take the page's tajweed rules off and add the ones the switches ask for.
+    private func applyTajweed() {
+        guard let p = page, p.isOpen else { return }
         for h in tajweedHandles { p.removeStyle(h) }
-        tajweedHandles = []
-        if tajweedOn, let t = tajweedScheme {
-            if tajweedLegendOn.allSatisfy({ $0 }) {
-                tajweedHandles = [p.styleTajweed(t, transitionMs: 200)]
-            } else {
-                for (e, entryOn) in zip(t.legend, tajweedLegendOn) where entryOn {
-                    tajweedHandles += e.classes.map { p.styleTajweed(t, classIndex: $0, transitionMs: 200) }
-                }
-            }
-            tajweedHandles.removeAll { $0 == 0 }
-        }
-        if on == nil { view.setNeedsDisplay() }
+        tajweedHandles = addTajweed(p, transitionMs: 200)
+        view.setNeedsDisplay()
+        dropNeighbours()
+    }
+    /// The tajweed rules the switches ask for: one handle for every class when the whole legend
+    /// is on, else one handle per class of each entry on.
+    private func addTajweed(_ p: QvpPage, transitionMs ms: Int) -> [Int] {
+        guard tajweedOn, let t = tajweedScheme else { return [] }
+        let handles = tajweedLegendOn.allSatisfy { $0 } ? [p.styleTajweed(t, transitionMs: ms)]
+            : zip(t.legend, tajweedLegendOn).filter(\.1).flatMap { $0.0.classes.map { p.styleTajweed(t, classIndex: $0, transitionMs: ms) } }
+        return handles.filter { $0 != 0 }
     }
     /// A long press on the page: the tajweed class of the letter under the finger.
     func showTajweedClass(at pt: CGPoint) {
@@ -426,16 +443,17 @@ final class DemoModel: ObservableObject {
     }
 
     // ── dress ──
-    /// The mushafs that have all three kinds: the presets.
-    var dressPresets: [OrnamentStyle] { ornaments?.styles().filter { $0.ayahMark != nil && $0.surahHeader != nil && $0.pageFrame != nil } ?? [] }
+    /// The mushafs that have a page border: the presets.
+    var dressPresets: [OrnamentStyle] { ornaments?.styles().filter { $0.pageFrame != nil } ?? [] }
     /// The ornament chosen for each kind, in the order medallion, band, border.
     var dressChosen: [Ornament] { [dressAyahMark, dressSurahHeader, dressPageFrame].compactMap { i in i >= 0 ? ornaments?.list[i] : nil } }
     /// The style the three kinds agree on, "" when undressed, or "mixed". Setting a style
-    /// takes its medallion, band and border together.
+    /// takes its medallion, band and border together, the ones it has.
     var dressStyle: String {
         get {
-            let styles = [dressAyahMark, dressSurahHeader, dressPageFrame].map { i in i >= 0 ? ornaments?.list[i].style ?? "" : "" }
-            return Set(styles).count == 1 ? styles[0] : "mixed"
+            let chosen = [dressAyahMark, dressSurahHeader, dressPageFrame]
+            if chosen.allSatisfy({ $0 < 0 }) { return "" }
+            return dressPresets.first { [$0.ayahMark, $0.surahHeader, $0.pageFrame].map { $0?.index ?? -1 } == chosen }?.style ?? "mixed"
         }
         set {
             guard newValue != "mixed", let set = ornaments else { return }
@@ -455,18 +473,18 @@ final class DemoModel: ObservableObject {
         let o = dressAyahMark >= 0 ? ornaments?.list[dressAyahMark] : nil
         return o?.lineage == .scan ? Double(QvpDefaults.AYAH_MARK_SCALE_SCAN) : 1
     }
-    /// The parts of a chosen ornament that get a colour well: one ink for line art, else
-    /// every part that is not a window.
+    /// The parts of a chosen ornament that get a colour well: one ink for line art, which is
+    /// the page's until the reader picks another, else every part that is not a window.
     func dressParts(_ o: Ornament) -> [OrnamentPart] {
         dressLineArt.contains(o.kind) ? o.parts.filter { $0.name == "line" } : o.parts.filter { $0.color & 0xff != 0 }
     }
     func dressColor(_ o: Ornament, _ part: OrnamentPart) -> UInt32 {
-        dressColors.first { $0.ornament == o.index && $0.part == part.index }?.color ?? part.color
+        dressColors.first { $0.ornament == o.index && $0.part == part.index }?.color ?? (dressLineArt.contains(o.kind) ? themeSpec.ink : part.color)
     }
     func setDressColor(_ o: Ornament, _ part: OrnamentPart, _ rgba: UInt32) {
         dressColors = dressColors.filter { !($0.ornament == o.index && $0.part == part.index) } + [OrnamentColor(o, part: part.index, color: rgba)]
     }
-    func undress() { batchDress { dressAyahMark = -1; dressSurahHeader = -1; dressPageFrame = -1; dressColors = [] } }
+    func undress() { batchDress { dressAyahMark = -1; dressSurahHeader = -1; dressPageFrame = -1; dressLabels = []; dressColors = [] } }
     /// Set several dress knobs and dress the page once, not once per knob.
     private func batchDress(_ body: () -> Void) {
         dressBatching = true
@@ -476,25 +494,30 @@ final class DemoModel: ObservableObject {
     }
     private func applyDress() {
         guard !dressBatching, let p = page else { return }
-        let none = dressAyahMark < 0 && dressSurahHeader < 0 && dressPageFrame < 0
-        if ornaments == nil || none {
-            p.undress()
-            dressReadout = ornaments == nil ? "No ornament set: put ornaments.qvo beside the pages (sync-pages.sh copies it)." : "As printed."
-        } else if let set = ornaments {
-            let pick = { (i: Int) -> OrnamentChoice in i >= 0 ? .index(i) : .absent }
-            let spec = DressSpec(ayahMark: pick(dressAyahMark), surahHeader: pick(dressSurahHeader), pageFrame: pick(dressPageFrame),
-                                 gap: Float(dressGap), bandGap: Float(dressBandGap), ayahMarkScale: Float(dressMarkScale), pageFrameScale: Float(dressFrameScale),
-                                 lineArt: dressLineArt, colors: dressColors)
-            if let info = p.dress(set, spec) {
-                let border = info.pageFrame == nil ? "no border" : info.frameStretched ? "the whole frame is stretched (no slices)" : "\(info.frameRepeats) border repeats tiled to this page"
-                dressReadout = "\(info.ayahMarks) medallions · \(info.surahHeaders) band(s) · \(border)"
-                    + dressChosen.map { "\n\($0.style) \($0.kind.name): \($0.licence.id.isEmpty ? "licence unstated" : $0.licence.id), \($0.licence.status), redistributable: \($0.licence.redistributable)" }.joined()
-            } else {
-                dressReadout = "The engine refused that dress."
-            }
-        }
-        // a dressed page is fitted with its border
+        dress(p)
+        // the engine laid the page out again, with its border and its labels inside the padding
         view.resetView(); view.setNeedsDisplay()
+        showDress()
+        dropNeighbours()
+    }
+    /// Put what the panel asks for on a page, or take it off.
+    private func dress(_ p: QvpPage) {
+        guard let set = ornaments, !dressChosen.isEmpty || !dressLabels.isEmpty else { p.undress(); return }
+        let pick = { (i: Int) -> OrnamentChoice in i >= 0 ? .index(i) : .absent }
+        p.dress(set, DressSpec(ayahMark: pick(dressAyahMark), surahHeader: pick(dressSurahHeader), pageFrame: pick(dressPageFrame),
+                               lettering: dressLettering >= 0 ? .index(dressLettering) : nil, labels: dressLabels,
+                               gap: Float(dressGap), bandGap: Float(dressBandGap), ayahMarkScale: Float(dressMarkScale),
+                               pageFrameScale: Float(dressFrameScale), labelScale: Float(dressLabelScale),
+                               lineArt: dressLineArt, dark: theme == "dark", colors: dressColors))
+    }
+    private func showDress() {
+        guard let set = ornaments else { dressReadout = "No ornament set: put ornaments.qvo beside the pages (sync-pages.sh copies it)."; return }
+        guard !dressChosen.isEmpty || !dressLabels.isEmpty else { dressReadout = "As printed."; return }
+        guard let info = page?.dressInfo() else { dressReadout = "The engine refused that dress."; return }
+        let border = info.pageFrame == nil ? "no border" : "\(info.frameRepeats) border repeats"
+        let used = dressChosen + (info.lettering.map { [set.list[$0]] } ?? [])
+        dressReadout = "\(info.ayahMarks) medallions · \(info.surahHeaders) bands · \(border) · \(info.labels) labels"
+            + used.map { "\n\($0.style) \($0.kind.name): \($0.licence.id.isEmpty ? "licence unstated" : $0.licence.id), \($0.licence.status), redistributable: \($0.licence.redistributable)" }.joined()
     }
 
     // ── memorisation ──

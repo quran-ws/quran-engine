@@ -6,10 +6,11 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
-import 'dart:ui' show Path, PathFillType, Rect;
+import 'dart:ui' show Rect;
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../ornament_paint.dart';
 import '../types.dart';
 import 'qvp_backend.dart';
 import 'spec_zoom.dart';
@@ -20,6 +21,21 @@ Future<QvpWebBackend>? _initWebFuture;
 const _formNames = ['rasm_uthmani', 'rasm_imlai', 'qpc', 'rasm', 'search'];
 const _maskModeNames = ['hide', 'block', 'blur'];
 const _divKindNames = {0: 'juz', 1: 'hizb', 2: 'nisf', 3: 'rubu_al_hizb'};
+// the order of each is its enum's
+const _ornamentKindNames = [
+  'ayah_mark',
+  'surah_header',
+  'page_frame',
+  'lettering',
+];
+const _lineageNames = ['scan', 'font', 'vector'];
+const _dressLabelNames = [
+  'surah_name',
+  'surah_number',
+  'juz',
+  'page_number',
+  'margin_mark',
+];
 
 /// Creates or returns the Web backend over dart:js_interop and WebAssembly.
 QvpBackend createDefaultBackend({String? path, dynamic library}) {
@@ -469,18 +485,12 @@ class QvpWebBackend implements QvpBackend {
     );
   }
 
-  static QvpOrnamentKind _kindFromName(String name) => switch (name) {
-    'ayah_mark' => QvpOrnamentKind.ayahMark,
-    'surah_header' => QvpOrnamentKind.surahHeader,
-    'page_frame' => QvpOrnamentKind.pageFrame,
-    _ => throw ArgumentError.value(name, 'name', 'Unknown ornament kind'),
-  };
-
-  static QvpLineage _lineageFromName(String name) => switch (name) {
-    'scan' => QvpLineage.scan,
-    'font' => QvpLineage.font,
-    _ => throw ArgumentError.value(name, 'name', 'Unknown lineage'),
-  };
+  /// The value of [values] whose name, at the same index of [names], is [name].
+  static E _named<E>(List<String> names, List<E> values, String name) {
+    final i = names.indexOf(name);
+    if (i < 0) throw ArgumentError.value(name, 'name', 'Unknown $E');
+    return values[i];
+  }
 
   // ── Engine Info ──
 
@@ -1916,20 +1926,20 @@ class QvpWebBackend implements QvpBackend {
 
   /// A dress spec as qvp.js takes it.
   JSObject _dressSpecToJs(QvpDressSpec spec) {
-    final lineArtJs = [
-      for (final k in spec.lineArt)
-        (switch (k) {
-          QvpOrnamentKind.ayahMark => 'ayah_mark',
-          QvpOrnamentKind.surahHeader => 'surah_header',
-          QvpOrnamentKind.pageFrame => 'page_frame',
-        }).toJS,
-    ].toJS;
     final opt = JSObject()
+      ..['labels'] = [
+        for (final l in spec.labels) _dressLabelNames[l.index].toJS,
+      ].toJS
       ..['gap'] = spec.gap.toJS
       ..['bandGap'] = spec.bandGap.toJS
       ..['ayahMarkScale'] = spec.ayahMarkScale.toJS
       ..['pageFrameScale'] = spec.pageFrameScale.toJS
-      ..['lineArt'] = lineArtJs;
+      ..['labelScale'] = spec.labelScale.toJS
+      ..['dark'] = spec.dark.toJS
+      ..['lineArt'] = [
+        for (final k in spec.lineArt)
+          if (k != QvpOrnamentKind.lettering) _ornamentKindNames[k.index].toJS,
+      ].toJS;
     if (spec.style != null) opt['style'] = spec.style!.toJS;
     final ayahVal = _ornamentSpecToJs(spec.ayahMark);
     if (ayahVal != null) opt['ayahMark'] = ayahVal;
@@ -1937,6 +1947,8 @@ class QvpWebBackend implements QvpBackend {
     if (headerVal != null) opt['surahHeader'] = headerVal;
     final frameVal = _ornamentSpecToJs(spec.pageFrame);
     if (frameVal != null) opt['pageFrame'] = frameVal;
+    final letteringVal = _ornamentSpecToJs(spec.lettering);
+    if (letteringVal != null) opt['lettering'] = letteringVal;
     if (spec.colors.isNotEmpty) {
       opt['colors'] = [
         for (final (o, part, col) in spec.colors)
@@ -1950,156 +1962,128 @@ class QvpWebBackend implements QvpBackend {
   void undress(PageHandle page) => _page(page).callMethod('undress'.toJS);
 
   @override
-  QvpView dressClamp(
-    PageHandle page,
-    QvpView view,
-    double viewportW,
-    double viewportH,
-  ) => _jsToView(
-    _page(page).callMethod<JSObject>(
-      'dressClamp'.toJS,
-      _viewToJs(view),
-      viewportW.toJS,
-      viewportH.toJS,
-    ),
-  );
-
-  @override
-  QvpDressView dressView(PageHandle page, double scale, double viewportW) {
-    final res = _page(page)
-        .callMethod<JSObject>('dressView'.toJS, scale.toJS, viewportW.toJS);
-    return QvpDressView(
-      view: _jsToView(res['view'] as JSObject),
-      width: (res['width'] as JSNumber).toDartDouble,
-      height: (res['height'] as JSNumber).toDartDouble,
-    );
-  }
-
-  @override
   QvpDressInfo? dressInfo(PageHandle page) {
     final info = _page(page).callMethod<JSObject?>('dressInfo'.toJS);
     if (info == null) return null;
     final vb = info['viewBox'] as JSArray;
-    final of = info['overflow'] as JSArray;
+    int? id(String k) => (info[k] as JSNumber?)?.toDartInt;
+    int count(String k) => (info[k] as JSNumber).toDartInt;
     return QvpDressInfo(
-      ayahMark: (info['ayahMark'] as JSNumber?)?.toDartInt,
-      surahHeader: (info['surahHeader'] as JSNumber?)?.toDartInt,
-      pageFrame: (info['pageFrame'] as JSNumber?)?.toDartInt,
-      ayahMarks: (info['ayahMarks'] as JSNumber).toDartInt,
-      surahHeaders: (info['surahHeaders'] as JSNumber).toDartInt,
-      frameRepeats: (info['frameRepeats'] as JSNumber).toDartInt,
-      frameStretched: (info['frameStretched'] as JSBoolean).toDart,
-      draws: (info['draws'] as JSNumber).toDartInt,
-      revision: (info['revision'] as JSNumber).toDartInt,
-      viewBox: [
-        (vb[0] as JSNumber).toDartDouble,
-        (vb[1] as JSNumber).toDartDouble,
-        (vb[2] as JSNumber).toDartDouble,
-        (vb[3] as JSNumber).toDartDouble,
-      ],
-      overflow: [
-        (of[0] as JSNumber).toDartDouble,
-        (of[1] as JSNumber).toDartDouble,
-        (of[2] as JSNumber).toDartDouble,
-        (of[3] as JSNumber).toDartDouble,
-      ],
+      ayahMark: id('ayahMark'),
+      surahHeader: id('surahHeader'),
+      pageFrame: id('pageFrame'),
+      lettering: id('lettering'),
+      ayahMarks: count('ayahMarks'),
+      surahHeaders: count('surahHeaders'),
+      frameRepeats: count('frameRepeats'),
+      labels: count('labels'),
+      draws: count('draws'),
+      revision: count('revision'),
+      viewBox: [for (var i = 0; i < 4; i++) (vb[i] as JSNumber).toDartDouble],
     );
   }
 
   @override
-  List<QvpDressDraw> dressGeometry(PageHandle page) =>
-      _dressDraws(_page(page), 'qvp_dress_geometry');
+  List<QvpDressDraw> dressDrawList(PageHandle page, OrnamentPaths paths) =>
+      _dressDraws(
+        _page(page),
+        'qvp_dress_draw_list',
+        'qvp_dress_outline',
+        paths,
+      );
 
-  /// The draws of an ornament display list that [call] writes for [owner], a
-  /// page or a passage of qvp.js, read from the engine's memory before it moves.
-  List<QvpDressDraw> _dressDraws(JSObject owner, String call) {
+  /// The draws of the ornament display list that [list] writes for [owner], a page or a
+  /// passage of qvp.js, with the outlines that [outline] writes. The records are copied before
+  /// the first outline is asked for, which moves the engine's memory.
+  List<QvpDressDraw> _dressDraws(
+    JSObject owner,
+    String list,
+    String outline,
+    OrnamentPaths paths,
+  ) {
     final engine = owner['e'] as JSObject;
     final ex = engine['ex'] as JSObject;
-    final scratch = (engine['scratch'] as JSNumber).toDartInt;
-    final h = (owner['h'] as JSNumber).toDartInt;
-    ex.callMethod(call.toJS, h.toJS, scratch.toJS);
+    final out = engine['scratch'] as JSNumber, h = owner['h'];
+    JSArrayBuffer memory() =>
+        (engine['mem'] as JSObject)['buffer'] as JSArrayBuffer;
+    // the four words of a QvpDressDraws or a QvpOutline: two arrays, each with its length
+    Uint32List words() => JSUint32Array(memory(), out.toDartInt, 4).toDart;
 
-    final dv = engine.callMethod<JSObject>('dv'.toJS);
-    final n = (dv.callMethod<JSNumber>(
-      'getUint32'.toJS,
-      (scratch + 20).toJS,
-      true.toJS,
-    )).toDartInt;
-    if (n == 0) return const [];
+    ex.callMethod(list.toJS, h, out);
+    final [draws, nDraws, stops, nStops] = words();
+    if (nDraws == 0) return const [];
+    return ornamentDraws(
+      Uint32List.fromList(JSUint32Array(memory(), draws, nDraws * 14).toDart),
+      Uint32List.fromList(JSUint32Array(memory(), stops, nStops * 2).toDart),
+      paths,
+      (number) {
+        final ok = ex.callMethod<JSNumber>(outline.toJS, h, number.toJS, out);
+        if (ok.toDartInt == 0) {
+          throw StateError('$outline refused outline $number');
+        }
+        final [ops, nOps, pts, nPts] = words();
+        return (
+          JSUint8Array(memory(), ops, nOps).toDart,
+          JSFloat32Array(memory(), pts, nPts).toDart,
+        );
+      },
+    );
+  }
 
-    final opsPtr = (dv.callMethod<JSNumber>(
-      'getUint32'.toJS,
-      scratch.toJS,
-      true.toJS,
-    )).toDartInt;
-    final opsLen = (dv.callMethod<JSNumber>(
-      'getUint32'.toJS,
-      (scratch + 4).toJS,
-      true.toJS,
-    )).toDartInt;
-    final ptsPtr = (dv.callMethod<JSNumber>(
-      'getUint32'.toJS,
-      (scratch + 8).toJS,
-      true.toJS,
-    )).toDartInt;
-    final ptsLen = (dv.callMethod<JSNumber>(
-      'getUint32'.toJS,
-      (scratch + 12).toJS,
-      true.toJS,
-    )).toDartInt;
-    final tabPtr = (dv.callMethod<JSNumber>(
-      'getUint32'.toJS,
-      (scratch + 16).toJS,
-      true.toJS,
-    )).toDartInt;
-
-    final mem = engine['mem'] as JSObject;
-    final buffer = mem['buffer'] as JSArrayBuffer;
-    final u8Class = globalContext['Uint8Array'] as JSFunction;
-    final f32Class = globalContext['Float32Array'] as JSFunction;
-    final u32Class = globalContext['Uint32Array'] as JSFunction;
-
-    final opsArr = (u8Class.callAsConstructor<JSUint8Array>(
-      buffer,
-      opsPtr.toJS,
-      opsLen.toJS,
-    )).toDart;
-    final ptsArr = (f32Class.callAsConstructor<JSFloat32Array>(
-      buffer,
-      ptsPtr.toJS,
-      ptsLen.toJS,
-    )).toDart;
-    final tabArr = (u32Class.callAsConstructor<JSUint32Array>(
-      buffer,
-      tabPtr.toJS,
-      (n * 9).toJS,
-    )).toDart;
-    final tf = tabArr.buffer.asFloat32List(tabArr.offsetInBytes, n * 9);
-
-    return List<QvpDressDraw>.generate(n, (i) {
-      final off = i * 9;
-      final flags = tabArr[off + 5];
-      final placement = tabArr[off + 8];
-      final evenOdd = flags & 0x100 != 0;
-      final path = Path()
-        ..fillType = evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
-      decodeQvpPath(
-        path,
-        opsArr,
-        tabArr[off],
-        tabArr[off + 1],
-        ptsArr,
-        tabArr[off + 2],
+  @override
+  List<QvpPageLabel> dressLabels(PageHandle page) {
+    final list = _page(page).callMethod<JSArray>('dressLabels'.toJS);
+    return List<QvpPageLabel>.generate(list.length, (i) {
+      final l = list[i] as JSObject;
+      double at(JSObject? o, String k) =>
+          o == null ? 0 : (o[k] as JSNumber).toDartDouble;
+      final label = _named(
+        const [
+          'surah_name',
+          'surah_number',
+          'juz',
+          'hizb',
+          'page_number',
+          'margin_mark',
+        ],
+        QvpPageLabelKind.values,
+        (l['label'] as JSString).toDart,
       );
-      return QvpDressDraw(
-        path: path,
-        color: tabArr[off + 4],
-        kind: QvpOrnamentKind.values[(flags & 0xff).clamp(0, 2)],
-        evenOdd: evenOdd,
-        stroke: flags & 0x200 != 0,
-        strokeWidth: tf[off + 6],
-        part: tabArr[off + 7],
-        placement: placement == qvpNone ? null : placement,
+      final mark = label != QvpPageLabelKind.marginMark
+          ? null
+          : _named(
+              const [
+                'rubu_al_hizb',
+                'nisf_al_hizb',
+                'thalathat_arba_al_hizb',
+                'hizb',
+                'juz',
+                'sajdah',
+                'saktah',
+              ],
+              QvpMarginMark.values,
+              (l['number'] as JSString).toDart,
+            );
+      final ink = l['ink'] as JSObject?;
+      return QvpPageLabel(
+        label: label,
+        number: mark?.index ?? (l['number'] as JSNumber).toDartInt,
+        marginMark: mark,
+        x0: at(l, 'x0'),
+        y0: at(l, 'y0'),
+        x1: at(l, 'x1'),
+        y1: at(l, 'y1'),
+        side: _named(
+          const ['left', 'center', 'right'],
+          QvpLabelSide.values,
+          (l['side'] as JSString).toDart,
+        ),
+        isDrawn: (l['isDrawn'] as JSBoolean).toDart,
+        inkX0: at(ink, 'x0'),
+        inkY0: at(ink, 'y0'),
+        inkX1: at(ink, 'x1'),
+        inkY1: at(ink, 'y1'),
+        baseline: at(l, 'baseline'),
       );
     }, growable: false);
   }
@@ -2348,7 +2332,11 @@ class QvpWebBackend implements QvpBackend {
   }
 
   @override
-  QvpPassageLayout? passageLayout(PassageHandle handle, QvpPassageSpec spec) {
+  QvpPassageLayout? passageLayout(
+    PassageHandle handle,
+    QvpPassageSpec spec,
+    OrnamentPaths? paths,
+  ) {
     final res = _passage(handle)
         .callMethod<JSObject?>('layout'.toJS, _passageSpecToJs(spec));
     if (res == null) return null;
@@ -2441,7 +2429,14 @@ class QvpWebBackend implements QvpBackend {
       placements: placements,
       isTruncated: isTruncated,
       ellipsis: ellipsis,
-      ornaments: _dressDraws(_passage(handle), 'qvp_passage_dress_geometry'),
+      ornaments: paths == null
+          ? const []
+          : _dressDraws(
+              _passage(handle),
+              'qvp_passage_dress_draw_list',
+              'qvp_passage_dress_outline',
+              paths,
+            ),
     );
   }
 
@@ -2465,7 +2460,13 @@ class QvpWebBackend implements QvpBackend {
 
   @override
   (OrnamentsHandle, List<QvpOrnament>) ornamentsLoad(Uint8List bytes) {
-    final jsOrn = js.callMethod<JSObject>('loadOrnaments'.toJS, bytes.toJS);
+    final JSObject jsOrn;
+    try {
+      jsOrn = js.callMethod<JSObject>('loadOrnaments'.toJS, bytes.toJS);
+    } catch (_) {
+      // the native backend's error, so an app catches one type on both
+      throw const FormatException('qvp_ornaments_load failed');
+    }
     final count = (jsOrn['count'] as JSNumber).toDartInt;
     final listJs = jsOrn['list'] as JSArray;
     final list = List<QvpOrnament>.generate(count, (i) {
@@ -2489,11 +2490,19 @@ class QvpWebBackend implements QvpBackend {
       );
       return QvpOrnament(
         index: (o['index'] as JSNumber).toDartInt,
-        kind: _kindFromName((o['kind'] as JSString).toDart),
-        lineage: _lineageFromName((o['lineage'] as JSString).toDart),
+        kind: _named(
+          _ornamentKindNames,
+          QvpOrnamentKind.values,
+          (o['kind'] as JSString).toDart,
+        ),
+        lineage: _named(
+          _lineageNames,
+          QvpLineage.values,
+          (o['lineage'] as JSString).toDart,
+        ),
         style: (o['style'] as JSString).toDart,
         riwayah: (o['riwayah'] as JSString).toDart,
-        hasSlices: (o['hasSlices'] as JSBoolean).toDart,
+        hasPlaques: (o['hasPlaques'] as JSBoolean).toDart,
         licence: licence,
         parts: parts,
       );
@@ -2509,7 +2518,7 @@ class QvpWebBackend implements QvpBackend {
   int ornamentFind(OrnamentsHandle handle, int kind, String style) {
     final res = _ornaments(handle).callMethod<JSObject?>(
       'find'.toJS,
-      const ['ayah_mark', 'surah_header', 'page_frame'][kind.clamp(0, 2)].toJS,
+      _ornamentKindNames[kind.clamp(0, 3)].toJS,
       style.toJS,
     );
     return res == null ? qvpNone : (res['index'] as JSNumber).toDartInt;

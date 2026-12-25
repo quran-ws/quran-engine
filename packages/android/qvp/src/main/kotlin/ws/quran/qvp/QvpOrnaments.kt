@@ -1,22 +1,31 @@
 // The ornaments of other mushafs and fonts (ornaments.qvo), over the dress section of the C ABI in
-// qvp.h. The engine places every ornament; this file marshals the calls. Mirrors QvpOrnaments in
-// web/qvp.js. See docs/API.md, "Dress".
+// qvp.h. The engine places every ornament; this file marshals the calls and paints what they
+// answer. Mirrors QvpOrnaments in web/qvp.js. See docs/API.md, "Dress".
 package ws.quran.qvp
 
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 
 /**
- * A set of ornaments: the medallions, bands and borders of other mushafs and fonts. None of these
- * outlines is part of a page. Each ornament says what it may be published under in its
- * [QvpOrnament.licence]. A page that wears an ornament keeps what it needs, so the set can be
- * closed after a dress. Call [close] when done.
+ * A set of ornaments: the medallions, bands and borders of other mushafs and fonts, and the
+ * letterings of the labels printed around their pages. None of these outlines is part of a page.
+ * Each ornament says what it may be published under in its [QvpOrnament.licence]. A page that wears
+ * an ornament keeps what it needs, so the set can be closed after a dress. Call [close] when done.
  */
 class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     private val nativeHandle = NativeHandle("QvpOrnaments", QvpNative.ornamentsLoad(bytes), QvpNative::ornamentsFree)
     private val h: Long get() = nativeHandle.get()
     /** The engine's handle, for a page to dress from. Throws once the set is closed. */
     internal val handle: Long get() = h
-    init { require(nativeHandle.isOpen) { "qvp_ornaments_load failed (not a QVO1 file?)" } }
+    init { require(nativeHandle.isOpen) { "qvp_ornaments_load failed (not a QVO2 file?)" } }
+    /** The paths built from the set so far, shared by every page that wears it. */
+    internal val paths = OrnamentPaths()
 
     val isClosed: Boolean get() = !nativeHandle.isOpen
     /** How many ornaments the set holds. */
@@ -57,11 +66,13 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     fun styles(): List<QvpOrnamentStyle> {
         val out = LinkedHashMap<String, QvpOrnamentStyle>()
         for (o in list) {
+            if (o.kind == QvpOrnamentKind.LETTERING) continue
             val s = out[o.style] ?: QvpOrnamentStyle(o.style, o.riwayah, o.lineage, null, null, null)
             out[o.style] = when (o.kind) {
                 QvpOrnamentKind.AYAH_MARK -> s.copy(ayahMark = o)
                 QvpOrnamentKind.SURAH_HEADER -> s.copy(surahHeader = o)
                 QvpOrnamentKind.PAGE_FRAME -> s.copy(pageFrame = o)
+                QvpOrnamentKind.LETTERING -> s
             }
         }
         return out.values.toList()
@@ -71,38 +82,115 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     override fun close() = nativeHandle.close()
 }
 
-/**
- * One draw of a dressed page's ornament layer, in page units. Paint it behind the page ink, under
- * the layout placement [placement] (the same index a page draw carries); null is the border, drawn
- * in layout space with no placement. A [stroke] draw is stroked [strokeWidth] wide, page units, with
- * round caps and joins; any other draw is filled, with the even-odd rule when [evenOdd].
- * [color] is 0xRRGGBBAA.
- */
-class QvpOrnamentDraw(val path: Path, val color: Int, val kind: QvpOrnamentKind, val evenOdd: Boolean, val stroke: Boolean,
-                      val strokeWidth: Float, val part: Int, val placement: Int?)
+/** One stop of a gradient: where it is, 0 to 1, and its colour, 0xRRGGBBAA. */
+data class QvpOrnamentStop(val offset: Float, val color: Int)
 
-/** Build the draws of a dress geometry: the ops, the points and 9 ints per draw, as qvp_jni.c returns them. */
-internal fun ornamentDraws(ops: ByteArray, pts: FloatArray, t: IntArray): List<QvpOrnamentDraw> = List(t.size / 9) { i ->
-    val r = i * 9
-    val p = Path()
-    var o = t[r]; val oe = o + t[r + 1]; var k = t[r + 2]
-    while (o < oe) {
-        when (ops[o].toInt()) {
-            0 -> { p.moveTo(pts[k], pts[k + 1]); k += 2 }
-            1 -> { p.lineTo(pts[k], pts[k + 1]); k += 2 }
-            2 -> { p.quadTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); k += 4 }
-            3 -> { p.cubicTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]); k += 6 }
-            4 -> p.close()
-        }
-        o++
+/** The gradient of one draw, in the units of its path: from (0, 0) to (1, 0), or when [radial] from
+ * (0, 0) out to the unit circle. Its end colours run on past both ends. */
+data class QvpOrnamentGradient(val radial: Boolean, val stops: List<QvpOrnamentStop>) {
+    /** The gradient as Android paints it. */
+    internal val shader: Shader by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        // one colour is a gradient to the engine; Android wants two
+        val at = if (stops.size == 1) stops + stops else stops
+        val colors = IntArray(at.size) { QvpColor.argb(at[it].color) }
+        val offsets = FloatArray(at.size) { at[it].offset }
+        if (radial) RadialGradient(0f, 0f, 1f, colors, offsets, Shader.TileMode.CLAMP)
+        else LinearGradient(0f, 0f, 1f, 0f, colors, offsets, Shader.TileMode.CLAMP)
     }
-    val flags = t[r + 5]
-    val evenOdd = flags and DRAW_EVENODD != 0
-    p.fillType = if (evenOdd) Path.FillType.EVEN_ODD else Path.FillType.WINDING
-    QvpOrnamentDraw(p, t[r + 4], QvpOrnamentKind.entries[flags and 0xff], evenOdd, flags and DRAW_STROKE != 0,
-                    Float.fromBits(t[r + 6]), t[r + 7], t[r + 8].let { if (it == -1) null else it })
 }
 
-/** QVP_DRAW_EVENODD and QVP_DRAW_STROKE: a dress draw's flags above its kind. */
+/**
+ * One draw of a dressed page's ornament layer. Paint it behind the page ink, under the layout
+ * placement [placement] (the same index a page draw carries); null is the border and the labels,
+ * which are drawn in layout space with the identity placement. [path] is in units of its own, every
+ * page that wears the set shares it, and [transform] takes it into page units.
+ *
+ * A [stroke] draw is stroked [strokeWidth] wide, in the path's units, with round caps and round
+ * joins, or with joins mitred up to 8 times the width when [mitre]. Any other draw is filled, with
+ * the even-odd rule when [evenOdd], which the path is set to. [color] is 0xRRGGBBAA; with a
+ * [gradient] to paint with it is the gradient's middle colour. [part] is the part of the
+ * ornament's design the draw paints.
+ */
+class QvpOrnamentDraw(val path: Path, val transform: Matrix, val color: Int, val gradient: QvpOrnamentGradient?, val kind: QvpOrnamentKind,
+                      val evenOdd: Boolean, val stroke: Boolean, val strokeWidth: Float, val mitre: Boolean, val part: Int, val placement: Int?) {
+    /** Paint the draw on [canvas], whose matrix takes page units to its pixels. [paint] keeps none
+     * of what this sets. */
+    internal fun paint(canvas: Canvas, paint: Paint) {
+        paint.shader = gradient?.shader
+        paint.color = if (gradient != null) Color.BLACK else QvpColor.argb(color)
+        if (stroke) {
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = strokeWidth; paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = if (mitre) Paint.Join.MITER else Paint.Join.ROUND; paint.strokeMiter = 8f
+        } else paint.style = Paint.Style.FILL
+        canvas.save(); canvas.concat(transform)
+        canvas.drawPath(path, paint)
+        canvas.restore()
+        paint.shader = null
+    }
+}
+
+/**
+ * The paths of an ornament set, by outline number, each built the first time a draw names it. A
+ * number is one outline for as long as the set is loaded, so a page turn builds no path. A border
+ * has other outlines at other counts of repeats: past [LIMIT] every path is dropped and the next
+ * draws build theirs again.
+ */
+internal class OrnamentPaths {
+    private val paths = HashMap<Long, Path>()
+    private var points = 0
+    /** How many paths are kept now. */
+    val size: Int @Synchronized get() = paths.size
+
+    /** The path of one outline under one fill rule. [ops] and [pts] ask the engine for the outline. */
+    @Synchronized fun path(number: Int, evenOdd: Boolean, ops: (Int) -> ByteArray, pts: (Int) -> FloatArray): Path {
+        val key = (number.toLong() and 0xffffffffL) * 2 + if (evenOdd) 1 else 0
+        paths[key]?.let { return it }
+        val xy = pts(number)
+        if (points + xy.size / 2 > LIMIT) { paths.clear(); points = 0 }
+        val path = buildPath(ops(number), 0, xy, 0)
+        path.fillType = if (evenOdd) Path.FillType.EVEN_ODD else Path.FillType.WINDING
+        points += xy.size / 2; paths[key] = path
+        return path
+    }
+
+    companion object {
+        /** How many points the set keeps: 5 borders of the deepest design. */
+        const val LIMIT = 1_000_000
+    }
+}
+
+/** The path of [count] ops from [firstOp] on, whose points start at [firstPt], as QvpGeometry has
+ * them: move, line, quad, cubic and close. */
+internal fun buildPath(ops: ByteArray, firstOp: Int, pts: FloatArray, firstPt: Int, count: Int = ops.size - firstOp): Path {
+    val p = Path(); var k = firstPt
+    for (o in firstOp until firstOp + count) when (ops[o].toInt()) {
+        0 -> { p.moveTo(pts[k], pts[k + 1]); k += 2 }
+        1 -> { p.lineTo(pts[k], pts[k + 1]); k += 2 }
+        2 -> { p.quadTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); k += 4 }
+        3 -> { p.cubicTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]); k += 6 }
+        4 -> p.close()
+    }
+    return p
+}
+
+/** The draws of an ornament display list, from the records of qvp_jni.c: 14 ints a draw and 2 a
+ * stop. [path] answers the path of an outline under a fill rule. */
+internal fun ornamentDraws(draws: IntArray, stops: IntArray, path: (Int, Boolean) -> Path): List<QvpOrnamentDraw> = List(draws.size / 14) { i ->
+    val r = i * 14
+    val f = { k: Int -> Float.fromBits(draws[r + k]) }
+    val flags = draws[r + 2]; val first = draws[r + 6]; val n = draws[r + 7]
+    val evenOdd = flags and DRAW_EVENODD != 0
+    // the engine's [a b c d tx ty], as the rows of an Android matrix
+    val transform = Matrix().apply { setValues(floatArrayOf(f(8), f(10), f(12), f(9), f(11), f(13), 0f, 0f, 1f)) }
+    val gradient = if (n == 0) null else QvpOrnamentGradient(flags and DRAW_RADIAL != 0, List(n) { k ->
+        QvpOrnamentStop(Float.fromBits(stops[(first + k) * 2]), stops[(first + k) * 2 + 1])
+    })
+    QvpOrnamentDraw(path(draws[r], evenOdd), transform, draws[r + 1], gradient, QvpOrnamentKind.entries[flags and 0xff], evenOdd,
+                    flags and DRAW_STROKE != 0, f(3), flags and DRAW_MITRE != 0, draws[r + 4], draws[r + 5].let { if (it == -1) null else it })
+}
+
+/** QVP_DRAW_*: a dress draw's flags above its kind. */
 private const val DRAW_EVENODD = 1 shl 8
 private const val DRAW_STROKE = 2 shl 8
+private const val DRAW_MITRE = 4 shl 8
+private const val DRAW_RADIAL = 16 shl 8

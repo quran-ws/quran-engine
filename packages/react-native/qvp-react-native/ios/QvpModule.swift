@@ -465,7 +465,8 @@ final class QvpModule: NSObject {
     // An ornament set is held here by id, like an atlas. The C calls behind each method:
     // qvp_ornaments_load, qvp_ornaments_free, qvp_ornament_count, qvp_ornament_info and
     // qvp_ornament_part (one ornament and its parts), qvp_ornament_find, then on the page
-    // qvp_dress, qvp_undress and qvp_dress_info. qvp_dress_geometry is the view's: it paints the layer.
+    // qvp_dress, qvp_undress, qvp_dress_info and qvp_dress_labels. The page view paints the
+    // ornament layer, so no draw list and no outline reaches JavaScript.
     @objc func loadOrnaments(_ uri: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         ui(resolve, reject) {
             let bytes = try QvpRnBytes.read(uri)
@@ -506,26 +507,19 @@ final class QvpModule: NSObject {
     @objc func undress(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withPage(tag, resolve, reject) { v, p in v.undressNow(p); return nil }
     }
-    /// The engine's clamp of a view over the content plus the dress overflow. Offsets and viewport are in points, like the other view methods.
-    @objc func dressClamp(_ tag: NSNumber, scale: NSNumber, offsetX: NSNumber, offsetY: NSNumber, viewportW: NSNumber, viewportH: NSNumber,
-                          resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        withPage(tag, resolve, reject) { _, p in
-            let c = p.dressClamp(QvpView(scale: scale.floatValue, offsetX: offsetX.floatValue, offsetY: offsetY.floatValue), viewportW: viewportW.floatValue, viewportH: viewportH.floatValue)
-            return ["scale": c.scale, "offsetX": c.offsetX, "offsetY": c.offsetY] as [String: Any?]
-        }
-    }
-    /// The engine's view and dressed box size for a host that scrolls the page. The viewport, offsets and size are in points.
-    @objc func dressView(_ tag: NSNumber, scale: NSNumber, viewportW: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        withPage(tag, resolve, reject) { _, p in
-            let r = p.dressView(scale.floatValue, viewportW: viewportW.floatValue)
-            return ["view": ["scale": r.view.scale, "offsetX": r.view.offsetX, "offsetY": r.view.offsetY] as [String: Any?], "width": r.width, "height": r.height] as [String: Any?]
-        }
-    }
     @objc func dressInfo(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withPage(tag, resolve, reject) { _, p in p.dressInfo().map { QvpRnMarshal.dressInfo($0) } }
     }
     @objc func dressRevision(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withPage(tag, resolve, reject) { _, p in p.dressRevision() }
+    }
+    /// The labels around the text, in view points with the pan and the zoom, as `wordBoundsView`
+    /// gives a word.
+    @objc func dressLabels(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withPage(tag, resolve, reject) { v, p in
+            let s = Float(v.inner.viewScale), ox = Float(v.inner.viewOx), oy = Float(v.inner.viewOy)
+            return p.dressLabels().map { QvpRnMarshal.pageLabel($0, x: { ox + $0 * s }, y: { oy + $0 * s }) }
+        }
     }
 
     // ── tajweed ──

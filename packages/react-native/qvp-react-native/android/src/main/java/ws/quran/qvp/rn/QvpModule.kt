@@ -238,7 +238,8 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
     // An ornament set is held here by id, like an atlas. The C calls behind each method:
     // qvp_ornaments_load, qvp_ornaments_free, qvp_ornament_count, qvp_ornament_info and
     // qvp_ornament_part (one ornament and its parts), qvp_ornament_find, then on the page
-    // qvp_dress, qvp_undress and qvp_dress_info. qvp_dress_geometry is the view's: it paints the layer.
+    // qvp_dress, qvp_undress, qvp_dress_info and qvp_dress_labels. The page view paints the
+    // ornament layer, so no draw list and no outline reaches JavaScript.
     private fun withOrnaments(id: Int, promise: Promise, block: (QvpOrnaments) -> Any?) { ui(promise) { block(QvpOrnamentSets.get(id) ?: throw IllegalStateException("no ornament set $id")) } }
     @ReactMethod fun loadOrnaments(uri: String, promise: Promise) = ui(promise) { QvpOrnamentSets.add(QvpOrnaments(QvpRnBytes.read(ctx, uri))) }
     @ReactMethod fun freeOrnaments(id: Int, promise: Promise) = ui(promise) { QvpOrnamentSets.free(id); null }
@@ -253,19 +254,12 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
         val set = QvpOrnamentSets.get(id) ?: throw IllegalStateException("no ornament set $id")
         v.dressNow(p, set, Marshal.dressSpec(opt(spec)))?.let { Marshal.dressInfo(it) } }
     @ReactMethod fun undress(tag: Int, promise: Promise) = withPage(tag, promise) { v, p -> v.undressNow(p); null }
-    /** The engine's clamp of a view over the content plus the dress overflow. Offsets and viewport are in dp, like the other view methods. */
-    @ReactMethod fun dressClamp(tag: Int, scale: Double, offsetX: Double, offsetY: Double, viewportW: Double, viewportH: Double, promise: Promise) = withPage(tag, promise) { v, p ->
-        val d = v.resources.displayMetrics.density
-        val c = p.dressClamp(QvpView(scale.toFloat(), (offsetX * d).toFloat(), (offsetY * d).toFloat()), (viewportW * d).toFloat(), (viewportH * d).toFloat())
-        mapOf("scale" to c.scale, "offsetX" to c.offsetX / d, "offsetY" to c.offsetY / d) }
-    /** The engine's view and dressed box size for a host that scrolls the page. The viewport, offsets and size are in dp. */
-    @ReactMethod fun dressView(tag: Int, scale: Double, viewportW: Double, promise: Promise) = withPage(tag, promise) { v, p ->
-        val d = v.resources.displayMetrics.density
-        val r = p.dressView(scale.toFloat(), (viewportW * d).toFloat())
-        mapOf("view" to mapOf("scale" to r.view.scale, "offsetX" to r.view.offsetX / d, "offsetY" to r.view.offsetY / d),
-              "width" to r.width / d, "height" to r.height / d) }
     @ReactMethod fun dressInfo(tag: Int, promise: Promise) = withPage(tag, promise) { _, p -> p.dressInfo()?.let { Marshal.dressInfo(it) } }
     @ReactMethod fun dressRevision(tag: Int, promise: Promise) = withPage(tag, promise) { _, p -> p.dressRevision() }
+    /** The labels around the text, in view dp with the pan and the zoom, as [wordBoundsView] gives a word. */
+    @ReactMethod fun dressLabels(tag: Int, promise: Promise) = withPage(tag, promise) { v, p ->
+        val d = v.resources.displayMetrics.density; val i = v.inner
+        p.dressLabels().map { l -> Marshal.pageLabel(l, { (i.viewOx + it * i.viewScale) / d }, { (i.viewOy + it * i.viewScale) / d }) } }
 
     // ── tajweed ──
     // A scheme is held here by id, like an ornament set, on the UI thread. The C calls behind each

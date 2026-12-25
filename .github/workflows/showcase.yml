@@ -94,12 +94,12 @@ jobs:
           cargo run -p qvp-convert --release -- batch pages dist/site-pages
           cargo run -p qvp-convert --release -- letters pages-letters pages dist/site-letters
 
-      # The ornaments of the Madinah mushafs, for the dress scene: the set that the data
-      # release holds, built from the same commit of quran-ws/quran-assets.
+      # The ornaments of the Madinah mushafs, for the dress scene. The commit is the one that
+      # scripts/sync-test-data.sh builds the set of the tests from.
       - uses: actions/checkout@v7
         with:
           repository: quran-ws/quran-assets
-          ref: e7e1528ab4d7fb4f2118a21adea44f326690ad7d
+          ref: e4c7615227af65fc7590807fa01b1394bd8ddd20
           path: quran-assets
       - name: Build the ornament set
         run: cargo run -p qvp-convert --release -- ornaments quran-assets dist/site-pages/ornaments.qvo --redistributable

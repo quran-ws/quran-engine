@@ -4,21 +4,25 @@
 //! Renderer-agnostic — a host canvas implements [`Renderer`] or consumes the C ABI.
 #![forbid(unsafe_code)]
 
+mod border;
 pub mod crop;
 pub mod defaults;
 pub mod dress;
 pub mod highlight;
 pub mod hit;
+pub mod labels;
 pub mod layout;
 pub mod letters;
 mod load;
 pub mod memorize;
 pub mod meta;
+pub mod ornaments;
 pub mod passage;
 pub mod reflow;
 pub mod selection;
 mod sidecar;
 pub mod style;
+mod surround;
 pub mod tajweed;
 pub mod target;
 pub mod text;
@@ -29,21 +33,26 @@ mod zoom_table;
 pub use crop::CropBounds;
 pub use dress::{
     line_art_bit, Dress, DressSpec, OrnamentDraw, LINE_ART_ALL, LINE_ART_AYAH_MARK, LINE_ART_PAGE_FRAME,
-    LINE_ART_SURAH_HEADER, ODF_EVENODD, ODF_STROKE,
+    LINE_ART_SURAH_HEADER, ODF_EVENODD, ODF_LINEAR, ODF_MITRE, ODF_RADIAL, ODF_STROKE,
 };
 pub use highlight::{BandBox, BandHeight, HighlightMode, HighlightStyle, ViewBox};
 pub use hit::{Hit, HitArea, HitOptions, LineBand};
+pub use labels::{
+    LabelSide, PageLabel, PageLabelKind, RunningHead, LABELS_ALL, LABELS_JUZ, LABELS_MARGIN_MARK, LABELS_PAGE_NUMBER,
+    LABELS_SURAH_NAME, LABELS_SURAH_NUMBER,
+};
 pub use layout::{Draw, Grid, Layout, LayoutSpec};
 pub use letters::{LetterHit, LetterInfo, LetterMember, LetterPart, LetterQuery, LetterSelection};
 pub use memorize::{MaskMode, MaskState, Reveal};
 pub use meta::{Division, MarkerInfo, Rosette, SurahHeader, SurahInfo};
+pub use ornaments::{Ornaments, Outline};
 pub use passage::{
     Align, Passage, PassageAyah, PassageDraw, PassageDress, PassageError, PassageLayout, PassageRow, PassageSpec,
     PassageWord,
 };
 pub use qvp_format;
 pub use qvp_format::atlas::Atlas;
-pub use qvp_format::ornaments::{Lineage, Ornament, OrnamentKind, OrnamentSet};
+pub use qvp_format::ornaments::{GradientStop, Lineage, Ornament, OrnamentKind, OrnamentSet};
 pub use qvp_format::tajweed::TajweedDraw;
 pub use reflow::{Breaks, Fill, GapMode, Placement, ReflowSpec, Reflowed};
 pub use selection::Selection;
@@ -112,6 +121,9 @@ pub struct Page {
     geom: Geometry,
     line_centre: Vec<f32>,
     line_spacing: f32,
+    /// The middle of the text column, measured the first time a dress asks. See
+    /// [`Page::column_centre`].
+    column_centre: std::cell::OnceCell<f32>,
     layout: Option<Layout>,
     /// words of each line sorted by bbox.x0 ascending: (x0, word idx)
     line_words: Vec<Vec<(i32, u32)>>,
@@ -193,6 +205,7 @@ impl Page {
             geom,
             line_centre,
             line_spacing,
+            column_centre: std::cell::OnceCell::new(),
             layout: None,
             line_words,
             word_body,

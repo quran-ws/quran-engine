@@ -6,12 +6,13 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' show Path, PathFillType, Rect;
+import 'dart:ui' show Rect;
 
 import 'package:ffi/ffi.dart' as pffi;
 import 'package:flutter/foundation.dart';
 
 import '../bindings.dart';
+import '../ornament_paint.dart';
 import '../types.dart';
 import 'qvp_backend.dart';
 import 'spec_zoom.dart';
@@ -102,7 +103,6 @@ class QvpNativeBackend implements QvpBackend {
     _passageSpec = pffi.calloc<QvpPassageSpecC>();
     _passageLayout = pffi.calloc<QvpPassageLayoutC>();
     _ornament = pffi.calloc<QvpOrnamentC>();
-    _dressColors = pffi.calloc<ffi.Uint32>(16 * 3);
     _letterInfo = pffi.calloc<QvpLetterInfoC>();
     _letterHit = pffi.calloc<QvpLetterHitC>();
     _letterQuery = pffi.calloc<QvpLetterQueryC>();
@@ -180,7 +180,6 @@ class QvpNativeBackend implements QvpBackend {
   late final ffi.Pointer<QvpPassageSpecC> _passageSpec;
   late final ffi.Pointer<QvpPassageLayoutC> _passageLayout;
   late final ffi.Pointer<QvpOrnamentC> _ornament;
-  late final ffi.Pointer<ffi.Uint32> _dressColors;
   late final ffi.Pointer<QvpLetterInfoC> _letterInfo;
   late final ffi.Pointer<QvpLetterHitC> _letterHit;
   late final ffi.Pointer<QvpLetterQueryC> _letterQuery;
@@ -529,7 +528,6 @@ class QvpNativeBackend implements QvpBackend {
       _passageSpec,
       _passageLayout,
       _ornament,
-      _dressColors,
       _letterInfo,
       _letterHit,
       _letterQuery,
@@ -1789,102 +1787,105 @@ class QvpNativeBackend implements QvpBackend {
   // ── Dress ──
 
   @override
-  bool dress(PageHandle page, OrnamentsHandle set, QvpDressSpec spec) {
-    _writeDressSpec(_dressSpec, spec, set);
-    return b.dress(_page(page), _ornaments(set), _dressSpec) != 0;
-  }
+  bool dress(PageHandle page, OrnamentsHandle set, QvpDressSpec spec) =>
+      _withDressSpec(
+        spec,
+        set,
+        (p) => b.dress(_page(page), _ornaments(set), p) != 0,
+      );
 
   @override
   void undress(PageHandle page) => b.undress(_page(page));
-
-  @override
-  QvpView dressClamp(
-    PageHandle page,
-    QvpView view,
-    double viewportW,
-    double viewportH,
-  ) {
-    _writeView(_view, view);
-    b.dressClamp(_page(page), _view, viewportW, viewportH, _viewOut);
-    return _readView(_viewOut.ref);
-  }
-
-  @override
-  QvpDressView dressView(PageHandle page, double scale, double viewportW) {
-    final dims = _scratch.cast<ffi.Float>();
-    b.dressView(_page(page), scale, viewportW, _viewOut, dims);
-    return QvpDressView(
-      view: _readView(_viewOut.ref),
-      width: dims[0],
-      height: dims[1],
-    );
-  }
 
   @override
   QvpDressInfo? dressInfo(PageHandle page) {
     final p = _scratch.cast<QvpDressInfoC>();
     if (b.dressInfo(_page(page), p) == 0) return null;
     final di = p.ref;
+    int? id(int v) => v == qvpNone ? null : v;
     return QvpDressInfo(
-      ayahMark: di.ayahMark == qvpNone ? null : di.ayahMark,
-      surahHeader: di.surahHeader == qvpNone ? null : di.surahHeader,
-      pageFrame: di.pageFrame == qvpNone ? null : di.pageFrame,
+      ayahMark: id(di.ayahMark),
+      surahHeader: id(di.surahHeader),
+      pageFrame: id(di.pageFrame),
+      lettering: id(di.lettering),
       ayahMarks: di.nAyahMarks,
       surahHeaders: di.nSurahHeaders,
       frameRepeats: di.nFrameRepeats,
-      frameStretched: di.frameStretched != 0,
+      labels: di.nLabels,
       draws: di.nDraws,
       revision: di.revision,
       viewBox: List<double>.generate(4, (i) => di.viewBox[i], growable: false),
-      overflow: List<double>.generate(
-        4,
-        (i) => di.overflow[i],
-        growable: false,
-      ),
     );
   }
 
   @override
-  List<QvpDressDraw> dressGeometry(PageHandle page) {
-    final dgPtr = _scratch.cast<QvpDressGeometryC>();
-    b.dressGeometry(_page(page), dgPtr);
-    return _dressDraws(dgPtr.ref);
+  List<QvpDressDraw> dressDrawList(PageHandle page, OrnamentPaths paths) {
+    final p = _page(page);
+    return _dressDraws(
+      paths,
+      (out) => b.dressDrawList(p, out),
+      (number, out) => b.dressOutline(p, number, out),
+    );
   }
 
-  /// The draws of an ornament display list, read before the engine's buffers move.
-  List<QvpDressDraw> _dressDraws(QvpDressGeometryC dg) {
-    final n = dg.nDraws;
+  /// The draws of an ornament display list. The records are copied before the first outline is
+  /// asked for, which moves the engine's buffers.
+  List<QvpDressDraw> _dressDraws(
+    OrnamentPaths paths,
+    void Function(ffi.Pointer<QvpDressDrawsC> out) list,
+    int Function(int number, ffi.Pointer<QvpOutlineC> out) outline,
+  ) {
+    final out = _scratch.cast<QvpDressDrawsC>();
+    list(out);
+    final n = out.ref.nDraws, nStops = out.ref.nStops;
     if (n == 0) return const [];
-    final ops = dg.ops.asTypedList(dg.opsLen);
-    final pts = dg.pts.asTypedList(dg.ptsLen);
-    final table = dg.table.asTypedList(n * 9);
-    final tf = table.buffer.asFloat32List(table.offsetInBytes, n * 9);
+    final draws = Uint32List.fromList(
+      out.ref.draws.cast<ffi.Uint32>().asTypedList(n * 14),
+    );
+    final stops = nStops == 0
+        ? Uint32List(0)
+        : Uint32List.fromList(
+            out.ref.stops.cast<ffi.Uint32>().asTypedList(nStops * 2),
+          );
+    final o = _scratch.cast<QvpOutlineC>();
+    return ornamentDraws(draws, stops, paths, (number) {
+      if (outline(number, o) == 0) {
+        throw StateError('qvp_dress_outline refused outline $number');
+      }
+      final r = o.ref;
+      return (r.ops.asTypedList(r.opsLen), r.pts.asTypedList(r.ptsLen));
+    });
+  }
 
-    return List<QvpDressDraw>.generate(n, (i) {
-      final off = i * 9;
-      final opStart = table[off];
-      final opCount = table[off + 1];
-      final ptStart = table[off + 2];
-      final color = table[off + 4];
-      final flags = table[off + 5];
-      final strokeWidth = tf[off + 6];
-      final part = table[off + 7];
-      final placement = table[off + 8];
-      final evenOdd = flags & 0x100 != 0;
-      final path = Path()
-        ..fillType = evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
-      decodeQvpPath(path, ops, opStart, opCount, pts, ptStart);
-      return QvpDressDraw(
-        path: path,
-        color: color,
-        kind: QvpOrnamentKind.values[(flags & 0xff).clamp(0, 2)],
-        evenOdd: evenOdd,
-        stroke: flags & 0x200 != 0,
-        strokeWidth: strokeWidth,
-        part: part,
-        placement: placement == qvpNone ? null : placement,
-      );
-    }, growable: false);
+  @override
+  List<QvpPageLabel> dressLabels(PageHandle page) {
+    final p = _page(page);
+    return _readArray<QvpPageLabelC, QvpPageLabel>(
+      ffi.sizeOf<QvpPageLabelC>(),
+      (out, cap) => b.dressLabels(p, out, cap),
+      (ptr, i) {
+        final l = ptr[i];
+        final label = QvpPageLabelKind.values[l.label];
+        return QvpPageLabel(
+          label: label,
+          number: l.number,
+          marginMark: label == QvpPageLabelKind.marginMark
+              ? QvpMarginMark.values[l.number]
+              : null,
+          x0: l.x0,
+          y0: l.y0,
+          x1: l.x1,
+          y1: l.y1,
+          side: QvpLabelSide.values[l.side],
+          isDrawn: l.isDrawn != 0,
+          inkX0: l.inkX0,
+          inkY0: l.inkY0,
+          inkX1: l.inkX1,
+          inkY1: l.inkY1,
+          baseline: l.baseline,
+        );
+      },
+    );
   }
 
   // ── Crop ──
@@ -2150,7 +2151,11 @@ class QvpNativeBackend implements QvpBackend {
   }
 
   @override
-  QvpPassageLayout? passageLayout(PassageHandle handle, QvpPassageSpec spec) {
+  QvpPassageLayout? passageLayout(
+    PassageHandle handle,
+    QvpPassageSpec spec,
+    OrnamentPaths? paths,
+  ) {
     _writePassageSpec(_passageSpec, spec);
     if (b.passageLayout(_passage(handle), _passageSpec, _passageLayout) == 0) {
       return null;
@@ -2237,14 +2242,14 @@ class QvpNativeBackend implements QvpBackend {
       ayahs: ayahs,
       draws: draws,
       placements: places,
-      ornaments: _passageDressDraws(p),
+      ornaments: paths == null
+          ? const []
+          : _dressDraws(
+              paths,
+              (out) => b.passageDressDrawList(p, out),
+              (number, out) => b.passageDressOutline(p, number, out),
+            ),
     );
-  }
-
-  List<QvpDressDraw> _passageDressDraws(ffi.Pointer<QvpPassageC> p) {
-    final dgPtr = _scratch.cast<QvpDressGeometryC>();
-    b.passageDressGeometry(p, dgPtr);
-    return _dressDraws(dgPtr.ref);
   }
 
   @override
@@ -2252,10 +2257,11 @@ class QvpNativeBackend implements QvpBackend {
     PassageHandle handle,
     OrnamentsHandle set,
     QvpDressSpec spec,
-  ) {
-    _writeDressSpec(_dressSpec, spec, set);
-    return b.passageDress(_passage(handle), _ornaments(set), _dressSpec) != 0;
-  }
+  ) => _withDressSpec(
+    spec,
+    set,
+    (p) => b.passageDress(_passage(handle), _ornaments(set), p) != 0,
+  );
 
   @override
   void passageUndress(PassageHandle handle) =>
@@ -2288,11 +2294,11 @@ class QvpNativeBackend implements QvpBackend {
 
       return QvpOrnament(
         index: i,
-        kind: QvpOrnamentKind.values[o.kind.clamp(0, 2)],
-        lineage: QvpLineage.values[o.lineage.clamp(0, 1)],
+        kind: QvpOrnamentKind.values[o.kind.clamp(0, 3)],
+        lineage: QvpLineage.values[o.lineage.clamp(0, 2)],
         style: str(o.style),
         riwayah: str(o.riwayah),
-        hasSlices: o.hasSlices != 0,
+        hasPlaques: o.hasPlaques != 0,
         licence: QvpOrnamentLicence(
           id: str(o.licenseId),
           status: str(o.licenseStatus),
@@ -2551,42 +2557,49 @@ class QvpNativeBackend implements QvpBackend {
     p.ref.mode = z.mode.index;
   }
 
-  void _writeDressSpec(
-    ffi.Pointer<QvpDressSpecC> p,
+  /// Runs [f] with [s] written out. The colours are in a block of their own for the call,
+  /// which is when the engine reads them.
+  R _withDressSpec<R>(
     QvpDressSpec s,
     OrnamentsHandle set,
+    R Function(ffi.Pointer<QvpDressSpecC> p) f,
   ) {
     _live();
-    final r = p.ref;
-    int resolve(Object? ref, int kind) {
-      if (ref == null) return qvpNone;
-      if (ref is int) return ref;
-      if (ref is QvpOrnament) return ref.index;
-      if (ref is String) return ornamentFind(set, kind, ref);
-      return qvpNone;
-    }
+    int resolve(Object? ref, int kind) => switch (ref) {
+      final int i => i,
+      final QvpOrnament o => o.index,
+      final String style => ornamentFind(set, kind, style),
+      _ => qvpNone,
+    };
 
-    r.ayahMark = resolve(s.ayahMark ?? s.style, 0);
-    r.surahHeader = resolve(s.surahHeader ?? s.style, 1);
-    r.pageFrame = resolve(s.pageFrame ?? s.style, 2);
-    r.gap = s.gap;
-    r.bandGap = s.bandGap;
-    r.ayahMarkScale = s.ayahMarkScale;
-    r.pageFrameScale = s.pageFrameScale;
-    r.lineArt = s.lineArtBits;
-    r.nColors = s.colors.length.clamp(0, 16);
-    if (r.nColors > 0) {
-      for (var i = 0; i < r.nColors; i++) {
-        final (o, part, col) = s.colors[i];
-        final oi = o is QvpOrnament ? o.index : (o as int);
-        _dressColors[i * 3] = oi;
-        _dressColors[i * 3 + 1] = part;
-        _dressColors[i * 3 + 2] = rgba(col);
-      }
-      r.colors = _dressColors;
-    } else {
-      r.colors = ffi.nullptr;
-    }
+    final r = _dressSpec.ref
+      ..ayahMark = resolve(s.ayahMark ?? s.style, 0)
+      ..surahHeader = resolve(s.surahHeader ?? s.style, 1)
+      ..pageFrame = resolve(s.pageFrame ?? s.style, 2)
+      ..lettering = resolve(s.lettering, 3)
+      ..labels = s.labelBits
+      ..gap = s.gap
+      ..bandGap = s.bandGap
+      ..ayahMarkScale = s.ayahMarkScale
+      ..pageFrameScale = s.pageFrameScale
+      ..labelScale = s.labelScale
+      ..lineArt = s.lineArtBits
+      ..dark = s.dark ? 1 : 0;
+    return _withU32(
+      [
+        for (final (o, part, color) in s.colors) ...[
+          o is QvpOrnament ? o.index : o as int,
+          part,
+          rgba(color),
+        ],
+      ],
+      (p, n) {
+        r
+          ..colors = n == 0 ? ffi.nullptr : p
+          ..nColors = n ~/ 3;
+        return f(_dressSpec);
+      },
+    );
   }
 
   void _writePassageSpec(ffi.Pointer<QvpPassageSpecC> p, QvpPassageSpec s) {

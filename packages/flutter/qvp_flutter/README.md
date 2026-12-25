@@ -186,19 +186,31 @@ passage.close();
 ## Dress
 
 A page can wear another mushaf's ornaments: an ayah medallion, a surah band and a page
-border from an ornament set (`ornaments.qvo`). The engine places them. `QvpPageView` paints
-them behind the ink and fits the border on screen.
+border from an ornament set (`ornaments.qvo`). It can also show labels around its text: the
+surah's name and number, the juz, the page number and the margin marks. Each label is on or
+off by itself, with a border and without one.
+
+The border and the labels are part of the page. Its layout holds them inside the padding, and
+the engine fits them to any screen: it repeats the pattern of a border a whole number of times
+and never stretches it. `QvpPageView` paints them behind the ink.
 
 ```dart
 final set = engine.loadOrnaments(bytes);                  // ornaments.qvo
-final info = page.dress(set, const QvpDressSpec(style: 'mushaf-qalon'));   // null when refused
+final info = page.dress(set, const QvpDressSpec(          // null when refused
+    style: 'mushaf-qalon', labels: {QvpDressLabel.surahName, QvpDressLabel.juz, QvpDressLabel.pageNumber}));
 final mark = set.find(QvpOrnamentKind.ayahMark, 'mushaf-warsh');
-page.dress(set, QvpDressSpec(style: 'mushaf-qalon', ayahMark: mark, gap: 8,
+page.dress(set, QvpDressSpec(style: 'mushaf-qalon', ayahMark: mark, gap: 8, dark: true,
     lineArt: {QvpOrnamentKind.pageFrame}, colors: [(mark!, 1, '#8a5a1a')]));
-for (final d in page.dressGeometry()) { /* path, color, stroke, strokeWidth, placement */ }
+for (final l in page.dressLabels()) { /* l.isDrawn false: write it in the place l.x0, l.y0, l.x1, l.y1 */ }
+for (final d in page.dressDrawList()) { /* path, transform, color or gradient, stroke, placement */ }
 page.undress();
 set.dispose();                                            // after the pages dressed with it
 ```
+
+`gap` is the air between the text and the border. 0 for `pageFrameScale` leaves the border's
+size to the engine. A lettering holds the drawn names, digits and marks of one mushaf. With
+`lettering` null, the labels take the one that belongs to the border. `docs/API.md`, "Dress",
+has the rules in full.
 
 Each ornament carries its `licence`. Read it before you publish a dressed page.
 
@@ -264,11 +276,11 @@ builds run once with Swift Package Manager and once with CocoaPods.
 surah name, `juz N`), search, selection panel with per-path chips, copy with
 citation, crop → SVG, highlight modes + fade, follow-words, mark colours /
 hide marks / gold markers, themes, memorisation (mask, reveal, greyed page),
-layout controls, a dress panel (another mushaf's ornaments), a tajweed panel (the scheme's
-colours, with a legend whose entries turn each colour on and off), page metadata and engine
-stats. It bundles pages 001–021, 440–445, 582, 604, `atlas.qva` and `ornaments.qvo` (when
-present) as its own assets (copy from `dist/pages`), and one tajweed scheme,
-`assets/tajweed/dar-al-maarifa.qtd` (copy from `dist/tajweed`).
+layout controls, a dress panel (another mushaf's ornaments, and labels around the text), a
+tajweed panel (the scheme's colours, with a legend whose entries turn each colour on and off),
+page metadata and engine stats. It bundles pages 001–021, 440–445, 582, 604, `atlas.qva` and
+`ornaments.qvo` (when present) as its own assets (copy from `dist/pages`), and one tajweed
+scheme, `assets/tajweed/dar-al-maarifa.qtd` (copy from `dist/tajweed`).
 
 ```sh
 bash scripts/build-engine-android.sh

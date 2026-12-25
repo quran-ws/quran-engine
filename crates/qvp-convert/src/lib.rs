@@ -3,6 +3,7 @@ pub mod atlas;
 pub mod json;
 pub mod letter_page;
 pub mod letters;
+mod ornament_svg;
 pub mod ornaments;
 pub mod qvp2svg;
 mod surah_font;

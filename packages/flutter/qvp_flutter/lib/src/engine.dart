@@ -11,7 +11,7 @@ import 'types.dart';
 
 export 'atlas.dart';
 export 'backend/qvp_backend.dart';
-export 'ornaments.dart';
+export 'ornaments.dart' hide ornamentPathsOf;
 export 'page.dart' hide pageClock, pageHasLetters;
 export 'passage.dart';
 export 'tajweed.dart';
@@ -155,7 +155,8 @@ class QvpEngine {
     return QvpAtlas.fromHandle(this, backend, handle, pages);
   }
 
-  /// Decodes an ornament set (`ornaments.qvo`).
+  /// Decodes an ornament set (`ornaments.qvo`). Throws a [FormatException] for bytes that are
+  /// not a QVO2 file.
   QvpOrnaments loadOrnaments(Uint8List bytes) {
     final (handle, list) = backend.ornamentsLoad(bytes);
     return QvpOrnaments.fromHandle(this, backend, handle, list);
@@ -185,8 +186,9 @@ class QvpEngine {
       backend.viewPan(view, dx, dy);
 
   /// [view] held against the viewport: an axis the content does not fill is centred, and on an
-  /// axis it overflows the content keeps the viewport covered. [QvpPage.dressClamp] is the same
-  /// over the content plus a dress's border.
+  /// axis it overflows the content keeps the viewport covered. Pass the size of the current
+  /// layout's content ([QvpLayout.contentW], [QvpLayout.contentH]), which holds the border and
+  /// the labels of a dressed page.
   QvpView viewClamp(
     QvpView view,
     double contentW,

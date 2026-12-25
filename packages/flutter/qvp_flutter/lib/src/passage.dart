@@ -1,5 +1,7 @@
 // QvpPassage — the layout of a contiguous ayah range across pages.
 import 'engine.dart';
+import 'ornament_paint.dart';
+import 'ornaments.dart' show ornamentPathsOf;
 
 /// A contiguous range of complete ayahs, or a surah's basmalah, ready to lay out at any width.
 class QvpPassage {
@@ -91,6 +93,9 @@ class QvpPassage {
   /// The last layout, if any.
   QvpPassageLayout? currentLayout;
 
+  /// The paths of the set the passage wears, kept while it wears it.
+  OrnamentPaths? _wornPaths;
+
   /// Throws a [StateError] once the passage is closed or disposed, in every build mode.
   PassageHandle get handle =>
       _handle ?? (throw StateError('QvpPassage is disposed'));
@@ -112,7 +117,7 @@ class QvpPassage {
 
   /// Lays the passage out. Null when spec is out of range.
   QvpPassageLayout? layout(QvpPassageSpec spec) {
-    final l = _backend.passageLayout(handle, spec);
+    final l = _backend.passageLayout(handle, spec, _wornPaths);
     if (l != null) currentLayout = l;
     return l;
   }
@@ -128,6 +133,7 @@ class QvpPassage {
   /// draw.
   bool dress(QvpOrnaments set, [QvpDressSpec spec = const QvpDressSpec()]) {
     final ok = _backend.passageDress(handle, set.handle, spec);
+    _wornPaths = ok ? ornamentPathsOf(set) : null;
     currentLayout = null;
     return ok;
   }
@@ -135,6 +141,7 @@ class QvpPassage {
   /// Takes the dress off: the printed medallions come back. Lay the passage out again.
   void undress() {
     _backend.passageUndress(handle);
+    _wornPaths = null;
     currentLayout = null;
   }
 

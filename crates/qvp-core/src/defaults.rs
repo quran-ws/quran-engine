@@ -34,6 +34,17 @@ pub const REVEAL_LIT: u32 = 1;
 pub const REVEAL_GREY: Rgba = 0xc9c4b8ff;
 /// Padding (page units) around a crop.
 pub const CROP_PAD: f32 = 2.0;
+/// Air between the text and the border of a dressed page, in page units, when the host names
+/// none. It is the air the border's own mushaf has above its text, on all four sides.
+pub const BORDER_GAP: f32 = 12.0;
+/// The width of the text column against the width of the page. Every full line of this mushaf
+/// is set to it, so a border and a surah band stand the same on every page.
+pub(crate) const COLUMN: f32 = 0.9435;
+/// The blank printed above the first line of a page and below its last, against its height.
+pub(crate) const HEAD_MARGIN: f32 = 0.01364;
+/// The outer width of the border this mushaf is printed with, against the width of the page.
+/// Labels take their printed size from it.
+pub(crate) const BORDER_WIDTH: f32 = 1.13325;
 /// A dressed medallion's size against the printed ring when the host asks for the design's
 /// own: a scanned mushaf's cartouche wants more room than the ring's box; a font marker
 /// takes the ring's size, 1.

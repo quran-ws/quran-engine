@@ -1,12 +1,11 @@
-//! Dress: another mushaf's ornaments placed on this page.
+//! Dress: another mushaf's ornaments placed on this page, and the labels around its text.
 
-use crate::abi::{guard, in_str, QvpStr};
-use crate::view::QvpView;
+use crate::abi::{fill_with, guard, in_str, QvpStr};
 use qvp_core::*;
 
 /// The handle a host holds: an ornament set a dressed page keeps a share of, so a new
 /// layout re-places the border without the host handing the set back.
-pub type Ornaments = std::sync::Arc<OrnamentSet>;
+pub type Ornaments = std::sync::Arc<qvp_core::Ornaments>;
 
 /// One ornament of a set. The strings live as long as the set.
 #[repr(C)]
@@ -14,7 +13,7 @@ pub struct QvpOrnament {
     pub kind: u32,
     pub lineage: u32,
     pub n_parts: u32,
-    pub has_slices: u32,
+    pub has_plaques: u32,
     pub redistributable: u32,
     pub _pad: u32,
     pub style: QvpStr,
@@ -32,24 +31,39 @@ pub struct QvpOrnamentPart {
     pub name: QvpStr,
 }
 
-pub const QVP_DRAW_EVENODD: u32 = 1 << 8;
-pub const QVP_DRAW_STROKE: u32 = 2 << 8;
+pub const QVP_DRAW_EVENODD: u32 = ODF_EVENODD;
+pub const QVP_DRAW_STROKE: u32 = ODF_STROKE;
+pub const QVP_DRAW_MITRE: u32 = ODF_MITRE;
+pub const QVP_DRAW_LINEAR: u32 = ODF_LINEAR;
+pub const QVP_DRAW_RADIAL: u32 = ODF_RADIAL;
 /// `QvpDressSpec.line_art` bits: which kinds are drawn as line art.
-pub const QVP_LINE_ART_AYAH_MARK: u32 = 1;
-pub const QVP_LINE_ART_SURAH_HEADER: u32 = 2;
-pub const QVP_LINE_ART_PAGE_FRAME: u32 = 4;
-pub const QVP_LINE_ART_ALL: u32 = 7;
+pub const QVP_LINE_ART_AYAH_MARK: u32 = LINE_ART_AYAH_MARK;
+pub const QVP_LINE_ART_SURAH_HEADER: u32 = LINE_ART_SURAH_HEADER;
+pub const QVP_LINE_ART_PAGE_FRAME: u32 = LINE_ART_PAGE_FRAME;
+pub const QVP_LINE_ART_ALL: u32 = LINE_ART_ALL;
+/// `QvpDressSpec.labels` bits: which labels the page shows.
+pub const QVP_LABELS_SURAH_NAME: u32 = LABELS_SURAH_NAME;
+pub const QVP_LABELS_SURAH_NUMBER: u32 = LABELS_SURAH_NUMBER;
+pub const QVP_LABELS_JUZ: u32 = LABELS_JUZ;
+pub const QVP_LABELS_PAGE_NUMBER: u32 = LABELS_PAGE_NUMBER;
+pub const QVP_LABELS_MARGIN_MARK: u32 = LABELS_MARGIN_MARK;
+pub const QVP_LABELS_ALL: u32 = LABELS_ALL;
 
 #[repr(C)]
 pub struct QvpDressSpec {
     pub ayah_mark: u32,
     pub surah_header: u32,
     pub page_frame: u32,
+    pub lettering: u32,
+    pub labels: u32,
     pub gap: f32,
     pub band_gap: f32,
     pub ayah_mark_scale: f32,
     pub page_frame_scale: f32,
+    pub label_scale: f32,
     pub line_art: u32,
+    pub dark: u8,
+    pub _pad: [u8; 3],
     /// (ornament, part, rgba) triples; NULL for none.
     pub colors: *const u32,
     pub n_colors: u32,
@@ -60,31 +74,66 @@ pub struct QvpDressInfo {
     pub ayah_mark: u32,
     pub surah_header: u32,
     pub page_frame: u32,
+    pub lettering: u32,
     pub n_ayah_marks: u32,
     pub n_surah_headers: u32,
     pub n_frame_repeats: u32,
-    pub frame_stretched: u32,
+    pub n_labels: u32,
     pub n_draws: u32,
     pub revision: u32,
     pub view_box: [f32; 4],
-    pub overflow: [f32; 4],
 }
 
+/// The display list of a dress. The pointers live until the next dress, undress or layout.
 #[repr(C)]
-pub struct QvpDressGeometry {
+pub struct QvpDressDraws {
+    pub draws: *const OrnamentDraw,
+    pub n_draws: u32,
+    pub stops: *const GradientStop,
+    pub n_stops: u32,
+}
+
+/// One outline a draw names, in units of its own.
+#[repr(C)]
+pub struct QvpOutline {
     pub ops: *const u8,
     pub ops_len: u32,
     pub pts: *const f32,
     pub pts_len: u32,
-    /// `n_draws` records of 9 × u32: op_start, op_count, pt_start, pt_count, colour,
-    /// flags, stroke_width (float bits), part, placement
-    pub table: *const u32,
-    pub n_draws: u32,
+}
+
+/// One label around the text of a page, in viewport px.
+#[repr(C)]
+pub struct QvpPageLabel {
+    pub label: u8,
+    pub side: u8,
+    pub is_drawn: u8,
+    pub _pad: u8,
+    pub number: u32,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub ink_x0: f32,
+    pub ink_y0: f32,
+    pub ink_x1: f32,
+    pub ink_y1: f32,
+    pub baseline: f32,
 }
 
 /// The set behind a handle. Taking the reference here keeps the raw deref in one place.
 unsafe fn oset<'a>(s: *const Ornaments) -> &'a OrnamentSet {
-    &*s
+    (*s).set()
+}
+
+/// The page with its labels in its current ink, so a host that sets a theme and then reads the
+/// dress gets the new colours. It changes nothing else on the page, and starts no transition.
+///
+/// The header keeps these calls' `const QvpPage*`, on the terms `layout::refreshed` states.
+unsafe fn dressed<'a>(page: *const Page) -> &'a Page {
+    let page = &mut *page.cast_mut();
+    page.refresh_dress_ink();
+    page
 }
 
 #[no_mangle]
@@ -93,7 +142,7 @@ pub unsafe extern "C" fn qvp_ornaments_load(bytes: *const u8, len: usize) -> *mu
         if bytes.is_null() {
             return std::ptr::null_mut();
         }
-        match OrnamentSet::decode(std::slice::from_raw_parts(bytes, len)) {
+        match qvp_core::Ornaments::load(std::slice::from_raw_parts(bytes, len)) {
             Ok(s) => Box::into_raw(Box::new(std::sync::Arc::new(s))),
             Err(_) => std::ptr::null_mut(),
         }
@@ -138,7 +187,7 @@ pub unsafe extern "C" fn qvp_ornament_info(s: *const Ornaments, i: u32, out: *mu
             kind: o.kind as u32,
             lineage: o.lineage as u32,
             n_parts: o.parts.len() as u32,
-            has_slices: o.slices.is_some() as u32,
+            has_plaques: o.border().is_some_and(|b| b.plaque.is_some()) as u32,
             redistributable: o.license.redistributable as u32,
             _pad: 0,
             style: q(&o.style),
@@ -194,36 +243,37 @@ pub(crate) unsafe fn dress_spec(s: &QvpDressSpec) -> Option<DressSpec> {
         ayah_mark: s.ayah_mark,
         surah_header: s.surah_header,
         page_frame: s.page_frame,
+        lettering: s.lettering,
+        labels: s.labels & LABELS_ALL,
         gap: s.gap,
         band_gap: s.band_gap,
         ayah_mark_scale: s.ayah_mark_scale,
         page_frame_scale: s.page_frame_scale,
+        label_scale: s.label_scale,
         line_art: s.line_art & LINE_ART_ALL,
+        dark: s.dark != 0,
         colors,
     })
 }
 
 /// The C view of an ornament display list. Empty for `None`.
-pub(crate) fn geometry(d: Option<(&[u8], &[f32], &[OrnamentDraw])>) -> QvpDressGeometry {
+pub(crate) fn draws(d: Option<(&[OrnamentDraw], &[GradientStop])>) -> QvpDressDraws {
     match d {
-        Some((ops, pts, table)) => QvpDressGeometry {
-            ops: ops.as_ptr(),
-            ops_len: ops.len() as u32,
-            pts: pts.as_ptr(),
-            pts_len: pts.len() as u32,
-            table: table.as_ptr() as *const u32,
-            n_draws: table.len() as u32,
+        Some((draws, stops)) => QvpDressDraws {
+            draws: draws.as_ptr(),
+            n_draws: draws.len() as u32,
+            stops: stops.as_ptr(),
+            n_stops: stops.len() as u32,
         },
-        None => QvpDressGeometry {
-            ops: std::ptr::null(),
-            ops_len: 0,
-            pts: std::ptr::null(),
-            pts_len: 0,
-            table: std::ptr::null(),
-            n_draws: 0,
-        },
+        None => QvpDressDraws { draws: std::ptr::null(), n_draws: 0, stops: std::ptr::null(), n_stops: 0 },
     }
 }
+
+/// The C view of an outline.
+pub(crate) fn outline(o: &Outline) -> QvpOutline {
+    QvpOutline { ops: o.ops.as_ptr(), ops_len: o.ops.len() as u32, pts: o.pts.as_ptr(), pts_len: o.pts.len() as u32 }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn qvp_undress(page: *mut Page) {
     guard(|| {
@@ -238,74 +288,72 @@ pub unsafe extern "C" fn qvp_dress_info(page: *const Page, out: *mut QvpDressInf
         if page.is_null() || out.is_null() {
             return 0;
         }
-        let Some(d) = (*page).dress_of() else { return 0 };
-        let (l, t, r, b) = (*page).dress_overflow();
+        let Some(d) = dressed(page).dress_of() else { return 0 };
+        let spec = d.spec();
         *out = QvpDressInfo {
-            ayah_mark: d.ayah_mark,
-            surah_header: d.surah_header,
-            page_frame: d.page_frame,
+            ayah_mark: spec.ayah_mark,
+            surah_header: spec.surah_header,
+            page_frame: spec.page_frame,
+            lettering: d.lettering(),
             n_ayah_marks: d.n_ayah_marks,
             n_surah_headers: d.n_surah_headers,
             n_frame_repeats: d.n_frame_repeats,
-            frame_stretched: d.frame_stretched as u32,
-            n_draws: d.table.len() as u32,
+            n_labels: d.labels.len() as u32,
+            n_draws: d.draws.len() as u32,
             revision: d.revision,
             view_box: d.view_box,
-            overflow: [l, t, r, b],
         };
         1
     })
 }
-/// Hold a view against the viewport for the dressed box (the content plus the dress
-/// overflow), so a drag reaches the border and never goes past it. An undressed page gets
-/// the plain `qvp_view_clamp` of its content.
 #[no_mangle]
-pub unsafe extern "C" fn qvp_dress_clamp(
-    page: *const Page,
-    view: *const QvpView,
-    viewport_w: f32,
-    viewport_h: f32,
-    out: *mut QvpView,
-) {
-    guard(|| {
-        if page.is_null() || view.is_null() || out.is_null() {
-            return;
-        }
-        *out = (*page).dress_clamp((*view).into(), viewport_w, viewport_h).into()
-    })
-}
-/// The view for a host that scrolls the page itself: the dressed box at `scale`, centred
-/// across `viewport_w` (or at x = 0 when wider) with its top at y = 0. `out_size` gets the
-/// dressed box's width and height at that scale, the size to give the canvas. An undressed
-/// page gets its content centred at the top and the content's size.
-#[no_mangle]
-pub unsafe extern "C" fn qvp_dress_view(
-    page: *const Page,
-    scale: f32,
-    viewport_w: f32,
-    out: *mut QvpView,
-    out_size: *mut f32,
-) {
-    guard(|| {
-        if page.is_null() || out.is_null() {
-            return;
-        }
-        let (v, w, h) = (*page).dress_view(scale, viewport_w);
-        *out = v.into();
-        if !out_size.is_null() {
-            *out_size = w;
-            *out_size.add(1) = h;
-        }
-    })
-}
-#[no_mangle]
-pub unsafe extern "C" fn qvp_dress_geometry(page: *const Page, out: *mut QvpDressGeometry) {
+pub unsafe extern "C" fn qvp_dress_draw_list(page: *const Page, out: *mut QvpDressDraws) {
     guard(|| {
         if out.is_null() {
             return;
         }
-        // A null page is not dressed: it gets the empty geometry.
-        let d = if page.is_null() { None } else { (*page).dress_of() };
-        *out = geometry(d.map(|d| (&d.ops[..], &d.pts[..], &d.table[..])))
+        // A null page is not dressed: it gets the empty list.
+        let d = if page.is_null() { None } else { dressed(page).dress_of() };
+        *out = draws(d.map(|d| (&d.draws[..], &d.stops[..])))
+    })
+}
+#[no_mangle]
+pub unsafe extern "C" fn qvp_dress_outline(page: *const Page, number: u32, out: *mut QvpOutline) -> i32 {
+    guard(|| {
+        if page.is_null() || out.is_null() {
+            return 0;
+        }
+        let Some(o) = (*page).dress_outline(number) else { return 0 };
+        *out = outline(o);
+        1
+    })
+}
+#[no_mangle]
+pub unsafe extern "C" fn qvp_dress_labels(page: *const Page, out: *mut QvpPageLabel, cap: u32) -> u32 {
+    guard(|| {
+        if page.is_null() {
+            return 0;
+        }
+        let labels = (*page).dress_labels();
+        fill_with(
+            out,
+            cap,
+            labels.iter().map(|l| QvpPageLabel {
+                label: l.kind as u8,
+                side: l.side as u8,
+                is_drawn: l.is_drawn as u8,
+                _pad: 0,
+                number: l.number,
+                x0: l.place[0],
+                y0: l.place[1],
+                x1: l.place[2],
+                y1: l.place[3],
+                ink_x0: l.ink[0],
+                ink_y0: l.ink[1],
+                ink_x1: l.ink[2],
+                ink_y1: l.ink[3],
+                baseline: l.baseline,
+            }),
+        )
     })
 }

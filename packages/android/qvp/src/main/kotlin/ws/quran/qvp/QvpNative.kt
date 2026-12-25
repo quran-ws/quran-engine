@@ -78,9 +78,6 @@ internal object QvpNative {
     @JvmStatic external fun viewZoomAbout(view: FloatArray, fx: Float, fy: Float, factor: Float, min: Float, max: Float): FloatArray
     @JvmStatic external fun viewPan(view: FloatArray, dx: Float, dy: Float): FloatArray
     @JvmStatic external fun viewClamp(view: FloatArray, contentW: Float, contentH: Float, viewportW: Float, viewportH: Float): FloatArray
-    @JvmStatic external fun dressClamp(h: Long, view: FloatArray, viewportW: Float, viewportH: Float): FloatArray
-    // {scale, offsetX, offsetY, width, height}
-    @JvmStatic external fun dressView(h: Long, scale: Float, viewportW: Float): FloatArray
     @JvmStatic external fun viewAnchor(h: Long, view: FloatArray, word: Int, nx: Float, ny: Float, toX: Float, toY: Float, viewportW: Float, viewportH: Float): FloatArray
     @JvmStatic external fun viewToLayout(h: Long, view: FloatArray, vx: Float, vy: Float): FloatArray
     // {top, height}
@@ -203,13 +200,15 @@ internal object QvpNative {
     // the draw list as the pages style it now, 3 per draw {page, path, placement}
     @JvmStatic external fun passageStyledDrawList(h: Long, pages: LongArray): IntArray
     @JvmStatic external fun passagePlacements(h: Long): FloatArray
-    // dress: an ornament set is its own handle. An ornament reads as numbers {kind, lineage, nParts, hasSlices,
+    // dress: an ornament set is its own handle. An ornament reads as numbers {kind, lineage, nParts, hasPlaques,
     // redistributable} and strings {style, riwayah, licenseId, licenseStatus, attribution}; a part as {colour, stroke}
-    // and its name. A dress spec goes in by value (-1 is no ornament; colours are (ornament, part, rgba) triples).
-    // The info answers 9 ints {ayahMark, surahHeader, pageFrame, nAyahMarks, nSurahHeaders, nFrameRepeats,
-    // frameStretched, nDraws, revision}, then viewBox[4] and overflow[4] as float bits. The geometry comes as the
-    // page geometry does, with 9 ints per draw {opStart, opCount, ptStart, ptCount, colour, flags, strokeWidth
-    // (float bits), part, placement (-1 for the border)}.
+    // and its name. A dress spec goes in as choices {ayahMark, surahHeader, pageFrame, lettering (-1 for none), labels,
+    // lineArt, dark}, sizes {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale} and (ornament, part, rgba) colours.
+    // The info answers 10 ints {ayahMark, surahHeader, pageFrame, lettering, nAyahMarks, nSurahHeaders, nFrameRepeats,
+    // nLabels, nDraws, revision}, then viewBox[4] as float bits. A draw is 14 ints {outline, colour, flags, strokeWidth
+    // (float bits), part, placement (-1 for the border and the labels), firstStop, nStops, transform[6] (float bits)}, a
+    // stop 2 {offset (float bits), colour}, and a label 13 floats {label, side, isDrawn, number, x0, y0, x1, y1, inkX0,
+    // inkY0, inkX1, inkY1, baseline}. An outline comes as its ops and its points, empty when no draw names it.
     @JvmStatic external fun ornamentsLoad(bytes: ByteArray): Long
     @JvmStatic external fun ornamentsFree(h: Long)
     @JvmStatic external fun ornamentCount(h: Long): Int
@@ -218,21 +217,22 @@ internal object QvpNative {
     @JvmStatic external fun ornamentFind(h: Long, kind: Int, style: String): Int
     @JvmStatic external fun ornamentPart(h: Long, i: Int, part: Int): IntArray?
     @JvmStatic external fun ornamentPartName(h: Long, i: Int, part: Int): String?
-    @JvmStatic external fun dress(h: Long, set: Long, ayahMark: Int, surahHeader: Int, pageFrame: Int, gap: Float, bandGap: Float,
-                                  ayahMarkScale: Float, pageFrameScale: Float, lineArt: Int, colors: IntArray?): Boolean
+    @JvmStatic external fun dress(h: Long, set: Long, choices: IntArray, sizes: FloatArray, colors: IntArray?): Boolean
     @JvmStatic external fun undress(h: Long)
     @JvmStatic external fun dressInfo(h: Long): IntArray?
-    @JvmStatic external fun dressGeomOps(h: Long): ByteArray
-    @JvmStatic external fun dressGeomPts(h: Long): FloatArray
-    @JvmStatic external fun dressGeomTable(h: Long): IntArray
-    // a passage in another mushaf's medallion: the page's spec, of which only the medallion counts; the geometry as
-    // the page's, each placement an index into passagePlacements
-    @JvmStatic external fun passageDress(h: Long, set: Long, ayahMark: Int, surahHeader: Int, pageFrame: Int, gap: Float, bandGap: Float,
-                                         ayahMarkScale: Float, pageFrameScale: Float, lineArt: Int, colors: IntArray?): Boolean
+    @JvmStatic external fun dressDraws(h: Long): IntArray
+    @JvmStatic external fun dressStops(h: Long): IntArray
+    @JvmStatic external fun dressOutlineOps(h: Long, number: Int): ByteArray
+    @JvmStatic external fun dressOutlinePts(h: Long, number: Int): FloatArray
+    @JvmStatic external fun dressLabels(h: Long): FloatArray
+    // a passage in another mushaf's medallion: the page's spec, of which only the medallion counts; the draws and the
+    // outlines as the page's, each placement an index into passagePlacements
+    @JvmStatic external fun passageDress(h: Long, set: Long, choices: IntArray, sizes: FloatArray, colors: IntArray?): Boolean
     @JvmStatic external fun passageUndress(h: Long)
-    @JvmStatic external fun passageDressGeomOps(h: Long): ByteArray
-    @JvmStatic external fun passageDressGeomPts(h: Long): FloatArray
-    @JvmStatic external fun passageDressGeomTable(h: Long): IntArray
+    @JvmStatic external fun passageDressDraws(h: Long): IntArray
+    @JvmStatic external fun passageDressStops(h: Long): IntArray
+    @JvmStatic external fun passageDressOutlineOps(h: Long, number: Int): ByteArray
+    @JvmStatic external fun passageDressOutlinePts(h: Long, number: Int): FloatArray
     // tajweed: a scheme is its own handle. A class index of -1 is QVP_NONE (every class); a colour of 0 keeps
     // each class's own. tajweedClassAt answers -1 when no class colours the character.
     @JvmStatic external fun tajweedLoad(bytes: ByteArray): Long

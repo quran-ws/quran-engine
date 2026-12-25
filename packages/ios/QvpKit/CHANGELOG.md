@@ -4,6 +4,64 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+### Added
+- A page can show labels around its text: the surah's name and number, the juz, the page number
+  and the marks in the margin. `labels` in the dress spec turns each one on by itself, with a
+  page border and without one. The border of the large Madinah mushaf holds the names and the
+  page number in plaques (`has_plaques`). Around every other page they stand outside, and the
+  layout makes room for them. The drawings are the outlines of the King Fahd Complex's own page
+  files. An ornament set holds them as letterings, one for each printed mushaf, and `lettering`
+  chooses one.
+- `qvp_dress_labels` lists the labels of a page, from the top down: what each one says, its free
+  place, and the box of its ink. A host can write a label that the set does not draw in a font
+  of its own. Bound in every wrapper as `dressLabels()`.
+- `dark` in the dress spec draws the designs for a dark page. Each colour keeps its hue, pen
+  lines turn light, pale tints dark, and the strong colours take a middle lightness.
+- `mushaf-hafs-madinah-mumtaza-1414`, the page border of the Mumtaza mushaf printed in 1414 AH.
+- A draw of the ornament layer can have a gradient or mitred joins (`QVP_DRAW_LINEAR`,
+  `QVP_DRAW_RADIAL`, `QVP_DRAW_MITRE`).
+- `QVP_DEFAULT_BORDER_GAP`, 12 page units: the air between the text and a page border. Each
+  wrapper has it beside its other defaults.
+
+### Changed
+- **Breaking.** The page borders are drawn again from the prints, and the engine puts a border
+  together from pieces: a corner, an edge that repeats and, in one design, a plaque. Each side is
+  a whole number of repeats, and both directions take one scale. Nothing is stretched or cut on
+  any screen. The engine looks for the counts that keep the pattern near its printed size and
+  the air around the text even. What they leave over stays blank around the border.
+  `pageFrameScale` 0, now the default, is the printed size, and slimmer on a phone.
+- **Breaking.** A page border and the labels are part of the page. The padding of a layout runs
+  to the edge of the artwork, `content_w` and `content_h` hold it, and `fit_*` and
+  `qvp_view_clamp` work as on a page with no border. So `qvp_dress_view`, `qvp_dress_clamp`, and
+  `overflow` and `frame_stretched` of the dress info are gone. Call the ordinary fit and clamp
+  in their place. `crop_left` and `crop_right` do nothing on a page with a border.
+- **Breaking.** `qvp_dress_draw_list` and `qvp_dress_outline` replace `qvp_dress_geometry`, and
+  `qvp_passage_dress_draw_list` and `qvp_passage_dress_outline` replace
+  `qvp_passage_dress_geometry`. A draw names an outline by its number and carries the transform
+  that places it, so a host builds each path once and keeps it for every page.
+- **Breaking.** An ornament set is a `QVO2` file (`docs/FORMAT.md`). The engine refuses the
+  `QVO1` file of releases up to `data-v0.8.0`.
+- Line art takes the ink of the page. `gap` is 12 page units by default, and `bandGap` is 0: a
+  band is as wide as the text column.
+- `revision` of the dress info counts up on a new dress, on a layout that differs from the one
+  before it and on a new page ink. The same layout again keeps it, so a host keeps its raster.
+- **Breaking.** Swift: `dressDrawList()` replaces `dressGeometry()`. `dressClamp`, `dressView`,
+  `QvpDressView` and `DressOverflow` are gone. `OrnamentDraw` has a `transform`, a `gradient` and
+  `mitre`. `hostPageSize` is the size of the laid-out page.
+
+### Fixed
+- The borders of `mushaf-qalon`, `mushaf-hafs-adi`, `mushaf-hafs-madinah-mumtaza` and
+  `mushaf-shubah` have their printed colours. The converter painted some parts in the colour of
+  another part: the blue of Qalun came out pink.
+- A page border stands around the middle of the text. It was centred on the printed sheet, whose
+  text column is 3.4 page units left of the middle on a right page and 1.4 on a left one.
+- A page border stays inside the padding. It was drawn outside the content, so a notch, a status
+  bar or a toolbar could cover it.
+- `max_aspect_slack` bounds the page inside the padding. It bounded the page with its padding, so
+  on a phone on its side the safe area at both sides made the page much smaller.
+- iOS: `QvpPageView.prepare` draws the next page with its dress, in its own place. It was drawn
+  bare.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

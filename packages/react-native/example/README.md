@@ -8,9 +8,10 @@ marker → ayah, long-press-drag selection with copy + citation, highlight mode 
 timer (moveHighlight through the `highlights` prop), mark colours / hide marks / gold markers toggles
 (`theme` / `styles` props), light / sepia / dark, memorisation (mask ayah, reveal next, hide back, unmask,
 greyed page with slider), layout sliders (line spacing, pad top/bottom, fill height, leading-to-fill),
-page metadata and engine stats, and a dress panel: a mushaf preset, a picker for each kind, line
-art per kind, gap, band gap, medallion and border size, a colour well for each part, "As printed",
-and the engine's readout with each ornament's licence.
+page metadata and engine stats, and a dress panel (`docs/EXAMPLE-APP.md`, feature 13): a mushaf
+preset, a picker for each kind and for the lettering, a switch for each label, line art per
+kind, gap, band inset, medallion, border and label size, a colour well for each part, "As
+printed", and the engine's readout with each ornament's licence.
 
 The Letters panel colours single letters and marks (`docs/EXAMPLE-APP.md`, feature 12). Pick
 what a tap colours (word, letter or mark), one of four colours, and "Every match" to colour each
@@ -37,9 +38,10 @@ The package ships no page data. The example copies a subset from `dist/pages` (b
 
 ```sh
 for d in android/app/src/main/assets/pages ios/QvpExample/pages; do cp ../../../dist/tajweed/dar-al-maarifa.qtd $d/; done
-``` The iOS project bundles
-`ios/QvpExample/pages` as a folder, so `asset://pages/001.qvp` names the same file on both
-platforms. The dress panel works without the ornament set.
+```
+
+The iOS project bundles `ios/QvpExample/pages` as a folder, so `asset://pages/001.qvp` names
+the same file on both platforms. Without the ornament set, the dress panel says where to put it.
 
 ```sh
 mkdir -p android/app/src/main/assets/pages

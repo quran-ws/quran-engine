@@ -154,22 +154,30 @@ class TypesTest {
         assertEquals(0, QvpDressSpec().lineArtBits())
         assertEquals(7, QvpDressSpec(lineArt = QvpDressSpec.ALL_LINE_ART).lineArtBits())
         assertEquals(2, QvpDressSpec(lineArt = setOf(QvpOrnamentKind.SURAH_HEADER)).lineArtBits())
+        assertEquals("a lettering has no line art", 0, QvpDressSpec(lineArt = setOf(QvpOrnamentKind.LETTERING)).lineArtBits())
+        assertEquals(0, QvpDressSpec().labelBits())
+        assertEquals(31, QvpDressSpec(labels = QvpDressSpec.ALL_LABELS).labelBits())
+        assertEquals(12, QvpDressSpec(labels = setOf(QvpDressLabel.PAGE_NUMBER, QvpDressLabel.JUZ)).labelBits())
+        assertArrayEquals(floatArrayOf(QvpDefaults.BORDER_GAP, 0f, 0f, 0f, 0f), QvpDressSpec().sizes(), 0f)
+        assertArrayEquals(floatArrayOf(8f, 2f, 1.2f, 0.9f, 1.4f),
+                          QvpDressSpec(gap = 8f, bandGap = 2f, ayahMarkScale = 1.2f, pageFrameScale = 0.9f, labelScale = 1.4f).sizes(), 0f)
         assertEquals(null, QvpDressSpec().colorTriples())
         assertArrayEquals(intArrayOf(2, 0, 0xff0000ff.toInt(), 1, 1, 0x00ff00ff),
                           QvpDressSpec(colors = listOf(QvpPartColor(2, 0, 0xff0000ff.toInt()), QvpPartColor(1, 1, 0x00ff00ff))).colorTriples())
         val bits = { f: Float -> f.toRawBits() }
-        val info = QvpDressInfo.of(intArrayOf(0, 1, -1, 7, 1, 0, 1, 18, 3,
-                                              bits(-34.5f), bits(-23.5f), bits(414f), bits(622f), bits(50f), bits(45f), bits(49f), bits(44f)))
-        assertEquals(QvpDressInfo(0, 1, null, 7, 1, 0, true, 18, 3, QvpViewBox(-34.5f, -23.5f, 414f, 622f), QvpInsets(50f, 45f, 49f, 44f)), info)
+        val info = QvpDressInfo.of(intArrayOf(0, 1, -1, 4, 7, 1, 0, 5, 18, 3, bits(-34.5f), bits(-23.5f), bits(414f), bits(622f)))
+        assertEquals(QvpDressInfo(0, 1, null, 4, 7, 1, 0, 5, 18, 3, QvpViewBox(-34.5f, -23.5f, 414f, 622f)), info)
+        val labels = floatArrayOf(0f, 2f, 1f, 2f, 300f, 12f, 360f, 30f, 310f, 14f, 358f, 28f, 26f,
+                                  5f, 0f, 0f, 1f, 4f, 200f, 24f, 230f, 0f, 0f, 0f, 0f, 215f)
+        assertEquals(QvpPageLabel(QvpPageLabelKind.SURAH_NAME, 2, null, 300f, 12f, 360f, 30f, QvpLabelSide.RIGHT, true, 310f, 14f, 358f, 28f, 26f), QvpPageLabel.of(labels, 0))
+        assertEquals(QvpPageLabel(QvpPageLabelKind.MARGIN_MARK, 1, QvpMarginMark.NISF_AL_HIZB, 4f, 200f, 24f, 230f, QvpLabelSide.LEFT, false, 0f, 0f, 0f, 0f, 215f), QvpPageLabel.of(labels, 1))
     }
 
     @Test
     fun theOrnamentLayerIsTheBandTheBaseInkIs() {
-        // A dressed page's band starts above the content, at the border's top: 14 px over it, and
-        // the page's top is 483 px down the screen. The layer's top row is the band's top, so the
-        // content is drawn 14 px down the bitmap, and the bitmap goes 14 px above the page's top.
-        val b = QvpPageView.bandBitmap(-14f, 1625.2f, 483f)
-        assertEquals(QvpPageView.BandBitmap(1626, 14f, 469f), b)
+        // The page's top is 483 px down the screen, and the band starts 12 px down the page: its
+        // content is drawn 12 px up the bitmap, and the bitmap goes 12 px below the page's top.
+        assertEquals(QvpPageView.BandBitmap(1626, -12f, 495f), QvpPageView.bandBitmap(12f, 1625.2f, 483f))
         // a magnified band far down the page: one screen of slack above the reader
         assertEquals(QvpPageView.BandBitmap(4096, -2544f, 456f), QvpPageView.bandBitmap(2544f, 4096f, -2088f))
         // under one row it still has one

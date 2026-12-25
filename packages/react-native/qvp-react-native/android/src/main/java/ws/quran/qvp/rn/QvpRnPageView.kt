@@ -328,13 +328,13 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
 
     /**
      * The `dress` prop: {ornaments: set id, ...spec}. A new object dresses the page again and null
-     * undresses it. The hosted [QvpPageView] paints the layer behind the ink (qvp_dress_geometry,
-     * through the placements it applies to the ink, rasterised once per dress revision and scale)
-     * and fits the content plus the dress overflow. True when the page changed.
+     * undresses it. The hosted [QvpPageView] paints the layer behind the ink. True when the page
+     * lies elsewhere for it, and the view has to be fitted again.
      */
     private fun applyDress(p: QvpPage): Boolean {
         if (dressProp == appliedDress) return false
         appliedDress = dressProp
+        val before = p.currentLayout
         val d = dressProp
         val set = d?.let { QvpOrnamentSets.get((it["ornaments"] as? Number)?.toInt()) }
         val info = when {
@@ -343,11 +343,18 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
             else -> p.dress(set, Marshal.dressSpec(d))
         }
         emit("onDressChanged", mapOf("info" to info?.let { Marshal.dressInfo(it) }))
-        return true
+        return !isSamePlace(before, p.currentLayout)
     }
-    /** The module's imperative dress: dress, fit the border in, draw. */
-    fun dressNow(p: QvpPage, set: QvpOrnaments, spec: QvpDressSpec): QvpDressInfo? = p.dress(set, spec).also { resetView(); inner.invalidate() }
-    fun undressNow(p: QvpPage) { p.undress(); resetView(); inner.invalidate() }
+    /** Whether two layouts put the page in the same place at the same size. */
+    private fun isSamePlace(a: QvpLayout?, b: QvpLayout?): Boolean = a != null && b != null && a.scale == b.scale && a.offsetX == b.offsetX &&
+        a.offsetY == b.offsetY && a.contentW == b.contentW && a.contentH == b.contentH && a.fitScale == b.fitScale
+    /** The module's imperative dress and undress. A page that lies elsewhere for it is fitted again. */
+    fun dressNow(p: QvpPage, set: QvpOrnaments, spec: QvpDressSpec): QvpDressInfo? = refitted(p) { p.dress(set, spec) }
+    fun undressNow(p: QvpPage) = refitted(p) { p.undress() }
+    private fun <T> refitted(p: QvpPage, change: () -> T): T {
+        val before = p.currentLayout
+        return change().also { if (!isSamePlace(before, p.currentLayout)) resetView(); inner.invalidate() }
+    }
 
     fun emit(name: String, payload: Map<String, Any?>) = QvpRnEvents.emit(ctx, this, name, payload)
 

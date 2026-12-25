@@ -33,6 +33,19 @@ public final class QvpPage {
     private(set) var lettersAttached = false
     /// The ornament display list and the dress revision it was read at.
     var dressDraws: (revision: Int, draws: [OrnamentDraw])?
+    /// The paths of the set the page wears. The page holds them itself: closing the set takes
+    /// no dress off.
+    var wornPaths: OrnamentPaths?
+    /// Tells this page from every other one in the key of a cached image. A memory address
+    /// does not: a new page can take the address of one that is gone.
+    let serial = QvpPage.nextSerial()
+    private static let serialLock = NSLock()
+    private static var lastSerial = 0
+    private static func nextSerial() -> Int {
+        serialLock.lock(); defer { serialLock.unlock() }
+        lastSerial += 1
+        return lastSerial
+    }
 
     /// Load a `NNN.qvp` page; bytes are copied by the engine.
     public init(bytes: Data) throws {
@@ -377,8 +390,7 @@ public final class QvpPage {
     public func layoutWastedFraction(_ spec: QvpLayoutSpec) -> Float { var s = spec.c; return qvp_layout_wasted_fraction(p, &s) }
     /// The page's height laid out for `spec` at the printed pitch, in viewport px: `contentH` before
     /// fill-height adds any leading, padding included. What a host asks before it sizes the canvas.
-    /// On a page dressed in a border it is the whole page, border included: the dressed box fitted
-    /// to the viewport width, as `dressView` at scale 0 fits it.
+    /// On a page dressed in a border or with labels it is the height that holds them too.
     public func layoutPrintedHeight(_ spec: QvpLayoutSpec) -> Float { var s = spec.c; return qvp_layout_printed_height(p, &s) }
     /// The grid this page is laid out inside: the mushaf's line count and the printed line spacing.
     public var grid: QvpGrid { var g = QvpFFI.QvpGrid(); qvp_page_grid(p, &g); return QvpGrid(lines: Int(g.lines), lineSpacing: g.line_spacing) }

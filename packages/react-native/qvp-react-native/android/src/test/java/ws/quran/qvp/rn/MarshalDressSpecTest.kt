@@ -2,9 +2,14 @@ package ws.quran.qvp.rn
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import ws.quran.qvp.QvpDressLabel
 import ws.quran.qvp.QvpDressSpec
+import ws.quran.qvp.QvpLabelSide
+import ws.quran.qvp.QvpMarginMark
 import ws.quran.qvp.QvpOrnamentKind
 import ws.quran.qvp.QvpOrnamentRef
+import ws.quran.qvp.QvpPageLabel
+import ws.quran.qvp.QvpPageLabelKind
 import ws.quran.qvp.QvpPartColor
 
 /**
@@ -26,11 +31,15 @@ class MarshalDressSpecTest {
             "ayahMark" to 3.0,
             "surahHeader" to "madinah",
             "pageFrame" to 0.0,
+            "lettering" to "mushaf-hafs-1441",
+            "labels" to arrayListOf("surah_name", "juz", "margin_mark"),
             "gap" to 7.5,
             "bandGap" to 2.0,
             "ayahMarkScale" to 1.25,
             "pageFrameScale" to 0.5,
+            "labelScale" to 1.5,
             "lineArt" to arrayListOf("ayah_mark", "page_frame"),
+            "dark" to true,
             "colors" to arrayListOf(
                 arrayListOf(3.0, 1.0, "#1a73e8"),
                 arrayListOf(0.0, 2.0, "#abc"),
@@ -41,11 +50,15 @@ class MarshalDressSpecTest {
         assertEquals(QvpOrnamentRef.Index(3), spec.ayahMark)
         assertEquals(QvpOrnamentRef.Style("madinah"), spec.surahHeader)
         assertEquals(QvpOrnamentRef.Index(0), spec.pageFrame)
+        assertEquals(QvpOrnamentRef.Style("mushaf-hafs-1441"), spec.lettering)
+        assertEquals(setOf(QvpDressLabel.SURAH_NAME, QvpDressLabel.JUZ, QvpDressLabel.MARGIN_MARK), spec.labels)
         assertEquals(null, spec.style)
         assertEquals(7.5f, spec.gap, 0f)
         assertEquals(2f, spec.bandGap, 0f)
         assertEquals(1.25f, spec.ayahMarkScale, 0f)
         assertEquals(0.5f, spec.pageFrameScale, 0f)
+        assertEquals(1.5f, spec.labelScale, 0f)
+        assertEquals(true, spec.dark)
         assertEquals(setOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.PAGE_FRAME), spec.lineArt)
         assertEquals(0b101, lineArtBits(spec))
         assertEquals(listOf(
@@ -69,6 +82,10 @@ class MarshalDressSpecTest {
         assertEquals(QvpOrnamentRef.None, spec.ayahMark)
         assertEquals(QvpOrnamentRef.None, spec.surahHeader)
         assertEquals(QvpOrnamentRef.None, spec.pageFrame)
+        assertEquals(QvpOrnamentRef.None, spec.lettering)
+        assertEquals(emptySet<QvpDressLabel>(), spec.labels)
+        assertEquals(false, spec.dark)
+        assertEquals(defaults.labelScale, spec.labelScale, 0f)
         assertEquals(defaults.gap, spec.gap, 0f)
         assertEquals(defaults.bandGap, spec.bandGap, 0f)
         assertEquals(defaults.ayahMarkScale, spec.ayahMarkScale, 0f)
@@ -118,6 +135,9 @@ class MarshalDressSpecTest {
             "bandGap" to "3.5",
             "ayahMarkScale" to "big",
             "pageFrameScale" to arrayListOf(2.0),
+            "lettering" to true,
+            "labels" to "juz",
+            "dark" to "yes",
             "lineArt" to "ayah_mark",
             "colors" to hashMapOf("0" to "#ffffff"),
         ))
@@ -128,14 +148,33 @@ class MarshalDressSpecTest {
         assertEquals(3.5f, spec.bandGap, 0f)
         assertEquals(defaults.ayahMarkScale, spec.ayahMarkScale, 0f)
         assertEquals(defaults.pageFrameScale, spec.pageFrameScale, 0f)
+        assertEquals(QvpOrnamentRef.None, spec.lettering)
+        assertEquals(emptySet<QvpDressLabel>(), spec.labels)
+        assertEquals(defaults.dark, spec.dark)
         assertEquals(emptySet<QvpOrnamentKind>(), spec.lineArt)
         assertEquals(emptyList<QvpPartColor>(), spec.colors)
     }
 
     @Test
-    fun unknownLineArtKindsAreDropped() {
-        val spec = Marshal.dressSpec(hashMapOf("lineArt" to arrayListOf("frame", 9.0, -1.0, null, "ayah_mark")))
+    fun unknownLineArtKindsAndLabelsAreDropped() {
+        val spec = Marshal.dressSpec(hashMapOf("lineArt" to arrayListOf("frame", 9.0, -1.0, null, "ayah_mark"),
+            "labels" to arrayListOf("hizb", 2.0, null, "PAGE_NUMBER")))
         assertEquals(setOf(QvpOrnamentKind.AYAH_MARK), spec.lineArt)
         assertEquals(0b1, lineArtBits(spec))
+        assertEquals(setOf(QvpDressLabel.PAGE_NUMBER), spec.labels)
+    }
+
+    /** A label as JavaScript reads it: names for the ids, the ink box only when there is ink, and
+     * every length through the view's own transform. */
+    @Test
+    fun aPageLabelGoesOutByName() {
+        fun label(kind: QvpPageLabelKind, number: Int, mark: QvpMarginMark?, isDrawn: Boolean) = Marshal.pageLabel(
+            QvpPageLabel(kind, number, mark, 10f, 20f, 110f, 40f, QvpLabelSide.RIGHT, isDrawn, 70f, 22f, 108f, 36f, 34f), { it / 2 }, { it / 2 + 1 })
+        assertEquals(mapOf("label" to "surah_name", "number" to 36, "side" to "right", "isDrawn" to true, "x0" to 5f, "y0" to 11f, "x1" to 55f, "y1" to 21f,
+            "ink" to mapOf("x0" to 35f, "y0" to 12f, "x1" to 54f, "y1" to 19f), "baseline" to 18f), label(QvpPageLabelKind.SURAH_NAME, 36, null, true))
+        val mark = label(QvpPageLabelKind.MARGIN_MARK, 1, QvpMarginMark.NISF_AL_HIZB, false)
+        assertEquals("margin_mark", mark["label"])
+        assertEquals("nisf_al_hizb", mark["number"])
+        assertEquals(null, mark["ink"])
     }
 }
