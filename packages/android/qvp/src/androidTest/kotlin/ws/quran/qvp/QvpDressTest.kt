@@ -36,7 +36,7 @@ class QvpDressTest {
     private val tolerance by lazy { json.getDouble("tolerance") }
 
     /** The ornament set of the scenarios: a medallion, a band and two borders in the style "test",
-     * the second border with plaques, and a lettering. */
+     * the second border with plaques, a lettering and a margin frame. */
     private val ornamentBytes by lazy {
         val hex = bytes(json.getString("ornaments")).toString(Charsets.UTF_8).filterNot { it.isWhitespace() }
         ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
@@ -45,11 +45,12 @@ class QvpDressTest {
     @Test
     fun theSetReadsBack() {
         QvpOrnaments(ornamentBytes).use { set ->
-            assertEquals(5, set.count)
-            val kinds = listOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.SURAH_HEADER, QvpOrnamentKind.PAGE_FRAME, QvpOrnamentKind.PAGE_FRAME, QvpOrnamentKind.LETTERING)
+            assertEquals(6, set.count)
+            val kinds = listOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.SURAH_HEADER, QvpOrnamentKind.PAGE_FRAME, QvpOrnamentKind.PAGE_FRAME,
+                               QvpOrnamentKind.LETTERING, QvpOrnamentKind.MARGIN_FRAME)
             assertEquals(kinds, set.list.map { it.kind })
-            assertEquals(List(4) { QvpLineage.SCAN } + QvpLineage.VECTOR, set.list.map { it.lineage })
-            assertEquals(listOf(false, false, false, true, false), set.list.map { it.hasPlaques })
+            assertEquals(List(4) { QvpLineage.SCAN } + QvpLineage.VECTOR + QvpLineage.SCAN, set.list.map { it.lineage })
+            assertEquals(listOf(false, false, false, true, false, false), set.list.map { it.hasPlaques })
             val mark = set.list[0]
             assertEquals("test", mark.style)
             assertEquals("Hafs 'an 'Asim", mark.riwayah)
@@ -64,8 +65,8 @@ class QvpDressTest {
             // a style has up to one ornament of each kind; a lettering is no style
             val styles = set.styles()
             assertEquals(listOf("test", "test-plaques"), styles.map { it.style })
-            assertEquals(listOf(set.list[0], set.list[1], set.list[2]), styles[0].let { listOf(it.ayahMark, it.surahHeader, it.pageFrame) })
-            assertEquals(listOf(null, null, set.list[3]), styles[1].let { listOf(it.ayahMark, it.surahHeader, it.pageFrame) })
+            assertEquals(listOf(set.list[0], set.list[1], set.list[2], set.list[5]), styles[0].let { listOf(it.ayahMark, it.surahHeader, it.pageFrame, it.marginFrame) })
+            assertEquals(listOf(null, null, set.list[3], null), styles[1].let { listOf(it.ayahMark, it.surahHeader, it.pageFrame, it.marginFrame) })
         }
         assertThrows(IllegalArgumentException::class.java) { QvpOrnaments(byteArrayOf(1, 2, 3)) }
     }
@@ -82,7 +83,8 @@ class QvpDressTest {
         val index = { k: String -> if (d.has(k)) QvpOrnamentRef.Index(d.getInt(k)) else null }
         val f = { k: String -> d.getDouble(k).toFloat() }
         val colors = d.getJSONArray("colors")
-        return QvpDressSpec(ayahMark = index("ayahMark"), surahHeader = index("surahHeader"), pageFrame = index("pageFrame"), lettering = index("lettering"),
+        return QvpDressSpec(ayahMark = index("ayahMark"), surahHeader = index("surahHeader"), pageFrame = index("pageFrame"),
+                            marginFrame = index("marginFrame"), lettering = index("lettering"),
                             labels = d.getJSONArray("labels").strings().map { named<QvpDressLabel>(it) }.toSet(),
                             gap = f("gap"), bandGap = f("bandGap"), ayahMarkScale = f("ayahMarkScale"), pageFrameScale = f("pageFrameScale"), labelScale = f("labelScale"),
                             lineArt = d.getJSONArray("lineArt").strings().map { named<QvpOrnamentKind>(it) }.toSet(), dark = d.getBoolean("dark"),
@@ -147,7 +149,8 @@ class QvpDressTest {
 
                     val read = page.dressInfo()!!; val w = c.getJSONObject("info")
                     val id = { k: String -> if (w.isNull(k)) null else w.getInt(k) }
-                    assertEquals(tag, listOf(id("ayahMark"), id("surahHeader"), id("pageFrame"), id("lettering")), listOf(read.ayahMark, read.surahHeader, read.pageFrame, read.lettering))
+                    assertEquals(tag, listOf("ayahMark", "surahHeader", "pageFrame", "marginFrame", "lettering").map { id(it) },
+                                 listOf(read.ayahMark, read.surahHeader, read.pageFrame, read.marginFrame, read.lettering))
                     assertEquals(tag, listOf("ayahMarks", "surahHeaders", "frameRepeats", "labels", "draws").map { w.getInt(it) },
                                  listOf(read.ayahMarks, read.surahHeaders, read.frameRepeats, read.labels, read.draws))
                     assertEquals("$tag: a new ink moves nothing", info!!.viewBox, read.viewBox)
@@ -297,9 +300,9 @@ class QvpDressTest {
             assertNull(page.dress(set, QvpDressSpec(style = "nope")))
             assertNull(page.dressInfo())
 
-            // a style fills three kinds, a label is an option of its own, and the page makes room
+            // a style fills four kinds, a label is an option of its own, and the page makes room
             val info = page.dress(set, QvpDressSpec(style = "test", labels = setOf(QvpDressLabel.PAGE_NUMBER)))!!
-            assertEquals(listOf(0, 1, 2, 4), listOf(info.ayahMark, info.surahHeader, info.pageFrame, info.lettering))
+            assertEquals(listOf(0, 1, 2, 5, 4), listOf(info.ayahMark, info.surahHeader, info.pageFrame, info.marginFrame, info.lettering))
             assertTrue(info.ayahMarks > 0)
             assertEquals(3, info.surahHeaders)
             assertTrue(info.frameRepeats > 8)
@@ -329,7 +332,7 @@ class QvpDressTest {
             // a kind set on its own overrides the style; line art keeps the pen lines and the solid
             // shapes, in the ink of the page
             val mixed = page.dress(set, QvpDressSpec(style = "test", pageFrame = QvpOrnamentRef.None, lineArt = QvpDressSpec.ALL_LINE_ART))!!
-            assertNull(mixed.pageFrame); assertNull(mixed.lettering)
+            assertNull(mixed.pageFrame); assertEquals(5, mixed.marginFrame); assertNull(mixed.lettering)
             assertFalse(page.dressDrawList().isEmpty())
             assertTrue(page.dressDrawList().all { it.color == page.defaultInk && it.placement != null && it.gradient == null })
 

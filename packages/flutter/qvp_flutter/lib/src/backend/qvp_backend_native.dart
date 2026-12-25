@@ -1807,6 +1807,7 @@ class QvpNativeBackend implements QvpBackend {
       ayahMark: id(di.ayahMark),
       surahHeader: id(di.surahHeader),
       pageFrame: id(di.pageFrame),
+      marginFrame: id(di.marginFrame),
       lettering: id(di.lettering),
       ayahMarks: di.nAyahMarks,
       surahHeaders: di.nSurahHeaders,
@@ -2294,7 +2295,8 @@ class QvpNativeBackend implements QvpBackend {
 
       return QvpOrnament(
         index: i,
-        kind: QvpOrnamentKind.values[o.kind.clamp(0, 3)],
+        kind: QvpOrnamentKind
+            .values[o.kind.clamp(0, QvpOrnamentKind.values.length - 1)],
         lineage: QvpLineage.values[o.lineage.clamp(0, 2)],
         style: str(o.style),
         riwayah: str(o.riwayah),
@@ -2576,7 +2578,8 @@ class QvpNativeBackend implements QvpBackend {
       ..ayahMark = resolve(s.ayahMark ?? s.style, 0)
       ..surahHeader = resolve(s.surahHeader ?? s.style, 1)
       ..pageFrame = resolve(s.pageFrame ?? s.style, 2)
-      ..lettering = resolve(s.lettering, 3)
+      ..marginFrame = resolve(s.marginFrame ?? s.style, 3)
+      ..lettering = resolve(s.lettering, 4)
       ..labels = s.labelBits
       ..gap = s.gap
       ..bandGap = s.bandGap

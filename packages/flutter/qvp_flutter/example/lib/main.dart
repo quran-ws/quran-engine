@@ -395,8 +395,7 @@ class _ReaderPageState extends State<ReaderPage>
   void _applyDress() {
     final p = page, set = ornaments;
     if (p == null) return;
-    final kinds = _dressKinds.map((k) => dressPicks[k]);
-    if (set == null || (kinds.every((i) => i == null) && dressLabels.isEmpty)) {
+    if (set == null || (_worn.isEmpty && dressLabels.isEmpty)) {
       if (p.dressSpec != null) p.undress();
     } else {
       p.dress(
@@ -405,6 +404,7 @@ class _ReaderPageState extends State<ReaderPage>
           ayahMark: dressPicks[QvpOrnamentKind.ayahMark],
           surahHeader: dressPicks[QvpOrnamentKind.surahHeader],
           pageFrame: dressPicks[QvpOrnamentKind.pageFrame],
+          marginFrame: dressPicks[QvpOrnamentKind.marginFrame],
           lettering: dressPicks[QvpOrnamentKind.lettering],
           labels: dressLabels,
           gap: dressGap,
@@ -421,8 +421,20 @@ class _ReaderPageState extends State<ReaderPage>
     setState(() {});
   }
 
-  /// Takes the medallion, the band and the border from one mushaf, or the print's own when
-  /// [style] is null.
+  /// The ornament chosen for each kind. The margin frame counts when the page shows the marks
+  /// it goes around.
+  List<int> get _worn => _dressKinds
+      .where(
+        (k) =>
+            k != QvpOrnamentKind.marginFrame ||
+            dressLabels.contains(QvpDressLabel.marginMark),
+      )
+      .map((k) => dressPicks[k])
+      .whereType<int>()
+      .toList();
+
+  /// Takes the medallion, the band, the border and the margin frame from one mushaf, or the
+  /// print's own when [style] is null.
   void _dressStyle(QvpOrnamentStyle? style) {
     for (final k in _dressKinds) {
       dressPicks[k] = style?.of(k)?.index;
@@ -1846,11 +1858,13 @@ class _ReaderPageState extends State<ReaderPage>
     QvpOrnamentKind.ayahMark,
     QvpOrnamentKind.surahHeader,
     QvpOrnamentKind.pageFrame,
+    QvpOrnamentKind.marginFrame,
   ];
   static const _kindLabel = {
     QvpOrnamentKind.ayahMark: 'medallion',
     QvpOrnamentKind.surahHeader: 'band',
     QvpOrnamentKind.pageFrame: 'border',
+    QvpOrnamentKind.marginFrame: 'margin frame',
     QvpOrnamentKind.lettering: 'lettering',
   };
   static const _labelLabel = {
@@ -1885,10 +1899,9 @@ class _ReaderPageState extends State<ReaderPage>
       _applyDress();
     }
 
-    // the mushafs that have a border, and the one the three choices come from
+    // the mushafs that have a border, and the one the four choices come from
     final presets = set.styles().where((s) => s.pageFrame != null).toList();
-    final chosen = _dressKinds.map((k) => dressPicks[k]).toList();
-    final isPrinted = chosen.every((i) => i == null);
+    final isPrinted = _dressKinds.every((k) => dressPicks[k] == null);
     final preset = presets
         .where((s) => _dressKinds.every((k) => s.of(k)?.index == dressPicks[k]))
         .firstOrNull;
@@ -1956,7 +1969,7 @@ class _ReaderPageState extends State<ReaderPage>
     // One colour well per part of each chosen ornament. A kind drawn as line art has one ink.
     // Line art starts at the page's ink, which is what the engine draws it in.
     final wells = <Widget>[];
-    for (final i in chosen.whereType<int>()) {
+    for (final i in _worn) {
       final o = set.list[i], isLineArt = dressLineArt.contains(o.kind);
       final parts = isLineArt
           ? o.parts.where((x) => x.name == 'line')
@@ -2028,7 +2041,7 @@ class _ReaderPageState extends State<ReaderPage>
     // the readout is the engine's
     final info = p.dressInfo();
     String readout;
-    if (isPrinted && dressLabels.isEmpty) {
+    if (_worn.isEmpty && dressLabels.isEmpty) {
       readout = 'as printed';
     } else if (info == null) {
       readout = 'the engine refused that dress';
@@ -2037,10 +2050,7 @@ class _ReaderPageState extends State<ReaderPage>
           '${info.ayahMarks} medallions · ${info.surahHeaders} bands · '
           '${info.pageFrame == null ? 'no border' : '${info.frameRepeats} border repeats'}'
           ' · ${info.labels} labels';
-      final worn = [
-        ...[info.ayahMark, info.surahHeader, info.pageFrame, info.lettering],
-      ];
-      for (final i in worn.whereType<int>()) {
+      for (final i in [..._worn, info.lettering].whereType<int>()) {
         final o = set.list[i], l = o.licence;
         readout +=
             '\n${o.style} ${_kindLabel[o.kind]}: '
@@ -2106,6 +2116,7 @@ class _ReaderPageState extends State<ReaderPage>
         ornament(QvpOrnamentKind.ayahMark, 'as printed'),
         ornament(QvpOrnamentKind.surahHeader, 'as printed'),
         ornament(QvpOrnamentKind.pageFrame, 'none'),
+        ornament(QvpOrnamentKind.marginFrame, 'plain medallion'),
         chips('labels', _labelLabel, dressLabels, (v) {
           dressLabels = v;
           _applyDress();

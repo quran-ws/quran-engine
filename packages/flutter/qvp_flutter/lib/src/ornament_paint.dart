@@ -88,7 +88,8 @@ List<QvpDressDraw> ornamentDraws(
                 ],
               ),
             ),
-      kind: QvpOrnamentKind.values[(flags & 0xff).clamp(0, 3)],
+      kind: QvpOrnamentKind
+          .values[(flags & 0xff).clamp(0, QvpOrnamentKind.values.length - 1)],
       evenOdd: evenOdd,
       stroke: flags & 0x200 != 0,
       strokeWidth: f[o + 3],

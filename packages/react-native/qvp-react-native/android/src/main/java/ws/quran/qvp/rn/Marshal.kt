@@ -170,7 +170,7 @@ object Marshal {
     // ── dress ──
     private val ORNAMENT_KINDS = QvpOrnamentKind.entries.associateBy { it.name.lowercase() }
     private val DRESS_LABELS = QvpDressLabel.entries.associateBy { it.name.lowercase() }
-    /** 'ayah_mark' | 'surah_header' | 'page_frame' | 'lettering' (or QVP_ORNAMENT_*) → [QvpOrnamentKind], or null. */
+    /** 'ayah_mark' | 'surah_header' | 'page_frame' | 'margin_frame' | 'lettering' (or QVP_ORNAMENT_*) → [QvpOrnamentKind], or null. */
     fun ornamentKind(v: Any?): QvpOrnamentKind? = when (v) {
         is String -> ORNAMENT_KINDS[v.lowercase()]
         is Number -> QvpOrnamentKind.entries.getOrNull(v.toInt())
@@ -184,8 +184,8 @@ object Marshal {
         is String -> QvpOrnamentRef.Style(v)
         else -> QvpOrnamentRef.None
     }
-    /** {ayahMark, surahHeader, pageFrame, lettering, labels: [label], gap, bandGap, ayahMarkScale, pageFrameScale, labelScale,
-     * lineArt: [kind], dark, colors: [[ornament, part, colour]]} → [QvpDressSpec].
+    /** {ayahMark, surahHeader, pageFrame, marginFrame, lettering, labels: [label], gap, bandGap, ayahMarkScale, pageFrameScale,
+     * labelScale, lineArt: [kind], dark, colors: [[ornament, part, colour]]} → [QvpDressSpec].
      * A missing number keeps the library's default. A missing kind draws none, and a missing lettering is the border's own. */
     fun dressSpec(v: Any?): QvpDressSpec {
         val m = v as? Map<*, *> ?: return QvpDressSpec()
@@ -199,7 +199,8 @@ object Marshal {
             QvpPartColor(o, part, color(l.getOrNull(2), 0))
         } ?: emptyList()
         return QvpDressSpec(style = null, ayahMark = ornamentRef(m["ayahMark"]), surahHeader = ornamentRef(m["surahHeader"]), pageFrame = ornamentRef(m["pageFrame"]),
-            lettering = ornamentRef(m["lettering"]), labels = labels, gap = flt(m["gap"], d.gap), bandGap = flt(m["bandGap"], d.bandGap),
+            marginFrame = ornamentRef(m["marginFrame"]), lettering = ornamentRef(m["lettering"]), labels = labels,
+            gap = flt(m["gap"], d.gap), bandGap = flt(m["bandGap"], d.bandGap),
             ayahMarkScale = flt(m["ayahMarkScale"], d.ayahMarkScale), pageFrameScale = flt(m["pageFrameScale"], d.pageFrameScale),
             labelScale = flt(m["labelScale"], d.labelScale), lineArt = lineArt, dark = bool(m["dark"], d.dark), colors = colors)
     }
@@ -211,7 +212,7 @@ object Marshal {
         "licence" to mapOf("id" to o.licence.id, "status" to o.licence.status, "redistributable" to o.licence.redistributable, "attribution" to o.licence.attribution),
         "parts" to o.parts.map { ornamentPart(it) })
     fun dressInfo(i: QvpDressInfo): Map<String, Any?> = mapOf("ayahMark" to i.ayahMark, "surahHeader" to i.surahHeader, "pageFrame" to i.pageFrame,
-        "lettering" to i.lettering, "ayahMarks" to i.ayahMarks, "surahHeaders" to i.surahHeaders, "frameRepeats" to i.frameRepeats, "labels" to i.labels,
+        "marginFrame" to i.marginFrame, "lettering" to i.lettering, "ayahMarks" to i.ayahMarks, "surahHeaders" to i.surahHeaders, "frameRepeats" to i.frameRepeats, "labels" to i.labels,
         "draws" to i.draws, "revision" to i.revision,
         "viewBox" to listOf(i.viewBox.x, i.viewBox.y, i.viewBox.width, i.viewBox.height))
     /** One label, its boxes put through [x] and [y], which give view dp. A margin mark's number is what it says. */

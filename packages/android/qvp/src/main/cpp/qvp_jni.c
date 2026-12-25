@@ -801,18 +801,18 @@ jstring FN(ornamentPartName)(JNIEnv* env, jclass c, jlong h, jint i, jint part) 
     QvpOrnamentPart p = {0}; if (!qvp_ornament_part(OR(h), (uint32_t)i, (uint32_t)part, &p)) return NULL;
     return qstr(env, p.name);
 }
-/* QvpDressSpec: choices are the ints {ayahMark, surahHeader, pageFrame, lettering (-1 for QVP_NONE), labels, lineArt,
-   dark}, sizes the floats {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale}, and colours (ornament, part, rgba)
+/* QvpDressSpec: choices are the ints {ayahMark, surahHeader, pageFrame, marginFrame, lettering (-1 for QVP_NONE), labels,
+   lineArt, dark}, sizes the floats {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale}, and colours (ornament, part, rgba)
    triples, or null for the designs' own. The colours stay pinned in *col until the caller releases them. */
 static QvpDressSpec dress_spec(JNIEnv* env, jintArray choices, jfloatArray sizes, jintArray colors, jint** col) {
-    jint i[7]; (*env)->GetIntArrayRegion(env, choices, 0, 7, i);
+    jint i[8]; (*env)->GetIntArrayRegion(env, choices, 0, 8, i);
     jfloat f[5]; (*env)->GetFloatArrayRegion(env, sizes, 0, 5, f);
     jsize n = colors ? (*env)->GetArrayLength(env, colors) : 0;
     *col = n ? (*env)->GetIntArrayElements(env, colors, NULL) : NULL;
     QvpDressSpec s;
     memset(&s, 0, sizeof s);
-    s.ayah_mark = (uint32_t)i[0]; s.surah_header = (uint32_t)i[1]; s.page_frame = (uint32_t)i[2]; s.lettering = (uint32_t)i[3];
-    s.labels = (uint32_t)i[4]; s.line_art = (uint32_t)i[5]; s.dark = i[6] ? 1u : 0u;
+    s.ayah_mark = (uint32_t)i[0]; s.surah_header = (uint32_t)i[1]; s.page_frame = (uint32_t)i[2]; s.margin_frame = (uint32_t)i[3];
+    s.lettering = (uint32_t)i[4]; s.labels = (uint32_t)i[5]; s.line_art = (uint32_t)i[6]; s.dark = i[7] ? 1u : 0u;
     s.gap = f[0]; s.band_gap = f[1]; s.ayah_mark_scale = f[2]; s.page_frame_scale = f[3]; s.label_scale = f[4];
     s.colors = (const uint32_t*)*col; s.n_colors = (uint32_t)(n / 3);
     return s;
@@ -825,14 +825,14 @@ jboolean FN(dress)(JNIEnv* env, jclass c, jlong h, jlong set, jintArray choices,
     return r ? JNI_TRUE : JNI_FALSE;
 }
 void FN(undress)(JNIEnv* env, jclass c, jlong h) { qvp_undress(PG(h)); }
-/* QvpDressInfo: {ayahMark, surahHeader, pageFrame, lettering (-1 for none), nAyahMarks, nSurahHeaders, nFrameRepeats,
-   nLabels, nDraws, revision}, then viewBox[4] as float bits; null when not dressed */
+/* QvpDressInfo: {ayahMark, surahHeader, pageFrame, marginFrame, lettering (-1 for none), nAyahMarks, nSurahHeaders,
+   nFrameRepeats, nLabels, nDraws, revision}, then viewBox[4] as float bits; null when not dressed */
 jintArray FN(dressInfo)(JNIEnv* env, jclass c, jlong h) {
     QvpDressInfo d = {0}; if (!qvp_dress_info(PG(h), &d)) return NULL;
-    jint v[14] = { (jint)d.ayah_mark, (jint)d.surah_header, (jint)d.page_frame, (jint)d.lettering, (jint)d.n_ayah_marks, (jint)d.n_surah_headers,
-                   (jint)d.n_frame_repeats, (jint)d.n_labels, (jint)d.n_draws, (jint)d.revision };
-    for (int k = 0; k < 4; k++) v[10 + k] = ibits(d.view_box[k]);
-    return ints(env, v, 14);
+    jint v[15] = { (jint)d.ayah_mark, (jint)d.surah_header, (jint)d.page_frame, (jint)d.margin_frame, (jint)d.lettering, (jint)d.n_ayah_marks,
+                   (jint)d.n_surah_headers, (jint)d.n_frame_repeats, (jint)d.n_labels, (jint)d.n_draws, (jint)d.revision };
+    for (int k = 0; k < 4; k++) v[11 + k] = ibits(d.view_box[k]);
+    return ints(env, v, 15);
 }
 /* The ornament display list. The draws are QvpOrnamentDraw as it lies in memory, 14 ints each: {outline, colour, flags,
    strokeWidth (float bits), part, placement (-1 for the border and the labels), firstStop, nStops, transform[6] (float

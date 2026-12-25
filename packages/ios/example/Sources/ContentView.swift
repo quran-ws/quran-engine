@@ -446,8 +446,9 @@ struct DressSheet: View {
             kindPicker("Medallion", .ayahMark, $m.dressAyahMark, none: "As printed")
             kindPicker("Band", .surahHeader, $m.dressSurahHeader, none: "As printed")
             kindPicker("Border", .pageFrame, $m.dressPageFrame, none: "None")
+            kindPicker("Margin frame", .marginFrame, $m.dressMarginFrame, none: "Plain medallion")
         } footer: {
-            Text(m.ornaments == nil ? "No ornaments.qvo beside the pages." : "A mushaf takes its medallion, band and border together. Pick a kind on its own to mix.")
+            Text(m.ornaments == nil ? "No ornaments.qvo beside the pages." : "A mushaf takes its medallion, band, border and margin frame together. Pick a kind on its own to mix. The margin frame goes around the margin marks.")
         }
         .disabled(m.ornaments == nil)
         Section {
@@ -470,6 +471,7 @@ struct DressSheet: View {
             Toggle("Medallion", isOn: lineArt(.ayahMark))
             Toggle("Band", isOn: lineArt(.surahHeader))
             Toggle("Border", isOn: lineArt(.pageFrame))
+            Toggle("Margin frame", isOn: lineArt(.marginFrame))
         }
         Section("Size and spacing") {
             LabeledContent("Breathing space") { Text("\(Int(m.dressGap))").monospacedDigit() }

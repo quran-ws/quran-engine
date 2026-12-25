@@ -48,7 +48,8 @@ import ws.quran.qvp.Target
  * dark or light, so they live outside it. */
 class ReaderChoices : ViewModel() {
     var theme = "light"
-    /** The ornament of each kind, as its index in the set. No entry is the print's own, or no border. */
+    /** The ornament of each kind, as its index in the set. No entry is the print's own, no border, or
+     * the plain medallion of a margin mark. */
     val ornaments = HashMap<QvpOrnamentKind, Int>()
     val labels = HashSet<QvpDressLabel>()
     val lineArt = HashSet<QvpOrnamentKind>()
@@ -138,7 +139,7 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         const val KEY_PAGE = "page"; const val KEY_SHEET = "sheet"
         /** The kinds a mushaf dresses a page with. The lettering of the labels is a choice of its own. */
-        val DRESS_KINDS = listOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.SURAH_HEADER, QvpOrnamentKind.PAGE_FRAME)
+        val DRESS_KINDS = listOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.SURAH_HEADER, QvpOrnamentKind.PAGE_FRAME, QvpOrnamentKind.MARGIN_FRAME)
         /** The letter colours of docs/EXAMPLE-APP.md, feature 12, as RGBA. */
         val LETTER_COLORS = intArrayOf(0xc62828ff.toInt(), 0x1a73e8ff, 0x0a7d32ff, 0xef6c00ff.toInt())
     }
@@ -526,12 +527,13 @@ class MainActivity : AppCompatActivity() {
     // readout is the engine's.
 
     private val kindLabel = mapOf(QvpOrnamentKind.AYAH_MARK to "medallion", QvpOrnamentKind.SURAH_HEADER to "band",
-                                  QvpOrnamentKind.PAGE_FRAME to "border", QvpOrnamentKind.LETTERING to "lettering")
+                                  QvpOrnamentKind.PAGE_FRAME to "border", QvpOrnamentKind.MARGIN_FRAME to "margin frame", QvpOrnamentKind.LETTERING to "lettering")
     private val labelNames = mapOf(QvpDressLabel.SURAH_NAME to "surah name", QvpDressLabel.SURAH_NUMBER to "surah number",
                                    QvpDressLabel.JUZ to "juz", QvpDressLabel.PAGE_NUMBER to "page number", QvpDressLabel.MARGIN_MARK to "margin marks")
     private fun styleLabel(style: String, riwayah: String) = style + if (riwayah.isNotEmpty()) ", $riwayah" else ""
     private fun noneLabel(kind: QvpOrnamentKind) = when (kind) {
         QvpOrnamentKind.PAGE_FRAME -> "none"
+        QvpOrnamentKind.MARGIN_FRAME -> "plain medallion"
         QvpOrnamentKind.LETTERING -> "the border's own"
         else -> "as printed"
     }
@@ -544,10 +546,10 @@ class MainActivity : AppCompatActivity() {
         intent.getStringExtra("labels")?.split(',')?.forEach { name -> QvpDressLabel.entries.firstOrNull { it.name.lowercase() == name }?.let { choices.labels.add(it) } }
     }
 
-    /** Take the medallion, the band and the border of one mushaf, or the page as printed. */
+    /** Take the medallion, the band, the border and the margin frame of one mushaf, or the page as printed. */
     private fun choosePreset(s: QvpOrnamentStyle?) {
         DRESS_KINDS.forEach { choices.ornaments.remove(it) }
-        listOfNotNull(s?.ayahMark, s?.surahHeader, s?.pageFrame).forEach { choices.ornaments[it.kind] = it.index }
+        listOfNotNull(s?.ayahMark, s?.surahHeader, s?.pageFrame, s?.marginFrame).forEach { choices.ornaments[it.kind] = it.index }
         choices.colors.clear(); choices.ayahMarkScale = 0f
     }
 
@@ -565,7 +567,7 @@ class MainActivity : AppCompatActivity() {
         // the labels, each on its own. They stand in the border's plaques, or beside the page.
         panel.addSpaced(body("Labels"))
         panel.addSpaced(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row(*labelNames.map { (l, name) ->
-            toggleButton(name, l in choices.labels) { on -> if (on) choices.labels.add(l) else choices.labels.remove(l); applyDress() }.apply { isEnabled = set != null }
+            toggleButton(name, l in choices.labels) { on -> if (on) choices.labels.add(l) else choices.labels.remove(l); dressSwatches(); applyDress() }.apply { isEnabled = set != null }
         }.toTypedArray())) })
         panel.addSpaced(ornamentBox(QvpOrnamentKind.LETTERING))
         panel.addSpaced(hint("The first two pages carry no labels, as in the prints."))
@@ -612,11 +614,15 @@ class MainActivity : AppCompatActivity() {
         return v
     }
 
+    /** The ornament chosen for each kind. The margin frame counts when the page shows the marks it goes around. */
+    private fun chosenOrnaments() = DRESS_KINDS.filter { it != QvpOrnamentKind.MARGIN_FRAME || QvpDressLabel.MARGIN_MARK in choices.labels }
+        .mapNotNull { choices.ornaments[it] }
+
     /** Dress the page as the panel says, or take the dress off, and show the engine's readout. */
     private fun applyDress() {
         val p = page ?: return
         val set = ornaments; val c = choices
-        val chosen = DRESS_KINDS.mapNotNull { c.ornaments[it] }
+        val chosen = chosenOrnaments()
         if (set == null || (chosen.isEmpty() && c.labels.isEmpty())) {
             p.undress()
             dressInfo.text = if (set == null) "no ornament set (put ornaments.qvo beside the pages)" else "as printed"
@@ -624,14 +630,15 @@ class MainActivity : AppCompatActivity() {
             val ref = { k: QvpOrnamentKind -> c.ornaments[k]?.let { QvpOrnamentRef.Index(it) } }
             val info = p.dress(set, QvpDressSpec(
                 ayahMark = ref(QvpOrnamentKind.AYAH_MARK), surahHeader = ref(QvpOrnamentKind.SURAH_HEADER), pageFrame = ref(QvpOrnamentKind.PAGE_FRAME),
-                lettering = ref(QvpOrnamentKind.LETTERING), labels = c.labels.toSet(), gap = c.gap, bandGap = c.bandGap,
+                marginFrame = ref(QvpOrnamentKind.MARGIN_FRAME), lettering = ref(QvpOrnamentKind.LETTERING), labels = c.labels.toSet(),
+                gap = c.gap, bandGap = c.bandGap,
                 ayahMarkScale = c.ayahMarkScale, pageFrameScale = c.pageFrameScale, labelScale = c.labelScale,
                 lineArt = c.lineArt.toSet(), dark = theme == "dark", colors = c.colors.toList()))
             dressInfo.text = if (info == null) "the engine refused that dress" else buildString {
                 append("${info.ayahMarks} medallions · ${info.surahHeaders} bands · ")
                 append(if (info.pageFrame == null) "no border" else "${info.frameRepeats} border repeats")
                 append(" · ${info.labels} labels")
-                for (o in listOfNotNull(info.ayahMark, info.surahHeader, info.pageFrame, info.lettering).map { set.list[it] }) {
+                for (o in (chosen + listOfNotNull(info.lettering)).map { set.list[it] }) {
                     val l = o.licence
                     append("\n${o.style} ${kindLabel[o.kind]}: ${l.id.ifEmpty { "licence unstated" }}, ${l.status}, redistributable: ${l.redistributable}")
                 }
@@ -641,12 +648,12 @@ class MainActivity : AppCompatActivity() {
         view.resetView()
     }
 
-    /** The mushaf picker shows the preset the three kinds are, or "mixed"; each kind shows its own. */
+    /** The mushaf picker shows the preset the four kinds are, or "mixed"; each kind shows its own. */
     private fun showDressChoice() {
         val set = ornaments ?: return
         for ((kind, box) in dressKindBoxes) box.setText(choices.ornaments[kind]?.let { set.list[it] }?.let { styleLabel(it.style, it.riwayah) } ?: noneLabel(kind), false)
         val chosen = DRESS_KINDS.map { choices.ornaments[it] }
-        val preset = dressPresets.firstOrNull { s -> listOf(s.ayahMark, s.surahHeader, s.pageFrame).map { it?.index } == chosen }
+        val preset = dressPresets.firstOrNull { s -> listOf(s.ayahMark, s.surahHeader, s.pageFrame, s.marginFrame).map { it?.index } == chosen }
         dressStyleBox.setText(when {
             chosen.all { it == null } -> "as printed"
             preset != null -> styleLabel(preset.style, preset.riwayah)
@@ -668,9 +675,8 @@ class MainActivity : AppCompatActivity() {
     private fun dressSwatches() {
         dressParts.removeAllViews()
         val set = ornaments ?: return
-        for (kind in DRESS_KINDS) {
-            val i = choices.ornaments[kind] ?: continue
-            val o = set.list[i]; val line = kind in choices.lineArt
+        for (i in chosenOrnaments()) {
+            val o = set.list[i]; val kind = o.kind; val line = kind in choices.lineArt
             val parts = if (line) o.parts.filter { it.name == "line" } else o.parts.filter { it.color and 0xff != 0 }
             for (part in parts) {
                 val now = choices.colors.firstOrNull { it.ornament == i && it.part == part.index }?.color ?: if (line) themes[theme]!!.first else part.color

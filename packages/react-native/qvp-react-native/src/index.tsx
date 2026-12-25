@@ -31,7 +31,7 @@ export const LAYER = { BASE: 0, THEME: 10, HIGHLIGHT: 50, SELECTION: 60, TOP: 10
 /** The divisions of the mushaf (QVP_DIVISION_*). */
 export const DIVISION = { JUZ: 0, HIZB: 1, NISF: 2, RUBU_AL_HIZB: 3 } as const;
 /** The kinds of ornament a set holds (QVP_ORNAMENT_*), in engine order. Pass one to `find` or `ofKind`. A `lettering` is what the labels are drawn in. */
-export const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'lettering'] as const;
+export const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering'] as const;
 /** The labels a dress can put around the text (QVP_LABELS_*), in engine order. */
 export const DRESS_LABEL = ['surah_name', 'surah_number', 'juz', 'page_number', 'margin_mark'] as const;
 /** What part of a letter a selector or a letter query takes (QVP_LETTER_PART_*). `BODY_AND_DOTS` is every member at
@@ -235,23 +235,24 @@ export type Lineage = 'scan' | 'font' | 'vector';
 export interface OrnamentPart { index: number; color: number; stroke: boolean; name: string }
 /** What an ornament may be redistributed under. Read it before you publish a dressed page. */
 export interface Licence { id: string; status: string; redistributable: boolean; attribution: string }
-/** One ornament of a set: a medallion, a band, a border or a lettering, from a mushaf or a font. `hasPlaques` is true
- * for a border that holds the running heads and the page number in plaques of its own. */
+/** One ornament of a set: a medallion, a band, a border, a margin frame or a lettering, from a mushaf or a font.
+ * `hasPlaques` is true for a border that holds the running heads and the page number in plaques of its own. */
 export interface Ornament { index: number; kind: OrnamentKind; lineage: Lineage; style: string; riwayah: string; hasPlaques: boolean; licence: Licence; parts: OrnamentPart[] }
 /** One mushaf or font of a set, with the ornament it has of each kind or null. */
-export interface OrnamentStyle { style: string; riwayah: string; lineage: Lineage; ayahMark: Ornament | null; surahHeader: Ornament | null; pageFrame: Ornament | null }
+export interface OrnamentStyle { style: string; riwayah: string; lineage: Lineage; ayahMark: Ornament | null; surahHeader: Ornament | null; pageFrame: Ornament | null; marginFrame: Ornament | null }
 /** An ornament of the set, its index, or a style name (the ornament of that kind in that style). */
 export type OrnamentRef = Ornament | number | string | null;
 /**
  * What to put on a page: up to one ornament of each kind, and labels around its text. A border and labels are part of
  * the page: its layout holds them inside the padding, and fits, fills and scrolls with them as it does without.
  *
- * `style` names a mushaf and takes its medallion, band and border together. `ayahMark`, `surahHeader` and `pageFrame`
- * each override it for that kind, and null is none.
+ * `style` names a mushaf and takes its medallion, band, border and margin frame together. `ayahMark`, `surahHeader`,
+ * `pageFrame` and `marginFrame` each override it for that kind, and null is none.
  *
  * `labels` is what stands around the text: `true` for everything, or a list of `DRESS_LABEL`. They work with a border
- * and without one, and pages 1 and 2 show none, as in print. `lettering` is what they are drawn in; left out, it is the
- * one printed with the border. `labelScale` sizes the labels outside a border against the print's (0 is 1).
+ * and without one, and pages 1 and 2 show none, as in print. A margin mark stands in the `marginFrame`, and without one
+ * in the plain medallion of the lettering. `lettering` is what the labels are drawn in; left out, it is the one printed
+ * with the border. `labelScale` sizes the labels outside a border and the margin frame against the print's (0 is 1).
  *
  * `gap` is the air between the text and the border, the same on all four sides (`DEFAULTS.BORDER_GAP`), and `bandGap`
  * how far a surah band stays inside the text column (0), both in page units. `ayahMarkScale` sizes the medallion
@@ -262,11 +263,11 @@ export type OrnamentRef = Ornament | number | string | null;
  * `lineArt` draws kinds as their pen lines alone, in the page's ink: `true` for every kind, or a list of kinds. `dark`
  * says the page is dark: every colour of a design keeps its hue, its pen lines turn light and its pale tints dark.
  * `colors` repaints parts, `[ornament, part, colour]`, and each colour is used as it is. A lettering has two parts: 0
- * is the labels, and 1 the medallion behind a margin mark.
+ * is the labels, and 1 the plain medallion of a margin mark.
  */
 export interface DressSpec {
   style?: string | null;
-  ayahMark?: OrnamentRef; surahHeader?: OrnamentRef; pageFrame?: OrnamentRef;
+  ayahMark?: OrnamentRef; surahHeader?: OrnamentRef; pageFrame?: OrnamentRef; marginFrame?: OrnamentRef;
   labels?: boolean | DressLabel[]; lettering?: OrnamentRef;
   gap?: number; bandGap?: number; ayahMarkScale?: number; pageFrameScale?: number; labelScale?: number;
   lineArt?: boolean | OrnamentKind[]; dark?: boolean;
@@ -276,7 +277,7 @@ export interface DressSpec {
  * `frameRepeats` is the flowers of the border, all four sides together. `viewBox` is [x, y, w, h] in page units, the
  * page with its border and labels. */
 export interface DressInfo {
-  ayahMark: number | null; surahHeader: number | null; pageFrame: number | null; lettering: number | null;
+  ayahMark: number | null; surahHeader: number | null; pageFrame: number | null; marginFrame: number | null; lettering: number | null;
   ayahMarks: number; surahHeaders: number; frameRepeats: number; labels: number;
   draws: number; revision: number; viewBox: [number, number, number, number];
 }
@@ -286,8 +287,9 @@ export type MarginMark = 'rubu_al_hizb' | 'nisf_al_hizb' | 'thalathat_arba_al_hi
  * One label around the text, in view dp, as `wordBoundsView` gives a word: the pan and the zoom are in it. `number` is
  * the surah, juz, hizb or page it names, or for a margin mark what it says. `x0`…`y1` is the free place the label stands
  * in and `side` the side of it the label is set at, for an app that writes the label in a font of its own. The labels
- * on one side of the running head share a place. `isDrawn` is false and `ink` null when the set has no drawing for the
- * label. `baseline` is the label's baseline, or for a margin mark the middle of the line it is level with.
+ * on one side of the running head share a place, and a margin mark has the place inside its frame, or its plain
+ * medallion. `ink` is the box of the words. `isDrawn` is false and `ink` null when the set has no drawing for the label.
+ * `baseline` is the label's baseline, or for a margin mark the middle of the line it is level with.
  */
 export interface PageLabel {
   label: 'surah_name' | 'surah_number' | 'juz' | 'hizb' | 'page_number' | 'margin_mark'; number: number | MarginMark;
@@ -776,8 +778,8 @@ export class QvpAtlas {
 }
 
 /**
- * An ornament set (ornaments.qvo): the medallions, bands and borders of other mushafs and fonts, and the letterings of
- * the labels.
+ * An ornament set (ornaments.qvo): the medallions, bands, borders and margin frames of other mushafs and fonts, and the
+ * letterings of the labels.
  * None of these outlines is part of a page, and each one carries its own licence.
  * `const set = await QvpOrnaments.load('asset://pages/ornaments.qvo')`.
  */
@@ -804,11 +806,11 @@ export class QvpOrnaments {
   /** Every style in the set with the ornament it has of each kind or null, in the set's order. A lettering is not part of a style: `ofKind('lettering')` lists them. */
   styles(): OrnamentStyle[] {
     const out: OrnamentStyle[] = [];
-    const key = { ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame' } as const;
+    const key = { ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame', margin_frame: 'marginFrame' } as const;
     for (const o of this.list) {
       if (!o || o.kind === 'lettering') continue;
       let s = out.find(x => x.style === o.style);
-      if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null }; out.push(s); }
+      if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null }; out.push(s); }
       s[key[o.kind]] = o;
     }
     return out;
@@ -863,11 +865,12 @@ function dressSpec(spec: DressSpec): object {
     ayahMark: ref(spec.ayahMark === undefined ? spec.style : spec.ayahMark),
     surahHeader: ref(spec.surahHeader === undefined ? spec.style : spec.surahHeader),
     pageFrame: ref(spec.pageFrame === undefined ? spec.style : spec.pageFrame),
+    marginFrame: ref(spec.marginFrame === undefined ? spec.style : spec.marginFrame),
     // a lettering is not part of a style: left out, the engine takes the one printed with the border
     lettering: ref(spec.lettering),
     labels: spec.labels === true ? [...DRESS_LABEL] : Array.isArray(spec.labels) ? spec.labels : [],
     gap: spec.gap, bandGap: spec.bandGap, ayahMarkScale: spec.ayahMarkScale, pageFrameScale: spec.pageFrameScale, labelScale: spec.labelScale,
-    lineArt: spec.lineArt === true ? ['ayah_mark', 'surah_header', 'page_frame'] : Array.isArray(spec.lineArt) ? spec.lineArt : [],
+    lineArt: spec.lineArt === true ? ORNAMENT_KIND.filter(k => k !== 'lettering') : Array.isArray(spec.lineArt) ? spec.lineArt : [],
     dark: spec.dark === true,
     // A colour that does not parse is skipped, not sent as a transparent repaint.
     colors: (spec.colors ?? []).flatMap(([o, part, colour]) => {

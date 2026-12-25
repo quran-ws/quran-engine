@@ -215,9 +215,9 @@ with the page format version, and a change to one format does not change the oth
 
 ## QVO2: an ornament set
 
-An ornament set holds the ayah medallions, surah bands and page borders of other mushafs and
-fonts, and the labels those mushafs print around their text. The converter builds it from the
-`quran-ws/quran-assets` catalogue. The reference implementation is
+An ornament set holds the ayah medallions, surah bands, page borders and margin frames of other
+mushafs and fonts, and the labels those mushafs print around their text. The converter builds it
+from the `quran-ws/quran-assets` catalogue. The reference implementation is
 `crates/qvp-format/src/ornaments.rs`. A reader refuses a `QVO1` file, the version before it: its
 borders were whole drawings cut into slices.
 
@@ -241,13 +241,14 @@ serve more than one ornament.
 The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc operation.
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.
 
-**Ornament**: `kind` u8 (0 ayah mark, 1 surah header, 2 page frame, 3 lettering), `lineage` u8
-(0 scan, 1 font, 2 the publisher's own outlines), `quant` u16 (the steps in one asset unit),
+**Ornament**: `kind` u8 (0 ayah mark, 1 surah header, 2 page frame, 3 margin frame,
+4 lettering), `lineage` u8 (0 scan, 1 font, 2 the publisher's own outlines), `quant` u16 (the
+steps in one asset unit),
 `style` str, `riwayah` str, `license_id` str, `license_status` str, `redistributable` flag,
 `attribution` str, part count, then per part `name` str, `color` u32 (`0xRRGGBBAA`) and `stroke`
 flag. The asset follows: `view_box` 4 × f32 (`x, y, w, h`), `has_slot` flag, when 1 `slot`
 4 × f32, and a run. Then `extra` u8 says what else the ornament has: 0 nothing, 1 a border, 2 a
-lettering.
+margin frame, 3 a lettering.
 
 **Border** (a page frame): lengths in asset units, then the runs of its pieces.
 
@@ -266,15 +267,29 @@ lettering.
 | `ground` | varint | the part the border is mostly painted in |
 | `lettering` | str | the style of the lettering printed with it, or empty |
 
+**Margin frame**: the ornament around the words of a margin mark. Lengths in asset units, then
+the runs of its pieces.
+
+| field | type | meaning |
+|---|---|---|
+| `width` | f32 | across the widest part of the artwork |
+| `cap_length` | f32 | from the tip of the cap to the straight lines |
+| `foot_length` | f32 | from the straight lines to the end of the foot |
+| `text` | 3 × f32 | the place for the words: half its width, how far it stays off the tip of a cap, and how far off the end of the foot |
+| `cap`, `bar`, `foot` | 3 runs | the pieces |
+| line layers | count, varints | the filled layers that line art keeps beside the pen lines |
+
 **Lettering**: `border_width`, `page_number`, `digit_scale` and `mark_gap` as f32,
 `center_by_ink` flag, then for the surah and for the juz `on_right` flag and `inset`,
 `baseline`, `gap` as f32. The labels follow: a count, then per label `kind` u8 (0 surah, 1 juz,
 2 hizb, 3 digit), `number`, `width`, `height`, `baseline`, `ink start` and `ink end` as f32, and
 a run. The margin marks follow: a count, then per mark `kind` u8 (0 `rubu_al_hizb`,
 1 `nisf_al_hizb`, 2 `thalathat_arba_al_hizb`, 3 `hizb`, 4 `juz`, 5 `sajdah`, 6 `saktah`),
-`with_sajdah` flag, `surah`, `ayah`, then `width`, `height`, `words x`, `words y` and `drop` as
-f32, the run of the medallion, the run of the words, and a count of numbers. Per number: `of` u8
-(0 juz, 1 hizb), `center_x`, `baseline`, `scale` and `spacing` as f32.
+`with_sajdah` flag, `surah`, `ayah`, `has_two_caps` flag, then `width`, `height`, `drop`,
+`words x`, `words y`, `words width` and `words height` as f32, the run of the medallion, the run
+of the words, and a count of numbers. Per number: `of` u8 (0 juz, 1 hizb), `center_x`,
+`baseline`, `scale` and `spacing` as f32. `has_two_caps` is 1 for a medallion that ends in the
+same ornament above and below. A margin frame in its place then has two caps.
 
 **Gradient**: `kind` u8 (0 linear, 1 radial), `matrix` 6 × f32, stop count, then per stop
 `offset` f32 and `color` u32. The matrix is `a, b, c, d, e, f` of an SVG matrix. It puts the
@@ -295,8 +310,8 @@ corners.
 A side runs from corner to corner: a corner, then edges with a joint (a flower) between each
 two, then the corner again. Its length is `2 · axis + n · repeat`, plus the short edges. The
 second half of a side is the mirror image of the first. A side with plaques has a plaque in
-place of some edges. A plaque is two ends and a bar between them, a run of straight lines. The bar
-is the only piece that is ever stretched, along its lines.
+place of some edges. A plaque is two ends and a bar between them, a run of straight lines 10 asset
+units long. The bar is the only piece that is ever stretched, along its lines.
 
 The layers are drawn from the lowest number up, and within a layer the parts in their order. The
 flat paths of a part come before its gradients. The flat paths of one layer and one part are one
@@ -305,6 +320,17 @@ pieces overlap where they meet. A mirror image runs the other way round, so a re
 fills back, or the overlap would be a hole. Strokes that meet at a joint are drawn as one line.
 Drawn one by one, their round ends lie over each other and paint the edges of the line twice,
 which leaves a dark spot on a line about as thin as a pixel. Each gradient is drawn by itself.
+
+### How a margin frame is put together
+
+The pieces are drawn upright. x = 0 is the axis of the frame, and y = 0 is the tip of the cap, with
+y down. The cap stands at the top. The bar follows it: straight lines, 10 asset units long, which
+take the length that the words need. The foot ends the frame. When the mark has two caps, the cap
+stands at the lower end too, turned over, and there is no foot.
+
+A frame has the width of the medallion that the lettering has for the mark, or more for words
+that are wider than its place for them. It has the height of that medallion, or more for words
+that are higher. The layers are drawn as those of a border.
 
 ## QVL1: the letter layer of one page
 

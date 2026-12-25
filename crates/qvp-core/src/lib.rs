@@ -14,6 +14,7 @@ pub mod labels;
 pub mod layout;
 pub mod letters;
 mod load;
+mod margin_frame;
 pub mod memorize;
 pub mod meta;
 pub mod ornaments;
@@ -32,8 +33,8 @@ mod zoom_table;
 
 pub use crop::CropBounds;
 pub use dress::{
-    line_art_bit, Dress, DressSpec, OrnamentDraw, LINE_ART_ALL, LINE_ART_AYAH_MARK, LINE_ART_PAGE_FRAME,
-    LINE_ART_SURAH_HEADER, ODF_EVENODD, ODF_LINEAR, ODF_MITRE, ODF_RADIAL, ODF_STROKE,
+    line_art_bit, Dress, DressSpec, OrnamentDraw, LINE_ART_ALL, LINE_ART_AYAH_MARK, LINE_ART_MARGIN_FRAME,
+    LINE_ART_PAGE_FRAME, LINE_ART_SURAH_HEADER, ODF_EVENODD, ODF_LINEAR, ODF_MITRE, ODF_RADIAL, ODF_STROKE,
 };
 pub use highlight::{BandBox, BandHeight, HighlightMode, HighlightStyle, ViewBox};
 pub use hit::{Hit, HitArea, HitOptions, LineBand};

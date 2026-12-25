@@ -677,8 +677,10 @@ fn taxonomy_names_are_the_pipeline_vocabulary() {
     }
 }
 
-use qvp_core::qvp_format::ornaments::{Extra, LabelKind, Lineage, OrnamentKind};
-use qvp_core::qvp_format::testing::{self, AYAH_MARK, LETTERING, PAGE_FRAME, PLAQUED_FRAME, SURAH_HEADER};
+use qvp_core::qvp_format::ornaments::{Extra, LabelKind, Lineage, MarkKind, OrnamentKind};
+use qvp_core::qvp_format::testing::{
+    self, AYAH_MARK, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME, SURAH_HEADER,
+};
 
 /// The ornament set of plain shapes, with no drawing for the name of surah 114.
 fn ornament_bytes() -> Vec<u8> {
@@ -696,6 +698,7 @@ fn dress_spec(colors: &[u32]) -> QvpDressSpec {
         ayah_mark: AYAH_MARK,
         surah_header: SURAH_HEADER,
         page_frame: PAGE_FRAME,
+        margin_frame: MARGIN_FRAME,
         lettering: u32::MAX,
         labels: QVP_LABELS_ALL,
         gap: 12.0,
@@ -710,6 +713,9 @@ fn dress_spec(colors: &[u32]) -> QvpDressSpec {
         n_colors: colors.len() as u32 / 3,
     }
 }
+
+/// Byte 0 of the flags of a label's draw.
+const LETTERS: u32 = OrnamentKind::Lettering as u32;
 
 unsafe fn draws_of(d: &QvpDressDraws) -> Vec<qvp_core::OrnamentDraw> {
     if d.n_draws == 0 {
@@ -767,8 +773,9 @@ fn dress_over_the_abi() {
         assert!(!page.is_null());
         let set = qvp_ornaments_load(orn.as_ptr(), orn.len());
         assert!(!set.is_null());
-        assert_eq!(qvp_ornament_count(set), 5);
+        assert_eq!(qvp_ornament_count(set), 6);
         assert_eq!(qvp_ornament_find(set, OrnamentKind::PageFrame as u32, b"test".as_ptr(), 4), PAGE_FRAME as i32);
+        assert_eq!(qvp_ornament_find(set, OrnamentKind::MarginFrame as u32, b"test".as_ptr(), 4), MARGIN_FRAME as i32);
         assert_eq!(qvp_ornament_find(set, OrnamentKind::Lettering as u32, b"test".as_ptr(), 4), LETTERING as i32);
         assert_eq!(qvp_ornament_find(set, 0, b"nope".as_ptr(), 4), -1);
         assert_eq!(qvp_ornament_find(set, 99, b"test".as_ptr(), 4), -1, "no such kind");
@@ -783,7 +790,9 @@ fn dress_over_the_abi() {
         assert_eq!((o.kind, o.has_plaques), (OrnamentKind::PageFrame as u32, 1));
         assert_eq!(qvp_ornament_info(set, LETTERING, &mut o), 1);
         assert_eq!((o.kind, o.lineage), (OrnamentKind::Lettering as u32, Lineage::Vector as u32));
-        assert_eq!(qvp_ornament_info(set, 5, &mut o), 0);
+        assert_eq!(qvp_ornament_info(set, MARGIN_FRAME, &mut o), 1);
+        assert_eq!((o.kind, o.has_plaques, o.n_parts), (OrnamentKind::MarginFrame as u32, 0, 5));
+        assert_eq!(qvp_ornament_info(set, 6, &mut o), 0);
         let mut part = std::mem::zeroed::<QvpOrnamentPart>();
         assert_eq!(qvp_ornament_part(set, AYAH_MARK, 4, &mut part), 1);
         assert_eq!((s(&part.name), part.color, part.stroke), ("line".into(), 0x303641ff, 1));
@@ -802,7 +811,9 @@ fn dress_over_the_abi() {
         let spec = dress_spec(&colors);
         assert_eq!(qvp_dress(page, set, &spec), 1);
         assert_eq!(qvp_dress_info(page, &mut di), 1);
-        assert_eq!((di.n_ayah_marks, di.n_surah_headers, di.lettering), (15, 3, LETTERING));
+        assert_eq!((di.n_ayah_marks, di.n_surah_headers), (15, 3));
+        // the page has no mark in its margin, and says what it would wear around one
+        assert_eq!((di.page_frame, di.margin_frame, di.lettering), (PAGE_FRAME, MARGIN_FRAME, LETTERING));
         assert!(di.n_frame_repeats > 12, "{}", di.n_frame_repeats);
         let vb = di.view_box;
         assert!(vb[0] < 0.0 && vb[1] < 0.0 && vb[2] > pi.width && vb[3] > pi.height, "{vb:?}");
@@ -884,7 +895,7 @@ fn dress_over_the_abi() {
             assert_eq!(stroke, t.stroke_width > 0.0);
             assert_eq!(t.flags & QVP_DRAW_MITRE != 0, stroke && kind == 2, "a border's pen lines are mitred");
             let color = match (kind, t.part) {
-                (3, _) => 0x231f20ff,
+                (LETTERS, _) => 0x231f20ff,
                 (2, 1) => 0xff0000ff,
                 (_, 1) => 0x00649bff,
                 (_, 2) => 0xd3d2d3ff,
@@ -905,7 +916,7 @@ fn dress_over_the_abi() {
         assert_ne!(di.revision, revision);
         qvp_dress_draw_list(page, &mut d);
         for t in draws_of(&d) {
-            assert_eq!(t.color == 0x884422ff, t.flags & 0xff == 3);
+            assert_eq!(t.color == 0x884422ff, t.flags & 0xff == LETTERS);
         }
 
         // line art is drawn in the ink of the page, and in no other colour
@@ -944,6 +955,71 @@ fn dress_over_the_abi() {
         qvp_layout(page, &tall, &mut lay);
         qvp_dress_draw_list(page, &mut d);
         assert_eq!(qvp_dress_outline(page, draws_of(&d)[0].outline, &mut path), 1);
+        qvp_page_free(page);
+    }
+}
+
+/// The mark of the third juz over the ABI, in a margin frame and in its plain medallion: the
+/// frame is drawn around the free place, the words keep their size and place, and line art and
+/// colours reach the frame.
+#[test]
+fn a_margin_frame_over_the_abi() {
+    let Some(bytes) = page_bytes("042.qvp") else {
+        if std::env::var("QVP_REQUIRE_DATA").is_ok() {
+            panic!("dist/pages/042.qvp is missing and QVP_REQUIRE_DATA is set; run scripts/sync-test-data.sh");
+        }
+        eprintln!("skip: dist/pages/042.qvp is missing; run scripts/sync-test-data.sh to enable this test");
+        return;
+    };
+    let orn = ornament_bytes();
+    const FRAMES: u32 = OrnamentKind::MarginFrame as u32;
+    unsafe {
+        let page = qvp_page_load(bytes.as_ptr(), bytes.len());
+        let set = qvp_ornaments_load(orn.as_ptr(), orn.len());
+        let mut lay = std::mem::zeroed::<QvpLayout>();
+        qvp_layout(page, &phone_spec(0.0), &mut lay);
+        // the mark, the draws of its frame, and those of its words
+        let dressed = |spec: &QvpDressSpec| {
+            assert_eq!(qvp_dress(page, set, spec), 1);
+            let mut mark = std::mem::zeroed::<QvpPageLabel>();
+            assert_eq!(qvp_dress_labels(page, &mut mark, 1), 1);
+            let mut d = std::mem::zeroed::<QvpDressDraws>();
+            qvp_dress_draw_list(page, &mut d);
+            let of = |kind| draws_of(&d).into_iter().filter(|t| t.flags & 0xff == kind).collect::<Vec<_>>();
+            (mark, of(FRAMES), of(LETTERS))
+        };
+        let colors: [u32; 3] = [MARGIN_FRAME, 1, 0xff0000ff];
+        let framed = QvpDressSpec { labels: QVP_LABELS_MARGIN_MARK, ..dress_spec(&colors) };
+        let (mark, frame, words) = dressed(&framed);
+        let mut di = std::mem::zeroed::<QvpDressInfo>();
+        assert_eq!((qvp_dress_info(page, &mut di), di.margin_frame), (1, MARGIN_FRAME));
+        assert_eq!((mark.label, mark.number, mark.is_drawn), (5, MarkKind::Juz as u32, 1));
+        assert!(mark.ink_x0 > mark.x0 && mark.ink_x1 < mark.x1 && mark.ink_y0 > mark.y0 && mark.ink_y1 < mark.y1);
+        // the solid shape in the pen's colour, the ground, a shade in each cap and the pen lines
+        assert_eq!(frame.iter().map(|t| t.part).collect::<Vec<_>>(), [4, 1, 3, 3, 4]);
+        assert_eq!(frame[1].color, 0xff0000ff, "the colour override");
+        assert!(frame.iter().all(|t| t.placement == u32::MAX));
+        for t in &frame {
+            let mut path = std::mem::zeroed::<QvpOutline>();
+            assert_eq!(qvp_dress_outline(page, t.outline, &mut path), 1);
+            assert!(path.ops_len > 0 && path.pts_len > 0);
+        }
+
+        // line art keeps the solid shape and the pen lines, in the page's ink
+        let (_, lines, _) = dressed(&QvpDressSpec { line_art: QVP_LINE_ART_MARGIN_FRAME, ..framed });
+        assert_eq!(lines.iter().map(|t| (t.part, t.color)).collect::<Vec<_>>(), [(4, 0x231f20ff), (4, 0x231f20ff)]);
+
+        // without a frame the words stand where they stood, on the medallion of the lettering
+        let (plain, none, all) = dressed(&QvpDressSpec { margin_frame: u32::MAX, ..framed });
+        assert_eq!((none.len(), all.len()), (0, words.len() + 1));
+        assert_eq!((qvp_dress_info(page, &mut di), di.margin_frame), (1, u32::MAX));
+        let ink = |l: &QvpPageLabel| [l.ink_x0, l.ink_y0, l.ink_x1, l.ink_y1];
+        assert_eq!(ink(&plain), ink(&mark));
+
+        // an ornament of another kind takes the dress off
+        assert_eq!(qvp_dress(page, set, &QvpDressSpec { margin_frame: PAGE_FRAME, ..framed }), 0);
+        assert_eq!(qvp_dress_info(page, &mut di), 0);
+        qvp_ornaments_free(set);
         qvp_page_free(page);
     }
 }

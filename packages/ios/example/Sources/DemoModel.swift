@@ -70,6 +70,8 @@ final class DemoModel: ObservableObject {
     @Published var dressAyahMark = -1 { didSet { if dressAyahMark != oldValue { dressColors = []; dressMarkScale = 0; applyDress() } } }
     @Published var dressSurahHeader = -1 { didSet { if dressSurahHeader != oldValue { dressColors = []; applyDress() } } }
     @Published var dressPageFrame = -1 { didSet { if dressPageFrame != oldValue { dressColors = []; applyDress() } } }
+    /// -1 is the plain medallion behind the words of a margin mark.
+    @Published var dressMarginFrame = -1 { didSet { if dressMarginFrame != oldValue { dressColors = []; applyDress() } } }
     @Published var dressLabels: Set<DressLabel> = [] { didSet { if dressLabels != oldValue { applyDress() } } }
     @Published var dressLettering = -1 { didSet { if dressLettering != oldValue { applyDress() } } }
     @Published var dressGap = Double(QvpDefaults.BORDER_GAP) { didSet { if dressGap != oldValue { applyDress() } } }
@@ -445,15 +447,19 @@ final class DemoModel: ObservableObject {
     // ── dress ──
     /// The mushafs that have a page border: the presets.
     var dressPresets: [OrnamentStyle] { ornaments?.styles().filter { $0.pageFrame != nil } ?? [] }
-    /// The ornament chosen for each kind, in the order medallion, band, border.
-    var dressChosen: [Ornament] { [dressAyahMark, dressSurahHeader, dressPageFrame].compactMap { i in i >= 0 ? ornaments?.list[i] : nil } }
-    /// The style the three kinds agree on, "" when undressed, or "mixed". Setting a style
-    /// takes its medallion, band and border together, the ones it has.
+    /// The ornament chosen for each kind, in the order medallion, band, border, margin frame. The
+    /// margin frame counts when the page shows the marks it goes around.
+    var dressChosen: [Ornament] {
+        [dressAyahMark, dressSurahHeader, dressPageFrame, dressLabels.contains(.marginMark) ? dressMarginFrame : -1]
+            .compactMap { i in i >= 0 ? ornaments?.list[i] : nil }
+    }
+    /// The style the four kinds agree on, "" when undressed, or "mixed". Setting a style takes
+    /// its medallion, band, border and margin frame together, the ones it has.
     var dressStyle: String {
         get {
-            let chosen = [dressAyahMark, dressSurahHeader, dressPageFrame]
+            let chosen = [dressAyahMark, dressSurahHeader, dressPageFrame, dressMarginFrame]
             if chosen.allSatisfy({ $0 < 0 }) { return "" }
-            return dressPresets.first { [$0.ayahMark, $0.surahHeader, $0.pageFrame].map { $0?.index ?? -1 } == chosen }?.style ?? "mixed"
+            return dressPresets.first { [$0.ayahMark, $0.surahHeader, $0.pageFrame, $0.marginFrame].map { $0?.index ?? -1 } == chosen }?.style ?? "mixed"
         }
         set {
             guard newValue != "mixed", let set = ornaments else { return }
@@ -462,6 +468,7 @@ final class DemoModel: ObservableObject {
                 dressAyahMark = s?.ayahMark?.index ?? -1
                 dressSurahHeader = s?.surahHeader?.index ?? -1
                 dressPageFrame = s?.pageFrame?.index ?? -1
+                dressMarginFrame = s?.marginFrame?.index ?? -1
                 dressColors = []; dressMarkScale = 0
             }
             objectWillChange.send()
@@ -484,7 +491,7 @@ final class DemoModel: ObservableObject {
     func setDressColor(_ o: Ornament, _ part: OrnamentPart, _ rgba: UInt32) {
         dressColors = dressColors.filter { !($0.ornament == o.index && $0.part == part.index) } + [OrnamentColor(o, part: part.index, color: rgba)]
     }
-    func undress() { batchDress { dressAyahMark = -1; dressSurahHeader = -1; dressPageFrame = -1; dressLabels = []; dressColors = [] } }
+    func undress() { batchDress { dressAyahMark = -1; dressSurahHeader = -1; dressPageFrame = -1; dressMarginFrame = -1; dressLabels = []; dressColors = [] } }
     /// Set several dress knobs and dress the page once, not once per knob.
     private func batchDress(_ body: () -> Void) {
         dressBatching = true
@@ -505,7 +512,7 @@ final class DemoModel: ObservableObject {
         guard let set = ornaments, !dressChosen.isEmpty || !dressLabels.isEmpty else { p.undress(); return }
         let pick = { (i: Int) -> OrnamentChoice in i >= 0 ? .index(i) : .absent }
         p.dress(set, DressSpec(ayahMark: pick(dressAyahMark), surahHeader: pick(dressSurahHeader), pageFrame: pick(dressPageFrame),
-                               lettering: dressLettering >= 0 ? .index(dressLettering) : nil, labels: dressLabels,
+                               marginFrame: pick(dressMarginFrame), lettering: dressLettering >= 0 ? .index(dressLettering) : nil, labels: dressLabels,
                                gap: Float(dressGap), bandGap: Float(dressBandGap), ayahMarkScale: Float(dressMarkScale),
                                pageFrameScale: Float(dressFrameScale), labelScale: Float(dressLabelScale),
                                lineArt: dressLineArt, dark: theme == "dark", colors: dressColors))

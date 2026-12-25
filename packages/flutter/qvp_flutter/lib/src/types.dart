@@ -1773,6 +1773,9 @@ enum QvpOrnamentKind {
   /// The border around the page.
   pageFrame,
 
+  /// The ornament around the words of a margin mark.
+  marginFrame,
+
   /// The drawn surah names, juz names, page numbers and margin marks that the labels use.
   lettering,
 }
@@ -1892,6 +1895,7 @@ final class QvpOrnamentStyle {
     this.ayahMark,
     this.surahHeader,
     this.pageFrame,
+    this.marginFrame,
   });
 
   /// The style's name, and the riwayah its mushaf prints (empty for a font).
@@ -1900,20 +1904,24 @@ final class QvpOrnamentStyle {
   /// Where its artwork came from.
   final QvpLineage lineage;
 
-  /// The style's medallion, band and border; null for each kind it lacks.
-  final QvpOrnament? ayahMark, surahHeader, pageFrame;
+  /// The style's medallion, band, border and margin frame; null for each kind it lacks.
+  final QvpOrnament? ayahMark, surahHeader, pageFrame, marginFrame;
 
   /// The ornament of [kind], or null.
   QvpOrnament? of(QvpOrnamentKind kind) => switch (kind) {
     QvpOrnamentKind.ayahMark => ayahMark,
     QvpOrnamentKind.surahHeader => surahHeader,
     QvpOrnamentKind.pageFrame => pageFrame,
+    QvpOrnamentKind.marginFrame => marginFrame,
     QvpOrnamentKind.lettering => null,
   };
 
-  /// True when the style has all three kinds.
+  /// True when the style has all four kinds.
   bool get isComplete =>
-      ayahMark != null && surahHeader != null && pageFrame != null;
+      ayahMark != null &&
+      surahHeader != null &&
+      pageFrame != null &&
+      marginFrame != null;
 }
 
 /// One label a dressed page can carry. Each is asked for on its own. The order is
@@ -1936,9 +1944,9 @@ enum QvpDressLabel {
 }
 
 /// What [QvpPage.dress] puts on the page. [style] names a mushaf and takes its medallion,
-/// band and border together. Each of [ayahMark], [surahHeader] and [pageFrame] is a
-/// [QvpOrnament], its index, or a style name, and overrides [style] for that kind. [labels]
-/// goes round the text with a border or without one. Lengths are page units.
+/// band, border and margin frame together. Each of [ayahMark], [surahHeader], [pageFrame] and
+/// [marginFrame] is a [QvpOrnament], its index, or a style name, and overrides [style] for that
+/// kind. [labels] goes round the text with a border or without one. Lengths are page units.
 @immutable
 final class QvpDressSpec {
   /// The default asks for nothing, so set [style], one of the kinds or [labels]. The sizes
@@ -1948,6 +1956,7 @@ final class QvpDressSpec {
     this.ayahMark,
     this.surahHeader,
     this.pageFrame,
+    this.marginFrame,
     this.lettering,
     this.labels = const {},
     this.gap = QvpDefaults.borderGap,
@@ -1960,11 +1969,16 @@ final class QvpDressSpec {
     this.colors = const [],
   });
 
-  /// A mushaf whose three ornaments are taken together.
+  /// A mushaf whose four ornaments are taken together.
   final String? style;
 
   /// A [QvpOrnament], its index or a style name. Null takes [style].
   final Object? ayahMark, surahHeader, pageFrame;
+
+  /// The ornament around the words of a margin mark, chosen as the kinds above. It shows with
+  /// [QvpDressLabel.marginMark]. Without one the words stand in the plain medallion of the
+  /// lettering.
+  final Object? marginFrame;
 
   /// The lettering the labels are drawn in: a [QvpOrnament], its index or a style name. Null
   /// takes the one of the border's mushaf, or the set's first.
@@ -1988,7 +2002,8 @@ final class QvpDressSpec {
   /// stretched.
   final double pageFrameScale;
 
-  /// The labels' size against the print's. 0 is the print's own.
+  /// The size of the labels outside a border, and of the margin frame, against the print's.
+  /// 0 is the print's own.
   final double labelScale;
 
   /// The kinds drawn as line art, in the page's ink: their constant-width strokes and solid
@@ -2005,11 +2020,13 @@ final class QvpDressSpec {
   final List<(Object, int, Object)> colors;
 
   /// This spec with the given fields changed. [style] stays. For [ayahMark], [surahHeader],
-  /// [pageFrame] and [lettering], an argument left out keeps the field and null clears it.
+  /// [pageFrame], [marginFrame] and [lettering], an argument left out keeps the field and null
+  /// clears it.
   QvpDressSpec copyWith({
     Object? ayahMark = _keep,
     Object? surahHeader = _keep,
     Object? pageFrame = _keep,
+    Object? marginFrame = _keep,
     Object? lettering = _keep,
     Set<QvpDressLabel>? labels,
     double? gap,
@@ -2025,6 +2042,7 @@ final class QvpDressSpec {
     ayahMark: identical(ayahMark, _keep) ? this.ayahMark : ayahMark,
     surahHeader: identical(surahHeader, _keep) ? this.surahHeader : surahHeader,
     pageFrame: identical(pageFrame, _keep) ? this.pageFrame : pageFrame,
+    marginFrame: identical(marginFrame, _keep) ? this.marginFrame : marginFrame,
     lettering: identical(lettering, _keep) ? this.lettering : lettering,
     labels: labels ?? this.labels,
     gap: gap ?? this.gap,
@@ -2057,6 +2075,7 @@ final class QvpDressInfo {
     required this.ayahMark,
     required this.surahHeader,
     required this.pageFrame,
+    required this.marginFrame,
     required this.lettering,
     required this.ayahMarks,
     required this.surahHeaders,
@@ -2069,7 +2088,7 @@ final class QvpDressInfo {
 
   /// The ornament index of each kind on the page, or null. [lettering] is the one the labels
   /// are drawn in, null without labels.
-  final int? ayahMark, surahHeader, pageFrame, lettering;
+  final int? ayahMark, surahHeader, pageFrame, marginFrame, lettering;
 
   /// How many medallions and bands were placed.
   final int ayahMarks, surahHeaders;
@@ -2174,7 +2193,7 @@ final class QvpDressDraw {
   final int part;
 
   /// The index into [QvpPage.layoutPlacements] to draw it under, as a page draw. Null for the
-  /// border and the labels, which are drawn in layout space.
+  /// border, the labels and their frames, which are drawn in layout space.
   final int? placement;
 }
 
@@ -2267,7 +2286,8 @@ final class QvpPageLabel {
   final QvpMarginMark? marginMark;
 
   /// The free place the label stands in, for a host that writes it in a font of its own. The
-  /// labels on one side of the running head share a place.
+  /// labels on one side of the running head share a place, and a margin mark has the place
+  /// inside its frame, or its plain medallion.
   final double x0, y0, x1, y1;
 
   /// The side of its place the label is set at.
@@ -2276,7 +2296,7 @@ final class QvpPageLabel {
   /// False when the set has no drawing for the label. Its ink box is then empty.
   final bool isDrawn;
 
-  /// The box of the label's drawing.
+  /// The box of the label's words.
   final double inkX0, inkY0, inkX1, inkY1;
 
   /// The label's baseline, or for a margin mark the middle of the line it is level with.

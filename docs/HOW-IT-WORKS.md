@@ -142,8 +142,9 @@ colour alone. An app that does not show tajweed loads no scheme. See `API.md`, "
 ### Another mushaf's frame
 
 The page file holds the ornaments of one mushaf. An **ornament set** (`ornaments.qvo`) holds
-those of others: ayah medallions, surah bands, page borders, and the labels a printed mushaf
-sets around its text. A page is **dressed** in any of them, each on or off by itself.
+those of others: ayah medallions, surah bands, page borders, the labels a printed mushaf sets
+around its text, and the ornament around the marks in its margin. A page is **dressed** in any of
+them, each on or off by itself.
 
 The engine measures the page and places each ornament: a medallion on the printed ring, a band
 around the surah title, a border around the text. A border is a pattern, so the engine builds
@@ -224,10 +225,11 @@ or the colour of an outline.
 | cut path | a page path that joins several letters in one outline. The letter layer divides it into pieces |
 | piece | the part of a cut path that draws one letter. The engine numbers the pieces after the page's own paths |
 | counter | the hole inside the body of a letter, such as the loop of a waw or a meem |
-| ornament set | the optional file (`ornaments.qvo`) with the medallions, surah bands, page borders and labels of other mushafs |
+| ornament set | the optional file (`ornaments.qvo`) with the medallions, surah bands, page borders, margin frames and labels of other mushafs |
 | dress | what a page wears of an ornament set: up to one ornament of each kind, and the labels around the text |
 | repeat | one period of a border's pattern, from flower to flower. A side is a whole number of them |
 | lettering | the names, digits and margin marks of one printed mushaf, as outlines |
 | plaque | a place for a label inside a border |
+| margin frame | the ornament around the words of a margin mark |
 | tajweed scheme | the colours of one printed tajweed mushaf, as a `.qtd` file: for each word, the characters each colour takes |
 | draw revision | a number that changes when the draw list changes while the layout stays the same, such as when a cut path starts or stops drawing its pieces |

@@ -8,7 +8,7 @@ import SwiftUI
 
 final class QvpDressTests: XCTestCase {
     /// The ornament set of the scenarios: a medallion, a band and two borders in the style
-    /// "test", the second border with plaques, and a lettering.
+    /// "test", the second border with plaques, a lettering and a margin frame.
     static let ornamentBytes: Data = {
         let url = QvpKitTests.repo.appendingPathComponent("conformance/qvo2-dress.hex")
         let hex = Array(((try? String(contentsOf: url, encoding: .utf8)) ?? "").filter(\.isHexDigit))
@@ -24,10 +24,10 @@ final class QvpDressTests: XCTestCase {
         // ornamentsLoad, ornamentCount, ornamentInfo, ornamentPart, ornamentFind, ornamentsFree
         let set = try QvpOrnaments(bytes: Self.ornamentBytes)
         defer { set.close() }
-        XCTAssertEqual(set.count, 5)
-        XCTAssertEqual(set.list.map(\.kind), [.ayahMark, .surahHeader, .pageFrame, .pageFrame, .lettering])
-        XCTAssertEqual(set.list.map(\.lineage), [.scan, .scan, .scan, .scan, .vector])
-        XCTAssertEqual(set.list.map(\.hasPlaques), [false, false, false, true, false])
+        XCTAssertEqual(set.count, 6)
+        XCTAssertEqual(set.list.map(\.kind), [.ayahMark, .surahHeader, .pageFrame, .pageFrame, .lettering, .marginFrame])
+        XCTAssertEqual(set.list.map(\.lineage), [.scan, .scan, .scan, .scan, .vector, .scan])
+        XCTAssertEqual(set.list.map(\.hasPlaques), [false, false, false, true, false, false])
         let mark = set.list[0]
         XCTAssertEqual(mark.style, "test")
         XCTAssertEqual(mark.riwayah, "Hafs 'an 'Asim")
@@ -41,8 +41,8 @@ final class QvpDressTests: XCTestCase {
         // a style has up to one ornament of each kind; a lettering is no style
         let styles = set.styles()
         XCTAssertEqual(styles.map(\.style), ["test", "test-plaques"])
-        XCTAssertEqual([styles[0].ayahMark?.index, styles[0].surahHeader?.index, styles[0].pageFrame?.index], [0, 1, 2])
-        XCTAssertEqual([styles[1].ayahMark?.index, styles[1].surahHeader?.index, styles[1].pageFrame?.index], [nil, nil, 3])
+        XCTAssertEqual([styles[0].ayahMark?.index, styles[0].surahHeader?.index, styles[0].pageFrame?.index, styles[0].marginFrame?.index], [0, 1, 2, 5])
+        XCTAssertEqual([styles[1].ayahMark?.index, styles[1].surahHeader?.index, styles[1].pageFrame?.index, styles[1].marginFrame?.index], [nil, nil, 3, nil])
         set.close(); set.close()
         XCTAssertFalse(set.isOpen)
         // a find on the closed set is a fatal error: QvpLifetimeTests runs it in a child process
@@ -58,7 +58,8 @@ final class QvpDressTests: XCTestCase {
     static func dress(_ d: [String: Any]) -> DressSpec {
         let index: (String) -> OrnamentChoice? = { k in (d[k] as? NSNumber).map { .index($0.intValue) } }
         let f: (String) -> Float = { Float((d[$0] as! NSNumber).doubleValue) }
-        return DressSpec(ayahMark: index("ayahMark"), surahHeader: index("surahHeader"), pageFrame: index("pageFrame"), lettering: index("lettering"),
+        return DressSpec(ayahMark: index("ayahMark"), surahHeader: index("surahHeader"), pageFrame: index("pageFrame"),
+                         marginFrame: index("marginFrame"), lettering: index("lettering"),
                          labels: Set((d["labels"] as! [String]).map { n in DressLabel.allCases.first { $0.name == n }! }),
                          gap: f("gap"), bandGap: f("bandGap"), ayahMarkScale: f("ayahMarkScale"), pageFrameScale: f("pageFrameScale"), labelScale: f("labelScale"),
                          lineArt: Set((d["lineArt"] as! [String]).map { n in OrnamentKind.allCases.first { $0.name == n }! }),
@@ -117,7 +118,8 @@ final class QvpDressTests: XCTestCase {
 
             let read = try XCTUnwrap(page.dressInfo()), w = c["info"] as! [String: Any]
             let n: (String) -> Int? = { (w[$0] as? NSNumber)?.intValue }
-            XCTAssertEqual([read.ayahMark, read.surahHeader, read.pageFrame, read.lettering], [n("ayahMark"), n("surahHeader"), n("pageFrame"), n("lettering")], tag)
+            XCTAssertEqual([read.ayahMark, read.surahHeader, read.pageFrame, read.marginFrame, read.lettering],
+                           [n("ayahMark"), n("surahHeader"), n("pageFrame"), n("marginFrame"), n("lettering")], tag)
             XCTAssertEqual([read.ayahMarks, read.surahHeaders, read.frameRepeats, read.labels, read.draws],
                            [n("ayahMarks"), n("surahHeaders"), n("frameRepeats"), n("labels"), n("draws")], tag)
             XCTAssertEqual(read.viewBox, info.viewBox, "\(tag): a new ink moves nothing")
@@ -269,9 +271,9 @@ final class QvpDressTests: XCTestCase {
         XCTAssertNil(page.dress(set, DressSpec(style: "nope")))
         XCTAssertNil(page.dressInfo())
 
-        // a style fills three kinds, a label is an option of its own, and the page makes room
+        // a style fills four kinds, a label is an option of its own, and the page makes room
         let info = try XCTUnwrap(page.dress(set, DressSpec(style: "test", labels: [.pageNumber])))
-        XCTAssertEqual([info.ayahMark, info.surahHeader, info.pageFrame, info.lettering], [0, 1, 2, 4])
+        XCTAssertEqual([info.ayahMark, info.surahHeader, info.pageFrame, info.marginFrame, info.lettering], [0, 1, 2, 5, 4])
         XCTAssertGreaterThan(info.ayahMarks, 0)
         XCTAssertEqual(info.surahHeaders, 3)
         XCTAssertGreaterThan(info.frameRepeats, 8)
@@ -301,7 +303,7 @@ final class QvpDressTests: XCTestCase {
         // a kind set on its own overrides the style; line art keeps the pen lines and the solid
         // shapes, in the ink of the page
         let mixed = try XCTUnwrap(page.dress(set, DressSpec(style: "test", pageFrame: .absent, lineArt: Set(OrnamentKind.allCases))))
-        XCTAssertNil(mixed.pageFrame); XCTAssertNil(mixed.lettering)
+        XCTAssertNil(mixed.pageFrame); XCTAssertEqual(mixed.marginFrame, 5); XCTAssertNil(mixed.lettering)
         XCTAssertFalse(page.dressDrawList().isEmpty)
         XCTAssertTrue(page.dressDrawList().allSatisfy { $0.color == page.defaultInk && $0.placement != nil && $0.gradient == nil })
 

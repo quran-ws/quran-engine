@@ -1058,19 +1058,21 @@ ink applied). The medallion is kept only when the whole ayah is inside the crop.
 ## Dress (another mushaf's ornaments and labels)
 
 A page carries the King Fahd Complex's own medallions, surah bands and page furniture.
-`dress` puts other ornaments on it: an ayah medallion, a surah band and a page border from
-another printed mushaf, or a medallion from a font. It also puts the labels of a printed page
-around the text: the surah's name and number, the juz, the page number and the margin marks.
+`dress` puts other ornaments on it: an ayah medallion, a surah band, a page border and a margin
+frame from another printed mushaf, or a medallion from a font. It also puts the labels of a
+printed page around the text: the surah's name and number, the juz, the page number and the
+margin marks. A margin frame is the ornament around the words of a margin mark.
 The page then gives a display list to paint behind the ink.
 
 ```js
 const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));
 page.layout(spec);
-page.dress(set, { style: 'mushaf-qalon' });                          // its medallion, band and border
+page.dress(set, { style: 'mushaf-qalon' });                          // its medallion, band and border, and its margin frame
 page.dress(set, { style: 'mushaf-qalon', labels: ['surah_name', 'juz', 'page_number'] });
 page.dress(set, { style: 'mushaf-qalon', ayahMark: 'font-003-regular' });   // a kind key overrides the style
 page.dress(set, { labels: true, dark: true });                       // every label, no ornament, on a dark page
-page.dressInfo();        // {ayahMark, surahHeader, pageFrame, lettering, ayahMarks, surahHeaders, frameRepeats, labels, draws, revision, viewBox}
+page.dress(set, { labels: ['margin_mark'], marginFrame: 'mushaf-warsh' });  // the margin marks alone, in their ornament
+page.dressInfo();        // {ayahMark, surahHeader, pageFrame, marginFrame, lettering, ayahMarks, surahHeaders, frameRepeats, labels, draws, revision, viewBox}
 page.dressDrawList();    // [{path, transform, color, kind, evenOdd, stroke, strokeWidth, mitre, gradient, part, placement}]
 page.dressLabels();      // [{label, number, side, isDrawn, x0, y0, x1, y1, ink, baseline}]
 page.undress();
@@ -1078,16 +1080,16 @@ page.undress();
 
 | key | what it takes | default |
 |---|---|---|
-| `style` | a mushaf of the set: its medallion, band and border together | none |
-| `ayahMark`, `surahHeader`, `pageFrame` | an ornament of that kind, its index or its style name. It overrides `style` for that kind | the style's |
+| `style` | a mushaf of the set: its medallion, band, border and margin frame together | none |
+| `ayahMark`, `surahHeader`, `pageFrame`, `marginFrame` | an ornament of that kind, its index or its style name. It overrides `style` for that kind | the style's |
 | `labels` | `true` for every label, or a list of `surah_name`, `surah_number`, `juz`, `page_number`, `margin_mark` | none |
 | `lettering` | what the labels are drawn in: an ornament of that kind, its index or its style name | the one printed with the border, or the first of the set |
 | `gap` | the air between the text and the border, in page units | 12 |
 | `bandGap` | how far a surah band stays inside the text column on each side, in page units | 0 |
 | `ayahMarkScale` | the medallion's size against the printed ring | the design's own: 1.5 for a scanned mushaf, 1 for a font |
 | `pageFrameScale` | the border's size against its printed proportion | the printed proportion, but no more than a narrow screen has room for |
-| `labelScale` | the size of the labels outside a border against the print's | 1 |
-| `lineArt` | `true` for every kind, or a list of `ayah_mark`, `surah_header`, `page_frame` | none |
+| `labelScale` | the size of the labels outside a border, and of the margin frame, against the print's | 1 |
+| `lineArt` | `true` for every kind, or a list of `ayah_mark`, `surah_header`, `page_frame`, `margin_frame` | none |
 | `dark` | `true` when the page is dark | `false` |
 | `colors` | `[[ornament, part, colour]]`, used as they are | the design's own |
 
@@ -1135,6 +1137,10 @@ page they stand outside, and the layout makes room for them.
   of an even one. They name the juz, the hizb and its quarters, the sajdahs and the saktahs.
   They are the marks that the lettering's mushaf prints, or all of these in a set without a
   lettering.
+- A margin mark stands in the `marginFrame`. Its words set its height: the straight lines between
+  its two ends get longer, and no ornament changes its shape. Without a `marginFrame`, the words
+  stand in the plain medallion of the lettering. A `marginFrame` shows with `margin_mark`, and
+  alone it asks for nothing.
 - The marks take the same room on every page, so the text keeps one size. A page without a mark
   stands in the middle. A page with one does too when the viewport is wide enough. On a phone
   it moves aside by half of the mark's room.
@@ -1143,8 +1149,9 @@ page they stand outside, and the layout makes room for them.
 
 `page.dressLabels()` lists the labels from the top down, in viewport px. `x0, y0, x1, y1` is
 the free place a label stands in, `side` is the side of it the label is set at, and `ink` is
-the box of its drawing. `isDrawn` is false when the set has no drawing for a label. A host can
-then write that label in a font of its own.
+the box of its words. The free place of a margin mark is inside its frame, or its plain
+medallion. `isDrawn` is false when the set has no drawing for a label. A host can then write that
+label in a font of its own.
 
 **Every ornament is placed from a measurement**, never a fixed offset: the medallion from
 the printed ring's centre and radius, with the design's slot centre on the ring centre, the
@@ -1157,8 +1164,8 @@ undressed, when:
 - an index is out of range;
 - an ornament is of another kind than its key (a band given as `ayahMark`);
 - a band has no slot, so there is no window to put the title in;
-- a border has no pieces;
-- the spec asks for nothing: no ornament and no label.
+- a border or a margin frame has no pieces;
+- the spec asks for nothing: no label, and no ornament but a margin frame.
 
 **Paint the display list behind the page ink.** The engine hides only the printed ring and
 the native band. The numeral inside the ring is the print's own ink and stays on top. For each
@@ -1166,8 +1173,8 @@ draw, a host does these steps:
 
 1. Apply the transform of the layout placement that `placement` names, as it does for the ink.
    A medallion then follows its word onto its row under reflow, and a band follows its title.
-   `placement` is null for the border and the labels: they take the layout's scale and offset
-   alone.
+   `placement` is null for the border, the labels and their frames: they take the layout's scale
+   and offset alone.
 2. Apply the draw's own `transform`, from the units of its path into page units.
 3. Fill the path, with the even-odd rule when `evenOdd` is true, or stroke it when `stroke` is
    true. `strokeWidth` is in the units of the path. A stroke has round caps, and mitred joins
@@ -1188,8 +1195,8 @@ page's ink. A font marker has no pen lines, so its fills are drawn as outlines. 
 the hue of every colour of a design and changes its lightness: the pen lines turn light, the
 pale tints turn dark, and the strong colours take a middle lightness. `colors` are used as
 they are, on a light page and on a dark one. A lettering has two parts: 0 is the labels, in
-the page's ink, and 1 is the medallion behind a margin mark, in a tint of the colour the border
-is mostly painted in.
+the page's ink, and 1 is the plain medallion of a margin mark, in a tint of the colour the
+border is mostly painted in.
 
 **The ornaments are not part of the pages.** The data release carries an `ornaments.qvo`
 of the assets whose licence is confirmed (`docs/DATA.md`). A fuller set is built from a

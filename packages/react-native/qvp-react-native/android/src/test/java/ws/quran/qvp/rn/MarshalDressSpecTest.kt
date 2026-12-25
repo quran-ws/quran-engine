@@ -31,6 +31,7 @@ class MarshalDressSpecTest {
             "ayahMark" to 3.0,
             "surahHeader" to "madinah",
             "pageFrame" to 0.0,
+            "marginFrame" to 5.0,
             "lettering" to "mushaf-hafs-1441",
             "labels" to arrayListOf("surah_name", "juz", "margin_mark"),
             "gap" to 7.5,
@@ -50,6 +51,7 @@ class MarshalDressSpecTest {
         assertEquals(QvpOrnamentRef.Index(3), spec.ayahMark)
         assertEquals(QvpOrnamentRef.Style("madinah"), spec.surahHeader)
         assertEquals(QvpOrnamentRef.Index(0), spec.pageFrame)
+        assertEquals(QvpOrnamentRef.Index(5), spec.marginFrame)
         assertEquals(QvpOrnamentRef.Style("mushaf-hafs-1441"), spec.lettering)
         assertEquals(setOf(QvpDressLabel.SURAH_NAME, QvpDressLabel.JUZ, QvpDressLabel.MARGIN_MARK), spec.labels)
         assertEquals(null, spec.style)
@@ -71,9 +73,9 @@ class MarshalDressSpecTest {
 
     @Test
     fun lineArtTakesNamesInAnyCaseAndIndices() {
-        val spec = Marshal.dressSpec(hashMapOf("lineArt" to arrayListOf("SURAH_HEADER", 0.0, 2.0)))
+        val spec = Marshal.dressSpec(hashMapOf("lineArt" to arrayListOf("SURAH_HEADER", 0.0, 2.0, "margin_frame")))
         assertEquals(QvpDressSpec.ALL_LINE_ART, spec.lineArt)
-        assertEquals(0b111, lineArtBits(spec))
+        assertEquals(0b1111, lineArtBits(spec))
     }
 
     @Test
@@ -82,6 +84,7 @@ class MarshalDressSpecTest {
         assertEquals(QvpOrnamentRef.None, spec.ayahMark)
         assertEquals(QvpOrnamentRef.None, spec.surahHeader)
         assertEquals(QvpOrnamentRef.None, spec.pageFrame)
+        assertEquals(QvpOrnamentRef.None, spec.marginFrame)
         assertEquals(QvpOrnamentRef.None, spec.lettering)
         assertEquals(emptySet<QvpDressLabel>(), spec.labels)
         assertEquals(false, spec.dark)
@@ -135,6 +138,7 @@ class MarshalDressSpecTest {
             "bandGap" to "3.5",
             "ayahMarkScale" to "big",
             "pageFrameScale" to arrayListOf(2.0),
+            "marginFrame" to true,
             "lettering" to true,
             "labels" to "juz",
             "dark" to "yes",
@@ -148,6 +152,7 @@ class MarshalDressSpecTest {
         assertEquals(3.5f, spec.bandGap, 0f)
         assertEquals(defaults.ayahMarkScale, spec.ayahMarkScale, 0f)
         assertEquals(defaults.pageFrameScale, spec.pageFrameScale, 0f)
+        assertEquals(QvpOrnamentRef.None, spec.marginFrame)
         assertEquals(QvpOrnamentRef.None, spec.lettering)
         assertEquals(emptySet<QvpDressLabel>(), spec.labels)
         assertEquals(defaults.dark, spec.dark)

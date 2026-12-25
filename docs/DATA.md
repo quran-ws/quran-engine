@@ -43,8 +43,9 @@ and fixed there; the converter never patches data.
 is `confirmed` go in. `scripts/package-data.sh` refuses a set that holds any ornament
 whose licence is not confirmed.
 
-The set has the ayah marker, the surah header and the page border of eight mushafs of the King
-Fahd Glorious Qur'an Printing Complex. The designs belong to the Complex, which permits reuse and
+The set has the ayah marker, the surah header, the page border and the margin frame of eight
+mushafs of the King Fahd Glorious Qur'an Printing Complex. A margin frame is the ornament around
+the words of a margin mark. The designs belong to the Complex, which permits reuse and
 republication for any purpose other than printing. Their licence id is `LicenseRef-KFGQPC`.
 `redistributable` is true for them, and it does not cover printing. The evidence is in
 `sources/licenses/` of `quran-ws/quran-assets`.
@@ -61,13 +62,14 @@ republication for any purpose other than printing. Their licence id is `LicenseR
 | `mushaf-warsh` | Warsh |
 
 A border is a set of pieces with whole repeats: the engine puts it together for each page and
-never stretches it. The catalogue draws the pieces from the prints, and draws a design once for
+never stretches it. A margin frame is a set of pieces too, and its straight lines take the length
+that the words need. The catalogue draws the pieces from the prints, and draws a design once for
 the mushafs that share it.
 
 Two kinds of ornament have a `provisional` licence, so `--redistributable` leaves them out until
 the catalogue holds the evidence for them:
 
-- `mushaf-hafs-madinah-mumtaza-1414`, the border of the Hafs mumtaza mushaf of 1414 AH.
+- `mushaf-hafs-madinah-mumtaza-1414`, the four ornaments of the Hafs mumtaza mushaf of 1414 AH.
 - The five letterings: the surah names, the juz and hizb names, the page digits and the margin
   marks of the Hafs, Duri, Qalun, Shu'bah and Warsh mushafs, from the outlines of the Complex's
   own page files.

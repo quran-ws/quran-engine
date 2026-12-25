@@ -9,7 +9,7 @@
 //! Lengths are in units of the design: along a side from the page's corner, and into the
 //! page, both from the outer line. A length in page units says so.
 use crate::dress::Tf;
-use qvp_format::ornaments::{Border, Outlines, PLAQUE_BAR};
+use qvp_format::ornaments::{Border, Outlines, BAR_LENGTH};
 
 /// One link of a side, between its two corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -423,7 +423,7 @@ fn chain(b: &Border, links: &[Link]) -> Vec<(Outlines, Tf)> {
             (Link::Plaque(_), Some(p)) => {
                 out.push(along(p.start, at, 1.0));
                 out.push(along(p.start, at + length, -1.0));
-                out.push(along(p.bar, at + p.end, (length - 2.0 * p.end) / PLAQUE_BAR));
+                out.push(along(p.bar, at + p.end, (length - 2.0 * p.end) / BAR_LENGTH));
             }
             _ => {
                 let piece = if link == Link::EdgeShort { b.edge_short } else { b.edge };

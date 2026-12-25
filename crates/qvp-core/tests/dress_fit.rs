@@ -9,7 +9,7 @@ mod common;
 
 use common::{ink_box, of_kind, placement_of, plain_ornaments, released_ornaments};
 use qvp_core::qvp_format::ornaments::*;
-use qvp_core::qvp_format::testing::{PAGE_FRAME, PLAQUED_FRAME, SURAH_HEADER};
+use qvp_core::qvp_format::testing::{MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME, SURAH_HEADER};
 use qvp_core::*;
 
 /// Pages with medallions near both edges, the opening pages and pages with a surah name.
@@ -102,7 +102,8 @@ fn a_band_stays_inside_the_cropped_column() {
 /// Every page of the mushaf, with and without plaques and labels, on a phone, a tablet and a
 /// wide screen, and zoomed: the text is inside its box, every label in its place and all of it on
 /// the page. The text has one size and one height on every page, and it stands in the middle.
-/// A mark in the margin moves it aside where the screen has no width to spare.
+/// A mark in the margin moves it aside where the screen has no width to spare. The marks beside
+/// one border are in a frame, and beside the other in their plain medallions.
 #[test]
 fn every_page_of_the_mushaf_stands_in_its_border() {
     if common::pages_dir().is_none() {
@@ -120,9 +121,10 @@ fn every_page_of_the_mushaf_stands_in_its_border() {
         let mut seen: Vec<(u32, usize, [f32; 3])> = vec![];
         for n in (from..=604).step_by(8) {
             let mut p = common::page(n).unwrap();
-            for frame in [PAGE_FRAME, PLAQUED_FRAME] {
+            for (frame, margin_frame) in [(PAGE_FRAME, MARGIN_FRAME), (PLAQUED_FRAME, NONE)] {
                 let spec = DressSpec {
                     page_frame: frame,
+                    margin_frame,
                     surah_header: SURAH_HEADER,
                     labels: LABELS_ALL,
                     ..DressSpec::default()
@@ -152,6 +154,7 @@ fn every_page_of_the_mushaf_stands_in_its_border() {
                     for label in labels.iter().filter(|l| l.is_drawn) {
                         let (ink, place) = (label.ink, label.place);
                         assert!(ink[0] >= place[0] - 0.05 && ink[2] <= place[2] + 0.05, "{name}: {label:?}");
+                        assert!(ink[1] >= place[1] - 0.05 && ink[3] <= place[3] + 0.05, "{name}: {label:?}");
                     }
                     if l.reflow.is_some() || n <= 2 {
                         continue;
@@ -168,7 +171,9 @@ fn every_page_of_the_mushaf_stands_in_its_border() {
                     let mark = labels.iter().find(|l| l.kind == PageLabelKind::MarginMark);
                     // away from the mark, and at most half of what the mark takes
                     let away = if n % 2 == 1 { -off } else { off };
-                    let most = mark.map_or(0.0, |m| (m.place[2] - m.place[0]) * 0.7);
+                    // the free place of a mark is its whole medallion, or what a frame leaves of it
+                    let share = if margin_frame == NONE { 0.7 } else { 0.9 };
+                    let most = mark.map_or(0.0, |m| (m.place[2] - m.place[0]) * share);
                     let most = if i == 2 { 0.0 } else { most };
                     assert!(away > -0.1 && away < most + 0.1, "{name}: the text is {off} px off the middle");
                 }
@@ -235,6 +240,84 @@ fn every_released_border_suits_every_screen() {
             assert!((held / free - 1.0).abs() < 1e-3, "{style}, labels {labels}: {held} for {free}");
         }
     }
+}
+
+/// Every margin frame of the release around every mark the mushafs print, in each lettering: the
+/// words are inside the free place, the whole frame is on the page and clear of the border, and
+/// the text has the size it has beside the plain medallions of that lettering.
+#[test]
+fn every_released_margin_frame_holds_every_mark() {
+    let Some(set) = released_ornaments() else { return };
+    let frames = of_kind(&set, OrnamentKind::MarginFrame);
+    let borders = of_kind(&set, OrnamentKind::PageFrame);
+    let letterings = of_kind(&set, OrnamentKind::Lettering);
+    assert!(frames.len() >= 8, "{} margin frames", frames.len());
+    if letterings.is_empty() {
+        eprintln!("skip: ornaments.qvo has no lettering");
+        return;
+    }
+    let sweep = |share: usize| {
+        // what was seen of the marks: which, and in which lettering
+        let mut seen = std::collections::BTreeSet::new();
+        let phone = LayoutSpec { fill_height: true, ..screen(390.0, 844.0) };
+        // pages 3 to 604 have labels, and a mark stands on about every second one
+        for n in (3 + share as u32..=604).step_by(8) {
+            let mut p = common::page(n).unwrap();
+            for &lettering in &letterings {
+                let spec = DressSpec { page_frame: borders[0], lettering, labels: LABELS_ALL, ..DressSpec::default() };
+                p.dress(&set, &spec).unwrap();
+                p.layout(&phone);
+                let Some(plain) = p.dress_labels().into_iter().find(|l| l.kind == PageLabelKind::MarginMark) else {
+                    continue;
+                };
+                if !seen.insert((plain.number, lettering)) {
+                    continue;
+                }
+                let scale = p.current_layout().unwrap().scale;
+                for &margin_frame in &frames {
+                    let style = &set.set().ornaments[margin_frame as usize].style;
+                    let name = format!("page {n}, mark {}, lettering {lettering}, {style}", plain.number);
+                    p.dress(&set, &DressSpec { margin_frame, ..spec.clone() }).unwrap();
+                    let l = p.layout(&phone).clone();
+                    assert_eq!(l.scale, scale, "{name}: the text is as large as beside a plain medallion");
+                    let mark = p.dress_labels().into_iter().find(|l| l.kind == PageLabelKind::MarginMark).unwrap();
+                    let (ink, place) = (mark.ink, mark.place);
+                    // the frame grows until the words just fit, so their box may be the place itself
+                    let holds = ink[0] >= place[0] - 0.01 && ink[1] >= place[1] - 0.01;
+                    let holds = holds && ink[2] <= place[2] + 0.01 && ink[3] <= place[3] + 0.01;
+                    assert!(mark.is_drawn && holds, "{name}: {mark:?}");
+                    let size = |b: [f32; 4]| [b[2] - b[0], b[3] - b[1]];
+                    let same = size(ink).iter().zip(size(plain.ink)).all(|(a, b)| (a - b).abs() < 1e-2);
+                    assert!(same, "{name}: the words are {:?}, not {:?}", size(ink), size(plain.ink));
+
+                    let d = p.dress_of().unwrap();
+                    let [x, y, w, h] = d.view_box;
+                    let mut frame = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                    let mut border = [f32::INFINITY, f32::NEG_INFINITY];
+                    for t in d.draws.iter().filter(|t| t.n_stops == 0) {
+                        let b = ink_box(p.dress_outline(t.outline).unwrap(), t, placement_of(&p, t));
+                        if t.flags & 0xff == OrnamentKind::MarginFrame as u32 {
+                            frame = [frame[0].min(b[0]), frame[1].min(b[1]), frame[2].max(b[2]), frame[3].max(b[3])];
+                        } else if t.flags & 0xff == OrnamentKind::PageFrame as u32 {
+                            border = [border[0].min(b[0]), border[1].max(b[2])];
+                        }
+                    }
+                    let inside = frame[0] >= x - 0.5 && frame[1] >= y - 0.5;
+                    let inside = inside && frame[2] <= x + w + 0.5 && frame[3] <= y + h + 0.5;
+                    assert!(inside, "{name}: the frame {frame:?} in {:?}", d.view_box);
+                    assert!(frame[0] > border[1] || frame[2] < border[0], "{name}: {frame:?} beside {border:?}");
+                }
+            }
+        }
+        seen
+    };
+    let seen: std::collections::BTreeSet<_> = std::thread::scope(|s| {
+        let shares: Vec<_> = (0..8).map(|share| s.spawn(move || sweep(share))).collect();
+        shares.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    // the quarters, a hizb, a juz and a sajdah at the least
+    let marks: std::collections::BTreeSet<_> = seen.iter().map(|s| s.0).collect();
+    assert!(marks.len() >= 6, "{marks:?}");
 }
 
 /// A border takes room from the text, and on no screen more than a third of its size: phones,

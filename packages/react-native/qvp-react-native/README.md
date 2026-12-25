@@ -170,9 +170,12 @@ const medallion = await set.find('ayah_mark', 'font-003-regular');
 />
 ```
 
-- `style` takes a mushaf's medallion, band and border together. A kind key (`ayahMark`,
-  `surahHeader`, `pageFrame`) overrides the style for that kind. It takes an ornament, an
-  index or a style name. `null` is none.
+- `style` takes a mushaf's medallion, band, border and margin frame together. A kind key
+  (`ayahMark`, `surahHeader`, `pageFrame`, `marginFrame`) overrides the style for that kind. It
+  takes an ornament, an index or a style name. `null` is none.
+- `marginFrame` is the ornament around the words of a margin mark. It shows with the
+  `margin_mark` label. Without a margin frame, the words stand in the plain medallion of the
+  lettering.
 - `labels` is `true` for all of them or a list of `DRESS_LABEL` names. `lettering` names the
   drawn letters they use. Without it they take the letters that belong to the border.
 - The knobs are `gap` (the air between the text and the border), `bandGap`, `ayahMarkScale`,
@@ -186,7 +189,7 @@ const medallion = await set.find('ayah_mark', 'font-003-regular');
   `qvp.dressInfo()`, `qvp.dressLabels()` and `qvp.dressRevision()` act on the page in the view
   now. Do not mix the first two with the `dress` prop on one view.
 - `qvp.dressLabels()` lists the labels in dp of the view: the free place of each one and the
-  box of its ink. `isDrawn` is false when the set has no drawing for a label, so the app can
+  box of its words. `isDrawn` is false when the set has no drawing for a label, so the app can
   write it there in a font of its own.
 
 ## Letters

@@ -98,13 +98,13 @@ enum { QVP_MASK_HIDE = 0, QVP_MASK_BLOCK, QVP_MASK_BLUR };
 enum { QVP_LAYER_BASE = 0, QVP_LAYER_THEME = 10, QVP_LAYER_HIGHLIGHT = 50, QVP_LAYER_SELECTION = 60, QVP_LAYER_TOP = 100 };
 enum { QVP_DIVISION_JUZ = 0, QVP_DIVISION_HIZB, QVP_DIVISION_NISF, QVP_DIVISION_RUBU_AL_HIZB };
 /* what an ornament replaces (QvpOrnament.kind; low byte of a dress draw's `flags`) */
-enum { QVP_ORNAMENT_AYAH_MARK = 0, QVP_ORNAMENT_SURAH_HEADER, QVP_ORNAMENT_PAGE_FRAME, QVP_ORNAMENT_LETTERING /* the labels around the text */ };
+enum { QVP_ORNAMENT_AYAH_MARK = 0, QVP_ORNAMENT_SURAH_HEADER, QVP_ORNAMENT_PAGE_FRAME, QVP_ORNAMENT_MARGIN_FRAME /* around the words of a margin mark */, QVP_ORNAMENT_LETTERING /* the labels around the text */ };
 /* where an ornament's artwork came from (QvpOrnament.lineage) */
 enum { QVP_LINEAGE_SCAN = 0, QVP_LINEAGE_FONT, QVP_LINEAGE_VECTOR /* the publisher's own outlines */ };
 /* a dress draw's `flags`: the kind in the low byte, these above it */
 enum { QVP_DRAW_EVENODD = 1 << 8, QVP_DRAW_STROKE = 2 << 8, QVP_DRAW_MITRE = 4 << 8, QVP_DRAW_LINEAR = 8 << 8, QVP_DRAW_RADIAL = 16 << 8 };
 /* QvpDressSpec.line_art: which kinds are drawn as line art, their constant-width strokes alone */
-enum { QVP_LINE_ART_AYAH_MARK = 1, QVP_LINE_ART_SURAH_HEADER = 2, QVP_LINE_ART_PAGE_FRAME = 4, QVP_LINE_ART_ALL = 7 };
+enum { QVP_LINE_ART_AYAH_MARK = 1, QVP_LINE_ART_SURAH_HEADER = 2, QVP_LINE_ART_PAGE_FRAME = 4, QVP_LINE_ART_MARGIN_FRAME = 8, QVP_LINE_ART_ALL = 15 };
 /* QvpDressSpec.labels: which labels the page shows. JUZ is the hizb in a mushaf that names hizbs */
 enum { QVP_LABELS_SURAH_NAME = 1, QVP_LABELS_SURAH_NUMBER = 2, QVP_LABELS_JUZ = 4, QVP_LABELS_PAGE_NUMBER = 8, QVP_LABELS_MARGIN_MARK = 16, QVP_LABELS_ALL = 31 };
 /* what a label says (QvpPageLabel.label), the side of its place it is set at (QvpPageLabel.side), and what a margin mark says (QvpPageLabel.number) */
@@ -215,39 +215,41 @@ typedef struct { float x0, y0, x1, y1; uint32_t n_words, ayah_mark_decoration; }
 /* ornaments: the strings live as long as the QvpOrnaments, not until the next string call */
 typedef struct { uint32_t kind, lineage, n_parts, has_plaques /* the border holds the labels inside itself */, redistributable, _pad; QvpStr style, riwayah, license_id, license_status, attribution; } QvpOrnament;
 typedef struct { uint32_t color, stroke; QvpStr name; } QvpOrnamentPart;
-/* what a page wears. ayah_mark, surah_header, page_frame: ornament indices, QVP_NONE for none. lettering: the ornament
-   the labels are drawn in; QVP_NONE takes the one printed with the border, or the first of the set. labels: QVP_LABELS_*
-   bits, 0 for none; every label works with a border and without one, and pages 1 and 2 show none, as in print. gap: air
-   between the text and the border, in page units, the same on all four sides, as close as whole repeats of the pattern
-   allow. band_gap: how far a surah band stays inside the text column on each side, in page units. ayah_mark_scale: 1 = as
-   tall as the printed ring; 0 = the design's own, QVP_DEFAULT_AYAH_MARK_SCALE_SCAN for a scan and 1 for a font.
-   page_frame_scale: 1 = the printed proportion; the pattern scales as a whole and nothing is stretched; 0 = the printed
-   proportion, but no more than a narrow screen has room for. label_scale: the labels' size against the print's, 0 = 1;
-   labels inside a border take the size of their plaque. line_art: QVP_LINE_ART_* bits; those kinds take the page's ink,
-   or the design's own pen colour on a passage. dark: 1 = the page is dark: every colour of a design keeps its hue, its
-   pen lines turn light, its pale tints dark, and its strong colours take a middle lightness. colors: (ornament, part,
-   rgba) triples, used as they are, NULL for the designs' own. A lettering has two parts: 0 is the labels, in the page's
-   ink, and 1 the medallion behind a margin mark, in a tint of the colour the border is mostly painted in, or of the
-   page's ink. */
-typedef struct { uint32_t ayah_mark, surah_header, page_frame, lettering, labels; float gap, band_gap, ayah_mark_scale, page_frame_scale, label_scale;
+/* what a page wears. ayah_mark, surah_header, page_frame: ornament indices, QVP_NONE for none. margin_frame: the ornament
+   around the words of a margin mark; it shows with QVP_LABELS_MARGIN_MARK, and with QVP_NONE the words stand in the plain
+   medallion of the lettering. lettering: the ornament the labels are drawn in; QVP_NONE takes the one printed with the
+   border, or the first of the set. labels: QVP_LABELS_* bits, 0 for none; every label works with a border and without one,
+   and pages 1 and 2 show none, as in print. gap: air between the text and the border, in page units, the same on all four
+   sides, as close as whole repeats of the pattern allow. band_gap: how far a surah band stays inside the text column on
+   each side, in page units. ayah_mark_scale: 1 = as tall as the printed ring; 0 = the design's own,
+   QVP_DEFAULT_AYAH_MARK_SCALE_SCAN for a scan and 1 for a font. page_frame_scale: 1 = the printed proportion; the pattern
+   scales as a whole and nothing is stretched; 0 = the printed proportion, but no more than a narrow screen has room for.
+   label_scale: the size of the labels and the margin frames against the print's, 0 = 1; labels inside a border take the
+   size of their plaque. line_art: QVP_LINE_ART_* bits; those kinds take the page's ink, or the design's own pen colour on
+   a passage. dark: 1 = the page is dark: every colour of a design keeps its hue, its pen lines turn light, its pale tints
+   dark, and its strong colours take a middle lightness. colors: (ornament, part, rgba) triples, used as they are, NULL for
+   the designs' own. A lettering has two parts: 0 is the labels, in the page's ink, and 1 the plain medallion of a margin
+   mark, in a tint of the colour the border is mostly painted in, or of the page's ink. */
+typedef struct { uint32_t ayah_mark, surah_header, page_frame, margin_frame, lettering, labels; float gap, band_gap, ayah_mark_scale, page_frame_scale, label_scale;
                  uint32_t line_art; uint8_t dark, _pad[3]; const uint32_t* colors; uint32_t n_colors; } QvpDressSpec;
 /* lettering: the one the labels are drawn in, QVP_NONE when the page shows none. revision: counts up on a new dress, on a
    layout that differs from the one before it, and on a new page ink, which the labels and the line art take: cache the
    ornament raster against it. view_box: x, y, w, h in page units, the border and the room for the labels included. */
-typedef struct { uint32_t ayah_mark, surah_header, page_frame, lettering, n_ayah_marks, n_surah_headers, n_frame_repeats, n_labels, n_draws, revision; float view_box[4]; } QvpDressInfo;
+typedef struct { uint32_t ayah_mark, surah_header, page_frame, margin_frame, lettering, n_ayah_marks, n_surah_headers, n_frame_repeats, n_labels, n_draws, revision; float view_box[4]; } QvpDressInfo;
 /* one placed outline. outline: its number, for qvp_dress_outline. transform: a, b, c, d, e, f of an SVG matrix, from the
    outline's own units into page units. stroke_width: in the outline's units, 0 when filled; a stroke has round caps, and
    mitred joins up to 8 times its width with QVP_DRAW_MITRE, round joins without. n_stops > 0: a gradient, the stops from
    first_stop on. QVP_DRAW_LINEAR runs from (0, 0) to (1, 0) in the outline's units, QVP_DRAW_RADIAL from (0, 0) out to the
    unit circle; color is then its middle colour. placement: the layout's placement index, as a page draw; QVP_NONE for the
-   border and the labels, which take the layout's scale and offset alone. */
+   border, the labels and their frames, which take the layout's scale and offset alone. */
 typedef struct { uint32_t outline, color, flags /* QVP_ORNAMENT_* in the low byte, QVP_DRAW_* above it */; float stroke_width; uint32_t part, placement, first_stop, n_stops; float transform[6]; } QvpOrnamentDraw;
 typedef struct { float offset /* 0 to 1 */; uint32_t color; } QvpGradientStop;
 typedef struct { const QvpOrnamentDraw* draws; uint32_t n_draws; const QvpGradientStop* stops; uint32_t n_stops; } QvpDressDraws;
 typedef struct { const uint8_t* ops; uint32_t ops_len; const float* pts; uint32_t pts_len; } QvpOutline;   /* ops and points as in QvpGeometry */
 /* one label around the text, in viewport px through the current layout. number: the surah, juz, hizb or page it names, or
    a QVP_MARGIN_MARK_*. x0…y1: the free place it stands in, for a host that writes it in a font of its own; the labels on
-   one side of the running head share a place. is_drawn 0: the set has no drawing for it, and the ink box is empty.
+   one side of the running head share a place, and a margin mark has the place inside its frame, or its plain medallion.
+   ink_x0…ink_y1: the words alone. is_drawn 0: the set has no drawing for it, and the ink box is empty.
    baseline: the label's, or the middle of the line a margin mark is level with. */
 typedef struct { uint8_t label /* QVP_LABEL_* */, side /* QVP_SIDE_* */, is_drawn, _pad; uint32_t number; float x0, y0, x1, y1, ink_x0, ink_y0, ink_x1, ink_y1, baseline; } QvpPageLabel;
 typedef struct { uint16_t number, first_page, ayah_count; uint8_t place, _pad; QvpStr arabic, latin, english; } QvpAtlasSurah;
@@ -497,14 +499,15 @@ uint32_t  qvp_ornament_count(const QvpOrnaments*);
 int       qvp_ornament_info(const QvpOrnaments*, uint32_t i, QvpOrnament* out);                    /* 0 = no such ornament */
 int32_t   qvp_ornament_find(const QvpOrnaments*, uint32_t kind, const uint8_t* style, uint32_t len);  /* -1 = none of that kind in that style */
 int       qvp_ornament_part(const QvpOrnaments*, uint32_t i, uint32_t part, QvpOrnamentPart* out);
-int       qvp_dress(QvpPage*, const QvpOrnaments*, const QvpDressSpec*);   /* 0 = refused: an index out of range or of another kind, a band with no slot, a border with no pieces, or nothing asked for; replaces any previous dress */
+int       qvp_dress(QvpPage*, const QvpOrnaments*, const QvpDressSpec*);   /* 0 = refused: an index out of range or of another kind, a band with no slot, a frame with no pieces, or nothing asked for; replaces any previous dress */
 void      qvp_undress(QvpPage*);
 int       qvp_dress_info(const QvpPage*, QvpDressInfo* out);               /* 0 = not dressed */
 void      qvp_dress_draw_list(const QvpPage*, QvpDressDraws* out);         /* in drawing order: paint it BEHIND the page ink; valid until the next dress, undress or layout */
 int       qvp_dress_outline(const QvpPage*, uint32_t number, QvpOutline* out);   /* the path of a draw's outline; valid as long as the draw list; 0 = no draw of this page names it */
 /* A number is one outline for as long as its QvpOrnaments is loaded, on every page and passage that wears it. Make a native
    path of it once, keep it under its number and give every page that wears the set the same one. A border's outlines get
-   new numbers when its sides get other counts of repeats, so a host that keeps paths drops old ones at some limit. */
+   new numbers when its sides get other counts of repeats, and a margin frame's when it gets another height, so a host that
+   keeps paths drops old ones at some limit. */
 uint32_t  qvp_dress_labels(const QvpPage*, QvpPageLabel* out, uint32_t cap);     /* the labels of the page, from the top down */
 
 /* tajweed: a printed mushaf's colour scheme (draws/<scheme>.qtd of @quran.ws/tajweed-schemes) */

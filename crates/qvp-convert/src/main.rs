@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [out.words.json] [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--style NAME]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
+        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [out.words.json] [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--style NAME]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
     );
     std::process::exit(2)
 }
@@ -77,15 +77,15 @@ fn main() {
             expect_args(&args, 2, 4);
             let bytes = fs::read(&args[2]).expect("read qvp");
             if args.len() == 6 {
-                // three ornament indices (ayah mark, surah header, page frame), `-` for none, and
-                // the bits of the labels to show
+                // four ornament indices (ayah mark, surah header, page frame, margin frame), `-` for
+                // none, and the bits of the labels to show
                 let set = qvp_core::Ornaments::load(&fs::read(&args[4]).expect("read ornaments"));
                 let set = std::sync::Arc::new(set.expect("decode ornaments"));
                 let idx: Vec<u32> = args[5]
                     .split(',')
                     .map(|v| if v == "-" { u32::MAX } else { v.parse().expect("an ornament index or -") })
                     .collect();
-                if !(3..=4).contains(&idx.len()) {
+                if !(4..=5).contains(&idx.len()) {
                     usage();
                 }
                 let mut page = qvp_core::Page::load(&bytes).expect("decode");
@@ -93,7 +93,8 @@ fn main() {
                     ayah_mark: idx[0],
                     surah_header: idx[1],
                     page_frame: idx[2],
-                    labels: idx.get(3).copied().unwrap_or(0),
+                    margin_frame: idx[3],
+                    labels: idx.get(4).copied().unwrap_or(0),
                     ..Default::default()
                 };
                 page.dress(&set, &spec).expect("the engine refused the spec");

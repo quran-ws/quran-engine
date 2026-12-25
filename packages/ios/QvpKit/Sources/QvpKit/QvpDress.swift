@@ -12,10 +12,11 @@ import QvpFFI
 
 /// What an ornament replaces, or for a lettering the labels it draws (QVP_ORNAMENT_*).
 public enum OrnamentKind: Int, CaseIterable, Hashable {
-    /// The medallion of an ayah, the band of a surah, the border of a page, and the labels.
-    case ayahMark = 0, surahHeader, pageFrame, lettering
+    /// The medallion of an ayah, the band of a surah, the border of a page, the frame around the
+    /// words of a margin mark, and the labels.
+    case ayahMark = 0, surahHeader, pageFrame, marginFrame, lettering
     /// The web wrapper's string for it.
-    public var name: String { ["ayah_mark", "surah_header", "page_frame", "lettering"][rawValue] }
+    public var name: String { ["ayah_mark", "surah_header", "page_frame", "margin_frame", "lettering"][rawValue] }
     /// The QVP_LINE_ART_* bit of this kind. A lettering has none.
     var lineArtBit: UInt32 { self == .lettering ? 0 : 1 << UInt32(truncatingIfNeeded: rawValue) }
 }
@@ -41,7 +42,7 @@ public struct OrnamentPart: Equatable {
     public let index: Int, color: UInt32, stroke: Bool, name: String
 }
 
-/// One ornament of a set: a medallion, a band, a border or a lettering.
+/// One ornament of a set: a medallion, a band, a border, a margin frame or a lettering.
 public struct Ornament: Equatable {
     /// Its number in the set, what it replaces, and where its artwork came from.
     public let index: Int, kind: OrnamentKind, lineage: OrnamentLineage
@@ -61,8 +62,8 @@ public struct Ornament: Equatable {
 public struct OrnamentStyle: Equatable {
     /// The catalogue's name, the riwayah, and where the artwork came from.
     public let style: String, riwayah: String, lineage: OrnamentLineage
-    /// The style's medallion, band and border.
-    public var ayahMark: Ornament?, surahHeader: Ornament?, pageFrame: Ornament?
+    /// The style's medallion, band, border and margin frame.
+    public var ayahMark: Ornament?, surahHeader: Ornament?, pageFrame: Ornament?, marginFrame: Ornament?
 }
 
 /// The ornaments of other mushafs and fonts, from `ornaments.qvo`, and the labels printed
@@ -128,6 +129,7 @@ public final class QvpOrnaments {
             case .ayahMark: out[k!].ayahMark = o
             case .surahHeader: out[k!].surahHeader = o
             case .pageFrame: out[k!].pageFrame = o
+            case .marginFrame: out[k!].marginFrame = o
             case .lettering: break
             }
         }
@@ -137,8 +139,9 @@ public final class QvpOrnaments {
 
 /// The paths of an ornament set, by outline number, each built the first time a draw names it.
 /// A number is one outline for as long as the set is loaded, so a page turn builds no path. A
-/// border has other outlines at other counts of repeats: past `limit` every path is dropped and
-/// the next draws build theirs again. The lock lets pages on different threads wear one set.
+/// border has other outlines at other counts of repeats, and a margin frame at another height:
+/// past `limit` every path is dropped and the next draws build theirs again. The lock lets pages
+/// on different threads wear one set.
 final class OrnamentPaths {
     /// How many points the set keeps: 5 borders of the deepest design.
     static let limit = 1_000_000
@@ -217,10 +220,14 @@ public enum DressLabel: Int, CaseIterable, Hashable {
 /// A border and labels are part of the page: its layout holds them inside the padding, and fits,
 /// fills and scrolls with them as it does without.
 public struct DressSpec: Equatable {
-    /// A mushaf name: its medallion, band and border together. A kind set below overrides it.
+    /// A mushaf name: its medallion, band, border and margin frame together. A kind set below
+    /// overrides it.
     public var style: String?
     /// One ornament per kind. nil takes the kind from `style`; `.absent` leaves it out.
     public var ayahMark: OrnamentChoice?, surahHeader: OrnamentChoice?, pageFrame: OrnamentChoice?
+    /// The ornament around the words of a margin mark, as the kinds above. It shows with
+    /// `DressLabel.marginMark`. Without one the words stand in the plain medallion of the lettering.
+    public var marginFrame: OrnamentChoice?
     /// What the labels are drawn in. nil takes the lettering printed with the border, or the
     /// first of the set.
     public var lettering: OrnamentChoice?
@@ -238,7 +245,8 @@ public struct DressSpec: Equatable {
     /// bigger border has fewer flowers along each side, and nothing is stretched. 0 is the
     /// printed proportion, but no more than a narrow screen has room for.
     public var pageFrameScale: Float
-    /// The size of the labels outside a border against the print's. 0 is 1.
+    /// The size of the labels outside a border, and of the margin frame, against the print's.
+    /// 0 is 1.
     public var labelScale: Float
     /// The kinds drawn as line art, their constant-width strokes alone, in the page's ink.
     /// `Set(OrnamentKind.allCases)` for all.
@@ -247,16 +255,16 @@ public struct DressSpec: Equatable {
     /// pale tints dark, and its strong colours take a middle lightness.
     public var dark: Bool
     /// Repaints, used as they are. Every part left out keeps the design's own colour. A
-    /// lettering has two parts: 0 is the labels, in the page's ink, and 1 the medallion behind a
-    /// margin mark, in a tint of the colour the border is mostly painted in.
+    /// lettering has two parts: 0 is the labels, in the page's ink, and 1 the plain medallion of
+    /// a margin mark, in a tint of the colour the border is mostly painted in.
     public var colors: [OrnamentColor]
     /// A dress with nothing set leaves the page as printed.
     public init(style: String? = nil, ayahMark: OrnamentChoice? = nil, surahHeader: OrnamentChoice? = nil, pageFrame: OrnamentChoice? = nil,
-                lettering: OrnamentChoice? = nil, labels: Set<DressLabel> = [],
+                marginFrame: OrnamentChoice? = nil, lettering: OrnamentChoice? = nil, labels: Set<DressLabel> = [],
                 gap: Float = QvpDefaults.BORDER_GAP, bandGap: Float = 0, ayahMarkScale: Float = 0, pageFrameScale: Float = 0, labelScale: Float = 0,
                 lineArt: Set<OrnamentKind> = [], dark: Bool = false, colors: [OrnamentColor] = []) {
         self.style = style; self.ayahMark = ayahMark; self.surahHeader = surahHeader; self.pageFrame = pageFrame
-        self.lettering = lettering; self.labels = labels
+        self.marginFrame = marginFrame; self.lettering = lettering; self.labels = labels
         self.gap = gap; self.bandGap = bandGap
         self.ayahMarkScale = ayahMarkScale; self.pageFrameScale = pageFrameScale; self.labelScale = labelScale
         self.lineArt = lineArt; self.dark = dark; self.colors = colors
@@ -266,7 +274,7 @@ public struct DressSpec: Equatable {
 /// The readout of a dressed page.
 public struct DressInfo: Equatable {
     /// The ornament dressed on each kind, or nil.
-    public let ayahMark: Int?, surahHeader: Int?, pageFrame: Int?
+    public let ayahMark: Int?, surahHeader: Int?, pageFrame: Int?, marginFrame: Int?
     /// The lettering the labels are drawn in, or nil when the page shows none.
     public let lettering: Int?
     /// How many medallions and bands were placed, how many repeats the border has, and how many
@@ -319,8 +327,8 @@ public struct OrnamentDraw: Equatable {
     /// The part of the ornament's design the draw paints.
     public let part: Int
     /// The index into `QvpPage.layoutPlacements()` the draw goes under, as a page draw does.
-    /// nil for the border and the labels, which are drawn in layout space with the identity
-    /// placement.
+    /// nil for the border, the labels and their frames, which are drawn in layout space with the
+    /// identity placement.
     public let placement: Int?
 }
 
@@ -357,13 +365,14 @@ public struct PageLabel: Equatable {
     /// What a margin mark says. nil for every other label.
     public let marginMark: MarginMark?
     /// The free place the label stands in, for a host that writes it in a font of its own. The
-    /// labels on one side of the running head share a place.
+    /// labels on one side of the running head share a place, and a margin mark has the place
+    /// inside its frame, or its plain medallion.
     public let x0: Float, y0: Float, x1: Float, y1: Float
     /// The side of the place the label is set at.
     public let side: LabelSide
     /// False when the set has no drawing for the label. Its ink box is then empty.
     public let isDrawn: Bool
-    /// The box of the drawing.
+    /// The box of the words.
     public let inkX0: Float, inkY0: Float, inkX1: Float, inkY1: Float
     /// The label's baseline, or for a margin mark the middle of the line it is level with.
     public let baseline: Float
@@ -372,7 +381,7 @@ public struct PageLabel: Equatable {
 extension QvpPage {
     /// Put other ornaments on the page, up to one per kind, and labels around its text. Returns
     /// the readout, or nil when the engine refused the spec (an index out of range, an ornament
-    /// of another kind, a band with no slot, a border with no pieces, or nothing asked for).
+    /// of another kind, a band with no slot, a frame with no pieces, or nothing asked for).
     /// Replaces any previous dress. The engine lays the page out again: `currentLayout` is the
     /// new layout. A closed set is a fatal error, `QvpOrnaments is closed`.
     @discardableResult
@@ -391,7 +400,8 @@ extension QvpPage {
         var d = QvpDressInfo()
         guard qvp_dress_info(p, &d) != 0 else { return nil }
         let id = { (v: UInt32) -> Int? in v == QVP_NONE ? nil : Int(v) }
-        return DressInfo(ayahMark: id(d.ayah_mark), surahHeader: id(d.surah_header), pageFrame: id(d.page_frame), lettering: id(d.lettering),
+        return DressInfo(ayahMark: id(d.ayah_mark), surahHeader: id(d.surah_header), pageFrame: id(d.page_frame),
+                         marginFrame: id(d.margin_frame), lettering: id(d.lettering),
                          ayahMarks: Int(d.n_ayah_marks), surahHeaders: Int(d.n_surah_headers), frameRepeats: Int(d.n_frame_repeats), labels: Int(d.n_labels),
                          draws: Int(d.n_draws), revision: Int(d.revision),
                          viewBox: [d.view_box.0, d.view_box.1, d.view_box.2, d.view_box.3])
@@ -433,16 +443,16 @@ extension DressSpec {
             case .absent: return QVP_NONE
             }
         }
-        // the style takes three kinds together; a lettering is chosen by itself
+        // the style takes four kinds together; a lettering is chosen by itself
         let whole = style.map { OrnamentChoice.style($0) } ?? .absent
         let ayah = index(ayahMark ?? whole, .ayahMark), header = index(surahHeader ?? whole, .surahHeader), frame = index(pageFrame ?? whole, .pageFrame)
-        let letters = index(lettering ?? .absent, .lettering)
+        let margin = index(marginFrame ?? whole, .marginFrame), letters = index(lettering ?? .absent, .lettering)
         let shown = labels.reduce(UInt32(0)) { $0 | $1.bit }, lines = lineArt.reduce(UInt32(0)) { $0 | $1.lineArtBit }
         let triples: [UInt32] = colors.flatMap { [UInt32(truncatingIfNeeded: $0.ornament), UInt32(truncatingIfNeeded: $0.part), $0.color] }
         // the triples stay alive across the call
         return triples.withUnsafeBufferPointer { tp in
             var s = QvpFFI.QvpDressSpec()
-            s.ayah_mark = ayah; s.surah_header = header; s.page_frame = frame; s.lettering = letters; s.labels = shown
+            s.ayah_mark = ayah; s.surah_header = header; s.page_frame = frame; s.margin_frame = margin; s.lettering = letters; s.labels = shown
             s.gap = gap; s.band_gap = bandGap; s.ayah_mark_scale = ayahMarkScale; s.page_frame_scale = pageFrameScale; s.label_scale = labelScale
             s.line_art = lines; s.dark = dark ? 1 : 0
             s.colors = triples.isEmpty ? nil : tp.baseAddress; s.n_colors = UInt32(truncatingIfNeeded: triples.count / 3)

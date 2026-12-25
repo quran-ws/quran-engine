@@ -2,12 +2,13 @@
 //! (`catalog.json`, schema `quran-assets/catalog@1`, and the SVG files it names) and
 //! writes one ornament set the engine loads without an XML parser.
 //!
-//! The catalogue calls the three asset types `ayah-markers`, `surah-headers` and
-//! `page-frames`. The engine's own names are `ayah_mark`, `surah_header` and
-//! `page_frame`. A medallion or a band is one drawing, its colour variant. A page frame is
-//! a [`Border`]: the pieces of `slices` and the lengths a side is counted from. The palette
-//! is the catalogue's, in its order; a part a file draws and the palette lacks is added
-//! after it with the file's own colour.
+//! The catalogue calls the four asset types `ayah-markers`, `surah-headers`, `page-frames` and
+//! `margin-frames`. The engine's own names are `ayah_mark`, `surah_header`, `page_frame` and
+//! `margin_frame`. A medallion or a band is one drawing, its colour variant. A page frame is
+//! a [`Border`]: the pieces of `slices` and the lengths a side is counted from. A margin frame
+//! is a [`MarginFrame`]: its pieces and the place it leaves for words. The palette is the
+//! catalogue's, in its order; a part a file draws and the palette lacks is added after it with
+//! the file's own colour.
 //!
 //! Each entry of `label_layouts` becomes one `lettering`: the running heads, digits and
 //! margin marks of a printed mushaf, and the distances it sets them at. Layouts that share
@@ -21,8 +22,8 @@ use qvp_format::Cmd;
 use std::collections::HashMap;
 use std::path::Path;
 
-/// The pieces of a page border are drawn to two decimals.
-const BORDER_QUANT: u16 = 100;
+/// The pieces of a page border and of a margin frame are drawn to two decimals.
+const SLICE_QUANT: u16 = 100;
 
 /// The lettering of the mushaf the pages come from. It is written first, because the engine
 /// takes the first one for labels that stand beside no border.
@@ -75,6 +76,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         let riwayah = rec.s("riwayah").to_owned();
         b.add(Head { kind, style, lineage, riwayah, license }, palette, |b, palette| match kind {
             OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec), palette),
+            OrnamentKind::MarginFrame => b.margin_frame(rec, palette),
             _ => b.drawing(rec, lineage, palette),
         });
     }
@@ -203,13 +205,9 @@ impl Builder<'_> {
         palette: &mut Palette,
     ) -> Result<(u16, Asset, Extra), String> {
         let s = rec.get("slices").ok_or("no slices to put the border together from")?;
-        let len = |key: &str| s.f(key).map(|v| v as f32).ok_or_else(|| format!("slices has no {key}"));
+        let len = |key: &str| length(s, key);
         let first = self.set.paths.len();
-        let mut piece = |key: &str| -> Result<Outlines, String> {
-            let file = s.path("files").and_then(|f| f.get(key)).and_then(|v| v.str());
-            let file = file.ok_or_else(|| format!("slices.files has no {key:?}"))?;
-            Ok(self.svg(file, BORDER_QUANT, palette)?.outlines)
-        };
+        let mut piece = |key: &str| self.piece(s, key, palette);
         let (axis, repeat) = (len("axis")?, len("repeat")?);
         let repeat_short = s.f("repeat_short").unwrap_or(0.0) as f32;
         let mut border = Border {
@@ -224,7 +222,7 @@ impl Builder<'_> {
             edge: piece("edge")?,
             edge_short: if repeat_short > 0.0 { piece("edge-short")? } else { Outlines::default() },
             plaque: None,
-            line_layers: s.path("solid.line").map(|l| l.arr()).unwrap_or(&[]).iter().filter_map(whole).collect(),
+            line_layers: line_layers(s),
             ground: 0,
             lettering: lettering.unwrap_or_default(),
         };
@@ -244,10 +242,33 @@ impl Builder<'_> {
         }
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         border.ground = ground_of(&self.set, &border, &palette.parts);
-        let view_box = rec.s("viewBox").split_whitespace().filter_map(|v| v.parse().ok()).collect::<Vec<f32>>();
-        let view_box = view_box.try_into().unwrap_or_default();
-        let asset = Asset { view_box, slot: slot_of(rec), outlines: Outlines::default() };
-        Ok((BORDER_QUANT, asset, Extra::Border(Box::new(border))))
+        Ok((SLICE_QUANT, printed_asset(rec), Extra::Border(Box::new(border))))
+    }
+
+    /// A margin frame: its cap, its walls and its foot, and the place they leave for words.
+    fn margin_frame(&mut self, rec: &Json, palette: &mut Palette) -> Result<(u16, Asset, Extra), String> {
+        let s = rec.get("slices").ok_or("no slices to put the frame together from")?;
+        let len = |key: &str| length(s, key);
+        let first = self.set.paths.len();
+        let frame = MarginFrame {
+            width: len("width")?,
+            cap_length: len("cap")?,
+            foot_length: len("foot")?,
+            text: [len("text.half")?, len("text.top")?, len("text.bottom")?],
+            cap: self.piece(s, "cap", palette)?,
+            bar: self.piece(s, "bar", palette)?,
+            foot: self.piece(s, "foot", palette)?,
+            line_layers: line_layers(s),
+        };
+        open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
+        Ok((SLICE_QUANT, printed_asset(rec), Extra::MarginFrame(Box::new(frame))))
+    }
+
+    /// One piece of a border or of a margin frame.
+    fn piece(&mut self, slices: &Json, key: &str, palette: &mut Palette) -> Result<Outlines, String> {
+        let file = slices.path("files").and_then(|f| f.get(key)).and_then(|v| v.str());
+        let file = file.ok_or_else(|| format!("slices.files has no {key:?}"))?;
+        Ok(self.svg(file, SLICE_QUANT, palette)?.outlines)
     }
 
     /// One label file, drawn in `part`. A file several letterings use is read once.
@@ -343,9 +364,12 @@ impl Builder<'_> {
                 ayah,
                 width: sized(medallion, 0)?,
                 height: sized(medallion, 1)?,
+                // the same after a half turn and in a mirror, so it ends above as it does below
+                has_two_caps: medallion.s("symmetry") == "4",
                 medallion: self.label(behind, MEDALLION, palette)?,
                 words: self.label(file, INK, palette)?,
                 words_at,
+                words_size: [sized(l, 0)?, sized(l, 1)?],
                 numbers: l
                     .get("number_slots")
                     .map(|n| n.arr())
@@ -375,9 +399,9 @@ impl Builder<'_> {
 
 const WHITE: u32 = 0xffffffff;
 
-/// Leave the paper of a border open.
+/// Leave the paper of a border or a margin frame open.
 ///
-/// White in the lowest layer is the paper the border is printed on. White above it was cut
+/// White in the lowest layer is the paper the design is printed on. White above it was cut
 /// out of a colour, as the petals of the Warsh border are, and stays white: it becomes the
 /// part `white`. A tint that is almost white covers the paper with a little ink, so it
 /// becomes that ink with the same share of paper showing through.
@@ -489,6 +513,22 @@ fn parts_of(rec: &Json) -> Vec<Part> {
         stroke: p.path("stroke").and_then(|v| v.bool()).unwrap_or(false),
     };
     palette.iter().map(part).collect()
+}
+
+/// A length of `slices`, in units of the design.
+fn length(slices: &Json, key: &str) -> Result<f32, String> {
+    slices.f(key).map(|v| v as f32).ok_or_else(|| format!("slices has no {key}"))
+}
+
+/// The filled layers that line art keeps.
+fn line_layers(slices: &Json) -> Vec<u16> {
+    slices.path("solid.line").map(|l| l.arr()).unwrap_or(&[]).iter().filter_map(whole).collect()
+}
+
+/// The box of the printed ornament. Its pieces are the drawing, so it has no outlines.
+fn printed_asset(rec: &Json) -> Asset {
+    let view_box = rec.s("viewBox").split_whitespace().filter_map(|v| v.parse().ok()).collect::<Vec<f32>>();
+    Asset { view_box: view_box.try_into().unwrap_or_default(), slot: slot_of(rec), outlines: Outlines::default() }
 }
 
 fn slot_of(rec: &Json) -> Option<[f32; 4]> {
@@ -617,6 +657,10 @@ pub fn describe(set: &OrnamentSet) -> String {
                 let plaques = if b.plaque.is_some() { ", plaques" } else { "" };
                 let ground = o.parts.get(b.ground as usize).map_or("", |p| p.name.as_str());
                 format!("{n} outlines on {ground}, a repeat of {}{plaques}, labels of {}", b.repeat, b.lettering)
+            }
+            Extra::MarginFrame(f) => {
+                let n = [f.cap, f.bar, f.foot].iter().map(|r| r.count).sum::<u32>();
+                format!("{n} outlines, {} wide with {} for words", f.width, 2.0 * f.text[0])
             }
             Extra::Lettering(l) => format!("{} labels, {} margin marks", l.labels.len(), l.marks.len()),
         };
@@ -917,7 +961,7 @@ mod tests {
         let o = &set.ornaments[0];
         assert_eq!(
             (o.kind, o.quant, o.asset.view_box),
-            (OrnamentKind::PageFrame, BORDER_QUANT, [0.0, 0.0, 60.0, 100.0])
+            (OrnamentKind::PageFrame, SLICE_QUANT, [0.0, 0.0, 60.0, 100.0])
         );
         assert_eq!(o.asset.outlines.count, 0, "the pieces are the whole drawing");
         let b = o.border().unwrap();
@@ -942,6 +986,42 @@ mod tests {
             (11.0, 22.0, 39.0, 22.0, [8.0, -0.5, 5.5], 2.0)
         );
         assert_eq!((p.start.count, p.bar.count), (1, 1));
+    }
+
+    #[test]
+    fn a_margin_frame_is_a_cap_a_bar_and_a_foot_around_a_place_for_words() {
+        let slices = r##""slices":{"files":{"cap":"cap.svg","bar":"bar.svg","foot":"foot.svg"},"scale":0.35,"width":137.3,
+ "cap":196.21,"foot":17.95,"text":{"half":51,"top":177.5,"bottom":23.7},"solid":{"line":[8],"mono":[4,5,8]}}"##;
+        let built = |drawn: &[&str], slices: &str| {
+            let mut c = Catalogue::new();
+            for name in drawn {
+                c.svg(&format!("{name}.svg"), 40.0, 10.0, if *name == "cap" { EDGE } else { DOT });
+            }
+            // a second ornament, so a set without the frame is still a set
+            c.svg("band.svg", 9.0, 9.0, DOT);
+            c.asset("surah-headers", r##""variants":{"color":"band.svg"},"palette":[]"##);
+            c.asset("margin-frames", &format!("{PALETTE},{slices}"));
+            c.build()
+        };
+        let (set, report) = built(&["cap", "bar", "foot"], slices);
+        assert_eq!(report.warnings, NO_WARNING);
+        let o = &set.ornaments[set.find(OrnamentKind::MarginFrame, "t").unwrap()];
+        assert_eq!((o.quant, o.asset.outlines.count), (SLICE_QUANT, 0));
+        let f = o.margin_frame().unwrap();
+        assert_eq!((f.width, f.cap_length, f.foot_length, f.text), (137.3, 196.21, 17.95, [51.0, 177.5, 23.7]));
+        assert_eq!((f.cap.count, f.bar.count, f.foot.count, f.line_layers.as_slice()), (7, 1, 1, [8].as_slice()));
+        assert_eq!(o.parts[0].color, 0, "the paper under it is left open");
+        assert!(describe(&set).contains("t margin_frame: 7 parts, 9 outlines, 137.3 wide with 102 for words"));
+        // a frame that lacks a piece or a length is no frame
+        for (drawn, slices, says) in [
+            (vec!["cap", "bar"], slices.to_owned(), "foot.svg"),
+            (vec!["cap", "bar", "foot"], slices.replace(r##""half":51,"##, ""), "no text.half"),
+        ] {
+            let (set, report) = built(&drawn, &slices);
+            assert_eq!(set.ornaments.iter().map(|o| o.kind).collect::<Vec<_>>(), [OrnamentKind::SurahHeader]);
+            let [warning] = &report.warnings[..] else { panic!("{:?}", report.warnings) };
+            assert!(warning.starts_with("t/margin_frame: ") && warning.contains(says), "{warning}");
+        }
     }
 
     /// A border is never stretched, so one that lacks a piece is no border.
@@ -1048,14 +1128,19 @@ mod tests {
             r##"
 {"id":"rubu_al_hizb","of":"rubu_al_hizb","file":"rubu-al-hizb.svg","view_box":[17,20],"medallion":"ring","in_medallion":{"x":8,"y":44},
  "number_slots":[{"number":"hizb","center_x":8.5,"baseline":20.5,"scale":0.6,"digit_spacing":-0.3},{"number":"thumn","center_x":1,"baseline":1,"scale":1}]},
-{"id":"juz","of":"juz","file":"juz.svg","view_box":[23,18],"medallion":"ring","in_medallion":{"x":6,"y":40},
+{"id":"juz","of":"juz","file":"juz.svg","view_box":[23,18],"medallion":"tall","in_medallion":{"x":6,"y":40},
  "number_slots":[{"number":"juz","center_x":4.6,"baseline":6.3,"scale":0.7},{"number":"hizb","center_x":4.6,"baseline":16,"scale":0.7}]},
 {"id":"sajdah_rubu_al_hizb","of":"sajdah_rubu_al_hizb","file":"rubu-al-hizb.svg","view_box":[17,20],"medallion":"ring","in_medallion":{"x":8,"y":44}},
 {"id":"saktah","of":"saktah","ayah":"36:52","file":"saktah.svg","view_box":[17,20],"medallion":"ring","in_medallion":{"x":8,"y":44}},
 {"id":"thumn","of":"thumn","file":"thumn.svg","view_box":[13,17],"medallion":"ring","in_medallion":{"x":8,"y":44}},
 {"id":"hizb","of":"hizb","file":"hizb.svg","view_box":[17,20],"medallion":"gone","in_medallion":{"x":8,"y":44}}"##,
         );
-        index("margin-medallions", "pages", r##"{"id":"ring","of":"quarter","file":"ring.svg","view_box":[34.4,71]}"##);
+        index(
+            "margin-medallions",
+            "pages",
+            r##"{"id":"ring","of":"quarter","file":"ring.svg","view_box":[34.4,71],"symmetry":"2"},
+{"id":"tall","of":"hizb","file":"ring.svg","view_box":[34.4,110.5],"symmetry":"4"}"##,
+        );
         index(
             "running-heads",
             "other",
@@ -1146,6 +1231,7 @@ mod tests {
             (rubu_al_hizb.width, rubu_al_hizb.height, rubu_al_hizb.words_at, rubu_al_hizb.drop),
             (34.4, 71.0, [8.0, 44.0], 54.0)
         );
+        assert_eq!((rubu_al_hizb.has_two_caps, rubu_al_hizb.words_size), (false, [17.0, 20.0]));
         assert_eq!(set.paths[rubu_al_hizb.medallion.first as usize].part, MEDALLION);
         assert_eq!(set.paths[rubu_al_hizb.words.first as usize].part, INK);
         // the catalogue measures a number from the words, and the engine from the medallion
@@ -1157,6 +1243,7 @@ mod tests {
         assert_eq!(rubu_al_hizb.numbers.len(), 1, "the page data has no eighths to number");
         let juz = mark(l, MarkKind::Juz, false).unwrap();
         assert_eq!(juz.numbers.iter().map(|n| n.of).collect::<Vec<_>>(), [MarkNumber::Juz, MarkNumber::Hizb]);
+        assert_eq!((juz.has_two_caps, juz.height, juz.words_size), (true, 110.5, [23.0, 18.0]));
         assert!(mark(l, MarkKind::RubuAlHizb, true).is_some(), "a quarter with a sajdah");
         let saktah = mark(l, MarkKind::Saktah, false).unwrap();
         assert_eq!((saktah.surah, saktah.ayah), (36, 52));

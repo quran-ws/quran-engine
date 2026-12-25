@@ -139,32 +139,34 @@ if (!existsSync(pagePath)) {
   let threwColour = null;
   try { page.dress(set, { ayahMark: marker, colors: [[set.styles()[0], 0, '#ff0000']] }); } catch (e) { threwColour = e; }
   if (!(threwColour instanceof TypeError) || !threwColour.message.includes('colors[0]')) throw new Error('a colour for a non-ornament did not throw');
-  if (page.dress(set, { ayahMark: 'no-such-style', surahHeader: 'no-such-style', pageFrame: 'no-such-style' }) !== null) throw new Error('unknown style names were accepted');
+  if (page.dress(set, { ayahMark: 'no-such-style', surahHeader: 'no-such-style', pageFrame: 'no-such-style', marginFrame: 'no-such-style' }) !== null) throw new Error('unknown style names were accepted');
   page.undress();
   if (page.dressInfo() !== null) throw new Error('undress left a dress behind');
-  // The style-name form: three string lookups in one call must not corrupt the spec.
-  const style = set.list.find(o => o.kind === 'ayah_mark' && set.find('surah_header', o.style) && set.find('page_frame', o.style))?.style;
+  // The style-name form: four string lookups in one call must not corrupt the spec.
+  const kinds = [['ayahMark', 'ayah_mark'], ['surahHeader', 'surah_header'], ['pageFrame', 'page_frame'], ['marginFrame', 'margin_frame']];
+  const style = set.ofKind('ayah_mark').find(o => kinds.every(([, kind]) => set.find(kind, o.style)))?.style;
   // The released set holds the font markers only. A set with the scanned mushafs also has a
-  // style with all three kinds, and the checks below need one.
-  if (!style) console.log('skip dress by style: no style in the set has all three kinds');
+  // style with all four kinds, and the checks below need one.
+  if (!style) console.log('skip dress by style: no style in the set has all four kinds');
   else {
-    const named = page.dress(set, { ayahMark: style, surahHeader: style, pageFrame: style });
-    // the preset: one mushaf dresses all three kinds, and a kind key overrides it
+    const byName = Object.fromEntries(kinds.map(([field]) => [field, style]));
+    const named = page.dress(set, byName);
+    // the preset: one mushaf dresses all four kinds, and a kind key overrides it
     const preset = page.dress(set, { style });
-    if (!preset || preset.ayahMark !== named.ayahMark || preset.surahHeader !== named.surahHeader || preset.pageFrame !== named.pageFrame) throw new Error('the style preset differs from naming the three kinds');
-    const mixed = page.dress(set, { style, ayahMark: marker });
-    if (!mixed || mixed.ayahMark !== marker.index || mixed.surahHeader !== named.surahHeader) throw new Error('a kind key did not override the preset');
+    if (!preset || kinds.some(([field]) => preset[field] !== named[field])) throw new Error('the style preset differs from naming the four kinds');
+    const mixed = page.dress(set, { style, ayahMark: marker, marginFrame: null });
+    if (!mixed || mixed.ayahMark !== marker.index || mixed.marginFrame !== null || mixed.surahHeader !== named.surahHeader) throw new Error('a kind key did not override the preset');
     const full = set.styles().find(s => s.style === style);
-    if (!full || !full.ayahMark || !full.surahHeader || !full.pageFrame) throw new Error('styles() does not list all three kinds of ' + style);
-    page.dress(set, { ayahMark: style, surahHeader: style, pageFrame: style });
+    if (!full || kinds.some(([field]) => !full[field])) throw new Error('styles() does not list all four kinds of ' + style);
+    page.dress(set, byName);
     if (!named) throw new Error('dress by style name failed');
-    for (const [field, kind] of [['ayahMark', 'ayah_mark'], ['surahHeader', 'surah_header'], ['pageFrame', 'page_frame']]) {
+    for (const [field, kind] of kinds) {
       const want = set.find(kind, style);
       if (!want || named[field] !== want.index) throw new Error(`dress by name: ${field} is ${named[field]}, expected ${want && want.index}`);
     }
     if (!(named.draws > 0)) throw new Error('dress by name drew nothing');
     // line art for one kind: the bands keep only their strokes, the medallions keep their fills
-    const lined = page.dress(set, { ayahMark: style, surahHeader: style, pageFrame: style, lineArt: ['surah_header'] });
+    const lined = page.dress(set, { ...byName, lineArt: ['surah_header'] });
     if (!lined || lined.draws >= named.draws || lined.ayahMarks !== named.ayahMarks) throw new Error('line art for the bands changed the wrong draws');
     const linedDraws = page.dressDrawList();
     if (!linedDraws.filter(d => d.kind === 'surah_header').every(d => d.stroke)) throw new Error('a line-art band kept a fill');

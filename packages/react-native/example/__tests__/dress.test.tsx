@@ -20,8 +20,9 @@ const ornament = (index: number, kind: Ornament['kind'], style: string): Ornamen
 const LIST = [
   ornament(0, 'ayah_mark', 'mushaf-qalon'), ornament(1, 'surah_header', 'mushaf-qalon'), ornament(2, 'page_frame', 'mushaf-qalon'),
   ornament(3, 'ayah_mark', 'font-003-regular'), ornament(4, 'lettering', 'mushaf-qalun-1443'),
+  ornament(5, 'margin_frame', 'mushaf-qalon'),
 ];
-const INFO = { ayahMark: 0, surahHeader: 1, pageFrame: 2, lettering: 4, ayahMarks: 7, surahHeaders: 1, frameRepeats: 12, labels: 3, draws: 40, revision: 3, viewBox: [-20, -20, 400, 600] };
+const INFO = { ayahMark: 0, surahHeader: 1, pageFrame: 2, marginFrame: 5, lettering: 4, ayahMarks: 7, surahHeaders: 1, frameRepeats: 12, labels: 3, draws: 40, revision: 3, viewBox: [-20, -20, 400, 600] };
 const LABELS: PageLabel[] = [
   { label: 'surah_name', number: 36, side: 'right', isDrawn: true, x0: 20, y0: 8, x1: 200, y1: 30, ink: { x0: 120, y0: 10, x1: 198, y1: 26 }, baseline: 24 },
   { label: 'margin_mark', number: 'nisf_al_hizb', side: 'center', isDrawn: false, x0: 0, y0: 90, x1: 18, y1: 120, ink: null, baseline: 105 },
@@ -49,7 +50,7 @@ test('an ornament set loads, lists, finds and groups by style', async () => {
   expect(last('loadOrnaments')).toEqual(['asset://pages/ornaments.qvo']);
   expect(last('ornamentList')).toEqual([7]);
   expect(set.id).toBe(7);
-  expect(set.count).toBe(5);
+  expect(set.count).toBe(6);
   expect(set.list[2].licence.redistributable).toBe(true);
   expect(await set.find('surah_header', 'mushaf-qalon')).toBe(set.list[1]);
   expect(last('ornamentFind')).toEqual([7, 'surah_header', 'mushaf-qalon']);
@@ -59,9 +60,9 @@ test('an ornament set loads, lists, finds and groups by style', async () => {
   // a lettering is chosen apart, so it makes no style
   expect(styles.map(s => s.style)).toEqual(['mushaf-qalon', 'font-003-regular']);
   expect(set.ofKind('lettering').map(o => o.index)).toEqual([4]);
-  expect(styles[0].pageFrame?.index).toBe(2);
-  expect(styles[1].surahHeader).toBeNull();
-  expect(await Qvp.ornamentCount(set.id)).toBe(5);
+  expect([styles[0].pageFrame?.index, styles[0].marginFrame?.index]).toEqual([2, 5]);
+  expect([styles[1].surahHeader, styles[1].marginFrame]).toEqual([null, null]);
+  expect(await Qvp.ornamentCount(set.id)).toBe(6);
   expect((await Qvp.ornamentInfo(set.id, 3))?.style).toBe('font-003-regular');
   expect((await Qvp.ornamentPart(set.id, 0, 1))?.name).toBe('slot');
   await set.free();
@@ -79,17 +80,17 @@ test('dress sends indices, style names and colours the native side reads', async
   const [tag, id, spec] = last('dress');
   expect([tag, id]).toEqual([42, 7]);
   // a kind key overrides the style; a kind left out takes the style's name; null is none
-  expect(spec).toMatchObject({ ayahMark: 3, surahHeader: 'mushaf-qalon', pageFrame: null, gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'] });
+  expect(spec).toMatchObject({ ayahMark: 3, surahHeader: 'mushaf-qalon', pageFrame: null, marginFrame: 'mushaf-qalon', gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'] });
   expect(spec).toMatchObject({ labels: ['surah_name', 'juz'], lettering: 4, labelScale: 1.5, dark: true });
   expect(spec.colors).toEqual([[1, 0, '#c62828ff'], [3, 2, '#0a7d32ff']]);
   // `true` is every kind of line art and every label; a lettering has no line art
   await Qvp.dress(42, 7, { lineArt: true, labels: true });
   expect(last('dress')[2].lineArt).toEqual(ORNAMENT_KIND.filter(k => k !== 'lettering'));
   expect(last('dress')[2].labels).toEqual([...DRESS_LABEL]);
-  expect(last('dress')[2]).toMatchObject({ ayahMark: null, surahHeader: null, pageFrame: null, lettering: null, dark: false });
-  // a style is the three ornaments: the border's own lettering goes with it, and the labels stay off
+  expect(last('dress')[2]).toMatchObject({ ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null, dark: false });
+  // a style is the four ornaments: the border's own lettering goes with it, and the labels stay off
   await Qvp.dress(42, 7, { style: 'mushaf-qalon' });
-  expect(last('dress')[2]).toMatchObject({ pageFrame: 'mushaf-qalon', lettering: null, labels: [] });
+  expect(last('dress')[2]).toMatchObject({ pageFrame: 'mushaf-qalon', marginFrame: 'mushaf-qalon', lettering: null, labels: [] });
   // the engine refused: null comes back
   expect(await Qvp.dress(42, set, { ayahMark: 99 })).toBeNull();
   expect(await Qvp.dressInfo(42)).toEqual(INFO);
@@ -107,7 +108,7 @@ test('the dress prop goes to the native view with the set id and a normalised sp
     tree = ReactTestRenderer.create(<QvpPageView pageUri="asset://pages/604.qvp" dress={{ ornaments: set, style: 'mushaf-qalon', colors: [[0, 0, '#fff']] }} />);
   });
   const native = tree!.root.findAll(n => typeof n.type === 'string' && n.props.dress !== undefined)[0];
-  expect(native.props.dress).toMatchObject({ ornaments: 7, ayahMark: 'mushaf-qalon', surahHeader: 'mushaf-qalon', pageFrame: 'mushaf-qalon', colors: [[0, 0, '#ffffffff']] });
+  expect(native.props.dress).toMatchObject({ ornaments: 7, ayahMark: 'mushaf-qalon', surahHeader: 'mushaf-qalon', pageFrame: 'mushaf-qalon', marginFrame: 'mushaf-qalon', colors: [[0, 0, '#ffffffff']] });
   expect([DEFAULTS.AYAH_MARK_SCALE_SCAN, DEFAULTS.BORDER_GAP]).toEqual([1.5, 12]);
   expect([DEFAULTS.REFLOW_RELAX, DEFAULTS.REFLOW_MAX_STRETCH, DEFAULTS.SELECTION_PAD_X]).toEqual([0.5, 2, 0.6]);
   // every key the native module sends is reachable under its header name, as the header's decimal

@@ -26,6 +26,7 @@ const _ornamentKindNames = [
   'ayah_mark',
   'surah_header',
   'page_frame',
+  'margin_frame',
   'lettering',
 ];
 const _lineageNames = ['scan', 'font', 'vector'];
@@ -1947,6 +1948,8 @@ class QvpWebBackend implements QvpBackend {
     if (headerVal != null) opt['surahHeader'] = headerVal;
     final frameVal = _ornamentSpecToJs(spec.pageFrame);
     if (frameVal != null) opt['pageFrame'] = frameVal;
+    final marginVal = _ornamentSpecToJs(spec.marginFrame);
+    if (marginVal != null) opt['marginFrame'] = marginVal;
     final letteringVal = _ornamentSpecToJs(spec.lettering);
     if (letteringVal != null) opt['lettering'] = letteringVal;
     if (spec.colors.isNotEmpty) {
@@ -1972,6 +1975,7 @@ class QvpWebBackend implements QvpBackend {
       ayahMark: id('ayahMark'),
       surahHeader: id('surahHeader'),
       pageFrame: id('pageFrame'),
+      marginFrame: id('marginFrame'),
       lettering: id('lettering'),
       ayahMarks: count('ayahMarks'),
       surahHeaders: count('surahHeaders'),
@@ -2518,7 +2522,7 @@ class QvpWebBackend implements QvpBackend {
   int ornamentFind(OrnamentsHandle handle, int kind, String style) {
     final res = _ornaments(handle).callMethod<JSObject?>(
       'find'.toJS,
-      _ornamentKindNames[kind.clamp(0, 3)].toJS,
+      _ornamentKindNames[kind.clamp(0, _ornamentKindNames.length - 1)].toJS,
       style.toJS,
     );
     return res == null ? qvpNone : (res['index'] as JSNumber).toDartInt;

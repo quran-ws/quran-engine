@@ -2,8 +2,8 @@
 import 'engine.dart';
 import 'ornament_paint.dart';
 
-/// The ornaments of other mushafs and fonts, from `ornaments.qvo`: medallions, bands, borders
-/// and the letterings of the labels.
+/// The ornaments of other mushafs and fonts, from `ornaments.qvo`: medallions, bands, borders,
+/// margin frames and the letterings of the labels.
 class QvpOrnaments {
   /// Wraps a set the backend has loaded. Apps call [QvpEngine.loadOrnaments] instead.
   QvpOrnaments.fromHandle(this.engine, this._backend, this._handle, this.list)
@@ -79,6 +79,7 @@ class QvpOrnaments {
           ayahMark: byStyle[s]![QvpOrnamentKind.ayahMark],
           surahHeader: byStyle[s]![QvpOrnamentKind.surahHeader],
           pageFrame: byStyle[s]![QvpOrnamentKind.pageFrame],
+          marginFrame: byStyle[s]![QvpOrnamentKind.marginFrame],
         ),
     ];
   }

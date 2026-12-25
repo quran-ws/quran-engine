@@ -40,6 +40,7 @@ pub const QVP_DRAW_RADIAL: u32 = ODF_RADIAL;
 pub const QVP_LINE_ART_AYAH_MARK: u32 = LINE_ART_AYAH_MARK;
 pub const QVP_LINE_ART_SURAH_HEADER: u32 = LINE_ART_SURAH_HEADER;
 pub const QVP_LINE_ART_PAGE_FRAME: u32 = LINE_ART_PAGE_FRAME;
+pub const QVP_LINE_ART_MARGIN_FRAME: u32 = LINE_ART_MARGIN_FRAME;
 pub const QVP_LINE_ART_ALL: u32 = LINE_ART_ALL;
 /// `QvpDressSpec.labels` bits: which labels the page shows.
 pub const QVP_LABELS_SURAH_NAME: u32 = LABELS_SURAH_NAME;
@@ -54,6 +55,7 @@ pub struct QvpDressSpec {
     pub ayah_mark: u32,
     pub surah_header: u32,
     pub page_frame: u32,
+    pub margin_frame: u32,
     pub lettering: u32,
     pub labels: u32,
     pub gap: f32,
@@ -74,6 +76,7 @@ pub struct QvpDressInfo {
     pub ayah_mark: u32,
     pub surah_header: u32,
     pub page_frame: u32,
+    pub margin_frame: u32,
     pub lettering: u32,
     pub n_ayah_marks: u32,
     pub n_surah_headers: u32,
@@ -243,6 +246,7 @@ pub(crate) unsafe fn dress_spec(s: &QvpDressSpec) -> Option<DressSpec> {
         ayah_mark: s.ayah_mark,
         surah_header: s.surah_header,
         page_frame: s.page_frame,
+        margin_frame: s.margin_frame,
         lettering: s.lettering,
         labels: s.labels & LABELS_ALL,
         gap: s.gap,
@@ -294,6 +298,7 @@ pub unsafe extern "C" fn qvp_dress_info(page: *const Page, out: *mut QvpDressInf
             ayah_mark: spec.ayah_mark,
             surah_header: spec.surah_header,
             page_frame: spec.page_frame,
+            margin_frame: spec.margin_frame,
             lettering: d.lettering(),
             n_ayah_marks: d.n_ayah_marks,
             n_surah_headers: d.n_surah_headers,

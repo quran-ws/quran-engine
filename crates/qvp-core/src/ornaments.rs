@@ -5,12 +5,14 @@
 //! it under that number, so turning a page costs no path building. An outline is in units of
 //! its own; the draw that names it carries the transform into page units.
 //!
-//! Most outlines are the paths of the set. The layers of a page border are made here: equal
-//! layers of all its pieces are joined into one outline, and a pen line that runs on from one
-//! piece into the next becomes one line, so no joint shows at any zoom. They depend on how many
-//! repeats a border has, so each set keeps the borders it made last.
-use crate::border::{Fit, Sides};
+//! Most outlines are the paths of the set. The layers of a page border and of a margin frame
+//! are made here: equal layers of all the pieces are joined into one outline, and a pen line
+//! that runs on from one piece into the next becomes one line, so no joint shows at any zoom.
+//! They depend on how many repeats a border has and on how tall a mark is, so each set keeps the
+//! ones it made last.
+use crate::border::{self, Sides};
 use crate::dress::Tf;
+use crate::margin_frame;
 use qvp_format::ornaments::*;
 use qvp_format::{Cmd, OP_CLOSE, OP_CUBIC, OP_LINE, OP_MOVE, OP_QUAD};
 use std::collections::HashMap;
@@ -19,6 +21,8 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 /// How many borders a set keeps when no page wears them: the ones a reader comes back to
 /// when they turn a page, rotate the screen or change the size.
 const BORDERS_KEPT: usize = 8;
+/// How many margin frames: one for each mark of a mushaf.
+const MARGIN_FRAMES_KEPT: usize = 16;
 
 /// One outline, ready for a canvas: path ops, and their points as x, y pairs.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -36,17 +40,33 @@ pub struct Ornaments {
     quants: Vec<u16>,
     /// The outline of every path, made the first time it is drawn.
     outlines: Vec<OnceLock<Outline>>,
-    borders: Mutex<Borders>,
+    joined: Mutex<Cache>,
 }
 
 #[derive(Debug, Default)]
-struct Borders {
+struct Cache {
     /// The number the next joined outline gets.
     next: u32,
-    /// Every border some page may still wear.
-    made: Vec<Weak<JoinedBorder>>,
-    /// The borders used last, the newest at the end.
-    recent: Vec<Arc<JoinedBorder>>,
+    /// Everything some page may still wear.
+    made: Vec<Weak<Joined>>,
+    /// The borders used last, the newest at the end, and the margin frames.
+    borders: Vec<Arc<Joined>>,
+    margin_frames: Vec<Arc<Joined>>,
+}
+
+impl Cache {
+    /// Keep `joined` as the newest of its kind, and let go of the oldest.
+    fn keep(&mut self, joined: &Arc<Joined>) {
+        let (list, most) = match joined.shape {
+            Shape::Border(_) => (&mut self.borders, BORDERS_KEPT),
+            Shape::MarginFrame { .. } => (&mut self.margin_frames, MARGIN_FRAMES_KEPT),
+        };
+        list.retain(|j| !Arc::ptr_eq(j, joined));
+        list.push(joined.clone());
+        if list.len() > most {
+            list.remove(0);
+        }
+    }
 }
 
 impl Ornaments {
@@ -59,8 +79,8 @@ impl Ornaments {
                 quants.get_mut(run.first as usize..run.range().end as usize).unwrap_or_default().fill(o.quant);
             }
         }
-        let borders = Mutex::new(Borders { next: n as u32, ..Borders::default() });
-        Ornaments { set, quants, outlines: (0..n).map(|_| OnceLock::new()).collect(), borders }
+        let joined = Mutex::new(Cache { next: n as u32, ..Cache::default() });
+        Ornaments { set, quants, outlines: (0..n).map(|_| OnceLock::new()).collect(), joined }
     }
 
     /// Read an ornament file.
@@ -94,38 +114,42 @@ impl Ornaments {
         Some(out)
     }
 
-    /// The border of page frame `frame` with these sides. The same sides give the same
-    /// border, with the same outline numbers, for as long as some page wears it or it is one
-    /// of the last few.
-    pub(crate) fn border(&self, frame: u32, fit: &Fit) -> Option<Arc<JoinedBorder>> {
-        let b = self.set.ornaments.get(frame as usize)?.border()?;
-        // A panic while the lock is held leaves nothing half done that matters: the lists are
-        // only a cache.
-        let mut borders = self.borders.lock().unwrap_or_else(|e| e.into_inner());
-        borders.made.retain(|w| w.strong_count() > 0);
-        let known = borders.made.iter().filter_map(Weak::upgrade).find(|j| j.frame == frame && j.sides == fit.sides);
-        let joined = match known {
-            Some(j) => j,
-            None => {
-                let j = Arc::new(JoinedBorder::new(&self.set, frame, b, fit, borders.next));
-                borders.next = borders.next.wrapping_add(j.layers.len() as u32);
-                borders.made.push(Arc::downgrade(&j));
-                j
-            }
-        };
-        borders.recent.retain(|j| !Arc::ptr_eq(j, &joined));
-        borders.recent.push(joined.clone());
-        if borders.recent.len() > BORDERS_KEPT {
-            borders.recent.remove(0);
-        }
-        Some(joined)
+    /// The border of page frame `index` with these sides.
+    pub(crate) fn border(&self, index: u32, fit: &border::Fit) -> Option<Arc<Joined>> {
+        let b = self.set.ornaments.get(index as usize)?.border()?;
+        Some(self.joined(index, Shape::Border(fit.sides.clone()), || fit.pieces(b)))
     }
 
-    /// The outline `number`, from the set's own paths or from the border a page wears.
-    pub(crate) fn outline<'a>(&'a self, border: Option<&'a JoinedBorder>, number: u32) -> Option<&'a Outline> {
+    /// The margin frame `index` around a mark.
+    pub(crate) fn margin_frame(&self, index: u32, fit: &margin_frame::Fit) -> Option<Arc<Joined>> {
+        let f = self.set.ornaments.get(index as usize)?.margin_frame()?;
+        let shape = Shape::MarginFrame { length: fit.length, has_two_caps: fit.has_two_caps };
+        Some(self.joined(index, shape, || fit.pieces(f)))
+    }
+
+    /// The pieces of ornament `index` joined. The same shape is the same answer, with the same
+    /// outline numbers, for as long as some page wears it or it is one of the last few.
+    fn joined(&self, index: u32, shape: Shape, pieces: impl FnOnce() -> Vec<(Outlines, Tf)>) -> Arc<Joined> {
+        // A panic while the lock is held leaves nothing half done that matters: the lists are
+        // only a cache.
+        let mut cache = self.joined.lock().unwrap_or_else(|e| e.into_inner());
+        cache.made.retain(|w| w.strong_count() > 0);
+        let known = cache.made.iter().filter_map(Weak::upgrade).find(|j| j.index == index && j.shape == shape);
+        let joined = known.unwrap_or_else(|| {
+            let j = Arc::new(Joined::new(&self.set, index, shape, pieces(), cache.next));
+            cache.next = cache.next.wrapping_add(j.layers.len() as u32);
+            cache.made.push(Arc::downgrade(&j));
+            j
+        });
+        cache.keep(&joined);
+        joined
+    }
+
+    /// The outline `number`, from the set's own paths or from what a page wears.
+    pub(crate) fn outline<'a>(&'a self, worn: &'a [Arc<Joined>], number: u32) -> Option<&'a Outline> {
         match (number as usize) < self.outlines.len() {
             true => self.path_outline(number),
-            false => border?.outline(&self.set, number),
+            false => worn.iter().find_map(|j| j.outline(&self.set, number)),
         }
     }
 }
@@ -136,7 +160,14 @@ impl From<OrnamentSet> for Ornaments {
     }
 }
 
-/// One layer of a joined border: what all its pieces draw at one height of the stack in one
+/// What the outlines of a joined ornament depend on. The size it is drawn at is no part of it.
+#[derive(Clone, Debug, PartialEq)]
+enum Shape {
+    Border(Sides),
+    MarginFrame { length: f32, has_two_caps: bool },
+}
+
+/// One layer of a joined ornament: what all its pieces draw at one height of the stack in one
 /// colour. A layer of shades has no outline of its own: each shade has its gradient, so its
 /// paths are drawn one by one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -161,11 +192,12 @@ impl JoinedLayer {
     }
 }
 
-/// A border put together for one set of sides.
+/// A border or a margin frame put together from its pieces, in one shape.
 #[derive(Debug)]
-pub(crate) struct JoinedBorder {
-    frame: u32,
-    sides: Sides,
+pub(crate) struct Joined {
+    /// The ornament of the set it is.
+    index: u32,
+    shape: Shape,
     quant: f32,
     /// Every piece and where it goes, in units of the design.
     pub pieces: Vec<(Outlines, Tf)>,
@@ -176,9 +208,8 @@ pub(crate) struct JoinedBorder {
     outlines: Vec<OnceLock<Outline>>,
 }
 
-impl JoinedBorder {
-    fn new(set: &OrnamentSet, frame: u32, b: &Border, fit: &Fit, first: u32) -> JoinedBorder {
-        let pieces = fit.pieces(b);
+impl Joined {
+    fn new(set: &OrnamentSet, index: u32, shape: Shape, pieces: Vec<(Outlines, Tf)>, first: u32) -> Joined {
         let mut layers: Vec<JoinedLayer> = Vec::new();
         let mut seen: Vec<Outlines> = Vec::new();
         for (piece, _) in &pieces {
@@ -193,10 +224,10 @@ impl JoinedBorder {
                 }
             }
         }
-        JoinedBorder {
-            frame,
-            sides: fit.sides.clone(),
-            quant: set.ornaments[frame as usize].quant as f32,
+        Joined {
+            index,
+            shape,
+            quant: set.ornaments[index as usize].quant as f32,
             pieces,
             first,
             outlines: layers.iter().map(|_| OnceLock::new()).collect(),
@@ -531,7 +562,8 @@ fn extent(ops: &[u8], v: &[f32]) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::border::Link;
+    use crate::border::{Fit, Link};
+    use qvp_format::testing::{ornament_set, MARGIN_FRAME};
 
     fn area(o: &Outline) -> f32 {
         // the signed area of the polygons through the end points: enough for straight loops
@@ -605,9 +637,10 @@ mod tests {
     #[test]
     fn a_layer_of_all_the_pieces_is_one_outline_with_no_holes() {
         let set = Ornaments::new(framed());
-        let b = set.border(0, &fit(2, 3)).unwrap();
+        let worn = [set.border(0, &fit(2, 3)).unwrap()];
+        let b = &worn[0];
         assert_eq!(b.layers.len(), 2, "one fill and one pen line");
-        let fill = set.outline(Some(&b), b.first).unwrap();
+        let fill = set.outline(&worn, b.first).unwrap();
         // 4 corners, 2 edges and a joint in each row, 3 edges and 2 joints in each upright side
         assert_eq!(fill.ops.iter().filter(|&&o| o == OP_MOVE).count(), 4 + 2 * (2 + 1) + 2 * (3 + 2));
         // every loop runs the same way round, so where two overlap the shape stays filled
@@ -624,10 +657,34 @@ mod tests {
             }
         }
         // the pen lines of the edges of a side run on into each other, and each side has one line
-        let pen = set.outline(Some(&b), b.first + 1).unwrap();
+        let pen = set.outline(&worn, b.first + 1).unwrap();
         assert_eq!(pen.ops, [OP_MOVE, OP_LINE].repeat(4));
-        assert_eq!(set.outline(Some(&b), b.first + 2), None);
-        assert_eq!(set.outline(None, b.first), None);
+        assert_eq!(set.outline(&worn, b.first + 2), None);
+        assert_eq!(set.outline(&[], b.first), None);
+    }
+
+    #[test]
+    fn a_margin_frame_is_one_outline_for_each_layer() {
+        let set = Ornaments::new(ornament_set());
+        for (has_two_caps, length) in [(false, 100.0), (true, 104.0)] {
+            let fit = margin_frame::Fit { unit: 1.0, length, has_two_caps };
+            let worn = [set.margin_frame(MARGIN_FRAME, &fit).unwrap()];
+            let layers = &worn[0].layers;
+            // the solid shape under the roof, the ground, the shade and the pen line
+            assert_eq!(layers.iter().map(|l| l.layer).collect::<Vec<_>>(), [0, 1, 3, 4]);
+            let of = |layer: u16| {
+                let i = layers.iter().position(|l| l.layer == layer).unwrap() as u32;
+                set.outline(&worn, worn[0].first + i)
+            };
+            let ground = of(1).unwrap();
+            assert_eq!((ground.extent_x(), ground.extent_y()), (Some((-17.0, 17.0)), Some((0.0, length))));
+            // the pen line of the eaves runs down one wall, along the sill or the lower eaves, and
+            // up the other
+            let pen = of(4).unwrap();
+            assert_eq!(pen.ops.iter().filter(|&&o| o == OP_MOVE).count(), 1);
+            assert!(pen.ops.contains(&OP_CLOSE), "{:?}", pen.ops);
+            assert!(of(3).is_none(), "a shade is drawn piece by piece");
+        }
     }
 
     #[test]
@@ -643,8 +700,29 @@ mod tests {
             set.border(0, &fit(2, n)).unwrap();
         }
         assert!(Arc::ptr_eq(&a, &set.border(0, &fit(2, 3)).unwrap()));
-        assert!(set.borders.lock().unwrap().recent.len() <= BORDERS_KEPT);
+        assert_eq!(set.joined.lock().unwrap().borders.len(), BORDERS_KEPT);
         assert_eq!(Arc::strong_count(&other), 1, "only this test still holds it");
+    }
+
+    #[test]
+    fn a_margin_frame_keeps_its_numbers_whatever_borders_come_and_go() {
+        let mut both = ornament_set();
+        both.ornaments.swap(0, MARGIN_FRAME as usize);
+        let page_frame = both.ornaments.iter().position(|o| o.kind == OrnamentKind::PageFrame).unwrap() as u32;
+        let set = Ornaments::new(both);
+        let of =
+            |length: f32| set.margin_frame(0, &margin_frame::Fit { unit: 2.0, length, has_two_caps: false }).unwrap();
+        let first = of(100.0).first;
+        for n in 2..40 {
+            set.border(page_frame, &fit(2, n)).unwrap();
+        }
+        assert_eq!(of(100.0).first, first);
+        // and it is let go in its turn
+        for n in 1..=MARGIN_FRAMES_KEPT {
+            of(100.0 + n as f32);
+        }
+        assert_ne!(of(100.0).first, first);
+        assert_eq!(set.joined.lock().unwrap().margin_frames.len(), MARGIN_FRAMES_KEPT);
     }
 
     /// The outline of a path in its own units.
@@ -745,7 +823,7 @@ mod tests {
             set.push_path(shaded, &[Cmd::MoveTo(200, 100), Cmd::LineTo(200, 500), Cmd::LineTo(600, 500), Cmd::Close]);
         set.ornaments[0].asset.outlines = Outlines { first: i, count: 1 };
         let set = Ornaments::new(set);
-        let o = set.outline(None, i).unwrap();
+        let o = set.outline(&[], i).unwrap();
         for (p, want) in o.pts.as_chunks::<2>().0.iter().zip([[0.0, 0.0], [1.0, 0.0], [1.0, -1.0]]) {
             assert!((p[0] - want[0]).abs() < 1e-6 && (p[1] - want[1]).abs() < 1e-6, "{p:?}");
         }

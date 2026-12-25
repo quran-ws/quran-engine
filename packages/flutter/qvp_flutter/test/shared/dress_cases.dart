@@ -84,6 +84,7 @@ void dressCases(FutureOr<DressFixture> Function() load) {
       ayahMark: d['ayahMark'] as int?,
       surahHeader: d['surahHeader'] as int?,
       pageFrame: d['pageFrame'] as int?,
+      marginFrame: d['marginFrame'] as int?,
       lettering: d['lettering'] as int?,
       labels: {
         for (final l in d['labels'] as List) named(QvpDressLabel.values, l),
@@ -150,21 +151,23 @@ void dressCases(FutureOr<DressFixture> Function() load) {
   }
 
   test('the ornament set of the scenarios reads back', () {
-    expect(set.count, 5);
+    expect(set.count, 6);
     expect(set.list.map((o) => o.kind), [
       QvpOrnamentKind.ayahMark,
       QvpOrnamentKind.surahHeader,
       QvpOrnamentKind.pageFrame,
       QvpOrnamentKind.pageFrame,
       QvpOrnamentKind.lettering,
+      QvpOrnamentKind.marginFrame,
     ]);
     expect(set.list.map((o) => o.lineage), [
       for (var i = 0; i < 4; i++) QvpLineage.scan,
       QvpLineage.vector,
+      QvpLineage.scan,
     ]);
     expect(set.list.map((o) => o.hasPlaques), [
       ...[false, false, false],
-      ...[true, false],
+      ...[true, false, false],
     ]);
     final mark = set.list[0], licence = mark.licence;
     expect((mark.style, mark.riwayah), ('test', "Hafs 'an 'Asim"));
@@ -191,8 +194,8 @@ void dressCases(FutureOr<DressFixture> Function() load) {
           for (final k in QvpOrnamentKind.values) s.of(k)?.index,
       ],
       [
-        ...[0, 1, 2, null],
-        ...[null, null, 3, null],
+        ...[0, 1, 2, 5, null],
+        ...[null, null, 3, null, null],
       ],
     );
     expect(
@@ -253,12 +256,14 @@ void dressCases(FutureOr<DressFixture> Function() load) {
       final w = c['info'] as Map<String, dynamic>;
       expect(
         [
-          ...[read.ayahMark, read.surahHeader, read.pageFrame, read.lettering],
+          ...[read.ayahMark, read.surahHeader, read.pageFrame],
+          ...[read.marginFrame, read.lettering],
           ...[read.ayahMarks, read.surahHeaders, read.frameRepeats],
           ...[read.labels, read.draws],
         ],
         [
-          ...[w['ayahMark'], w['surahHeader'], w['pageFrame'], w['lettering']],
+          ...[w['ayahMark'], w['surahHeader'], w['pageFrame']],
+          ...[w['marginFrame'], w['lettering']],
           ...[w['ayahMarks'], w['surahHeaders'], w['frameRepeats']],
           ...[w['labels'], w['draws']],
         ],
@@ -408,11 +413,11 @@ void dressCases(FutureOr<DressFixture> Function() load) {
         everyElement(0xff0000ff),
       );
 
-      // a style takes its three kinds, a kind overrides it, and a border moves the text
+      // a style takes its four kinds, a kind overrides it, and a border moves the text
       const border = QvpDressSpec(style: 'test', pageFrame: 'test-plaques');
       final info = page.dress(set, border)!;
       expect((info.ayahMark, info.surahHeader, info.pageFrame), (0, 1, 3));
-      expect(info.lettering, isNull);
+      expect((info.marginFrame, info.lettering), (5, null));
       expect(page.currentLayout!.scale, lessThan(bare.scale));
 
       // refused: an ornament of another kind, one the set does not hold, or nothing asked for
@@ -446,7 +451,7 @@ void dressCases(FutureOr<DressFixture> Function() load) {
     // a lettering has no line art
     expect(
       QvpDressSpec(lineArt: QvpOrnamentKind.values.toSet()).lineArtBits,
-      7,
+      15,
     );
   });
 

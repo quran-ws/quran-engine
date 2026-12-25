@@ -1,12 +1,12 @@
-//! QVO2: an ornament set. The ayah medallions, surah bands and page borders of other
-//! printed mushafs and fonts, and the running heads, page numbers and margin marks printed
-//! around them, converted from the `quran-ws/quran-assets` catalogue so the engine can dress
-//! a page in them without an XML parser at runtime.
+//! QVO2: an ornament set. The ayah medallions, surah bands, page borders and margin frames of
+//! other printed mushafs and fonts, and the running heads, page numbers and margin marks
+//! printed around them, converted from the `quran-ws/quran-assets` catalogue so the engine can
+//! dress a page in them without an XML parser at runtime.
 //!
 //! One file holds many ornaments. An ornament carries its kind, style, lineage, riwayah,
-//! licence, palette and one asset. A page border has no drawing of its own: it carries the
-//! pieces it is put together from ([`Border`]). A lettering carries its labels
-//! ([`Lettering`]).
+//! licence, palette and one asset. A page border and a margin frame have no drawing of their
+//! own: they carry the pieces they are put together from ([`Border`], [`MarginFrame`]). A
+//! lettering carries its labels ([`Lettering`]).
 //!
 //! Outlines are in the asset's own units, quantised by the ornament's `quant`. Placement is
 //! the engine's job, not the file's.
@@ -28,9 +28,11 @@ pub enum OrnamentKind {
     SurahHeader = 1,
     /// The border around the text area (`page-frames`).
     PageFrame = 2,
+    /// The ornament around the words of a mark in the margin (`margin-frames`).
+    MarginFrame = 3,
     /// The labels printed around the text: running heads, page number and margin marks
     /// (`label_layouts`).
-    Lettering = 3,
+    Lettering = 4,
 }
 
 impl OrnamentKind {
@@ -39,7 +41,8 @@ impl OrnamentKind {
             0 => Some(Self::AyahMark),
             1 => Some(Self::SurahHeader),
             2 => Some(Self::PageFrame),
-            3 => Some(Self::Lettering),
+            3 => Some(Self::MarginFrame),
+            4 => Some(Self::Lettering),
             _ => None,
         }
     }
@@ -48,6 +51,7 @@ impl OrnamentKind {
             Self::AyahMark => "ayah_mark",
             Self::SurahHeader => "surah_header",
             Self::PageFrame => "page_frame",
+            Self::MarginFrame => "margin_frame",
             Self::Lettering => "lettering",
         }
     }
@@ -57,10 +61,12 @@ impl OrnamentKind {
             Self::AyahMark => "ayah-markers",
             Self::SurahHeader => "surah-headers",
             Self::PageFrame => "page-frames",
+            Self::MarginFrame => "margin-frames",
             Self::Lettering => "label_layouts",
         }
     }
-    pub const ALL: [OrnamentKind; 4] = [Self::AyahMark, Self::SurahHeader, Self::PageFrame, Self::Lettering];
+    pub const ALL: [OrnamentKind; 5] =
+        [Self::AyahMark, Self::SurahHeader, Self::PageFrame, Self::MarginFrame, Self::Lettering];
 }
 
 /// Where the artwork came from.
@@ -116,8 +122,8 @@ pub const OPF_GRADIENT: u8 = 4;
 pub struct OrnamentPath {
     /// Index into [`Ornament::parts`].
     pub part: u16,
-    /// The layer of a border's piece, bottom first. Equal layers of all the pieces of a border
-    /// are drawn as one shape, so no joint shows. 0 for every other asset.
+    /// The layer of a piece of a border or a margin frame, bottom first. Equal layers of all the
+    /// pieces are drawn as one shape, so no joint shows. 0 for every other asset.
     pub layer: u16,
     pub flags: u8,
     /// Stroke width in quantised asset units (0 when filled).
@@ -263,13 +269,36 @@ pub struct Plaque {
     /// How far a side with a plaque stands out over the outer line.
     pub outset: f32,
     pub start: Outlines,
-    /// The straight lines, [`PLAQUE_BAR`] units long.
+    /// The straight lines, [`BAR_LENGTH`] units long.
     pub bar: Outlines,
 }
 
-/// The length the straight middle of a plaque is drawn at. It is the only piece of a border
-/// that is ever stretched, and it is stretched along its lines.
-pub const PLAQUE_BAR: f32 = 10.0;
+/// The length the straight lines of a plaque and of a margin frame are drawn at. They are the
+/// only pieces that are ever stretched, and they are stretched along themselves.
+pub const BAR_LENGTH: f32 = 10.0;
+
+/// What a margin frame is put together from, and the lengths that takes. It is the ornament
+/// around the words of a mark in the margin.
+///
+/// It is drawn upright: x = 0 is its axis, and y = 0 the tip of its cap. Straight lines run down
+/// from the cap, as far as the words need, to a foot or to a second cap, turned over.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MarginFrame {
+    /// Across the widest part of the artwork.
+    pub width: f32,
+    /// From the tip of the cap to the straight lines, and from them to the end of the foot.
+    pub cap_length: f32,
+    pub foot_length: f32,
+    /// The place for the words: half its width, then how far it stays off the tip of a cap and
+    /// off the end of the foot.
+    pub text: [f32; 3],
+    pub cap: Outlines,
+    /// The straight lines, [`BAR_LENGTH`] units long.
+    pub bar: Outlines,
+    pub foot: Outlines,
+    /// The filled layers that line art keeps, beside the pen lines: solid shapes in the ink.
+    pub line_layers: Vec<u16>,
+}
 
 /// What a label names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -374,7 +403,8 @@ pub struct NumberPlace {
     pub spacing: f32,
 }
 
-/// A mark that stands in the outer margin beside a line: a medallion with words in it.
+/// A mark that stands in the outer margin beside a line: words in a medallion, or in a
+/// [`MarginFrame`] in its place.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MarginMark {
     pub kind: MarkKind,
@@ -386,10 +416,14 @@ pub struct MarginMark {
     /// The medallion's size. Its top left corner is (0, 0).
     pub width: f32,
     pub height: f32,
+    /// The medallion ends in the same ornament above and below, so a frame in its place has two
+    /// caps. Every other medallion ends in a foot.
+    pub has_two_caps: bool,
     pub medallion: Outlines,
     pub words: Outlines,
-    /// Where the words go in the medallion.
+    /// Where the words go in the medallion, and the size of their box.
     pub words_at: [f32; 2],
+    pub words_size: [f32; 2],
     pub numbers: Vec<NumberPlace>,
     /// From the medallion's top to the centre of the line the mark is for.
     pub drop: f32,
@@ -456,6 +490,8 @@ pub enum Extra {
     None,
     /// The pieces of a page border.
     Border(Box<Border>),
+    /// The pieces of a margin frame.
+    MarginFrame(Box<MarginFrame>),
     /// The labels around the text.
     Lettering(Box<Lettering>),
 }
@@ -489,11 +525,27 @@ impl Ornament {
             _ => None,
         }
     }
+    /// The pieces of a margin frame.
+    pub fn margin_frame(&self) -> Option<&MarginFrame> {
+        match &self.extra {
+            Extra::MarginFrame(f) => Some(f),
+            _ => None,
+        }
+    }
     /// The labels of a lettering.
     pub fn lettering(&self) -> Option<&Lettering> {
         match &self.extra {
             Extra::Lettering(l) => Some(l),
             _ => None,
+        }
+    }
+    /// The filled layers that line art keeps of a border or a margin frame. Any other ornament
+    /// has none.
+    pub fn line_layers(&self) -> &[u16] {
+        match &self.extra {
+            Extra::Border(b) => &b.line_layers,
+            Extra::MarginFrame(f) => &f.line_layers,
+            _ => &[],
         }
     }
     /// Every run of outlines the ornament draws. Two ornaments may share a run.
@@ -505,6 +557,7 @@ impl Ornament {
                 out.extend([b.corner, b.joint, b.edge, b.edge_short]);
                 out.extend(b.plaque.iter().flat_map(|p| [p.start, p.bar]));
             }
+            Extra::MarginFrame(f) => out.extend([f.cap, f.bar, f.foot]),
             Extra::Lettering(l) => {
                 out.extend(l.labels.iter().map(|l| l.outlines));
                 out.extend(l.marks.iter().flat_map(|m| [m.medallion, m.words]));
@@ -658,7 +711,8 @@ impl OrnamentSet {
 
 const EXTRA_NONE: u8 = 0;
 const EXTRA_BORDER: u8 = 1;
-const EXTRA_LETTERING: u8 = 2;
+const EXTRA_MARGIN_FRAME: u8 = 2;
+const EXTRA_LETTERING: u8 = 3;
 
 fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
     o.push(orn.kind as u8);
@@ -694,12 +748,18 @@ fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
                 put_run(o, p.start);
                 put_run(o, p.bar);
             }
-            write_varint(o, b.line_layers.len() as u32);
-            for &l in &b.line_layers {
-                write_varint(o, l as u32);
-            }
+            put_layers(o, &b.line_layers);
             write_varint(o, b.ground as u32);
             put_str(o, &b.lettering);
+        }
+        Extra::MarginFrame(f) => {
+            o.push(EXTRA_MARGIN_FRAME);
+            put_floats(o, &[f.width, f.cap_length, f.foot_length]);
+            put_floats(o, &f.text);
+            for run in [f.cap, f.bar, f.foot] {
+                put_run(o, run);
+            }
+            put_layers(o, &f.line_layers);
         }
         Extra::Lettering(l) => {
             o.push(EXTRA_LETTERING);
@@ -722,7 +782,10 @@ fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
                 o.push(m.with_sajdah as u8);
                 write_varint(o, m.surah as u32);
                 write_varint(o, m.ayah as u32);
-                put_floats(o, &[m.width, m.height, m.words_at[0], m.words_at[1], m.drop]);
+                o.push(m.has_two_caps as u8);
+                put_floats(o, &[m.width, m.height, m.drop]);
+                put_floats(o, &m.words_at);
+                put_floats(o, &m.words_size);
                 put_run(o, m.medallion);
                 put_run(o, m.words);
                 write_varint(o, m.numbers.len() as u32);
@@ -761,12 +824,15 @@ fn get_ornament(b: &[u8], pos: &mut usize) -> Result<Ornament, Error> {
     let extra = match get_u8(b, pos)? {
         EXTRA_NONE => Extra::None,
         EXTRA_BORDER => Extra::Border(Box::new(get_border(b, pos)?)),
+        EXTRA_MARGIN_FRAME => Extra::MarginFrame(Box::new(get_margin_frame(b, pos)?)),
         EXTRA_LETTERING => Extra::Lettering(Box::new(get_lettering(b, pos)?)),
         _ => return Err(Error::Corrupt("ornament extra")),
     };
-    // A border without its pieces draws nothing, and a lettering without its labels neither.
+    // A border or a margin frame without its pieces draws nothing, and a lettering without its
+    // labels neither.
     let fits = match kind {
         OrnamentKind::PageFrame => matches!(extra, Extra::Border(_)),
+        OrnamentKind::MarginFrame => matches!(extra, Extra::MarginFrame(_)),
         OrnamentKind::Lettering => matches!(extra, Extra::Lettering(_)),
         _ => matches!(extra, Extra::None),
     };
@@ -786,11 +852,7 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
     } else {
         None
     };
-    let n = read_varint(b, pos)? as usize;
-    let mut line_layers = Vec::with_capacity(n.min(256));
-    for _ in 0..n {
-        line_layers.push(get_u16(b, pos, "ornament line layer")?);
-    }
+    let line_layers = get_layers(b, pos)?;
     let ground = get_u16(b, pos, "ornament border ground")?;
     let lettering = get_str(b, pos)?;
     // The lengths a side is counted from. A repeat of nothing would make a side of any count.
@@ -828,6 +890,23 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
     })
 }
 
+fn get_margin_frame(b: &[u8], pos: &mut usize) -> Result<MarginFrame, Error> {
+    let [width, cap_length, foot_length] = get_floats::<3>(b, pos)?;
+    let text = get_floats::<3>(b, pos)?;
+    let (cap, bar, foot) = (get_run(b, pos)?, get_run(b, pos)?, get_run(b, pos)?);
+    let line_layers = get_layers(b, pos)?;
+    // The words set the size of the frame, so their place cannot be empty or outside it.
+    let whole = |v: f32| v.is_finite() && v > 0.0;
+    let [half, top, bottom] = text;
+    let sound = [width, cap_length, foot_length, half].into_iter().all(whole)
+        && 2.0 * half <= width
+        && [top, bottom].into_iter().all(|v| v.is_finite() && v >= 0.0);
+    if !sound {
+        return Err(Error::Corrupt("ornament margin frame lengths"));
+    }
+    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers })
+}
+
 fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
     let [border_width, page_number, digit_scale, mark_gap] = get_floats::<4>(b, pos)?;
     if !(border_width > 0.0 && border_width.is_finite()) {
@@ -855,7 +934,12 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
         let with_sajdah = get_u8(b, pos)? != 0;
         let surah = get_u16(b, pos, "ornament mark surah")?;
         let ayah = get_u16(b, pos, "ornament mark ayah")?;
-        let [width, height, x, y, drop] = get_floats::<5>(b, pos)?;
+        let has_two_caps = get_u8(b, pos)? != 0;
+        let [width, height, drop] = get_floats::<3>(b, pos)?;
+        let (words_at, words_size) = (get_floats::<2>(b, pos)?, get_floats::<2>(b, pos)?);
+        if [width, height].iter().chain(&words_size).any(|v| !v.is_finite() || *v < 0.0) {
+            return Err(Error::Corrupt("ornament mark size"));
+        }
         let (medallion, words) = (get_run(b, pos)?, get_run(b, pos)?);
         let k = read_varint(b, pos)? as usize;
         let mut numbers = Vec::with_capacity(k.min(8));
@@ -871,9 +955,11 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
             ayah,
             width,
             height,
+            has_two_caps,
             medallion,
             words,
-            words_at: [x, y],
+            words_at,
+            words_size,
             numbers,
             drop,
         });
@@ -920,6 +1006,13 @@ fn put_run(o: &mut Vec<u8>, r: Outlines) {
     write_varint(o, r.count);
 }
 
+fn put_layers(o: &mut Vec<u8>, layers: &[u16]) {
+    write_varint(o, layers.len() as u32);
+    for &l in layers {
+        write_varint(o, l as u32);
+    }
+}
+
 fn get_u8(b: &[u8], pos: &mut usize) -> Result<u8, Error> {
     let v = *b.get(*pos).ok_or(Error::Truncated("ornament byte"))?;
     *pos += 1;
@@ -955,6 +1048,15 @@ fn get_floats<const N: usize>(b: &[u8], pos: &mut usize) -> Result<[f32; N], Err
 
 fn get_run(b: &[u8], pos: &mut usize) -> Result<Outlines, Error> {
     Ok(Outlines { first: read_varint(b, pos)?, count: read_varint(b, pos)? })
+}
+
+fn get_layers(b: &[u8], pos: &mut usize) -> Result<Vec<u16>, Error> {
+    let n = read_varint(b, pos)? as usize;
+    let mut layers = Vec::with_capacity(n.min(256));
+    for _ in 0..n {
+        layers.push(get_u16(b, pos, "ornament line layer")?);
+    }
+    Ok(layers)
 }
 
 #[cfg(test)]
@@ -1001,8 +1103,9 @@ mod tests {
         set
     }
 
-    /// The sample with a border whose edge is shaded, and the labels printed with it.
-    fn with_border_and_labels() -> OrnamentSet {
+    /// The sample with a border whose edge is shaded, the labels printed with it and the frame
+    /// around its margin marks.
+    fn whole() -> OrnamentSet {
         let mut a = sample();
         a.gradients.push(Gradient {
             kind: GradientKind::Radial,
@@ -1071,9 +1174,11 @@ mod tests {
                 ayah: 0,
                 width: 34.4,
                 height: 110.5,
+                has_two_caps: true,
                 medallion: corner,
                 words: corner,
                 words_at: [5.012, 46.472],
+                words_size: [24.21, 18.04],
                 numbers: vec![NumberPlace {
                     of: MarkNumber::Hizb,
                     center_x: 3.8,
@@ -1085,6 +1190,19 @@ mod tests {
             }],
         }));
         a.ornaments.push(labels);
+        let mut margin = a.ornaments[1].clone();
+        margin.kind = OrnamentKind::MarginFrame;
+        margin.extra = Extra::MarginFrame(Box::new(MarginFrame {
+            width: 137.3,
+            cap_length: 196.21,
+            foot_length: 17.95,
+            text: [51.0, 177.5, 23.7],
+            cap: edge,
+            bar: corner,
+            foot: corner,
+            line_layers: vec![8],
+        }));
+        a.ornaments.push(margin);
         a
     }
 
@@ -1100,15 +1218,19 @@ mod tests {
     }
 
     #[test]
-    fn round_trips_a_border_and_its_labels() {
-        let a = with_border_and_labels();
+    fn round_trips_a_border_its_labels_and_a_margin_frame() {
+        let a = whole();
         let b = OrnamentSet::decode(&a.encode()).unwrap();
         assert_eq!(b, a);
         assert_eq!(b.ornaments[1].border().unwrap().line_layers, [3, 6]);
         let l = b.ornaments[2].lettering().unwrap();
         assert_eq!(l.label(LabelKind::Surah, 2).unwrap().baseline, 10.682);
         assert!(l.label(LabelKind::Juz, 2).is_none());
-        assert!(b.ornaments[0].border().is_none() && b.ornaments[0].lettering().is_none());
+        assert_eq!((l.marks[0].has_two_caps, l.marks[0].words_size), (true, [24.21, 18.04]));
+        let f = b.ornaments[3].margin_frame().unwrap();
+        assert_eq!((f.text, f.line_layers.as_slice()), ([51.0, 177.5, 23.7], [8].as_slice()));
+        let plain = &b.ornaments[0];
+        assert!(plain.border().is_none() && plain.lettering().is_none() && plain.margin_frame().is_none());
     }
 
     #[test]
@@ -1127,7 +1249,7 @@ mod tests {
 
     #[test]
     fn a_truncated_set_is_an_error_not_a_panic() {
-        let bytes = with_border_and_labels().encode();
+        let bytes = whole().encode();
         for n in 0..bytes.len() {
             match OrnamentSet::decode(&bytes[..n]) {
                 Err(Error::Truncated(_) | Error::Corrupt(_) | Error::BadMagic) => {}
@@ -1138,7 +1260,7 @@ mod tests {
 
     /// Change the sample, encode it and return what the decoder says is wrong.
     fn corrupt(change: impl Fn(&mut OrnamentSet)) -> &'static str {
-        let mut a = with_border_and_labels();
+        let mut a = whole();
         change(&mut a);
         match OrnamentSet::decode(&a.encode()) {
             Err(Error::Corrupt(what)) => what,
@@ -1163,6 +1285,11 @@ mod tests {
         };
         assert_eq!(corrupt(|a| labels(a, |l| l.labels[0].outlines.count = 90)), "ornament outline range");
         assert_eq!(corrupt(|a| labels(a, |l| l.marks[0].words.count = 90)), "ornament outline range");
+        let foot = |a: &mut OrnamentSet| match &mut a.ornaments[3].extra {
+            Extra::MarginFrame(f) => f.foot.count = 90,
+            _ => unreachable!(),
+        };
+        assert_eq!(corrupt(foot), "ornament outline range");
     }
 
     #[test]
@@ -1210,8 +1337,35 @@ mod tests {
     }
 
     #[test]
+    fn a_margin_frame_with_no_place_for_its_words_is_corrupt() {
+        for change in [
+            (|f| f.width = 0.0) as fn(&mut MarginFrame),
+            |f| f.cap_length = f32::NAN,
+            |f| f.foot_length = -1.0,
+            |f| f.text[0] = 0.0,
+            |f| f.text[0] = 70.0,
+            |f| f.text[1] = f32::INFINITY,
+            |f| f.text[2] = -0.5,
+        ] {
+            let wrong = |a: &mut OrnamentSet| match &mut a.ornaments[3].extra {
+                Extra::MarginFrame(f) => change(f),
+                _ => unreachable!(),
+            };
+            assert_eq!(corrupt(wrong), "ornament margin frame lengths");
+        }
+        for change in [(|m| m.width = f32::NAN) as fn(&mut MarginMark), |m| m.words_size[1] = -1.0] {
+            let wrong = |a: &mut OrnamentSet| match &mut a.ornaments[2].extra {
+                Extra::Lettering(l) => change(&mut l.marks[0]),
+                _ => unreachable!(),
+            };
+            assert_eq!(corrupt(wrong), "ornament mark size");
+        }
+    }
+
+    #[test]
     fn a_kind_without_its_record_is_corrupt() {
         assert_eq!(corrupt(|a| a.ornaments[1].extra = Extra::None), "ornament kind without its record");
+        assert_eq!(corrupt(|a| a.ornaments[3].kind = OrnamentKind::PageFrame), "ornament kind without its record");
         assert_eq!(corrupt(|a| a.ornaments[2].kind = OrnamentKind::AyahMark), "ornament kind without its record");
     }
 

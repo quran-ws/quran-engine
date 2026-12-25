@@ -20,10 +20,12 @@ const THEMES = {
 } as const;
 type ThemeName = keyof typeof THEMES;
 /** The kinds a mushaf is chosen for as a whole: the kind, its spec key, its label. The lettering of the labels is apart. */
-const DRESS_KINDS = [['ayah_mark', 'ayahMark', 'medallion'], ['surah_header', 'surahHeader', 'band'], ['page_frame', 'pageFrame', 'border']] as const;
+const DRESS_KINDS = [['ayah_mark', 'ayahMark', 'medallion'], ['surah_header', 'surahHeader', 'band'], ['page_frame', 'pageFrame', 'border'], ['margin_frame', 'marginFrame', 'margin frame']] as const;
 type DressKey = (typeof DRESS_KINDS)[number][1] | 'lettering';
-const NO_DRESS: Record<DressKey, number | null> = { ayahMark: null, surahHeader: null, pageFrame: null, lettering: null };
-const KIND_LABEL: Record<OrnamentKind, string> = { ayah_mark: 'medallion', surah_header: 'band', page_frame: 'border', lettering: 'lettering' };
+const NO_DRESS: Record<DressKey, number | null> = { ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null };
+const KIND_LABEL: Record<OrnamentKind, string> = { ayah_mark: 'medallion', surah_header: 'band', page_frame: 'border', margin_frame: 'margin frame', lettering: 'lettering' };
+/** What a kind shows with no ornament chosen. */
+const NO_PICK: Record<OrnamentKind, string> = { ayah_mark: 'as printed', surah_header: 'as printed', page_frame: 'none', margin_frame: 'plain medallion', lettering: "the border's own" };
 const LABEL_NAMES: [DressLabel, string][] = [['surah_name', 'surah name'], ['surah_number', 'surah number'], ['juz', 'juz'], ['page_number', 'page number'], ['margin_mark', 'margin marks']];
 /** A colour well has no native picker here: a tap steps through these, then back to the design's own. */
 const WELL_COLORS = ['#b8860b', '#1a73e8', '#0a7d32', '#c62828', '#7b1fa2', '#231f20'];
@@ -281,7 +283,9 @@ function Demo() {
   }, [hideMarks, gold, pathOn, letterRules, tajweed, tajweedOn, legendOff]);
   const markTheme = useMemo<Theme | null>(() => (markColors ? { diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', sifr: '#ef6c00', ms: 200 } : null), [markColors]);
   const reveal = useMemo<Reveal | null>(() => (revealOn ? { lit: 2, grey: theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: th.ink, ms: 150, at: revealPosition } : null), [revealOn, revealPosition, theme, th.ink]);
-  const isPrinted = dressPick.ayahMark === null && dressPick.surahHeader === null && dressPick.pageFrame === null;
+  // the margin frame counts when the page shows the marks it goes around
+  const chosen = DRESS_KINDS.map(([kind, key]) => (dressPick[key] === null || !ornaments || (kind === 'margin_frame' && !dressLabels.includes('margin_mark')) ? null : ornaments.list[dressPick[key]!]));
+  const isPrinted = chosen.every(o => o === null);
   // `dark` is part of the spec, so a change of theme dresses the page again
   const dress = useMemo<Dress | null>(() => {
     if (!ornaments || (isPrinted && dressLabels.length === 0)) return null;
@@ -291,12 +295,11 @@ function Demo() {
   // ── dress panel ──
   // the mushafs that have a border
   const presets = useMemo(() => (ornaments ? ornaments.styles().filter(s => s.pageFrame) : []), [ornaments]);
-  const chosen = DRESS_KINDS.map(([, key]) => (dressPick[key] === null || !ornaments ? null : ornaments.list[dressPick[key]!]));
-  // the mushaf picker shows the mushaf the three choices come from, or "mixed"
-  const dressStyle = isPrinted ? '' : presets.find(s => DRESS_KINDS.every(([, key]) => (s[key]?.index ?? null) === dressPick[key]))?.style ?? 'mixed';
+  // the mushaf picker shows the mushaf the four choices come from, or "mixed"
+  const dressStyle = DRESS_KINDS.every(([, key]) => dressPick[key] === null) ? '' : presets.find(s => DRESS_KINDS.every(([, key]) => (s[key]?.index ?? null) === dressPick[key]))?.style ?? 'mixed';
   const pickStyle = (style: string) => {
     const s = presets.find(x => x.style === style);
-    setDressPick(prev => ({ ...prev, ayahMark: s?.ayahMark?.index ?? null, surahHeader: s?.surahHeader?.index ?? null, pageFrame: s?.pageFrame?.index ?? null }));
+    setDressPick(prev => ({ ...prev, ayahMark: s?.ayahMark?.index ?? null, surahHeader: s?.surahHeader?.index ?? null, pageFrame: s?.pageFrame?.index ?? null, marginFrame: s?.marginFrame?.index ?? null }));
     setDressColors([]); setAyahMarkScale(0);
   };
   const pickKind = (key: DressKey, index: number | null) => {
@@ -319,7 +322,7 @@ function Demo() {
     const rest = prev.filter(c => !(c[0] === o.index && c[1] === part));
     return next && next !== own ? [...rest, [o.index, part, next]] : rest;
   });
-  const worn = !ornaments || !dressInfo ? [] : [dressInfo.ayahMark, dressInfo.surahHeader, dressInfo.pageFrame, dressInfo.lettering].flatMap(i => (i === null ? [] : [ornaments.list[i]]));
+  const worn = !ornaments || !dressInfo ? [] : [...chosen, dressInfo.lettering === null ? null : ornaments.list[dressInfo.lettering]].flatMap(o => (o ? [o] : []));
   const dressReadout = !ornaments ? 'no ornament set (put ornaments.qvo beside the pages)'
     : !dress ? 'as printed'
     : !dressInfo ? 'the engine refused that dress'
@@ -502,10 +505,10 @@ function Demo() {
             {presets.map(s => <Btn key={s.style} small label={s.style + (s.riwayah ? ', ' + s.riwayah : '')} on={dressStyle === s.style} onPress={() => pickStyle(s.style)} />)}
             {dressStyle === 'mixed' && <Btn small label="mixed" on onPress={() => {}} />}
           </ScrollView>
-          {([...DRESS_KINDS.map(([kind, key]) => [kind, key, kind === 'page_frame' ? 'none' : 'as printed']), ['lettering', 'lettering', "the border's own"]] as [OrnamentKind, DressKey, string][]).map(([kind, key, none]) => (
+          {([...DRESS_KINDS.map(([kind, key]) => [kind, key]), ['lettering', 'lettering']] as [OrnamentKind, DressKey][]).map(([kind, key]) => (
             <ScrollView key={kind} horizontal showsHorizontalScrollIndicator={false}>
               <Text style={[st.small, st.pickLabel, { color: th.fg }]}>{KIND_LABEL[kind]}</Text>
-              <Btn small label={none} on={dressPick[key] === null} onPress={() => pickKind(key, null)} />
+              <Btn small label={NO_PICK[kind]} on={dressPick[key] === null} onPress={() => pickKind(key, null)} />
               {ornaments.ofKind(kind).map(o => <Btn key={o.index} small label={o.style + (o.riwayah ? ', ' + o.riwayah : '')} on={dressPick[key] === o.index} onPress={() => pickKind(key, o.index)} />)}
             </ScrollView>
           ))}

@@ -217,9 +217,10 @@ page.undress()
 
 A kind left nil takes the `style`'s ornament. `.absent` leaves the kind as printed. `gap` is
 the air between the text and the border, and 0 for `pageFrameScale` leaves the border's size
-to the engine. A lettering holds the drawn names, digits and marks of one mushaf. With
-`lettering` nil, the labels take the one that belongs to the border. `docs/API.md`, "Dress",
-has the rules in full.
+to the engine. `marginFrame` is the ornament around the words of a margin mark, and shows with
+the `.marginMark` label. A lettering holds the drawn names, digits and marks of one mushaf.
+With `lettering` nil, the labels take the one that belongs to the border. `docs/API.md`,
+"Dress", has the rules in full.
 
 A host that draws the layer itself reads `page.dressDrawList()`: each `OrnamentDraw` has a
 `CGPath`, its transform, a colour or a gradient, and the index of the placement it goes under.

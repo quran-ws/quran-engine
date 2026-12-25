@@ -107,7 +107,22 @@ and the strong colours take a middle lightness. Hue and alpha stay. Colours that
 are drawn as given. The other way, a second palette for each design, needs a choice for every
 part of every ornament, and a set without one has no dark page.
 
-### 8. A new format, and no reader for the old one
+### 8. A margin mark stands in an ornament
+
+The publisher's page files draw a margin mark as words in a plain tinted medallion. The prints
+set the words in an ornament: a cap, straight lines beside the words, and a foot or a second cap.
+`quran-assets` holds that ornament as three pieces, in the colours of the print. An ornament set
+has it as a kind of its own, `margin_frame`, so a host can leave it out or take another mushaf's.
+
+- The lettering says how big the medallion of each mark is, and whether its two ends are alike.
+  The frame takes that size. Words that are wider than its place for them make the whole frame
+  bigger, and higher words make its straight lines longer.
+- The frame is drawn at one scale. Only the straight lines are stretched, along themselves.
+- The room beside the text is as wide as the widest mark of the lettering in that frame. It is
+  the same on every page, so the text keeps one size.
+- Without a margin frame, the words stand in the plain medallion.
+
+### 9. A new format, and no reader for the old one
 
 `QVO2` replaces `QVO1`. The old file holds whole pictures and slices, which the new layout
 cannot use. The engine refuses it, and a host then shows its pages without a dress.
@@ -128,11 +143,10 @@ Curve operations on page 440. The ink of the page itself has 17,925.
 | `mushaf-hafs-madinah-mumtaza` | 73,638 |
 | `mushaf-hafs-madinah-mumtaza-1414` | 123,996 |
 
-The WebAssembly engine grew from 663 to 731 KB, and from 250 to 278 KB with gzip.
+The WebAssembly engine grew from 663 to 756 KB, and from 250 to 288 KB with gzip.
 
 ## Left open
 
-- The licence of the 1414 border and of the letterings is `provisional`. A set built with
-  `--redistributable` leaves them out.
+- The licence of the four ornaments of 1414 and of the letterings is `provisional`. A set built
+  with `--redistributable` leaves them out.
 - The page data marks no eighths of a hizb, so the engine shows no mark for them.
-- The Mumtaza mushaf of 1414 has a page border only. Its medallion and its band are not traced.

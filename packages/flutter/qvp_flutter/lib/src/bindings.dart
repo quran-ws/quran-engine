@@ -4789,6 +4789,9 @@ final class QvpDressInfoC extends ffi.Struct {
   external int pageFrame;
 
   @ffi.Uint32()
+  external int marginFrame;
+
+  @ffi.Uint32()
   external int lettering;
 
   @ffi.Uint32()
@@ -4822,6 +4825,9 @@ final class QvpDressSpecC extends ffi.Struct {
 
   @ffi.Uint32()
   external int pageFrame;
+
+  @ffi.Uint32()
+  external int marginFrame;
 
   @ffi.Uint32()
   external int lettering;

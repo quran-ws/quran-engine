@@ -804,7 +804,7 @@ impl Passage {
     /// Get the path of an outline that a draw of the passage's dress names. `None` for any other
     /// number. One set never gives a number to another outline, on a page or in a passage.
     pub fn dress_outline(&self, outline: u32) -> Option<&Outline> {
-        self.dressing.as_ref()?.ornaments.outline(None, outline)
+        self.dressing.as_ref()?.ornaments.outline(&[], outline)
     }
 
     /// The words of the passage in the design `spec` names. `None` when the spec names no

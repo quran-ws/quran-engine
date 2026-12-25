@@ -7,7 +7,7 @@
 
   /** The absent index of the C ABI (QVP_NONE). */
   const NONE = 0xffffffff;
-  const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'lettering'];
+  const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering'];
   const LINEAGE = ['scan', 'font', 'vector'];
   /** The labels a dressed page can show around its text (QVP_LABELS_*), by the name `dress` takes. */
   const LABELS = { surah_name: 1, surah_number: 2, juz: 4, page_number: 8, margin_mark: 16 };
@@ -275,7 +275,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     /** Resolve a dress spec (see `QvpPage.dress`), write it as a QvpDressSpec and give its
      * address to `call`, with the colour triples alive across the call. */
-    _withDressSpec(set, { style = null, ayahMark = style, surahHeader = style, pageFrame = style, lettering = null, labels = false, gap = DEFAULTS.BORDER_GAP, bandGap = 0, ayahMarkScale = 0, pageFrameScale = 0, labelScale = 0, lineArt = false, dark = false, colors = [] } = {}, call) {
+    _withDressSpec(set, { style = null, ayahMark = style, surahHeader = style, pageFrame = style, marginFrame = style, lettering = null, labels = false, gap = DEFAULTS.BORDER_GAP, bandGap = 0, ayahMarkScale = 0, pageFrameScale = 0, labelScale = 0, lineArt = false, dark = false, colors = [] } = {}, call) {
       // An ornament is a non-negative integer index or an object with one, such as an entry
       // of `set.list`. Anything else (an entry of `set.styles()`, NaN) is a caller's mistake.
       const ornamentIndex = (v, key) => {
@@ -288,20 +288,21 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
         if (typeof v === 'string') { const o = set.find(kind, v); return o ? o.index : NONE; }
         return ornamentIndex(v, key);
       };
-      const ayah = index(ayahMark, 'ayah_mark', 'ayahMark'), header = index(surahHeader, 'surah_header', 'surahHeader'), frame = index(pageFrame, 'page_frame', 'pageFrame'), letters = index(lettering, 'lettering', 'lettering');
+      const ayah = index(ayahMark, 'ayah_mark', 'ayahMark'), header = index(surahHeader, 'surah_header', 'surahHeader'), frame = index(pageFrame, 'page_frame', 'pageFrame');
+      const margin = index(marginFrame, 'margin_frame', 'marginFrame'), letters = index(lettering, 'lettering', 'lettering');
       const triples = [];
       colors.forEach(([o, part, colour], k) => triples.push(ornamentIndex(o, `colors[${k}]`), part, rgba(colour)));
-      const lineMask = lineArt === true ? 7 : Array.isArray(lineArt) ? lineArt.reduce((m, k) => m | (1 << ORNAMENT_KIND.indexOf(k)), 0) : 0;
+      const lineMask = lineArt === true ? 15 : Array.isArray(lineArt) ? lineArt.reduce((m, k) => m | (1 << ORNAMENT_KIND.indexOf(k)), 0) : 0;
       const labelBit = name => { if (!(name in LABELS)) throw new TypeError(`dress: no label '${name}': one of ${Object.keys(LABELS).join(', ')}`); return LABELS[name]; };
       const labelMask = labels === true ? 31 : Array.isArray(labels) ? labels.reduce((m, name) => m | labelBit(name), 0) : 0;
       return this._withInputs(() => {
         // the colour triples first: a long list takes a new block, which can move the memory
         const cp = triples.length ? this.putU32(Uint32Array.from(triples), IN.TRIPLES) : 0;
-        const s = this.scratch2 + 36864, d = this.dv();   // the dress spec (QvpDressSpec, 56 bytes)
-        [ayah, header, frame, letters, labelMask].forEach((v, i) => d.setUint32(s + i * 4, v, true));
-        [gap, bandGap, ayahMarkScale, pageFrameScale, labelScale].forEach((v, i) => d.setFloat32(s + 20 + i * 4, v, true));
-        d.setUint32(s + 40, lineMask, true); d.setUint32(s + 44, dark ? 1 : 0, true);
-        d.setUint32(s + 48, cp, true); d.setUint32(s + 52, triples.length / 3, true);
+        const s = this.scratch2 + 36864, d = this.dv();   // the dress spec (QvpDressSpec, 60 bytes)
+        [ayah, header, frame, margin, letters, labelMask].forEach((v, i) => d.setUint32(s + i * 4, v, true));
+        [gap, bandGap, ayahMarkScale, pageFrameScale, labelScale].forEach((v, i) => d.setFloat32(s + 24 + i * 4, v, true));
+        d.setUint32(s + 44, lineMask, true); d.setUint32(s + 48, dark ? 1 : 0, true);
+        d.setUint32(s + 52, cp, true); d.setUint32(s + 56, triples.length / 3, true);
         return call(s);
       });
     }
@@ -560,18 +561,19 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * and labels are part of the page: its layout holds them inside the padding, and fits, fills
      * and scrolls with them as it does without.
      *
-     * `style` names a mushaf and takes its medallion, band and border together. Each of
-     * `ayahMark`, `surahHeader` and `pageFrame` is an ornament of the set, its index, or a style
-     * name (the ornament of that kind in that style), and overrides the style for that kind;
-     * leave one out for none. Any other value, such as an entry of `set.styles()`, throws a
-     * `TypeError`.
+     * `style` names a mushaf and takes its medallion, band, border and margin frame together.
+     * Each of `ayahMark`, `surahHeader`, `pageFrame` and `marginFrame` is an ornament of the set,
+     * its index, or a style name (the ornament of that kind in that style), and overrides the
+     * style for that kind; leave one out for none. Any other value, such as an entry of
+     * `set.styles()`, throws a `TypeError`.
      *
      * `labels` is what stands around the text: `true` for everything, or a list of
      * `'surah_name'`, `'surah_number'`, `'juz'`, `'page_number'` and `'margin_mark'`. They work
-     * with a border and without one, and pages 1 and 2 show none, as in print. `lettering` is
-     * what they are drawn in, an ornament of that kind or its style name; left out, it is the one
-     * printed with the border. `labelScale` sizes the labels outside a border against the print's
-     * (0 is 1).
+     * with a border and without one, and pages 1 and 2 show none, as in print. A margin mark
+     * stands in the `marginFrame`, and without one in the plain medallion of the lettering.
+     * `lettering` is what the labels are drawn in, an ornament of that kind or its style name;
+     * left out, it is the one printed with the border. `labelScale` sizes the labels outside a
+     * border and the margin frame against the print's (0 is 1).
      *
      * `gap` is the air between the text and the border, the same on all four sides, and `bandGap`
      * how far a surah band stays inside the text column, both in page units. `ayahMarkScale`
@@ -583,16 +585,17 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      *
      * `lineArt` draws kinds as line art, their constant-width strokes alone, in the page's ink:
      * `true` for every kind, or a list of kinds (`'ayah_mark'`, `'surah_header'`,
-     * `'page_frame'`). `dark` says the page is dark: every colour of a design keeps its hue, its
-     * pen lines turn light, its pale tints dark, and its strong colours take a middle lightness.
+     * `'page_frame'`, `'margin_frame'`). `dark` says the page is dark: every colour of a design
+     * keeps its hue, its pen lines turn light, its pale tints dark, and its strong colours take a
+     * middle lightness.
      *
      * `colors` is a list of `[ornament, part, colour]`, used as they are; every part left out
      * keeps the design's own. A lettering has two parts: 0 is the labels, in the page's ink, and 1
-     * the medallion behind a margin mark, in a tint of the colour the border is mostly painted in,
-     * or of the page's ink.
+     * the plain medallion of a margin mark, in a tint of the colour the border is mostly painted
+     * in, or of the page's ink.
      *
      * Returns the readout, or null when the engine refused the spec (an index out of range, an
-     * ornament of another kind, a band with no slot, a border with no pieces, or nothing asked
+     * ornament of another kind, a band with no slot, a frame with no pieces, or nothing asked
      * for). Replaces any previous dress.
      */
     dress(set, spec = {}) {
@@ -607,16 +610,16 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * page is laid out again without them. */
     undress() { this.e.ex.qvp_undress(this.h); this._worn = null; this.ornaments = null; if (this.currentLayout) this.layoutCurrent(); }
     /** The readout, or null when the page is not dressed: {ayahMark, surahHeader, pageFrame,
-     * lettering, ayahMarks, surahHeaders, frameRepeats, labels, draws, revision, viewBox}. The
-     * first four are ornament indices or null; `lettering` is the one the labels are drawn in.
-     * `viewBox` is [x, y, w, h] in page units, the border and the labels included. */
+     * marginFrame, lettering, ayahMarks, surahHeaders, frameRepeats, labels, draws, revision,
+     * viewBox}. The first five are ornament indices or null; `lettering` is the one the labels are
+     * drawn in. `viewBox` is [x, y, w, h] in page units, the border and the labels included. */
     dressInfo() {
       const s = this.e.scratch;
       if (!this.e.ex.qvp_dress_info(this.h, s)) return null;
       const d = this.e.dv(), u = i => d.getUint32(s + i * 4, true), f = i => d.getFloat32(s + i * 4, true);
       const id = v => v === NONE ? null : v;
-      return { ayahMark: id(u(0)), surahHeader: id(u(1)), pageFrame: id(u(2)), lettering: id(u(3)), ayahMarks: u(4), surahHeaders: u(5), frameRepeats: u(6), labels: u(7), draws: u(8), revision: u(9),
-        viewBox: [f(10), f(11), f(12), f(13)] };
+      return { ayahMark: id(u(0)), surahHeader: id(u(1)), pageFrame: id(u(2)), marginFrame: id(u(3)), lettering: id(u(4)), ayahMarks: u(5), surahHeaders: u(6), frameRepeats: u(7), labels: u(8), draws: u(9), revision: u(10),
+        viewBox: [f(11), f(12), f(13), f(14)] };
     }
     /** Counts up when what the ornament layer shows can have changed: a new dress, a layout that
      * differs from the one before it, or a new page ink, which the labels and the line art take.
@@ -630,8 +633,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * is in the path's units; a stroke has round caps, and mitred joins when `mitre` is true.
      * `gradient` is null or {kind: 'linear' | 'radial', stops: [{offset, color}]}: from (0, 0) to
      * (1, 0), or from (0, 0) out to the unit circle, in the path's units. `placement` is the
-     * layout placement index a page draw carries, or null for the border and the labels, which
-     * are drawn with no group transform.
+     * layout placement index a page draw carries, or null for the border, the labels and their
+     * frames, which are drawn with no group transform.
      */
     dressDrawList() {
       const rev = this.dressRevision();
@@ -1438,8 +1441,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     /** The path of an outline, built the first time a draw names it. A number is one outline for
      * as long as the set is loaded, so a page turn builds no path. A border has other outlines at
-     * other counts of repeats; past the limit the set drops every path and starts over. `read`
-     * writes a QvpOutline at the address it gets. */
+     * other counts of repeats, and a margin frame at another height; past the limit the set drops
+     * every path and starts over. `read` writes a QvpOutline at the address it gets. */
     _path(number, read) {
       let path = this._paths.get(number);
       if (path) return path;
@@ -1453,20 +1456,20 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       this._paths.set(number, path);
       return path;
     }
-    /** the ornament of `kind` ('ayah_mark' | 'surah_header' | 'page_frame' | 'lettering') in `style`, or null */
+    /** the ornament of `kind` ('ayah_mark' | 'surah_header' | 'page_frame' | 'margin_frame' | 'lettering') in `style`, or null */
     find(kind, style) { const i = this.e._withInputs(() => this.e.ex.qvp_ornament_find(this.h, ORNAMENT_KIND.indexOf(kind), ...this.e.putStr(style))); return i < 0 ? null : this.list[i]; }
     /** the ornaments of one kind */
     ofKind(kind) { return this.list.filter(o => o.kind === kind); }
     /** every style in the set, with the ornament it has of each kind or null:
-     * [{style, riwayah, lineage, ayahMark, surahHeader, pageFrame}], in the set's order. The
-     * letterings are no part of a style: `ofKind('lettering')` lists them. */
+     * [{style, riwayah, lineage, ayahMark, surahHeader, pageFrame, marginFrame}], in the set's
+     * order. The letterings are no part of a style: `ofKind('lettering')` lists them. */
     styles() {
       const out = [];
       for (const o of this.list) {
         if (o.kind === 'lettering') continue;
         let s = out.find(x => x.style === o.style);
-        if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null }; out.push(s); }
-        s[{ ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame' }[o.kind]] = o;
+        if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null }; out.push(s); }
+        s[{ ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame', margin_frame: 'marginFrame' }[o.kind]] = o;
       }
       return out;
     }

@@ -6,12 +6,16 @@
 //! itself. Around every other page they stand outside, and the layout makes room for them. The
 //! two opening pages of a mushaf carry no label in print, and none here.
 //!
+//! A mark in the margin is words in an ornament. The ornament is a design of its own
+//! ([`crate::DressSpec::margin_frame`]), or the plain medallion of the lettering without one.
+//!
 //! The drawings come from a lettering of the ornament set. Where a set has none, or none for a
 //! number, the place is still reported, so a host can write the label in a font of its own. The
 //! marks in the margin are those the lettering's mushaf prints, or all of them without one.
 use crate::border::Fit;
-use crate::dress::{Builder, Tf};
-use crate::surround::{Surround, MARK_SIZE, PRINTED};
+use crate::dress::{Builder, Palette, Tf};
+use crate::margin_frame::{self, Asked, MARK_SIZE};
+use crate::surround::{Surround, PRINTED};
 use crate::{Page, NONE};
 use qvp_format::ornaments::*;
 use qvp_format::Mark;
@@ -58,10 +62,12 @@ pub struct PageLabel {
     /// The surah, the juz, the hizb or the page.
     pub number: u32,
     /// The free space the label stands in, and the side of it the label is set at. The labels
-    /// on one side of a running head share it.
+    /// on one side of a running head share it. For a mark in the margin it is the space inside
+    /// its frame, or its whole medallion.
     pub place: [f32; 4],
     pub side: LabelSide,
-    /// The label's own ink. Empty when the set has no drawing for it.
+    /// The label's own ink: the words, without the ornament around them. Empty when the set has
+    /// no drawing for it.
     pub ink: [f32; 4],
     pub baseline: f32,
     /// False when the set has no drawing for this label: the host may write it in the place.
@@ -334,6 +340,26 @@ struct Spot {
     unit: f32,
 }
 
+/// The design that stands around the marks in the margin.
+pub(crate) struct Framed<'a> {
+    /// Its number in the set.
+    pub index: u32,
+    pub ornament: &'a Ornament,
+    pub palette: Palette,
+}
+
+/// A margin mark before it has a place on the page. Lengths are in units of the lettering, from
+/// the mark's top left corner.
+struct MarkBox {
+    size: [f32; 2],
+    /// Down to the middle of the line the mark is for.
+    drop: f32,
+    /// The free space the words stand in, and where they go.
+    place: [f32; 4],
+    words_at: [f32; 2],
+    fit: Option<margin_frame::Fit>,
+}
+
 /// Everything the labels of one page are placed by.
 pub(crate) struct Labelled<'a> {
     pub page: &'a Page,
@@ -342,6 +368,7 @@ pub(crate) struct Labelled<'a> {
     pub lettering: Option<&'a Lettering>,
     pub quant: f32,
     pub border: Option<&'a Border>,
+    pub margin_frame: Option<Framed<'a>>,
     pub around: &'a Surround,
     /// The text box: left, top, width, height.
     pub text: [f32; 4],
@@ -563,6 +590,31 @@ impl Labelled<'_> {
         }
     }
 
+    /// The size of a mark, and where its words stand in it. The words are level with the line
+    /// the mark is for.
+    fn mark_box(&self, kind: MarkKind, drawing: Option<&MarginMark>) -> MarkBox {
+        let frame = self.margin_frame.as_ref().and_then(|m| m.ornament.margin_frame());
+        let fit = frame.and_then(|f| Some((f, margin_frame::around(f, &Asked::of(kind, drawing))?)));
+        if let Some((f, fit)) = fit {
+            let place = fit.place(f);
+            return MarkBox {
+                size: fit.size(f),
+                drop: (place[1] + place[3]) / 2.0,
+                place,
+                words_at: drawing.map_or([0.0; 2], |m| fit.words_at(f, m)),
+                fit: Some(fit),
+            };
+        }
+        let size = drawing.map_or(MARK_SIZE, |m| [m.width, m.height]);
+        MarkBox {
+            size,
+            drop: drawing.map_or(size[1] / 2.0, |m| m.drop),
+            place: [0.0, 0.0, size[0], size[1]],
+            words_at: drawing.map_or([0.0; 2], |m| m.words_at),
+            fit: None,
+        }
+    }
+
     /// The marks in the outer margin, each level with its line.
     fn margin(&self, b: &mut Builder, out: &mut Vec<PageLabel>) {
         let unit = self.around.label_unit;
@@ -574,38 +626,46 @@ impl Labelled<'_> {
         let mut bottom = head - unit;
         for (note, drawing) in self.page.marks_in(self.lettering) {
             let Some(centre) = self.page.laid_line_centre(note.word) else { continue };
-            let [width, height] = drawing.map_or(MARK_SIZE, |m| [m.width, m.height]);
-            let drop = drawing.map_or(height / 2.0, |m| m.drop);
+            let mark = self.mark_box(note.kind, drawing);
+            let [width, height] = mark.size;
             // A mark keeps off the one above it, and inside the page.
-            let top = (centre - drop * unit).max(bottom + unit).min(foot - height * unit);
+            let top = (centre - mark.drop * unit).max(bottom + unit).min(foot - height * unit);
             let left = if on_right { x + w + art[2] + gap } else { x - art[0] - gap - width * unit };
             bottom = top + height * unit;
+            let at =
+                |dx: f32, dy: f32, k: f32| Tf { a: k, b: 0.0, c: 0.0, d: k, e: left + dx * unit, f: top + dy * unit };
+            let within =
+                |[x0, y0, x1, y1]: [f32; 4]| [left + x0 * unit, top + y0 * unit, left + x1 * unit, top + y1 * unit];
+            if let (Some(frame), Some(fit)) = (&self.margin_frame, &mark.fit) {
+                if let Some(joined) = b.ornaments.margin_frame(frame.index, fit) {
+                    // a design is drawn from its axis, the middle of the mark
+                    b.joined(joined, frame.ornament, &frame.palette, &at(width / 2.0, 0.0, fit.unit * unit));
+                }
+            }
+            let mut ink = [0.0; 4];
             if let Some(m) = drawing {
-                let at = |dx: f32, dy: f32, k: f32| Tf {
-                    a: k,
-                    b: 0.0,
-                    c: 0.0,
-                    d: k,
-                    e: left + dx * unit,
-                    f: top + dy * unit,
-                };
-                b.label(m.medallion, MEDALLION, self.quant, &at(0.0, 0.0, unit));
-                b.label(m.words, INK, self.quant, &at(m.words_at[0], m.words_at[1], unit));
+                let [dx, dy] = mark.words_at;
+                if mark.fit.is_none() {
+                    b.label(m.medallion, MEDALLION, self.quant, &at(0.0, 0.0, unit));
+                }
+                b.label(m.words, INK, self.quant, &at(dx, dy, unit));
+                // a number is placed in the medallion, and moves with the words around it
+                let beside = |x: f32, y: f32, k: f32| at(x + dx - m.words_at[0], y + dy - m.words_at[1], k);
                 for place in &m.numbers {
                     let number = match place.of {
                         MarkNumber::Juz => note.hizb.div_ceil(2),
                         MarkNumber::Hizb => note.hizb,
                     };
-                    self.mark_number(b, place, number, &at);
+                    self.mark_number(b, place, number, &beside);
                 }
+                ink = within([dx, dy, dx + m.words_size[0], dy + m.words_size[1]]);
             }
-            let place = [left, top, left + width * unit, bottom];
             out.push(PageLabel {
                 kind: PageLabelKind::MarginMark,
                 number: note.kind as u32,
-                place,
+                place: within(mark.place),
                 side: LabelSide::Center,
-                ink: if drawing.is_some() { place } else { [0.0; 4] },
+                ink,
                 baseline: centre,
                 is_drawn: drawing.is_some(),
             });
@@ -633,7 +693,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{mushaf, mushaf_page, ornaments};
     use crate::{DressSpec, LayoutSpec, Ornaments, ReflowSpec};
-    use qvp_format::testing::{ornament_set, LETTERING, PAGE_FRAME, PLAQUED_FRAME};
+    use qvp_format::testing::{ornament_set, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME};
     use std::sync::Arc;
 
     fn labelled(page_frame: u32, labels: u32) -> DressSpec {
@@ -644,6 +704,10 @@ mod tests {
     }
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 2e-2
+    }
+    /// How many outlines a page draws of a kind.
+    fn drawn(p: &Page, kind: OrnamentKind) -> usize {
+        p.dress_of().unwrap().draws.iter().filter(|t| t.flags & 0xff == kind as u32).count()
     }
     /// What a page says, as (kind, number).
     fn said(p: &Page) -> Vec<(PageLabelKind, u32)> {
@@ -847,7 +911,7 @@ mod tests {
                 assert!((mark.baseline - line).abs() < 1.0, "{} beside {line}", mark.baseline);
                 assert!(mark.ink[1] < line && line < mark.ink[3]);
                 // the medallion, the words, then the digits
-                assert_eq!(p.dress_of().unwrap().draws.iter().filter(|t| t.flags & 0xff == 3).count(), 2 + digits);
+                assert_eq!(drawn(&p, OrnamentKind::Lettering), 2 + digits);
             }
         }
         // the first quarter of the mushaf has no mark, and a page with no division none
@@ -856,6 +920,73 @@ mod tests {
             p.dress(&set, &labelled(PAGE_FRAME, LABELS_MARGIN_MARK)).unwrap();
             assert!(p.dress_labels().is_empty());
         }
+    }
+
+    #[test]
+    fn a_margin_frame_takes_the_place_of_the_medallion() {
+        let set = ornaments();
+        let phone = screen(390.0, 844.0);
+        let with = |margin_frame: u32| DressSpec { margin_frame, ..labelled(PAGE_FRAME, LABELS_MARGIN_MARK) };
+        // a quarter has a cap and a foot, and a hizb a second cap
+        for (number, quarter, digits) in [(23, 6, 0), (24, 6, 0), (23, 5, 1)] {
+            let mut p = Page::from_data(mushaf_page(number, quarter)).unwrap();
+            p.dress(&set, &with(NONE)).unwrap();
+            let bare = p.layout(&phone).clone();
+            let medallion = found(&p, PageLabelKind::MarginMark);
+            assert_eq!((drawn(&p, OrnamentKind::MarginFrame), drawn(&p, OrnamentKind::Lettering)), (0, 2 + digits));
+
+            p.dress(&set, &with(MARGIN_FRAME)).unwrap();
+            let l = p.current_layout().unwrap().clone();
+            assert_eq!((l.scale, l.laid_left), (bare.scale, bare.laid_left), "the page stays where it was");
+            // the solid shape, the ground, a shade under each cap and the pen lines, and the words
+            // with no medallion behind them
+            let caps = 1 + digits;
+            assert_eq!(drawn(&p, OrnamentKind::MarginFrame), 3 + caps);
+            assert_eq!(drawn(&p, OrnamentKind::Lettering), 1 + digits);
+
+            // the frame is as wide as the medallion, 34 units, and stands where it stood
+            let mark = found(&p, PageLabelKind::MarginMark);
+            let unit = l.around.label_unit * l.scale;
+            let center = |b: [f32; 4]| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+            assert!(near(mark.place[2] - mark.place[0], 26.0 * unit), "{mark:?}");
+            assert!(near(center(mark.place)[0], center(medallion.place)[0]));
+            let ends = if digits > 0 { 32.0 + 32.0 } else { 32.0 + 6.0 };
+            assert!(near(mark.place[3] - mark.place[1], (100.0 - ends) * unit), "{mark:?}");
+            // the words are in the middle of it, level with the line
+            for (a, b) in center(mark.ink).into_iter().zip(center(mark.place)) {
+                assert!(near(a, b), "{mark:?}");
+            }
+            assert!(near(center(mark.ink)[1], mark.baseline) && near(mark.baseline, medallion.baseline));
+            assert!(near(mark.ink[2] - mark.ink[0], 20.0 * unit) && near(mark.ink[3] - mark.ink[1], 16.0 * unit));
+            assert_eq!(mark.ink, medallion.ink, "the words do not move");
+        }
+    }
+
+    #[test]
+    fn words_that_need_a_wider_frame_get_the_room_on_every_page() {
+        // the words of a juz, alone in this lettering, are wider than the frame's place
+        let mut raw = ornament_set();
+        if let Extra::Lettering(l) = &mut raw.ornaments[LETTERING as usize].extra {
+            l.marks.iter_mut().filter(|m| m.kind == MarkKind::Juz).for_each(|m| m.words_size[0] = 39.0);
+        }
+        let set = Arc::new(Ornaments::new(raw));
+        let room = |quarter: u16, margin_frame: u32| {
+            let mut p = Page::from_data(mushaf_page(24, quarter)).unwrap();
+            p.dress(&set, &DressSpec { margin_frame, ..labelled(PAGE_FRAME, LABELS_ALL) }).unwrap();
+            let a = p.layout(&screen(390.0, 844.0)).around.clone();
+            let mark = p.dress_labels().iter().find(|l| l.kind == PageLabelKind::MarginMark).copied();
+            (a.room[0] + a.room[2], a.label_unit, mark, p.current_layout().unwrap().clone())
+        };
+        // half as wide again as the medallion: 39 of the 26 units
+        let (juz, unit, mark, l) = room(9, MARGIN_FRAME);
+        assert!(near(juz, (8.0 + 51.0 + 1.0) * unit), "{juz}");
+        let place = mark.unwrap().place;
+        assert!(near(place[2] - place[0], 39.0 * unit * l.scale), "{place:?}");
+        assert!(place[0] > 0.0 && place[2] < l.offset_x + l.laid_left * l.scale);
+        for quarter in [0, 6] {
+            assert!(near(room(quarter, MARGIN_FRAME).0, juz), "the text has one size on every page");
+        }
+        assert!(near(room(9, NONE).0, (8.0 + 34.4 + 1.0) * unit));
     }
 
     #[test]
@@ -875,6 +1006,7 @@ mod tests {
             let mut p = Page::from_data(mushaf_page(5, 6)).unwrap();
             p.dress(&bare, &labelled(page_frame, LABELS_ALL)).unwrap();
             assert_eq!(p.dress_of().unwrap().lettering(), NONE);
+            assert!(p.dress_of().unwrap().draws.iter().all(|t| t.flags & 0xff == OrnamentKind::PageFrame as u32));
             let mark = (MarginMark, MarkKind::RubuAlHizb as u32);
             assert_eq!(said(&p), [(SurahName, 3), (SurahNumber, 3), (Juz, 3), (PageNumber, 5), mark]);
             for screen in [screen(390.0, 844.0), screen(1024.0, 768.0)] {
@@ -889,6 +1021,18 @@ mod tests {
             p.dress(&gap, &labelled(page_frame, LABELS_ALL)).unwrap();
             assert!(!found(&p, SurahName).is_drawn && found(&p, SurahNumber).is_drawn && found(&p, Juz).is_drawn);
         }
+        // the frame of a mark is drawn around the place of words the host writes
+        let mut raw = ornament_set();
+        raw.ornaments.remove(LETTERING as usize);
+        let margin_frame = MARGIN_FRAME - 1;
+        let mut p = Page::from_data(mushaf_page(5, 6)).unwrap();
+        let spec = DressSpec { margin_frame, ..labelled(PAGE_FRAME, LABELS_MARGIN_MARK) };
+        p.dress(&Arc::new(Ornaments::new(raw)), &spec).unwrap();
+        let mark = found(&p, MarginMark);
+        assert!(!mark.is_drawn && drawn(&p, OrnamentKind::MarginFrame) == 4, "{mark:?}");
+        // 34.4 units wide for a design of 34, whose place is 26
+        let unit = p.unlaid().around.label_unit;
+        assert!(near(mark.place[2] - mark.place[0], 26.0 / 34.0 * 34.4 * unit), "{mark:?}");
         // a lettering says which marks its mushaf prints, and the page asks for no other
         let mut raw = ornament_set();
         if let Extra::Lettering(l) = &mut raw.ornaments[LETTERING as usize].extra {

@@ -33,9 +33,6 @@ const RING_INSET: f32 = 7.0;
 const LABEL_AIR: f32 = 1.0;
 /// Below the baseline of a page number, in units of the lettering.
 const DIGIT_DESCENT: f32 = 0.2;
-/// The size of a margin mark, in units of the lettering: the width of the widest one, and the
-/// height of the mark of a quarter.
-pub(crate) const MARK_SIZE: [f32; 2] = [34.4, 71.0];
 /// Where the labels stand when the set has no lettering: the measurements of the Hafs mushaf
 /// of 1441 AH. The host then draws the labels itself.
 pub(crate) const PRINTED: Lettered =
@@ -274,7 +271,7 @@ impl Page {
                 (0, 0)
             }
         };
-        let mark = if marks { (l.mark_gap + MARK_SIZE[0] + LABEL_AIR) * label_unit } else { 0.0 };
+        let mark = if marks { (l.mark_gap + worn.mark_width + LABEL_AIR) * label_unit } else { 0.0 };
         let outer = if self.is_right_page() { LabelSide::Right } else { LabelSide::Left };
         let mark_side = worn.has_margin_mark.then_some(outer);
         let gap = spec.gap.max(0.0);

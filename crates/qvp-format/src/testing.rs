@@ -41,6 +41,7 @@ pub const PAGE_FRAME: u32 = 2;
 /// A border with plaques.
 pub const PLAQUED_FRAME: u32 = 3;
 pub const LETTERING: u32 = 4;
+pub const MARGIN_FRAME: u32 = 5;
 
 /// An ornament set with one of everything the format holds, in plain shapes and with no
 /// licensed artwork. Its proportions are close to the real designs, so the borders it gives
@@ -55,7 +56,8 @@ pub fn ornament_set() -> OrnamentSet {
     let tiled = page_frame(&mut set, "test", false);
     let plaqued = page_frame(&mut set, "test-plaques", true);
     let lettering = lettering(&mut set);
-    set.ornaments = vec![ayah_mark, surah_header, tiled, plaqued, lettering];
+    let margin_frame = margin_frame(&mut set);
+    set.ornaments = vec![ayah_mark, surah_header, tiled, plaqued, lettering, margin_frame];
     set
 }
 
@@ -184,7 +186,7 @@ fn surah_header(set: &mut OrnamentSet) -> Ornament {
     ornament(OrnamentKind::SurahHeader, "test", Lineage::Scan, q, asset, Extra::None)
 }
 
-/// The steps in a unit of a border.
+/// The steps in a unit of a border and of a margin frame.
 const BORDER_QUANT: u16 = 100;
 
 /// A border of flowers on a band. With plaques, it has long and short repeats too.
@@ -246,8 +248,8 @@ fn page_frame(set: &mut OrnamentSet, style: &str, with_plaques: bool) -> Ornamen
         let bar = run(
             set,
             &[
-                (fill(GROUND, 1), rect(q, 0.0, -2.0, PLAQUE_BAR, -1.0)),
-                (fill(GROUND, 1), rect(q, 0.0, 6.0, PLAQUE_BAR, 7.0)),
+                (fill(GROUND, 1), rect(q, 0.0, -2.0, BAR_LENGTH, -1.0)),
+                (fill(GROUND, 1), rect(q, 0.0, 6.0, BAR_LENGTH, 7.0)),
             ],
         );
         Plaque { end: 11.0, least: 22.0, name: 39.0, number: 22.0, text: [8.0, -0.5, 5.5], outset: 2.0, start, bar }
@@ -270,6 +272,57 @@ fn page_frame(set: &mut OrnamentSet, style: &str, with_plaques: bool) -> Ornamen
         lettering: "test".into(),
     };
     ornament(OrnamentKind::PageFrame, style, Lineage::Scan, q, Asset::default(), Extra::Border(Box::new(border)))
+}
+
+/// A margin frame as wide as the medallions of the lettering below: a rod and a roof, two
+/// straight walls, and a flat foot. The walls have their ground and a pen line along the inner
+/// edge. A solid shape that line art keeps lies under the roof, and a shade on it.
+fn margin_frame(set: &mut OrnamentSet) -> Ornament {
+    let q = BORDER_QUANT;
+    let (half, wall, cap, foot) = (17.0, 14.0, 40.0, 5.0);
+    let walls = |y0: f32, y1: f32| {
+        let side = |x: f32| {
+            let mut line = polygon(q, &[(x, y0), (x, y1)]);
+            line.pop();
+            line
+        };
+        [rect(q, -half, y0, -wall, y1), rect(q, wall, y0, half, y1)]
+            .map(|ground| (fill(GROUND, 1), ground))
+            .into_iter()
+            .chain([-wall, wall].map(|x| (pen(4, 40), side(x))))
+            .collect::<Vec<_>>()
+    };
+    let right = [(1.0, 0.0), (1.0, 10.0), (half, 25.0), (half, cap), (wall, cap), (wall, 27.0)];
+    let roof: Vec<(f32, f32)> = right.into_iter().chain(right.into_iter().rev().map(|(x, y)| (-x, y))).collect();
+    let mut eaves = polygon(q, &[(-wall, cap), (-wall, 27.0), (wall, 27.0), (wall, cap)]);
+    eaves.pop();
+    let petal = shade(set, 3, GradientKind::Radial, [5.0, 0.0, 0.0, 5.0, 0.0, 18.0]);
+    let cap_piece = run(
+        set,
+        &[
+            (fill(GROUND, 1), polygon(q, &roof)),
+            (fill(LINE, 0), polygon(q, &[(0.0, 8.0), (half, 24.6), (0.0, 30.0), (-half, 24.6)])),
+            (petal, polygon(q, &[(0.0, 13.0), (5.0, 18.0), (0.0, 23.0), (-5.0, 18.0)])),
+            (pen(4, 40), eaves),
+        ],
+    );
+    let bar = run(set, &walls(0.0, BAR_LENGTH));
+    let mut sill = polygon(q, &[(-wall, 0.0), (-wall, 2.0), (wall, 2.0), (wall, 0.0)]);
+    sill.pop();
+    let ground =
+        [(-half, 0.0), (-wall, 0.0), (-wall, 2.0), (wall, 2.0), (wall, 0.0), (half, 0.0), (half, foot), (-half, foot)];
+    let foot_piece = run(set, &[(fill(GROUND, 1), polygon(q, &ground)), (pen(4, 40), sill)]);
+    let extra = Extra::MarginFrame(Box::new(MarginFrame {
+        width: 2.0 * half,
+        cap_length: cap,
+        foot_length: foot,
+        text: [13.0, 32.0, 6.0],
+        cap: cap_piece,
+        bar,
+        foot: foot_piece,
+        line_layers: vec![0],
+    }));
+    ornament(OrnamentKind::MarginFrame, "test", Lineage::Scan, q, Asset::default(), extra)
 }
 
 /// A lettering whose names are bars, each as wide as its number makes it, and whose digits are
@@ -300,9 +353,11 @@ fn lettering(set: &mut OrnamentSet) -> Ornament {
         ayah: 0,
         width: 34.0,
         height: 100.0,
+        has_two_caps: matches!(kind, MarkKind::Hizb | MarkKind::Juz),
         medallion,
         words,
         words_at: [7.0, 42.0],
+        words_size: [20.0, 16.0],
         numbers: vec![],
         drop: 50.0,
     };
@@ -345,7 +400,7 @@ mod tests {
         assert_eq!(OrnamentSet::decode(&set.encode()).unwrap(), set);
         let kinds: Vec<OrnamentKind> = set.ornaments.iter().map(|o| o.kind).collect();
         use OrnamentKind::*;
-        assert_eq!(kinds, [AyahMark, SurahHeader, PageFrame, PageFrame, Lettering]);
+        assert_eq!(kinds, [AyahMark, SurahHeader, PageFrame, PageFrame, Lettering, MarginFrame]);
         assert!(set.ornaments[PLAQUED_FRAME as usize].border().unwrap().plaque.is_some());
     }
 }

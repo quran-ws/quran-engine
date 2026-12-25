@@ -67,11 +67,12 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
         val out = LinkedHashMap<String, QvpOrnamentStyle>()
         for (o in list) {
             if (o.kind == QvpOrnamentKind.LETTERING) continue
-            val s = out[o.style] ?: QvpOrnamentStyle(o.style, o.riwayah, o.lineage, null, null, null)
+            val s = out[o.style] ?: QvpOrnamentStyle(o.style, o.riwayah, o.lineage, null, null, null, null)
             out[o.style] = when (o.kind) {
                 QvpOrnamentKind.AYAH_MARK -> s.copy(ayahMark = o)
                 QvpOrnamentKind.SURAH_HEADER -> s.copy(surahHeader = o)
                 QvpOrnamentKind.PAGE_FRAME -> s.copy(pageFrame = o)
+                QvpOrnamentKind.MARGIN_FRAME -> s.copy(marginFrame = o)
                 QvpOrnamentKind.LETTERING -> s
             }
         }
@@ -101,8 +102,8 @@ data class QvpOrnamentGradient(val radial: Boolean, val stops: List<QvpOrnamentS
 
 /**
  * One draw of a dressed page's ornament layer. Paint it behind the page ink, under the layout
- * placement [placement] (the same index a page draw carries); null is the border and the labels,
- * which are drawn in layout space with the identity placement. [path] is in units of its own, every
+ * placement [placement] (the same index a page draw carries); null is the border, the labels and
+ * their frames, which are drawn in layout space with the identity placement. [path] is in units of its own, every
  * page that wears the set shares it, and [transform] takes it into page units.
  *
  * A [stroke] draw is stroked [strokeWidth] wide, in the path's units, with round caps and round
@@ -132,8 +133,8 @@ class QvpOrnamentDraw(val path: Path, val transform: Matrix, val color: Int, val
 /**
  * The paths of an ornament set, by outline number, each built the first time a draw names it. A
  * number is one outline for as long as the set is loaded, so a page turn builds no path. A border
- * has other outlines at other counts of repeats: past [LIMIT] every path is dropped and the next
- * draws build theirs again.
+ * has other outlines at other counts of repeats, and a margin frame at another height: past [LIMIT]
+ * every path is dropped and the next draws build theirs again.
  */
 internal class OrnamentPaths {
     private val paths = HashMap<Long, Path>()

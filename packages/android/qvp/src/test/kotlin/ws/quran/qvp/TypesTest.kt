@@ -152,8 +152,9 @@ class TypesTest {
     @Test
     fun dressRecordsMatchTheBridge() {
         assertEquals(0, QvpDressSpec().lineArtBits())
-        assertEquals(7, QvpDressSpec(lineArt = QvpDressSpec.ALL_LINE_ART).lineArtBits())
+        assertEquals(15, QvpDressSpec(lineArt = QvpDressSpec.ALL_LINE_ART).lineArtBits())
         assertEquals(2, QvpDressSpec(lineArt = setOf(QvpOrnamentKind.SURAH_HEADER)).lineArtBits())
+        assertEquals(8, QvpDressSpec(lineArt = setOf(QvpOrnamentKind.MARGIN_FRAME)).lineArtBits())
         assertEquals("a lettering has no line art", 0, QvpDressSpec(lineArt = setOf(QvpOrnamentKind.LETTERING)).lineArtBits())
         assertEquals(0, QvpDressSpec().labelBits())
         assertEquals(31, QvpDressSpec(labels = QvpDressSpec.ALL_LABELS).labelBits())
@@ -165,8 +166,8 @@ class TypesTest {
         assertArrayEquals(intArrayOf(2, 0, 0xff0000ff.toInt(), 1, 1, 0x00ff00ff),
                           QvpDressSpec(colors = listOf(QvpPartColor(2, 0, 0xff0000ff.toInt()), QvpPartColor(1, 1, 0x00ff00ff))).colorTriples())
         val bits = { f: Float -> f.toRawBits() }
-        val info = QvpDressInfo.of(intArrayOf(0, 1, -1, 4, 7, 1, 0, 5, 18, 3, bits(-34.5f), bits(-23.5f), bits(414f), bits(622f)))
-        assertEquals(QvpDressInfo(0, 1, null, 4, 7, 1, 0, 5, 18, 3, QvpViewBox(-34.5f, -23.5f, 414f, 622f)), info)
+        val info = QvpDressInfo.of(intArrayOf(0, 1, -1, 5, 4, 7, 1, 0, 5, 18, 3, bits(-34.5f), bits(-23.5f), bits(414f), bits(622f)))
+        assertEquals(QvpDressInfo(0, 1, null, 5, 4, 7, 1, 0, 5, 18, 3, QvpViewBox(-34.5f, -23.5f, 414f, 622f)), info)
         val labels = floatArrayOf(0f, 2f, 1f, 2f, 300f, 12f, 360f, 30f, 310f, 14f, 358f, 28f, 26f,
                                   5f, 0f, 0f, 1f, 4f, 200f, 24f, 230f, 0f, 0f, 0f, 0f, 215f)
         assertEquals(QvpPageLabel(QvpPageLabelKind.SURAH_NAME, 2, null, 300f, 12f, 360f, 30f, QvpLabelSide.RIGHT, true, 310f, 14f, 358f, 28f, 26f), QvpPageLabel.of(labels, 0))

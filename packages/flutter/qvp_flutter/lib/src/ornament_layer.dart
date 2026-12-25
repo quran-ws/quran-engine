@@ -93,7 +93,7 @@ final class OrnamentLayer {
     final painter = OrnamentPainter();
     final l = page.currentLayout, places = page.layoutPlacements();
     // Each draw carries the placement its ink is drawn under, so it moves with its word or its
-    // title under any layout. The border and the labels carry none.
+    // title under any layout. The border, the labels and their frames carry none.
     int? cur = -1;
     for (final d in page.dressDrawList()) {
       final at = d.placement;

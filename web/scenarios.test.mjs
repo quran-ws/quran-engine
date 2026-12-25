@@ -49,7 +49,7 @@ class BoxPath {
 const hadPath2D = globalThis.Path2D
 globalThis.Path2D = BoxPath
 const set = engine.loadOrnaments(Uint8Array.from(hex.match(/../g), b => parseInt(b, 16)))
-const KINDS = ['ayah_mark', 'surah_header', 'page_frame', 'lettering']
+const KINDS = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering']
 const MARKS = ['rubu_al_hizb', 'nisf_al_hizb', 'thalathat_arba_al_hizb', 'hizb', 'juz', 'sajdah', 'saktah']
 // a row is [placement, colour, flags, stroke width, part, matrix × 6, box × 4, (offset, colour) × stops]
 const sameDraws = (got, rows, tag) => {

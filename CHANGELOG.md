@@ -15,11 +15,17 @@ All notable changes to the engine and its packages. The format follows
   files. An ornament set holds them as letterings, one for each printed mushaf, and `lettering`
   chooses one.
 - `qvp_dress_labels` lists the labels of a page, from the top down: what each one says, its free
-  place, and the box of its ink. A host can write a label that the set does not draw in a font
+  place, and the box of its words. A host can write a label that the set does not draw in a font
   of its own. Bound in every wrapper as `dressLabels()`.
 - `dark` in the dress spec draws the designs for a dark page. Each colour keeps its hue, pen
   lines turn light, pale tints dark, and the strong colours take a middle lightness.
-- `mushaf-hafs-madinah-mumtaza-1414`, the page border of the Mumtaza mushaf printed in 1414 AH.
+- The margin marks stand in the ornament that a printed mushaf has around them. An ornament set
+  holds it as a margin frame (`QVP_ORNAMENT_MARGIN_FRAME`), and each of the nine mushafs has one.
+  `margin_frame` in the dress spec chooses it, and a wrapper's `style` takes the mushaf's own. The
+  words set the height of the frame, and no ornament changes its shape. Without a margin frame, the
+  words stand in a plain medallion.
+- `mushaf-hafs-madinah-mumtaza-1414`, the ornaments of the Mumtaza mushaf printed in 1414 AH: the
+  medallion, the surah band, the page border and the margin frame.
 - A draw of the ornament layer can have a gradient or mitred joins (`QVP_DRAW_LINEAR`,
   `QVP_DRAW_RADIAL`, `QVP_DRAW_MITRE`).
 - `QVP_DEFAULT_BORDER_GAP`, 12 page units: the air between the text and a page border. Each

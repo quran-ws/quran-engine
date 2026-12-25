@@ -9,8 +9,8 @@
 //! QVP_REQUIRE_DATA is set.
 mod common;
 
-use qvp_core::qvp_format::ornaments::MarkKind;
-use qvp_core::qvp_format::testing::ornament_set;
+use qvp_core::qvp_format::ornaments::{Extra, MarginMark, MarkKind};
+use qvp_core::qvp_format::testing::{ornament_set, LETTERING};
 use qvp_core::*;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -77,17 +77,13 @@ fn every_division_sajdah_and_silence_has_its_mark() {
     }
     // the plain set, with a mark for each silence of the mushaf
     let mut raw = ornament_set();
-    let lettering = raw.ornaments.last_mut().unwrap();
-    if let qvp_core::qvp_format::ornaments::Extra::Lettering(l) = &mut lettering.extra {
-        let silence = l.marks.iter().find(|m| m.kind == MarkKind::Saktah).unwrap().clone();
-        l.marks.extend(
-            [(18, 1), (69, 28), (75, 27), (83, 14)].map(|(surah, ayah)| qvp_core::qvp_format::ornaments::MarginMark {
-                surah,
-                ayah,
-                ..silence.clone()
-            }),
-        );
-    }
+    let Extra::Lettering(l) = &mut raw.ornaments[LETTERING as usize].extra else { panic!("the lettering") };
+    let silence = l.marks.iter().find(|m| m.kind == MarkKind::Saktah).unwrap().clone();
+    l.marks.extend([(18, 1), (69, 28), (75, 27), (83, 14)].map(|(surah, ayah)| MarginMark {
+        surah,
+        ayah,
+        ..silence.clone()
+    }));
     let set = Arc::new(Ornaments::new(raw));
     let mut seen: HashMap<u32, u32> = HashMap::new();
     let mut quarters = 0;

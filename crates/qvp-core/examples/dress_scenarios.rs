@@ -17,7 +17,9 @@
 //!
 //! Run: cargo run -p qvp-core --release --example dress_scenarios -- dist/pages/042.qvp \
 //!      conformance/scenarios/dress.json conformance/qvo2-dress.hex
-use qvp_core::qvp_format::testing::{self, AYAH_MARK, LETTERING, PAGE_FRAME, PLAQUED_FRAME, SURAH_HEADER};
+use qvp_core::qvp_format::testing::{
+    self, AYAH_MARK, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME, SURAH_HEADER,
+};
 use qvp_core::*;
 use std::sync::Arc;
 
@@ -47,6 +49,7 @@ fn cases(page: &Page) -> Vec<Case> {
         ayah_mark: AYAH_MARK,
         surah_header: SURAH_HEADER,
         page_frame: PAGE_FRAME,
+        margin_frame: MARGIN_FRAME,
         labels: LABELS_ALL,
         ..DressSpec::default()
     };
@@ -64,9 +67,14 @@ fn cases(page: &Page) -> Vec<Case> {
             },
         ),
         case(
-            "a wide screen, its content bounded",
+            "a wide screen, its content bounded, the margin mark in its plain medallion",
             LayoutSpec { fill_height: true, max_aspect_slack: 1.15, ..screen(1440.0, 900.0) },
-            DressSpec { labels: LABELS_SURAH_NAME | LABELS_SURAH_NUMBER | LABELS_MARGIN_MARK, ..whole.clone() },
+            DressSpec {
+                margin_frame: NONE,
+                labels: LABELS_SURAH_NAME | LABELS_SURAH_NUMBER | LABELS_MARGIN_MARK,
+                colors: vec![(LETTERING, 1, 0x80808040)],
+                ..whole.clone()
+            },
         ),
         case(
             "zoomed, the rows inside a longer border",
@@ -84,7 +92,12 @@ fn cases(page: &Page) -> Vec<Case> {
                 label_scale: 0.9,
                 line_art: LINE_ART_AYAH_MARK,
                 dark: true,
-                colors: vec![(PAGE_FRAME, 1, 0x336699ff), (PAGE_FRAME, 3, 0xff000080), (LETTERING, 1, 0x80808040)],
+                colors: vec![
+                    (PAGE_FRAME, 1, 0x336699ff),
+                    (PAGE_FRAME, 3, 0xff000080),
+                    (MARGIN_FRAME, 1, 0x996633ff),
+                    (LETTERING, 0, 0xc0b090ff),
+                ],
                 ..whole.clone()
             },
             ink: 0xe8e4dcff,
@@ -92,7 +105,7 @@ fn cases(page: &Page) -> Vec<Case> {
         Case {
             name: "line art in the ink of the text",
             spec: screen(390.0, 844.0),
-            dress: DressSpec { line_art: LINE_ART_ALL, labels: LABELS_PAGE_NUMBER, ..whole },
+            dress: DressSpec { line_art: LINE_ART_ALL, labels: LABELS_PAGE_NUMBER | LABELS_MARGIN_MARK, ..whole },
             ink: 0x3b2a14ff,
         },
         case(
@@ -115,8 +128,12 @@ const LABELS: [(u32, &str); 5] = [
     (LABELS_PAGE_NUMBER, "page_number"),
     (LABELS_MARGIN_MARK, "margin_mark"),
 ];
-const LINE_ART: [(u32, &str); 3] =
-    [(LINE_ART_AYAH_MARK, "ayah_mark"), (LINE_ART_SURAH_HEADER, "surah_header"), (LINE_ART_PAGE_FRAME, "page_frame")];
+const LINE_ART: [(u32, &str); 4] = [
+    (LINE_ART_AYAH_MARK, "ayah_mark"),
+    (LINE_ART_SURAH_HEADER, "surah_header"),
+    (LINE_ART_PAGE_FRAME, "page_frame"),
+    (LINE_ART_MARGIN_FRAME, "margin_frame"),
+];
 
 /// The names of the bits that are set, as a JSON list.
 fn names(bits: u32, of: &[(u32, &str)]) -> String {
@@ -136,6 +153,7 @@ fn dress_json(d: &DressSpec) -> String {
         ("ayahMark", d.ayah_mark),
         ("surahHeader", d.surah_header),
         ("pageFrame", d.page_frame),
+        ("marginFrame", d.margin_frame),
         ("lettering", d.lettering),
     ] {
         if i != NONE {
@@ -248,7 +266,7 @@ fn page_case(page: &mut Page, set: &Arc<Ornaments>, case: &Case) -> String {
             "     \"ink\": {},\n",
             "     \"layout\": {{\"scale\": {}, \"offsetX\": {}, \"offsetY\": {}, \"contentW\": {}, \"contentH\": {}, \"fitScale\": {}, \"fitX\": {}, \"fitY\": {}}},\n",
             "     \"printedHeight\": {},\n",
-            "     \"info\": {{\"ayahMark\": {}, \"surahHeader\": {}, \"pageFrame\": {}, \"lettering\": {}, \"ayahMarks\": {}, \"surahHeaders\": {}, \"frameRepeats\": {}, \"labels\": {}, \"draws\": {}, \"viewBox\": {}}},\n",
+            "     \"info\": {{\"ayahMark\": {}, \"surahHeader\": {}, \"pageFrame\": {}, \"marginFrame\": {}, \"lettering\": {}, \"ayahMarks\": {}, \"surahHeaders\": {}, \"frameRepeats\": {}, \"labels\": {}, \"draws\": {}, \"viewBox\": {}}},\n",
             "     \"labels\": {},\n",
             "     \"draws\": {}}}"
         ),
@@ -268,6 +286,7 @@ fn page_case(page: &mut Page, set: &Arc<Ornaments>, case: &Case) -> String {
         or_null(d.spec().ayah_mark),
         or_null(d.spec().surah_header),
         or_null(d.spec().page_frame),
+        or_null(d.spec().margin_frame),
         or_null(d.lettering()),
         d.n_ayah_marks,
         d.n_surah_headers,
@@ -288,6 +307,7 @@ fn passage_cases(page: &Page, set: &Arc<Ornaments>) -> Vec<String> {
     let whole = DressSpec {
         surah_header: SURAH_HEADER,
         page_frame: PAGE_FRAME,
+        margin_frame: MARGIN_FRAME,
         labels: LABELS_ALL,
         ayah_mark_scale: 1.0,
         dark: true,

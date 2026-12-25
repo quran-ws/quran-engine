@@ -204,7 +204,8 @@ enum QvpRnMarshal {
     }
 
     // ── dress ──
-    /// 'ayah_mark' | 'surah_header' | 'page_frame' | 'lettering' (or QVP_ORNAMENT_*), or nil.
+    /// 'ayah_mark' | 'surah_header' | 'page_frame' | 'margin_frame' | 'lettering' (or
+    /// QVP_ORNAMENT_*), or nil.
     static func ornamentKind(_ v: Any?) -> OrnamentKind? {
         switch some(v) {
         case let s as String: return OrnamentKind.allCases.first { $0.name == s.lowercased() }
@@ -226,9 +227,10 @@ enum QvpRnMarshal {
         default: return .absent
         }
     }
-    /// {ayahMark, surahHeader, pageFrame, lettering, labels: [label], gap, bandGap, ayahMarkScale,
-    /// pageFrameScale, labelScale, lineArt: [kind], dark, colors: [[ornament, part, colour]]}. A
-    /// missing number keeps the library's default, and a missing lettering is the border's own.
+    /// {ayahMark, surahHeader, pageFrame, marginFrame, lettering, labels: [label], gap, bandGap,
+    /// ayahMarkScale, pageFrameScale, labelScale, lineArt: [kind], dark, colors: [[ornament, part,
+    /// colour]]}. A missing number keeps the library's default, and a missing lettering is the
+    /// border's own.
     static func dressSpec(_ v: Any?) -> DressSpec {
         let d = DressSpec()
         guard let m = dict(v) else { return d }
@@ -239,7 +241,8 @@ enum QvpRnMarshal {
             return OrnamentColor(ornament: o, part: part, color: color(l.count > 2 ? l[2] : nil, 0))
         }
         return DressSpec(style: nil, ayahMark: ornamentRef(m["ayahMark"]), surahHeader: ornamentRef(m["surahHeader"]), pageFrame: ornamentRef(m["pageFrame"]),
-                         lettering: ornamentRef(m["lettering"]), labels: labels, gap: flt(m["gap"], d.gap), bandGap: flt(m["bandGap"], d.bandGap),
+                         marginFrame: ornamentRef(m["marginFrame"]), lettering: ornamentRef(m["lettering"]), labels: labels,
+                         gap: flt(m["gap"], d.gap), bandGap: flt(m["bandGap"], d.bandGap),
                          ayahMarkScale: flt(m["ayahMarkScale"], d.ayahMarkScale), pageFrameScale: flt(m["pageFrameScale"], d.pageFrameScale),
                          labelScale: flt(m["labelScale"], d.labelScale), lineArt: lineArt, dark: isTrue(m["dark"]), colors: colors)
     }
@@ -252,7 +255,7 @@ enum QvpRnMarshal {
          "parts": o.parts.map { ornamentPart($0) }]
     }
     static func dressInfo(_ i: DressInfo) -> [String: Any?] {
-        ["ayahMark": i.ayahMark, "surahHeader": i.surahHeader, "pageFrame": i.pageFrame, "lettering": i.lettering,
+        ["ayahMark": i.ayahMark, "surahHeader": i.surahHeader, "pageFrame": i.pageFrame, "marginFrame": i.marginFrame, "lettering": i.lettering,
          "ayahMarks": i.ayahMarks, "surahHeaders": i.surahHeaders, "frameRepeats": i.frameRepeats, "labels": i.labels,
          "draws": i.draws, "revision": i.revision, "viewBox": i.viewBox]
     }

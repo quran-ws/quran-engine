@@ -91,10 +91,10 @@ the same 29.
     | control | values | default |
     |---|---|---|
     | mushaf | as printed, or a style of the set that has a page border | as printed |
-    | medallion, band, border | as printed (for the border: none), or one ornament of the kind | the mushaf's |
+    | medallion, band, border, margin frame | as printed (for the border: none, for the margin frame: the plain medallion), or one ornament of the kind | the mushaf's |
     | labels | surah name, surah number, juz, page number, margin marks: each off or on | off |
     | lettering | the border's own, or one of the set | the border's own |
-    | line art | medallion, band, border: each off or on | off |
+    | line art | medallion, band, border, margin frame: each off or on | off |
     | breathing space (`gap`) | 0 to 30 page units | 12 |
     | band inset (`bandGap`) | 0 to 24 page units | 0 |
     | medallion size | 0.5 to 2.5 | the design's own |
@@ -103,8 +103,10 @@ the same 29.
     | colours | one well for each part of each chosen ornament | the design's own |
     | as printed | takes every ornament and every label off | |
 
-    - **mushaf** sets the medallion, the band and the border together. It shows "mixed" when
-      the three do not come from one mushaf.
+    - **mushaf** sets the medallion, the band, the border and the margin frame together. It shows
+      "mixed" when the four do not come from one mushaf.
+    - The margin frame goes around the margin marks. While those are off, it has no colour well,
+      and the readout does not name it.
     - A new ornament clears the colours. A new medallion also goes back to the design's size.
     - A kind drawn as line art has one well, which starts at the page's ink.
     - The labels work with a border and without one. A line of text says "The first two pages

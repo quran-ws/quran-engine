@@ -118,9 +118,10 @@ page.undress()
 ```
 
 `gap` is the air between the text and the border. 0 for `pageFrameScale` leaves the border's
-size to the engine. A lettering holds the drawn names, digits and marks of one mushaf. With
-`lettering` null, the labels take the one that belongs to the border. `docs/API.md`, "Dress",
-has the rules in full.
+size to the engine. `marginFrame` is the ornament around the words of a margin mark, and shows
+with the `MARGIN_MARK` label. A lettering holds the drawn names, digits and marks of one mushaf.
+With `lettering` null, the labels take the one that belongs to the border. `docs/API.md`,
+"Dress", has the rules in full.
 
 Each ornament carries its licence. Read it before you publish a dressed page.
 
