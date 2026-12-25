@@ -61,8 +61,8 @@
 - `max_aspect_slack` bounds the page inside the padding. It bounded the page with its padding, so
   on a phone on its side the safe area at both sides made the page much smaller.
 - Flutter: a broken ornament set on the web throws a `FormatException`, as on the other
-  platforms. A pan over a dressed page costs no more than over a bare one: the ornament layer
-  is kept as an image.
+  platforms. A pan over a dressed page draws the ornament layer from an image, so it costs about
+  as much as over a bare one. A page magnified far on a large screen draws the curves.
 
 ## 0.12.0
 

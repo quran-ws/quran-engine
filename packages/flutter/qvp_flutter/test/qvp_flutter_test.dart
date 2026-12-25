@@ -50,6 +50,20 @@ String _findRepo() {
 String _firstExisting(List<String> paths) =>
     paths.firstWhere((p) => File(p).existsSync(), orElse: () => paths.last);
 
+/// What the repaint boundary at [key] shows, in the pixels of the screen, four bytes each.
+Future<Uint8List> pixelsOf(WidgetTester tester, GlobalKey key) async {
+  final box = key.currentContext!.findRenderObject()!;
+  final pixels = await tester.runAsync(() async {
+    final image = await (box as RenderRepaintBoundary).toImage(
+      pixelRatio: tester.view.devicePixelRatio,
+    );
+    final data = await image.toByteData();
+    image.dispose();
+    return data!.buffer.asUint8List();
+  });
+  return pixels!;
+}
+
 void main() {
   final repo = _findRepo();
   final libPath =
@@ -857,18 +871,7 @@ void main() {
     final ctl = state.controller, rest = ctl.view;
     final dpr = tester.view.devicePixelRatio;
     final size = shotKey.currentContext!.size! * dpr;
-    Future<Uint8List> shot() async {
-      final box = shotKey.currentContext!.findRenderObject()!;
-      final pixels = await tester.runAsync(() async {
-        final image = await (box as RenderRepaintBoundary).toImage(
-          pixelRatio: dpr,
-        );
-        final data = await image.toByteData();
-        image.dispose();
-        return data!.buffer.asUint8List();
-      });
-      return pixels!;
-    }
+    Future<Uint8List> shot() => pixelsOf(tester, shotKey);
 
     // the largest difference of a channel in the pixels left of the text and above it
     final text = p.wordBoundsView(0), l = p.currentLayout!;
@@ -915,11 +918,19 @@ void main() {
     expect(state.drewOrnamentImage, isFalse);
     expect(tester.binding.hasScheduledFrame, isFalse);
 
-    // a pinch keeps one image while its size is near, and a page too large for one has none
-    for (final k in [1.05, 1.1, 1.4, 1.6, 40.0, 44.0]) {
+    // a pinch keeps one image while its size is near
+    final made = state.ornamentImageCount;
+    for (final (k, images) in [
+      (1.05, 0),
+      (1.1, 0),
+      (1.4, 0),
+      (1.6, 1),
+      (2.5, 2),
+    ]) {
       ctl.set(scale: rest.scale * k, offsetX: -k, offsetY: -k);
       await tester.pump();
-      expect(state.drewOrnamentImage, k > 1.05 && k < 40, reason: '×$k');
+      expect(state.drewOrnamentImage, k > 1.05, reason: '×$k');
+      expect(state.ornamentImageCount - made, images, reason: '×$k');
     }
     // a page taken away in mid motion leaves no frame behind
     ctl.set(scale: rest.scale, offsetX: 0, offsetY: 1);
@@ -927,6 +938,91 @@ void main() {
     expect(state.drewOrnamentImage, isTrue);
     await tester.pumpWidget(const SizedBox());
     p.dispose();
+    set.dispose();
+  });
+
+  // On a page larger than one image, the image is a window around the screen. It serves a pan
+  // for many frames, or it is not made: each one takes longer than a frame of the curves.
+  testWidgets('a pan of a large page takes few images of its border', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
+    );
+    final labels = QvpDressLabel.values.toSet();
+    for (final (screen, dpr) in [
+      (const Size(393, 852), 3.0),
+      (const Size(1024, 1366), 2.0),
+    ]) {
+      tester.view.devicePixelRatio = dpr;
+      tester.view.physicalSize = screen * dpr;
+      final p = engine.loadPage(File(pagePath).readAsBytesSync());
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: RepaintBoundary(
+            key: key,
+            child: QvpPageView(page: p, paperShadow: false),
+          ),
+        ),
+      );
+      p.dress(set, QvpDressSpec(pageFrame: 2, labels: labels));
+      await tester.pumpAndSettle();
+      final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+      final ctl = state.controller, rest = ctl.view;
+
+      // 40 frames of 20 px each, from the corner of the page at [scale]: how many images they
+      // take, or null when they draw the curves
+      Future<int?> pan(double scale, Offset step) async {
+        ctl.set(scale: scale, offsetX: 0, offsetY: 0);
+        await tester.pumpAndSettle();
+        final made = state.ornamentImageCount;
+        var drawn = 0;
+        for (var i = 1; i <= 40; i++) {
+          ctl.set(offsetX: -step.dx * i, offsetY: -step.dy * i);
+          await tester.pump();
+          if (state.drewOrnamentImage) drawn++;
+        }
+        if (drawn > 0) {
+          expect(drawn, greaterThan(38), reason: '$screen ×$scale');
+          final moving = await pixelsOf(tester, key);
+          await tester.pump();
+          expect(state.drewOrnamentImage, isFalse);
+          final still = await pixelsOf(tester, key);
+          // The screen cuts a curve where the image does not, and the renderer then steps along
+          // it in another way: a few pixels at that edge differ. A shift changes every edge.
+          var other = 0;
+          for (var i = 0; i < still.length; i++) {
+            if ((moving[i] - still[i]).abs() > 3) other++;
+          }
+          expect(
+            other,
+            lessThan(still.length / 10000),
+            reason: '$screen ×$scale',
+          );
+        }
+        return drawn == 0 ? null : state.ornamentImageCount - made;
+      }
+
+      final isPhone = screen.width < 600;
+      const down = Offset(0, 20), across = Offset(20, 0);
+      final magnified = rest.scale * 4;
+      expect(await pan(magnified, down), isPhone ? lessThan(6) : isNull);
+      expect(await pan(magnified, across), isPhone ? lessThan(9) : isNull);
+
+      // the reader's own zoom breaks the rows again, so the page is tall and no wider
+      state.zoomToStep(3);
+      ctl.fit();
+      await tester.pumpAndSettle();
+      final l = p.currentLayout!;
+      expect(l.contentH * ctl.scale, greaterThan(screen.height + 20 * 40));
+      expect(await pan(ctl.scale, down), lessThan(6), reason: '$screen');
+
+      await tester.pumpWidget(const SizedBox());
+      p.dispose();
+    }
     set.dispose();
   });
 

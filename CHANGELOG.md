@@ -84,8 +84,8 @@ All notable changes to the engine and its packages. The format follows
 - iOS: `QvpPageView.prepare` draws the next page with its dress, in its own place. It was drawn
   bare.
 - Flutter: a broken ornament set on the web throws a `FormatException`, as on the other
-  platforms. A pan over a dressed page costs no more than over a bare one: the ornament layer
-  is kept as an image.
+  platforms. A pan over a dressed page draws the ornament layer from an image, so it costs about
+  as much as over a bare one. A page magnified far on a large screen draws the curves.
 - React Native: a change of the `dress` prop that does not move the text keeps the reader's zoom
   and place.
 - Android: a target key takes ASCII digits only, as on iOS, Flutter and the web. On a device, a

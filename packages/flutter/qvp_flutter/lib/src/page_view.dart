@@ -437,6 +437,10 @@ class QvpPageViewState extends State<QvpPageView>
   @visibleForTesting
   bool get drewOrnamentImage => _cache.ornaments.drewImage;
 
+  /// How many images of the ornament layer this view has made.
+  @visibleForTesting
+  int get ornamentImageCount => _cache.ornaments.imageCount;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();

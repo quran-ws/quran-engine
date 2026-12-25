@@ -19,18 +19,18 @@ void placeInLayout(Canvas canvas, QvpLayout? l, QvpPlacement q) {
 ///
 /// The layer is recorded once per dress revision, as a picture in layout px. The renderer goes
 /// through every curve of a picture again in each frame, and a border holds several times the
-/// curves of the page's ink. So a frame in motion draws an image of the layer, which is made
-/// once for the scale. A frame at rest draws the curves, which stay sharp when something
-/// outside the view scales it or captures it.
+/// curves of the page's ink. So a frame in motion draws an image of what the screen shows and
+/// some of the layer around it, which serves until the reader leaves it. A frame at rest draws
+/// the curves, which stay sharp when something outside the view scales it or captures it.
 final class OrnamentLayer {
   Picture? _curves;
   int _revision = -1;
 
-  /// The band of the layer that starts at [_top] in layout px, [_height] tall, at [_scale]
-  /// device px for each layout px. Its corner is [_phase] inside the first pixel, which is
-  /// where it was on the screen's own pixels.
+  /// The [_part] of the layer, in layout px, at [_scale] device px for each of those. Its corner
+  /// is [_phase] inside the first pixel, which is where it was on the screen's own pixels.
   Image? _image;
-  double _scale = 0, _top = 0, _height = 0;
+  Rect _part = Rect.zero;
+  double _scale = 0;
   Offset _phase = Offset.zero;
 
   QvpView? _last;
@@ -40,6 +40,9 @@ final class OrnamentLayer {
 
   /// True when the last frame drew the image.
   bool get drewImage => _drewImage;
+
+  /// How many images this layer has made.
+  int imageCount = 0;
 
   /// Draws the layer of [page] under [view], in a page view of [size]. [origin] is the corner of
   /// the page view on the screen in logical px, and [dpr] the device px for each of those.
@@ -111,7 +114,7 @@ final class OrnamentLayer {
   }
 
   /// Draws the image, made again when it does not show the screen or is the wrong size for a
-  /// view that keeps its scale. False when the image would be larger than a texture should be.
+  /// view that keeps its scale. False when no image is worth making.
   bool _drawImage(
     Canvas canvas,
     QvpPage page,
@@ -122,20 +125,24 @@ final class OrnamentLayer {
     bool isSteady,
   ) {
     final l = page.currentLayout;
-    if (l == null) return false;
-    final scale = view.scale * dpr;
-    final top = math.max(0.0, -view.offsetY / view.scale);
-    final bottom = math.min(
-      l.contentH,
-      (size.height - view.offsetY) / view.scale,
-    );
-    final ratio = scale / _scale;
+    if (l == null || !(view.scale > 0)) return false;
+    // what the view shows of the layer, in layout px
+    final seen = Rect.fromLTWH(
+      -view.offsetX / view.scale,
+      -view.offsetY / view.scale,
+      size.width / view.scale,
+      size.height / view.scale,
+    ).intersect(Rect.fromLTWH(0, 0, l.contentW, l.contentH));
+    if (seen.isEmpty) return false;
+    final scale = view.scale * dpr, ratio = scale / _scale;
     final fits = isSteady ? ratio == 1 : ratio > 2 / 3 && ratio < 3 / 2;
     if (_image == null ||
         !fits ||
-        top < _top - 0.5 ||
-        bottom > _top + _height + 0.5) {
-      if (!_makeImage(page, l, view, size, dpr, origin)) return false;
+        seen.left < _part.left - 0.5 ||
+        seen.right > _part.right + 0.5 ||
+        seen.top < _part.top - 0.5 ||
+        seen.bottom > _part.bottom + 0.5) {
+      if (!_makeImage(page, l, view, seen, size, dpr, origin)) return false;
     }
     final k = scale / _scale;
     var at = _onScreen(view, dpr, origin) - _phase * k;
@@ -154,36 +161,55 @@ final class OrnamentLayer {
 
   /// Where the corner of the image is on the screen, in device px.
   Offset _onScreen(QvpView view, double dpr, Offset origin) =>
-      (origin + Offset(view.offsetX, view.offsetY + _top * view.scale)) * dpr;
+      (origin +
+          Offset(view.offsetX, view.offsetY) +
+          _part.topLeft * view.scale) *
+      dpr;
 
+  /// Makes the image: the rows of the engine's band, and the whole width of the page or, on a
+  /// page magnified past that, a window around what is [seen].
   bool _makeImage(
     QvpPage page,
     QvpLayout l,
     QvpView view,
+    Rect seen,
     Size size,
     double dpr,
     Offset origin,
   ) {
+    _dropImage();
     // Every device takes a texture of 4096 px and one as large as its screen. 8 million px,
     // or one screen when that is more, is the most the image may hold.
-    final side = math.max(4096.0, size.longestSide * dpr + 8);
-    final pixels = math.max(
-      8e6,
-      (size.width + 8) * (size.height + 8) * dpr * dpr,
-    );
-    final scale = view.scale * dpr, width = l.contentW * scale;
-    // the engine counts the band as wide as the view, and the image is as wide as the page
+    final screen = size * dpr, area = screen.width * screen.height;
+    final side = math.max(4096.0, screen.longestSide + 8);
+    final pixels = math.max(8e6, (screen.width + 8) * (screen.height + 8));
+    final scale = view.scale * dpr, whole = l.contentW * scale;
+    final window = math.min(screen.width * math.sqrt(pixels / area), side - 2);
+    final width = math.min(whole, window);
+    // The engine counts the band as wide as the view. A side that starts and ends inside a
+    // pixel is up to two pixels longer in whole ones.
     final band = page.layoutInkBand(
       view,
       size.width,
       size.height,
       maxHeight: side / dpr - 1,
-      maxPixels: pixels / width * size.width / dpr,
+      maxPixels: (pixels / (width + 2) - 2) / dpr * size.width,
     );
-    _dropImage();
+    // Making an image takes longer than drawing the curves. With less than a quarter of a
+    // screen to spare, a pan would leave it after a few frames.
+    if (width < whole && width < screen.width * 1.25 ||
+        band.height < l.contentH &&
+            band.height * scale < screen.height * 1.25) {
+      return false;
+    }
+    // whole pixels from the edge of the page, so an edge in the image falls as on the screen
+    final left = clampDouble(
+      (seen.center.dx * scale - width / 2).floorToDouble(),
+      0,
+      (whole - width).ceilToDouble(),
+    );
+    _part = Rect.fromLTWH(left / scale, band.top, width / scale, band.height);
     _scale = scale;
-    _top = band.top;
-    _height = band.height;
     final at = _onScreen(view, dpr, origin);
     _phase = Offset(
       at.dx - at.dx.floorToDouble(),
@@ -196,10 +222,11 @@ final class OrnamentLayer {
     Canvas(recorder)
       ..translate(_phase.dx, _phase.dy)
       ..scale(scale)
-      ..translate(0, -_top)
+      ..translate(-_part.left, -_part.top)
       ..drawPicture(_curves!);
     final picture = recorder.endRecording();
     _image = picture.toImageSync(w, h);
+    imageCount++;
     picture.dispose();
     return true;
   }
