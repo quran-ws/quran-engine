@@ -99,7 +99,7 @@
   .foot { border-top:1px solid var(--line); padding:8px 16px }
   .foot summary { cursor:pointer; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.6px; color:var(--muted) }
   @media (max-width: 860px) {
-    main { grid-template-columns:1fr; grid-template-rows:1fr 46vh }
+    main { grid-template-columns:minmax(0,1fr); grid-template-rows:1fr 46vh }
     aside { border-inline-start:0; border-top:1px solid var(--line) }
     header .sub { display:none }
     #tapeLines { height:44px }

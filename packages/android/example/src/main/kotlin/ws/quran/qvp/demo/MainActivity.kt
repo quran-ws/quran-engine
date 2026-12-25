@@ -183,7 +183,10 @@ class MainActivity : AppCompatActivity() {
                 setOnMenuItemClickListener { setChrome(false); true }
             }
         }
-        appBar.addView(toolbar, AppBarLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // A row built in code scrolls away by default: a scroll in the sheet would then move the bar
+        // over the clock.
+        appBar.addView(toolbar, AppBarLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_NO_SCROLL })
 
         appBar.fitsSystemWindows = false
         appBar.layoutParams = CoordinatorLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

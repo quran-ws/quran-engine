@@ -109,10 +109,12 @@ struct ReaderView: View {
         .sheet(isPresented: $showDress) { DressSheet(m: m) }
     }
 
-    /// Floating, translucent, top right: the only chrome left while the page fills the screen. It
-    /// stands beside the camera cut-out where a phone has one, so it covers no label of the page.
+    /// Floating, translucent: the only chrome left while the page fills the screen. It stands beside
+    /// the camera cut-out where a phone has one, and in the bottom corner on every other screen. A
+    /// label of the page stands in neither place.
     private var showControlsButton: some View {
         GeometryReader { g in
+            let cutOut = g.safeAreaInsets.top >= 48
             Button { withAnimation { m.controlsShown = true } } label: {
                 Image(systemName: "chevron.down")
                     .font(.body.weight(.semibold))
@@ -123,8 +125,8 @@ struct ReaderView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Show controls")
             .padding(.trailing, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            .offset(y: g.safeAreaInsets.top >= 48 ? -46 : 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cutOut ? .topTrailing : .bottomTrailing)
+            .offset(y: cutOut ? -46 : 0)
         }
         .transition(.opacity)
     }
