@@ -229,6 +229,7 @@ With `lettering` nil, the labels take the one that belongs to the border. `docs/
 
 A host that draws the layer itself reads `page.dressDrawList()`: each `OrnamentDraw` has a
 `CGPath`, its transform, a colour or a gradient, and the index of the placement it goes under.
+`draw.paint(in: context)` paints one draw into a `CGContext` in page units.
 
 ### QvpPageCanvas (SwiftUI, iOS 17+ / macOS 14+)
 

@@ -4,6 +4,15 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+### Added
+- iOS: `OrnamentDraw.paint(in:)` is public. A host that draws a dressed page itself, for example a
+  small picture of a page, paints each draw of `dressDrawList()` with the steps the page views use.
+
+### Changed
+- iOS: `QvpCanvasController` lays the page out again only when `cropLeft`, `cropRight` or
+  `fillHeight` gets a new value. A host that sets its style again, on a theme change for example,
+  no longer lays out every open page three more times.
+
 ## [0.13.0] - 2026-12-25
 
 **If your app shows ornaments, update the engine and `ornaments.qvo` together.** Each engine

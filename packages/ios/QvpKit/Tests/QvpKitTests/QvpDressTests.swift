@@ -594,6 +594,53 @@ final class QvpDressTests: XCTestCase {
         XCTAssertLessThanOrEqual(Self.worst(shown, relaid), 2, "the ink sits where a relayout puts it")
     }
 
+    /// A host states its style again on every theme change. A value the controller already holds
+    /// lays nothing out, and the page still takes the new ink.
+    @MainActor func testTheSameLayoutKnobsLayNothingOut() throws {
+        guard #available(macOS 14.0, iOS 17.0, *) else { throw XCTSkip("QvpPageCanvas needs macOS 14 / iOS 17") }
+        let page = try Self.page604(); defer { page.close() }
+        let c = QvpCanvasController()
+        c.fillHeight = true; c.cropLeft = 12; c.cropRight = 9
+        c.page = page
+        c.setBounds(Self.box, fromCanvas: 1)
+        let bare = try Self.render(c), before = c.layoutRevision
+        page.setDefaultColor(0xff0000ff)
+        c.fillHeight = true; c.cropLeft = 12; c.cropRight = 9
+        c.invalidate()
+        XCTAssertEqual(c.layoutRevision, before)
+        XCTAssertEqual(Self.redPixels(bare), 0)
+        XCTAssertGreaterThan(Self.redPixels(try Self.render(c)), 0, "the new ink is on the canvas")
+        // a new value of each one does lay the page out
+        c.cropLeft = 0; XCTAssertEqual(c.layoutRevision, before + 1)
+        c.cropRight = 0; XCTAssertEqual(c.layoutRevision, before + 2)
+        c.fillHeight = false; XCTAssertEqual(c.layoutRevision, before + 3)
+    }
+
+    /// `paint(in:)` on each draw of the list gives the pixels of the page views' own layer, and
+    /// leaves the context as it was.
+    func testAHostPaintsTheDrawsAsThePageViewsDo() throws {
+        let page = try Self.page604(); defer { page.close() }
+        let set = try QvpOrnaments(bytes: Self.ornamentBytes)
+        XCTAssertNotNil(page.dress(set, Self.redBorder(set)))
+        // the border stands around the page, so the picture is of the dressed page's own box
+        let box = try XCTUnwrap(page.dressInfo()).viewBox.map { CGFloat($0) }
+        let W = Int(box[2].rounded(.up)), H = Int(box[3].rounded(.up))
+        func pixels(_ body: (CGContext) -> Void) throws -> (pixels: [UInt8], width: Int, height: Int) {
+            let c = try XCTUnwrap(CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.translateBy(x: 0, y: CGFloat(H)); c.scaleBy(x: 1, y: -1); c.translateBy(x: -box[0], y: -box[1])
+            let ctm = c.ctm
+            body(c)
+            XCTAssertEqual(c.ctm, ctm, "the context stays as it was")
+            let bytes = try XCTUnwrap(c.data).assumingMemoryBound(to: UInt8.self)
+            return (Array(UnsafeBufferPointer(start: bytes, count: W * H * 4)), W, H)
+        }
+        let host = try pixels { c in for d in page.dressDrawList() { d.paint(in: c) } }
+        let own = try pixels { c in page.paintOrnaments(in: c) { _ in .identity } }
+        XCTAssertGreaterThan(Self.redPixels(host), 0)
+        XCTAssertEqual(host.pixels, own.pixels)
+    }
+
     #if canImport(UIKit)
     /// The same scroll through QvpPageView's `scroll(by:)`.
     @MainActor func testPageViewScrollKeepsTheBorder() throws {
