@@ -1,6 +1,7 @@
 ## 0.14.0
 
-No change in this package. It takes the version of the engine.
+- Engine 0.14.0: a public ornament painter and fewer page layouts, both in QvpKit only.
+  Nothing changes in this package.
 
 ## 0.13.0
 

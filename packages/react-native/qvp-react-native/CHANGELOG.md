@@ -4,10 +4,6 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
-## [0.14.0] - 2026-12-26
-
-No change in this package. It takes the version of the engine.
-
 ## [0.13.0] - 2026-12-25
 
 **If your app shows ornaments, update the engine and `ornaments.qvo` together.** Each engine
