@@ -481,8 +481,12 @@ func ornamentDraws(_ d: QvpDressDraws, _ paths: OrnamentPaths, _ outline: (UInt3
 // ── what every renderer shares: how a draw is painted, and the raster of a dressed page ──
 
 extension OrnamentDraw {
-    /// Paint the draw into `c`, whose transform takes page units to the bitmap or the view.
-    func paint(in c: CGContext) {
+    /// Paint the draw into `c`, whose transform takes page units to the bitmap or the view. For a
+    /// host that draws the ornaments itself, for example in a small picture of a page: paint
+    /// `page.dressDrawList()` in order, before the ink. The state of `c` stays as it was.
+    ///
+    /// On a page that is laid out, first concatenate the transform of the draw's `placement`.
+    public func paint(in c: CGContext) {
         c.saveGState(); defer { c.restoreGState() }
         c.concatenate(transform)
         c.addPath(path)

@@ -43,11 +43,14 @@ public final class QvpCanvasController {
     /// INK spans the padded viewport instead of the full viewBox — for hosts
     /// replacing ink-cropped raster pages. Feed from `page.cropBounds("page")`:
     /// left = box.x0, right = page.width − box.x1.
-    public var cropLeft: Float = 0 { didSet { relayout() } }
-    public var cropRight: Float = 0 { didSet { relayout() } }
+    public var cropLeft: Float = 0 { didSet { guard oldValue != cropLeft else { return }; relayout() } }
+    /// The right side of the same crop: page units, ≥ 0.
+    public var cropRight: Float = 0 { didSet { guard oldValue != cropRight else { return }; relayout() } }
     /// Line spacing only opens up; the engine clamps values below 1 to the printed lineSpacing.
     public var lineSpacing: Float = 1 { didSet { relayout() } }
-    public var fillHeight = false { didSet { relayout() } }
+    /// Spread the lines until the page fills the height of its box. Never under the printed
+    /// line spacing.
+    public var fillHeight = false { didSet { guard oldValue != fillHeight else { return }; relayout() } }
     /// How big a banner — a surah name, a basmalah — may get as the reader zooms in, as a
     /// multiple of its PRINTED size; 0 (the default) lets it grow with the words around it
     /// until it fills the row. A host that draws its own frame around the printed name caps
