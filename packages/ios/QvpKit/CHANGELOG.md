@@ -4,6 +4,8 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-26
+
 ### Added
 - iOS: `OrnamentDraw.paint(in:)` is public. A host that draws a dressed page itself, for example a
   small picture of a page, paints each draw of `dressDrawList()` with the steps the page views use.

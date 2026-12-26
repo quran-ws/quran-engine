@@ -1,3 +1,8 @@
+## 0.14.0
+
+- Engine 0.14.0: a public ornament painter and fewer page layouts, both in QvpKit only.
+  Nothing changes in this package.
+
 ## 0.13.0
 
 **If your app shows ornaments, update the engine and `ornaments.qvo` together.** Each engine
