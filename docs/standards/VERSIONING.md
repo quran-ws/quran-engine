@@ -27,6 +27,33 @@ takes the new number: its version means "binds header version X.Y.Z".
 | behaviour change with no header change | minor |
 | a fix | patch |
 
+## What version 1.0 covers
+
+From 1.0, an app can take any later 1.x version with no change to its code. The promise
+covers:
+
+- the C header, `qvp.h`: symbols, struct layouts and constants
+- the documented API of the five wrappers
+- page data: a 1.x engine reads each page, atlas, ornament set, letter layer and tajweed
+  scheme that a 1.0 engine reads
+- the documented API of the lite decoder and of its passage module
+
+It does not cover:
+
+- the Rust API of the `qvp-*` crates. An enum or a struct there can gain a member in a minor
+  version. An app that uses a crate directly pins its minor version, for example `~1.2`.
+- the exact pixels, and the exact position of a word after a layout. A fix can move them.
+- the examples, the showcase and the scripts
+
+A name that changes in 1.x keeps its old form as a deprecated alias. The alias stays for at
+least one minor version, and only a major version removes it.
+
+Before 1.0.0:
+
+1. The API has no breaking change for four weeks after a 0.x release.
+2. No open issue describes a difference between two wrappers.
+3. A review of each public name against `NAMING.md` is complete.
+
 ## Two things, two tag families
 
 - `vX.Y.Z` releases the code: every package at once.

@@ -38,6 +38,10 @@
 5. Nobody publishes by hand. If a step fails, fix and re-run the workflow for the same
    tag. The workflow skips and reports any registry that refuses the same version twice.
 
+6. When every registry serves the version, update the `quran-engine` skill in
+   `quran-ws/qurantech-skill`: the version numbers, the page data version and the new calls.
+   Run each code example that changed. Coding agents copy these examples.
+
 SwiftPM reads the XCFramework URL and checksum from the commit that the tag points at. For
 this reason the XCFramework is built before the tag, and the commit that sets the checksum
 is part of the release PR. `scripts/package-ios.sh` writes the zip with sorted entries, one
