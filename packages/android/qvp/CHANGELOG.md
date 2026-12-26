@@ -4,6 +4,8 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-26
+
 ### Added
 - `DressSpec.atBinding` in every wrapper (`at_binding` in the C ABI). The page is one of an open
   mushaf and stands at the binding, on the left of an odd page and on the right of an even one. The
