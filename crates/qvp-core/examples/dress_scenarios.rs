@@ -105,7 +105,11 @@ fn cases(page: &Page) -> Vec<Case> {
         Case {
             name: "line art in the ink of the text",
             spec: screen(390.0, 844.0),
-            dress: DressSpec { line_art: LINE_ART_ALL, labels: LABELS_PAGE_NUMBER | LABELS_MARGIN_MARK, ..whole },
+            dress: DressSpec {
+                line_art: LINE_ART_ALL,
+                labels: LABELS_PAGE_NUMBER | LABELS_MARGIN_MARK,
+                ..whole.clone()
+            },
             ink: 0x3b2a14ff,
         },
         case(
@@ -117,6 +121,11 @@ fn cases(page: &Page) -> Vec<Case> {
             "medallions alone, on a page cropped to its words",
             bare(390.0, 700.0),
             DressSpec { ayah_mark: AYAH_MARK, ..DressSpec::default() },
+        ),
+        case(
+            "at the binding of an open mushaf, the room for the margin mark all on the outer side",
+            LayoutSpec { fill_height: true, ..screen(800.0, 700.0) },
+            DressSpec { labels: LABELS_MARGIN_MARK, at_binding: true, ..whole },
         ),
     ]
 }
@@ -170,6 +179,7 @@ fn dress_json(d: &DressSpec) -> String {
     ] {
         out.push(format!("\"{name}\": {v}"));
     }
+    out.push(format!("\"atBinding\": {}", d.at_binding));
     out.push(format!("\"lineArt\": {}", names(d.line_art, &LINE_ART)));
     out.push(format!("\"dark\": {}", d.dark));
     let colors: Vec<String> = d.colors.iter().map(|(o, p, c)| format!("[{o}, {p}, {c}]")).collect();

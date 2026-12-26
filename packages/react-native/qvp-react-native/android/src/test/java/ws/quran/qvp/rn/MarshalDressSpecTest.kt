@@ -39,6 +39,7 @@ class MarshalDressSpecTest {
             "ayahMarkScale" to 1.25,
             "pageFrameScale" to 0.5,
             "labelScale" to 1.5,
+            "atBinding" to true,
             "lineArt" to arrayListOf("ayah_mark", "page_frame"),
             "dark" to true,
             "colors" to arrayListOf(
@@ -60,6 +61,7 @@ class MarshalDressSpecTest {
         assertEquals(1.25f, spec.ayahMarkScale, 0f)
         assertEquals(0.5f, spec.pageFrameScale, 0f)
         assertEquals(1.5f, spec.labelScale, 0f)
+        assertEquals(true, spec.atBinding)
         assertEquals(true, spec.dark)
         assertEquals(setOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.PAGE_FRAME), spec.lineArt)
         assertEquals(0b101, lineArtBits(spec))
@@ -88,6 +90,7 @@ class MarshalDressSpecTest {
         assertEquals(QvpOrnamentRef.None, spec.lettering)
         assertEquals(emptySet<QvpDressLabel>(), spec.labels)
         assertEquals(false, spec.dark)
+        assertEquals(false, spec.atBinding)
         assertEquals(defaults.labelScale, spec.labelScale, 0f)
         assertEquals(defaults.gap, spec.gap, 0f)
         assertEquals(defaults.bandGap, spec.bandGap, 0f)

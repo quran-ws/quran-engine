@@ -2587,7 +2587,8 @@ class QvpNativeBackend implements QvpBackend {
       ..pageFrameScale = s.pageFrameScale
       ..labelScale = s.labelScale
       ..lineArt = s.lineArtBits
-      ..dark = s.dark ? 1 : 0;
+      ..dark = s.dark ? 1 : 0
+      ..atBinding = s.atBinding ? 1 : 0;
     return _withU32(
       [
         for (final (o, part, color) in s.colors) ...[

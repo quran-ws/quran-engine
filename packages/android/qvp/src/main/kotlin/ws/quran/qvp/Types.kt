@@ -574,6 +574,11 @@ enum class QvpDressLabel(val id: Int) { SURAH_NAME(0), SURAH_NUMBER(1), JUZ(2), 
  * a narrow screen has room for. [labelScale] sizes the labels outside a border and the margin frame
  * against the print's; 0 is 1.
  *
+ * [atBinding] says that the page is one of an open mushaf: it stands at the binding, on the left of an
+ * odd page and on the right of an even one. The room for the margin marks, and what a border leaves
+ * blank beside itself, are then on the outer side of every page, with a mark or without one, so the
+ * text keeps its place as the reader turns the pages. Otherwise a page stands in the middle of its room.
+ *
  * [lineArt] draws those kinds as line art, their constant-width strokes alone, in the page's ink.
  * [dark] says that the page is dark: every colour of a design keeps its hue, its pen lines turn
  * light, its pale tints dark, and its strong colours take a middle lightness.
@@ -595,6 +600,7 @@ data class QvpDressSpec(
     val ayahMarkScale: Float = 0f,
     val pageFrameScale: Float = 0f,
     val labelScale: Float = 0f,
+    val atBinding: Boolean = false,
     val lineArt: Set<QvpOrnamentKind> = emptySet(),
     val dark: Boolean = false,
     val colors: List<QvpPartColor> = emptyList(),
@@ -603,7 +609,8 @@ data class QvpDressSpec(
      * goes to the engine. */
     internal fun choices(set: QvpOrnaments) = intArrayOf(
         indexOf(set, QvpOrnamentKind.AYAH_MARK), indexOf(set, QvpOrnamentKind.SURAH_HEADER), indexOf(set, QvpOrnamentKind.PAGE_FRAME),
-        indexOf(set, QvpOrnamentKind.MARGIN_FRAME), indexOf(set, QvpOrnamentKind.LETTERING), labelBits(), lineArtBits(), if (dark) 1 else 0)
+        indexOf(set, QvpOrnamentKind.MARGIN_FRAME), indexOf(set, QvpOrnamentKind.LETTERING), labelBits(), lineArtBits(), if (dark) 1 else 0,
+        if (atBinding) 1 else 0)
     /** The sizes record of the bridge. */
     internal fun sizes() = floatArrayOf(gap, bandGap, ayahMarkScale, pageFrameScale, labelScale)
     /** The QVP_LABELS_* bits of [labels]. */

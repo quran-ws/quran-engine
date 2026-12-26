@@ -254,6 +254,11 @@ export type OrnamentRef = Ornament | number | string | null;
  * in the plain medallion of the lettering. `lettering` is what the labels are drawn in; left out, it is the one printed
  * with the border. `labelScale` sizes the labels outside a border and the margin frame against the print's (0 is 1).
  *
+ * `atBinding` says the page is one of an open mushaf: it stands at the binding, on the left of an odd page and on the
+ * right of an even one. The room for the margin marks, and what a border leaves blank beside itself, are then on the
+ * outer side of every page, with a mark or without one, so the text keeps its place as the reader turns the pages.
+ * Without it a page stands in the middle of its room.
+ *
  * `gap` is the air between the text and the border, the same on all four sides (`DEFAULTS.BORDER_GAP`), and `bandGap`
  * how far a surah band stays inside the text column (0), both in page units. `ayahMarkScale` sizes the medallion
  * against the printed ring, and 0 takes the design's own size. `pageFrameScale` sizes the border against the printed
@@ -269,7 +274,7 @@ export interface DressSpec {
   style?: string | null;
   ayahMark?: OrnamentRef; surahHeader?: OrnamentRef; pageFrame?: OrnamentRef; marginFrame?: OrnamentRef;
   labels?: boolean | DressLabel[]; lettering?: OrnamentRef;
-  gap?: number; bandGap?: number; ayahMarkScale?: number; pageFrameScale?: number; labelScale?: number;
+  gap?: number; bandGap?: number; ayahMarkScale?: number; pageFrameScale?: number; labelScale?: number; atBinding?: boolean;
   lineArt?: boolean | OrnamentKind[]; dark?: boolean;
   colors?: [Ornament | number, number, Color][];
 }
@@ -871,7 +876,7 @@ function dressSpec(spec: DressSpec): object {
     labels: spec.labels === true ? [...DRESS_LABEL] : Array.isArray(spec.labels) ? spec.labels : [],
     gap: spec.gap, bandGap: spec.bandGap, ayahMarkScale: spec.ayahMarkScale, pageFrameScale: spec.pageFrameScale, labelScale: spec.labelScale,
     lineArt: spec.lineArt === true ? ORNAMENT_KIND.filter(k => k !== 'lettering') : Array.isArray(spec.lineArt) ? spec.lineArt : [],
-    dark: spec.dark === true,
+    dark: spec.dark === true, atBinding: spec.atBinding === true,
     // A colour that does not parse is skipped, not sent as a transparent repaint.
     colors: (spec.colors ?? []).flatMap(([o, part, colour]) => {
       const c = css(colour);

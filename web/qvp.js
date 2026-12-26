@@ -275,7 +275,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     /** Resolve a dress spec (see `QvpPage.dress`), write it as a QvpDressSpec and give its
      * address to `call`, with the colour triples alive across the call. */
-    _withDressSpec(set, { style = null, ayahMark = style, surahHeader = style, pageFrame = style, marginFrame = style, lettering = null, labels = false, gap = DEFAULTS.BORDER_GAP, bandGap = 0, ayahMarkScale = 0, pageFrameScale = 0, labelScale = 0, lineArt = false, dark = false, colors = [] } = {}, call) {
+    _withDressSpec(set, { style = null, ayahMark = style, surahHeader = style, pageFrame = style, marginFrame = style, lettering = null, labels = false, gap = DEFAULTS.BORDER_GAP, bandGap = 0, ayahMarkScale = 0, pageFrameScale = 0, labelScale = 0, atBinding = false, lineArt = false, dark = false, colors = [] } = {}, call) {
       // An ornament is a non-negative integer index or an object with one, such as an entry
       // of `set.list`. Anything else (an entry of `set.styles()`, NaN) is a caller's mistake.
       const ornamentIndex = (v, key) => {
@@ -301,7 +301,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
         const s = this.scratch2 + 36864, d = this.dv();   // the dress spec (QvpDressSpec, 60 bytes)
         [ayah, header, frame, margin, letters, labelMask].forEach((v, i) => d.setUint32(s + i * 4, v, true));
         [gap, bandGap, ayahMarkScale, pageFrameScale, labelScale].forEach((v, i) => d.setFloat32(s + 24 + i * 4, v, true));
-        d.setUint32(s + 44, lineMask, true); d.setUint32(s + 48, dark ? 1 : 0, true);
+        d.setUint32(s + 44, lineMask, true); d.setUint32(s + 48, (dark ? 1 : 0) | (atBinding ? 1 << 8 : 0), true);
         d.setUint32(s + 52, cp, true); d.setUint32(s + 56, triples.length / 3, true);
         return call(s);
       });
@@ -574,6 +574,12 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * `lettering` is what the labels are drawn in, an ornament of that kind or its style name;
      * left out, it is the one printed with the border. `labelScale` sizes the labels outside a
      * border and the margin frame against the print's (0 is 1).
+     *
+     * `atBinding` says the page is one of an open mushaf: it stands at the binding, on the left of
+     * an odd page and on the right of an even one. The room for the margin marks, and what a
+     * border leaves blank beside itself, are then on the outer side of every page, with a mark or
+     * without one, so the text keeps its place as the reader turns the pages. Without it a page
+     * stands in the middle of its room.
      *
      * `gap` is the air between the text and the border, the same on all four sides, and `bandGap`
      * how far a surah band stays inside the text column, both in page units. `ayahMarkScale`

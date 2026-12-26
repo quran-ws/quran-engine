@@ -62,6 +62,7 @@ final class QvpDressTests: XCTestCase {
                          marginFrame: index("marginFrame"), lettering: index("lettering"),
                          labels: Set((d["labels"] as! [String]).map { n in DressLabel.allCases.first { $0.name == n }! }),
                          gap: f("gap"), bandGap: f("bandGap"), ayahMarkScale: f("ayahMarkScale"), pageFrameScale: f("pageFrameScale"), labelScale: f("labelScale"),
+                         atBinding: d["atBinding"] as! Bool,
                          lineArt: Set((d["lineArt"] as! [String]).map { n in OrnamentKind.allCases.first { $0.name == n }! }),
                          dark: d["dark"] as! Bool,
                          colors: (d["colors"] as! [[NSNumber]]).map { OrnamentColor(ornament: $0[0].intValue, part: $0[1].intValue, color: $0[2].uint32Value) })
@@ -96,7 +97,7 @@ final class QvpDressTests: XCTestCase {
         let page = try QvpKitTests.loadPage(); defer { page.close() }
         let near = Self.near, ink = page.defaultInk
         let cases = Self.scenarios["cases"] as! [[String: Any]]
-        XCTAssertEqual(cases.count, 8)
+        XCTAssertEqual(cases.count, 9)
         for c in cases {
             let tag = c["name"] as! String, s = c["spec"] as! [String: Any]
             let f: (String) -> Float = { Float((s[$0] as? NSNumber)?.doubleValue ?? 0) }

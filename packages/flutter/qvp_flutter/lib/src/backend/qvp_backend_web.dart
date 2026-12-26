@@ -1936,6 +1936,7 @@ class QvpWebBackend implements QvpBackend {
       ..['ayahMarkScale'] = spec.ayahMarkScale.toJS
       ..['pageFrameScale'] = spec.pageFrameScale.toJS
       ..['labelScale'] = spec.labelScale.toJS
+      ..['atBinding'] = spec.atBinding.toJS
       ..['dark'] = spec.dark.toJS
       ..['lineArt'] = [
         for (final k in spec.lineArt)
