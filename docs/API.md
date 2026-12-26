@@ -1093,6 +1093,7 @@ page.undress();
 | `ayahMarkScale` | the medallion's size against the printed ring | the design's own: 1.5 for a scanned mushaf, 1 for a font |
 | `pageFrameScale` | the border's size against its printed proportion | the printed proportion, but no more than a narrow screen has room for |
 | `labelScale` | the size of the labels outside a border, and of the margin frame, against the print's | 1 |
+| `atBinding` | `true` when the page is one of an open mushaf: it stands at the binding, on the left of an odd page and on the right of an even one, with the room for the margin marks on the outer side of every page | `false`: in the middle of its room |
 | `lineArt` | `true` for every kind, or a list of `ayah_mark`, `surah_header`, `page_frame`, `margin_frame` | none |
 | `dark` | `true` when the page is dark | `false` |
 | `colors` | `[[ornament, part, colour]]`, used as they are | the design's own |

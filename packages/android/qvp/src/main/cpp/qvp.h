@@ -227,11 +227,13 @@ typedef struct { uint32_t color, stroke; QvpStr name; } QvpOrnamentPart;
    label_scale: the size of the labels and the margin frames against the print's, 0 = 1; labels inside a border take the
    size of their plaque. line_art: QVP_LINE_ART_* bits; those kinds take the page's ink, or the design's own pen colour on
    a passage. dark: 1 = the page is dark: every colour of a design keeps its hue, its pen lines turn light, its pale tints
-   dark, and its strong colours take a middle lightness. colors: (ornament, part, rgba) triples, used as they are, NULL for
-   the designs' own. A lettering has two parts: 0 is the labels, in the page's ink, and 1 the plain medallion of a margin
+   dark, and its strong colours take a middle lightness. at_binding: 1 = the page is one of an open mushaf and stands at the
+   binding, on the left of an odd page and on the right of an even one: the room for the margin marks, and what a border
+   leaves blank beside itself, are on the outer side of every page, with a mark or without one. 0 = it stands in the middle
+   of its room. colors: (ornament, part, rgba) triples, used as they are, NULL for the designs' own. A lettering has two parts: 0 is the labels, in the page's ink, and 1 the plain medallion of a margin
    mark, in a tint of the colour the border is mostly painted in, or of the page's ink. */
 typedef struct { uint32_t ayah_mark, surah_header, page_frame, margin_frame, lettering, labels; float gap, band_gap, ayah_mark_scale, page_frame_scale, label_scale;
-                 uint32_t line_art; uint8_t dark, _pad[3]; const uint32_t* colors; uint32_t n_colors; } QvpDressSpec;
+                 uint32_t line_art; uint8_t dark, at_binding, _pad[2]; const uint32_t* colors; uint32_t n_colors; } QvpDressSpec;
 /* lettering: the one the labels are drawn in, QVP_NONE when the page shows none. revision: counts up on a new dress, on a
    layout that differs from the one before it, and on a new page ink, which the labels and the line art take: cache the
    ornament raster against it. Each page counts its own, and a new page can take the address of a freed one, so drop the

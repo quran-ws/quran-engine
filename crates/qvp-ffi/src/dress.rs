@@ -65,7 +65,8 @@ pub struct QvpDressSpec {
     pub label_scale: f32,
     pub line_art: u32,
     pub dark: u8,
-    pub _pad: [u8; 3],
+    pub at_binding: u8,
+    pub _pad: [u8; 2],
     /// (ornament, part, rgba) triples; NULL for none.
     pub colors: *const u32,
     pub n_colors: u32,
@@ -254,6 +255,7 @@ pub(crate) unsafe fn dress_spec(s: &QvpDressSpec) -> Option<DressSpec> {
         ayah_mark_scale: s.ayah_mark_scale,
         page_frame_scale: s.page_frame_scale,
         label_scale: s.label_scale,
+        at_binding: s.at_binding != 0,
         line_art: s.line_art & LINE_ART_ALL,
         dark: s.dark != 0,
         colors,

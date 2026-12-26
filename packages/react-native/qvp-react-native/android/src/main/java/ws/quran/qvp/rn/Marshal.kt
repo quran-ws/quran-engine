@@ -185,7 +185,7 @@ object Marshal {
         else -> QvpOrnamentRef.None
     }
     /** {ayahMark, surahHeader, pageFrame, marginFrame, lettering, labels: [label], gap, bandGap, ayahMarkScale, pageFrameScale,
-     * labelScale, lineArt: [kind], dark, colors: [[ornament, part, colour]]} → [QvpDressSpec].
+     * labelScale, atBinding, lineArt: [kind], dark, colors: [[ornament, part, colour]]} → [QvpDressSpec].
      * A missing number keeps the library's default. A missing kind draws none, and a missing lettering is the border's own. */
     fun dressSpec(v: Any?): QvpDressSpec {
         val m = v as? Map<*, *> ?: return QvpDressSpec()
@@ -202,7 +202,7 @@ object Marshal {
             marginFrame = ornamentRef(m["marginFrame"]), lettering = ornamentRef(m["lettering"]), labels = labels,
             gap = flt(m["gap"], d.gap), bandGap = flt(m["bandGap"], d.bandGap),
             ayahMarkScale = flt(m["ayahMarkScale"], d.ayahMarkScale), pageFrameScale = flt(m["pageFrameScale"], d.pageFrameScale),
-            labelScale = flt(m["labelScale"], d.labelScale), lineArt = lineArt, dark = bool(m["dark"], d.dark), colors = colors)
+            labelScale = flt(m["labelScale"], d.labelScale), atBinding = bool(m["atBinding"], d.atBinding), lineArt = lineArt, dark = bool(m["dark"], d.dark), colors = colors)
     }
     /** 0xRRGGBBAA as JS reads it: unsigned. */
     private fun rgbaJs(c: Int): Long = c.toLong() and 0xffffffffL

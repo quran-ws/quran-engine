@@ -4856,7 +4856,10 @@ final class QvpDressSpecC extends ffi.Struct {
   @ffi.Uint8()
   external int dark;
 
-  @ffi.Array.multi([3])
+  @ffi.Uint8()
+  external int atBinding;
+
+  @ffi.Array.multi([2])
   external ffi.Array<ffi.Uint8> pad;
 
   external ffi.Pointer<ffi.Uint32> colors;

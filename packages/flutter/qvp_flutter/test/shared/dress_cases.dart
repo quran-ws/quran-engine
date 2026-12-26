@@ -94,6 +94,7 @@ void dressCases(FutureOr<DressFixture> Function() load) {
       ayahMarkScale: f('ayahMarkScale'),
       pageFrameScale: f('pageFrameScale'),
       labelScale: f('labelScale'),
+      atBinding: d['atBinding'] as bool,
       lineArt: {
         for (final k in d['lineArt'] as List) named(QvpOrnamentKind.values, k),
       },
@@ -206,7 +207,7 @@ void dressCases(FutureOr<DressFixture> Function() load) {
 
   test('dressed pages match the engine (conformance/scenarios/dress.json)', () {
     final cases = (json['cases'] as List).cast<Map<String, dynamic>>();
-    expect(cases.length, 8);
+    expect(cases.length, 9);
     final ink = page.defaultInk;
     for (final c in cases) {
       final tag = c['name'] as String;
@@ -442,8 +443,10 @@ void dressCases(FutureOr<DressFixture> Function() load) {
       lettering: null,
       labels: {QvpDressLabel.juz, QvpDressLabel.marginMark},
       labelScale: 2,
+      atBinding: true,
     );
     expect((copy.style, copy.gap, copy.dark), ('test', 3, true));
+    expect((spec.atBinding, copy.atBinding), (false, true));
     expect((copy.lettering, copy.labelScale), (null, 2));
     expect(copy.labelBits, 4 | 16);
     expect(spec.copyWith().lettering, 4);

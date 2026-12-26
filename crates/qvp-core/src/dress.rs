@@ -62,6 +62,12 @@ pub struct DressSpec {
     /// The size of the labels around the text against the print's. 0 is 1. Labels inside a
     /// border take the size of their plaque.
     pub label_scale: f32,
+    /// The page is one of an open mushaf: it stands at the binding, on the left of an odd page
+    /// and on the right of an even one. The room for the marks in the margin, and what a border
+    /// leaves blank beside itself, are then on the outer side of every page, with a mark or
+    /// without one, so the text keeps its place as the reader turns the pages. Without this a
+    /// page stands in the middle of its room.
+    pub at_binding: bool,
     /// Which kinds are drawn as line art: only their constant-width strokes, the same
     /// drawing with the fills taken away, in the page's own ink. A bitmask of
     /// [`LINE_ART_AYAH_MARK`], [`LINE_ART_SURAH_HEADER`], [`LINE_ART_PAGE_FRAME`] and
@@ -90,6 +96,7 @@ impl Default for DressSpec {
             ayah_mark_scale: 0.0,
             page_frame_scale: 0.0,
             label_scale: 0.0,
+            at_binding: false,
             line_art: 0,
             dark: false,
             colors: vec![],

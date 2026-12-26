@@ -203,7 +203,7 @@ internal object QvpNative {
     // dress: an ornament set is its own handle. An ornament reads as numbers {kind, lineage, nParts, hasPlaques,
     // redistributable} and strings {style, riwayah, licenseId, licenseStatus, attribution}; a part as {colour, stroke}
     // and its name. A dress spec goes in as choices {ayahMark, surahHeader, pageFrame, marginFrame, lettering (-1 for none),
-    // labels, lineArt, dark}, sizes {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale} and (ornament, part, rgba)
+    // labels, lineArt, dark, atBinding}, sizes {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale} and (ornament, part, rgba)
     // colours. The info answers 11 ints {ayahMark, surahHeader, pageFrame, marginFrame, lettering, nAyahMarks, nSurahHeaders,
     // nFrameRepeats, nLabels, nDraws, revision}, then viewBox[4] as float bits. A draw is 14 ints {outline, colour, flags, strokeWidth
     // (float bits), part, placement (-1 for the border and the labels), firstStop, nStops, transform[6] (float bits)}, a

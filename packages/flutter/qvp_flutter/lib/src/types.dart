@@ -1964,6 +1964,7 @@ final class QvpDressSpec {
     this.ayahMarkScale = 0,
     this.pageFrameScale = 0,
     this.labelScale = 0,
+    this.atBinding = false,
     this.lineArt = const {},
     this.dark = false,
     this.colors = const [],
@@ -2006,6 +2007,13 @@ final class QvpDressSpec {
   /// 0 is the print's own.
   final double labelScale;
 
+  /// True on a page of an open mushaf: it stands at the binding, on the left of an odd page
+  /// and on the right of an even one. The room for the margin marks, and what a border leaves
+  /// blank beside itself, are then on the outer side of every page, with a mark or without
+  /// one, so the text keeps its place as the reader turns the pages. Otherwise a page stands
+  /// in the middle of its room.
+  final bool atBinding;
+
   /// The kinds drawn as line art, in the page's ink: their constant-width strokes and solid
   /// shapes alone. A lettering has none.
   final Set<QvpOrnamentKind> lineArt;
@@ -2034,6 +2042,7 @@ final class QvpDressSpec {
     double? ayahMarkScale,
     double? pageFrameScale,
     double? labelScale,
+    bool? atBinding,
     Set<QvpOrnamentKind>? lineArt,
     bool? dark,
     List<(Object, int, Object)>? colors,
@@ -2050,6 +2059,7 @@ final class QvpDressSpec {
     ayahMarkScale: ayahMarkScale ?? this.ayahMarkScale,
     pageFrameScale: pageFrameScale ?? this.pageFrameScale,
     labelScale: labelScale ?? this.labelScale,
+    atBinding: atBinding ?? this.atBinding,
     lineArt: lineArt ?? this.lineArt,
     dark: dark ?? this.dark,
     colors: colors ?? this.colors,

@@ -184,7 +184,8 @@ const medallion = await set.find('ayah_mark', 'font-003-regular');
 - `labels` is `true` for all of them or a list of `DRESS_LABEL` names. `lettering` names the
   drawn letters they use. Without it they take the letters that belong to the border.
 - The knobs are `gap` (the air between the text and the border), `bandGap`, `ayahMarkScale`,
-  `pageFrameScale`, `labelScale`, `lineArt` (`true` or a list of kinds), `dark` for a dark page
+  `pageFrameScale`, `labelScale`, `atBinding` for a page of an open mushaf (it stands at the
+  binding), `lineArt` (`true` or a list of kinds), `dark` for a dark page
   and `colors` (`[ornament, part, colour]`). 0 for a scale leaves the size to the design and
   the screen.
 - `set.list` gives each ornament with its `licence` and `parts`. `set.styles()` groups the

@@ -73,7 +73,7 @@ test('dress sends indices, style names and colours the native side reads', async
   const set = await QvpOrnaments.load('asset://pages/ornaments.qvo');
   const info = await Qvp.dress(42, set, {
     style: 'mushaf-qalon', ayahMark: set.list[3], pageFrame: null, gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'],
-    labels: ['surah_name', 'juz'], lettering: set.list[4], labelScale: 1.5, dark: true,
+    labels: ['surah_name', 'juz'], lettering: set.list[4], labelScale: 1.5, atBinding: true, dark: true,
     colors: [[set.list[1], 0, '#c62828'], [3, 2, 0x0a7d32ff]],
   });
   expect(info).toEqual(INFO);
@@ -81,13 +81,13 @@ test('dress sends indices, style names and colours the native side reads', async
   expect([tag, id]).toEqual([42, 7]);
   // a kind key overrides the style; a kind left out takes the style's name; null is none
   expect(spec).toMatchObject({ ayahMark: 3, surahHeader: 'mushaf-qalon', pageFrame: null, marginFrame: 'mushaf-qalon', gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'] });
-  expect(spec).toMatchObject({ labels: ['surah_name', 'juz'], lettering: 4, labelScale: 1.5, dark: true });
+  expect(spec).toMatchObject({ labels: ['surah_name', 'juz'], lettering: 4, labelScale: 1.5, atBinding: true, dark: true });
   expect(spec.colors).toEqual([[1, 0, '#c62828ff'], [3, 2, '#0a7d32ff']]);
   // `true` is every kind of line art and every label; a lettering has no line art
   await Qvp.dress(42, 7, { lineArt: true, labels: true });
   expect(last('dress')[2].lineArt).toEqual(ORNAMENT_KIND.filter(k => k !== 'lettering'));
   expect(last('dress')[2].labels).toEqual([...DRESS_LABEL]);
-  expect(last('dress')[2]).toMatchObject({ ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null, dark: false });
+  expect(last('dress')[2]).toMatchObject({ ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null, atBinding: false, dark: false });
   // a style is the four ornaments: the border's own lettering goes with it, and the labels stay off
   await Qvp.dress(42, 7, { style: 'mushaf-qalon' });
   expect(last('dress')[2]).toMatchObject({ pageFrame: 'mushaf-qalon', marginFrame: 'mushaf-qalon', lettering: null, labels: [] });

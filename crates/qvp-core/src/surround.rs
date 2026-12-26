@@ -11,7 +11,8 @@
 //!
 //! The marks in the margin take the same room on every page of a mushaf, so its text has one
 //! size. A mark has that room on its own side. A page without one stands in the middle of it,
-//! and so does every page that leaves enough of the viewport free beside it.
+//! and so does every page that leaves enough of the viewport free beside it. A page at the
+//! binding of an open mushaf ([`crate::DressSpec::at_binding`]) has all of it on the outer side.
 use crate::border::{self, Fit, Space, Text};
 use crate::{defaults, LabelSide, LayoutSpec, Page};
 use qvp_format::ornaments::{Border, LabelKind, Lettering};
@@ -100,8 +101,10 @@ struct Setting<'a> {
     above: f32,
     below: f32,
     mark: f32,
-    /// The side this page's margin marks stand on. `None` when it has none.
+    /// The side that has the room for a margin mark. `None` splits it between the two.
     mark_side: Option<LabelSide>,
+    /// The page stands at the binding: the side across from `mark_side` has no room at all.
+    at_binding: bool,
     label_unit: f32,
 }
 
@@ -128,7 +131,7 @@ pub(crate) struct Printed {
     pub block_h: f32,
     pub text: TextBox,
     pub around: Surround,
-    /// What stays blank beside and above a page that fills its box, in viewport px.
+    /// What stays blank on the left of a page that fills its box, and above it, in viewport px.
     pub blank: (f32, f32),
     /// The height of everything, padding included, in viewport px.
     pub content_h: f32,
@@ -139,9 +142,10 @@ impl Setting<'_> {
     /// than the room for a mark can stay blank beside the artwork.
     fn room(&self, spare: f32) -> [f32; 4] {
         let beside = self.mark + spare;
+        let (outer, inner) = if self.at_binding { (beside, 0.0) } else { (self.mark, spare) };
         let left = match self.mark_side {
-            Some(LabelSide::Left) => self.mark,
-            Some(_) => spare,
+            Some(LabelSide::Left) => outer,
+            Some(_) => inner,
             None => beside / 2.0,
         };
         [left, self.above, beside - left, self.below]
@@ -273,7 +277,7 @@ impl Page {
         };
         let mark = if marks { (l.mark_gap + worn.mark_width + LABEL_AIR) * label_unit } else { 0.0 };
         let outer = if self.is_right_page() { LabelSide::Right } else { LabelSide::Left };
-        let mark_side = worn.has_margin_mark.then_some(outer);
+        let mark_side = (worn.has_margin_mark || spec.at_binding).then_some(outer);
         let gap = spec.gap.max(0.0);
         let mut least = (LEAST_AIR * gap, LEAST_AIR * gap);
         if let Some(reach) = worn.mark_half_width {
@@ -281,9 +285,31 @@ impl Page {
         }
         let unit = border.map_or(1.0, |b| {
             let opening = self.column_width() + 2.0 * gap.max(least.0);
-            wanted_unit(b, opening, spec.page_frame_scale, content_w)
+            let wanted = |page_w: f32| wanted_unit(b, opening, spec.page_frame_scale, page_w);
+            if !spec.at_binding || mark <= 0.0 {
+                return wanted(content_w);
+            }
+            // The room beside a page at the binding is no part of the page: counted in, it would
+            // make the border deeper and the text smaller than on the same page without marks.
+            // How wide the page is without it hangs on the border's size, and settles in a few turns.
+            (0..4).fold(wanted(content_w), |unit, _| {
+                let page_w = opening + 2.0 * (b.inset + b.outset) * unit;
+                wanted(content_w * page_w / (page_w + mark))
+            })
         });
-        Some(Setting { border, gap, least, unit, plaques, above, below, mark, mark_side, label_unit })
+        Some(Setting {
+            border,
+            gap,
+            least,
+            unit,
+            plaques,
+            above,
+            below,
+            mark,
+            mark_side,
+            at_binding: spec.at_binding,
+            label_unit,
+        })
     }
 
     /// True for the first two pages, the opening of a mushaf. The King Fahd Complex prints them
@@ -388,15 +414,23 @@ impl Page {
                 // A page as tall as its box leaves some of the width free. The side without a
                 // mark takes as much room there as the side with one, so the page stands in the
                 // middle and gets no smaller.
-                let spare = (avail_w / avail_h * tall - wide).clamp(0.0, s.mark);
+                // At the binding there is nothing to balance: the room is all on the outer side.
+                let most = if s.at_binding { 0.0 } else { s.mark };
+                let spare = (avail_w / avail_h * tall - wide).clamp(0.0, most);
                 let wide = wide + spare;
                 let mut scale = avail_w / wide;
                 if filled_box {
                     scale = scale.min(avail_h / tall);
-                    blank = ((avail_w - wide * scale) / 2.0, (avail_h - tall * scale) / 2.0);
+                    let beside = avail_w - wide * scale;
+                    let left = match s.mark_side {
+                        Some(LabelSide::Left) if s.at_binding => beside,
+                        Some(_) if s.at_binding => 0.0,
+                        _ => beside / 2.0,
+                    };
+                    blank = (left, (avail_h - tall * scale) / 2.0);
                 }
                 // A page held narrower than the viewport has more room beside it.
-                let more = ((spec.viewport_w - content_w) / scale).clamp(0.0, s.mark - spare);
+                let more = ((spec.viewport_w - content_w) / scale).clamp(0.0, most - spare);
                 content_w = (content_w + more * scale).min(spec.viewport_w);
                 around.room = s.room(spare + more);
                 (scale, h + trim, around)
@@ -471,7 +505,8 @@ fn wanted_unit(b: &Border, opening: f32, size: f32, content_w: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::fixtures::{mushaf, mushaf_page, ornaments, COLUMN_CENTRE, COLUMN_W};
-    use crate::{DressSpec, ReflowSpec, LABELS_ALL};
+    use crate::{DressSpec, ReflowSpec, LABELS_ALL, LABELS_MARGIN_MARK};
+    use qvp_format::ornaments::Extra;
     use qvp_format::testing::{ornament_set, PAGE_FRAME, PLAQUED_FRAME};
 
     fn near(a: f32, b: f32) -> bool {
@@ -597,6 +632,87 @@ mod tests {
         // a host that scrolls down a page of no given height has no width to spare
         let (_, _, l) = placed(4, 6, PAGE_FRAME, &screen(390.0, f32::INFINITY));
         assert_eq!(l.around.room[2], 0.0);
+    }
+
+    #[test]
+    fn a_page_at_the_binding_has_all_its_room_on_the_outer_side() {
+        let set = ornaments();
+        // the size of the text, the page's artwork from the left and from the right of the
+        // viewport, and the page
+        let placed = |number: u16, quarter: u16, dress: &DressSpec, spec: &LayoutSpec| {
+            let mut p = Page::from_data(mushaf_page(number, quarter)).unwrap();
+            p.dress(&set, dress).unwrap();
+            let l = p.layout(spec).clone();
+            let left = l.offset_x + (l.laid_left - l.around.art[0]) * l.scale;
+            let right = l.offset_x + (l.laid_left + l.laid_width + l.around.art[2]) * l.scale;
+            (l.scale, left, l.viewport_w - right, l)
+        };
+        for page_frame in [crate::NONE, PAGE_FRAME, PLAQUED_FRAME] {
+            let dress = DressSpec { page_frame, labels: LABELS_ALL, at_binding: true, ..DressSpec::default() };
+            for (fills, h) in [false, true].into_iter().flat_map(|f| [600.0, 844.0, 1000.0].map(|h| (f, h))) {
+                let spec = LayoutSpec { fill_height: fills, ..screen(390.0, h) };
+                let odd = placed(3, 6, &dress, &spec);
+                // the binding is on the left of an odd page, and on the right of an even one
+                assert!(near(odd.1, 0.0) && odd.2 > 5.0, "{h}: {} and {}", odd.1, odd.2);
+                assert!(near(odd.3.around.room[0], 0.0) && odd.3.around.room[2] > 0.0);
+                let even = placed(4, 6, &dress, &spec);
+                assert!(near(even.2, 0.0) && near(even.1, odd.2), "{h}: {} and {}", even.1, even.2);
+                // a page with no mark stands where a page with one does, and is as big
+                for (number, marked) in [(3, &odd), (4, &even)] {
+                    let bare = placed(number, 0, &dress, &spec);
+                    assert!(near(bare.0, marked.0) && near(bare.1, marked.1) && near(bare.2, marked.2), "{h}");
+                    assert_eq!(bare.3.around, marked.3.around);
+                }
+            }
+        }
+        // a zoomed page stands there too, with its rows broken again
+        for page_frame in [crate::NONE, PAGE_FRAME] {
+            let dress = DressSpec { page_frame, labels: LABELS_MARGIN_MARK, at_binding: true, ..DressSpec::default() };
+            let reflow = Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() });
+            let spec = LayoutSpec { fill_height: true, reflow, ..screen(390.0, 844.0) };
+            let (odd, even) = (placed(3, 6, &dress, &spec), placed(4, 6, &dress, &spec));
+            assert!(near(odd.1, 0.0) && odd.2 > 5.0, "zoomed: {} and {}", odd.1, odd.2);
+            assert!(near(even.2, 0.0) && near(even.1, odd.2), "zoomed: {} and {}", even.1, even.2);
+            let bare = placed(3, 0, &dress, &spec);
+            assert!(near(bare.0, odd.0) && near(bare.1, odd.1) && near(bare.2, odd.2), "zoomed");
+        }
+        // with no marks there is no room to give, and only what a border leaves blank moves
+        let plain = DressSpec { page_frame: PAGE_FRAME, ..DressSpec::default() };
+        let bound = DressSpec { at_binding: true, ..plain.clone() };
+        let spec = LayoutSpec { fill_height: true, ..screen(390.0, 700.0) };
+        let (middle, left) = (placed(3, 6, &plain, &spec), placed(3, 6, &bound, &spec));
+        assert!(near(middle.1, middle.2) && near(left.1, 0.0) && near(left.2, 2.0 * middle.1));
+        assert_eq!((middle.0, &middle.3.around), (left.0, &left.3.around));
+    }
+
+    #[test]
+    fn the_room_beside_a_page_at_the_binding_makes_no_border_deeper() {
+        // a border so deep that a narrow page holds it back, and a wider page has it deeper
+        let mut set = ornament_set();
+        let Extra::Border(b) = &mut set.ornaments[PAGE_FRAME as usize].extra else { panic!("a border") };
+        b.outset += 20.0;
+        let depth = b.inset + b.outset;
+        let set = std::sync::Arc::new(crate::Ornaments::new(set));
+        let mut p = mushaf(3);
+        // the size wanted for the border on a page this wide, and the room for a mark
+        let mut wanted = |labels: u32, at_binding: bool, w: f32| {
+            let dress = DressSpec { page_frame: PAGE_FRAME, labels, at_binding, ..DressSpec::default() };
+            p.dress(&set, &dress).unwrap();
+            let s = p.setting(w).unwrap();
+            (s.unit, s.mark)
+        };
+        for w in [440.0, 500.0, 600.0] {
+            let (alone, _) = wanted(0, false, w);
+            let (_, mark) = wanted(LABELS_MARGIN_MARK, true, w);
+            // the same page, with the room for a mark beside it
+            let page_w = COLUMN_W + 2.0 * DressSpec::default().gap + 2.0 * depth * alone;
+            let wider = w * (page_w + mark) / page_w;
+            let (beside, _) = wanted(LABELS_MARGIN_MARK, true, wider);
+            assert!((beside / alone - 1.0).abs() < 5e-3, "{w}: {beside} for {alone}");
+            // in the middle of its room the whole width counts, as it always has
+            assert_eq!(wanted(LABELS_MARGIN_MARK, false, wider).0, wanted(0, false, wider).0);
+            assert!(wanted(0, false, wider).0 > alone * 1.005, "{w}");
+        }
     }
 
     #[test]

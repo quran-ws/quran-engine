@@ -708,7 +708,8 @@ fn dress_spec(colors: &[u32]) -> QvpDressSpec {
         label_scale: 0.0,
         line_art: 0,
         dark: 0,
-        _pad: [0; 3],
+        at_binding: 0,
+        _pad: [0; 2],
         colors: colors.as_ptr(),
         n_colors: colors.len() as u32 / 3,
     }

@@ -248,6 +248,12 @@ public struct DressSpec: Equatable {
     /// The size of the labels outside a border, and of the margin frame, against the print's.
     /// 0 is 1.
     public var labelScale: Float
+    /// The page is one of an open mushaf: it stands at the binding, on the left of an odd page and
+    /// on the right of an even one. The room for the margin marks, and what a border leaves blank
+    /// beside itself, are then on the outer side of every page, with a mark or without one, so the
+    /// text keeps its place as the reader turns the pages. false stands the page in the middle of
+    /// its room.
+    public var atBinding: Bool
     /// The kinds drawn as line art, their constant-width strokes alone, in the page's ink.
     /// `Set(OrnamentKind.allCases)` for all.
     public var lineArt: Set<OrnamentKind>
@@ -262,12 +268,12 @@ public struct DressSpec: Equatable {
     public init(style: String? = nil, ayahMark: OrnamentChoice? = nil, surahHeader: OrnamentChoice? = nil, pageFrame: OrnamentChoice? = nil,
                 marginFrame: OrnamentChoice? = nil, lettering: OrnamentChoice? = nil, labels: Set<DressLabel> = [],
                 gap: Float = QvpDefaults.BORDER_GAP, bandGap: Float = 0, ayahMarkScale: Float = 0, pageFrameScale: Float = 0, labelScale: Float = 0,
-                lineArt: Set<OrnamentKind> = [], dark: Bool = false, colors: [OrnamentColor] = []) {
+                atBinding: Bool = false, lineArt: Set<OrnamentKind> = [], dark: Bool = false, colors: [OrnamentColor] = []) {
         self.style = style; self.ayahMark = ayahMark; self.surahHeader = surahHeader; self.pageFrame = pageFrame
         self.marginFrame = marginFrame; self.lettering = lettering; self.labels = labels
         self.gap = gap; self.bandGap = bandGap
         self.ayahMarkScale = ayahMarkScale; self.pageFrameScale = pageFrameScale; self.labelScale = labelScale
-        self.lineArt = lineArt; self.dark = dark; self.colors = colors
+        self.atBinding = atBinding; self.lineArt = lineArt; self.dark = dark; self.colors = colors
     }
 }
 
@@ -454,7 +460,7 @@ extension DressSpec {
             var s = QvpFFI.QvpDressSpec()
             s.ayah_mark = ayah; s.surah_header = header; s.page_frame = frame; s.margin_frame = margin; s.lettering = letters; s.labels = shown
             s.gap = gap; s.band_gap = bandGap; s.ayah_mark_scale = ayahMarkScale; s.page_frame_scale = pageFrameScale; s.label_scale = labelScale
-            s.line_art = lines; s.dark = dark ? 1 : 0
+            s.line_art = lines; s.dark = dark ? 1 : 0; s.at_binding = atBinding ? 1 : 0
             s.colors = triples.isEmpty ? nil : tp.baseAddress; s.n_colors = UInt32(truncatingIfNeeded: triples.count / 3)
             return body(&s)
         }

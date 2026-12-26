@@ -87,6 +87,7 @@ class QvpDressTest {
                             marginFrame = index("marginFrame"), lettering = index("lettering"),
                             labels = d.getJSONArray("labels").strings().map { named<QvpDressLabel>(it) }.toSet(),
                             gap = f("gap"), bandGap = f("bandGap"), ayahMarkScale = f("ayahMarkScale"), pageFrameScale = f("pageFrameScale"), labelScale = f("labelScale"),
+                            atBinding = d.getBoolean("atBinding"),
                             lineArt = d.getJSONArray("lineArt").strings().map { named<QvpOrnamentKind>(it) }.toSet(), dark = d.getBoolean("dark"),
                             colors = List(colors.length()) { colors.getJSONArray(it).let { c -> QvpPartColor(c.getInt(0), c.getInt(1), c.getLong(2).toInt()) } })
     }
@@ -124,7 +125,7 @@ class QvpDressTest {
     @Test
     fun dressScenariosMatchTheEngine() {
         val cases = json.getJSONArray("cases")
-        assertEquals(8, cases.length())
+        assertEquals(9, cases.length())
         QvpOrnaments(ornamentBytes).use { set ->
             QvpPage(bytes("042.qvp")).use { page ->
                 val ink = page.defaultInk
