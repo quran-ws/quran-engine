@@ -1,3 +1,14 @@
+## 0.15.0
+
+### Added
+- `DressSpec.atBinding` in every wrapper (`at_binding` in the C ABI). The page is one of an open
+  mushaf and stands at the binding, on the left of an odd page and on the right of an even one. The
+  room for the margin marks, and what a border leaves blank beside itself, are on the outer side of
+  every page, with a mark or without one. So a mark needs the free width of the two sides together,
+  and the text keeps its place as the reader turns the pages. A page without the option stands in
+  the middle of its room, as before.
+- `conformance/scenarios/dress.json` has a ninth page, at the binding, which every wrapper replays.
+
 ## 0.14.0
 
 - Engine 0.14.0: a public ornament painter and fewer page layouts, both in QvpKit only.
