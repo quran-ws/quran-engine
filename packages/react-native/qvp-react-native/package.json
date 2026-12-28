@@ -1,7 +1,7 @@
 {
   "name": "@quran.ws/qvp-react-native",
   "version": "0.15.0",
-  "description": "React Native Quran mushaf pages for Android and iOS: word and letter taps, tajweed colours, recitation highlights, text selection and ayah masking.",
+  "description": "React Native Quran mushaf pages for Android and iOS: word and letter taps, tajweed colors, recitation highlights, text selection and ayah masking.",
   "main": "src/index.tsx",
   "types": "src/index.tsx",
   "react-native": "src/index.tsx",
