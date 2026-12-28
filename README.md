@@ -51,6 +51,17 @@ The demo compares it with page images, SVG files and fonts, and measures each on
 The packages hold code only. The app loads the page data from the
 [CDN](docs/CDN.md) or from its own files.
 
+## Which package do I need?
+
+| You want to | Package |
+|---|---|
+| show mushaf pages in a web app | [`@quran.ws/engine`](https://www.npmjs.com/package/@quran.ws/engine) |
+| show mushaf pages in React Native | [`@quran.ws/qvp-react-native`](https://www.npmjs.com/package/@quran.ws/qvp-react-native) |
+| get the Quran text, or a JSON file of it, in seven riwayahs | [`@quran.ws/text`](https://www.npmjs.com/package/@quran.ws/text) |
+| show ayahs with coloured tajweed in React | [`@quran.ws/tajweed-react`](https://www.npmjs.com/package/@quran.ws/tajweed-react) |
+| play recitations, with the time of each ayah and word | [`@mp3quran/sdk`](https://www.npmjs.com/package/@mp3quran/sdk) |
+| read translations, tafsir and other content from an API | [`@quranpedia/api`](https://www.npmjs.com/package/@quranpedia/api) |
+
 ## Show a page on the web
 
 This code draws page 42 and highlights the ayah that the reader taps. It needs a
