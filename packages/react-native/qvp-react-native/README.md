@@ -1,6 +1,57 @@
-# @quran.ws/qvp-react-native
+# @quran.ws/qvp-react-native: Quran mushaf pages for React Native
 
-React Native wrapper for the QVP vector mushaf engine, on Android and iOS. Each platform has
+Show the pages of the printed Madinah Mushaf (Hafs) in a React Native app, on Android and iOS.
+The app knows which word or letter the reader touches. It can colour the tajweed, highlight the
+recitation, select text, and hide ayahs for memorisation.
+
+## Install
+
+```sh
+npm install @quran.ws/qvp-react-native
+cd ios && pod install
+```
+
+The package has no page data. Download the pages that you want to show, for example
+[`042.qvp`](https://cdn.quran.ws/qvp/v0.9.0/042.qvp), and put them in the app:
+
+- Android: in the folder `android/app/src/main/assets/pages/`.
+- iOS: in a folder with the name `pages`, added to the Xcode project as a folder reference.
+
+[The CDN page](https://github.com/quran-ws/quran-engine/blob/main/docs/CDN.md) lists all the files.
+
+## Show a page
+
+```tsx
+import { QvpPageView } from '@quran.ws/qvp-react-native';
+
+export function MushafPage() {
+  return (
+    <QvpPageView
+      style={{ flex: 1 }}
+      pageUri="asset://pages/042.qvp"
+      onWordTap={({ word }) => console.log(word.ayahKey, word.text)}
+    />
+  );
+}
+```
+
+The view draws page 42. When the reader touches a word, the app gets its ayah, for example
+`2:255`, and its text.
+
+## Which package do I need?
+
+| You want to | Package |
+|---|---|
+| show mushaf pages in React Native | [`@quran.ws/qvp-react-native`](https://www.npmjs.com/package/@quran.ws/qvp-react-native) |
+| show mushaf pages in a web app | [`@quran.ws/engine`](https://www.npmjs.com/package/@quran.ws/engine) |
+| get the Quran text, or a JSON file of it, in seven riwayahs | [`@quran.ws/text`](https://www.npmjs.com/package/@quran.ws/text) |
+| show ayahs with coloured tajweed in React | [`@quran.ws/tajweed-react`](https://www.npmjs.com/package/@quran.ws/tajweed-react) |
+| play recitations, with the time of each ayah and word | [`@mp3quran/sdk`](https://www.npmjs.com/package/@mp3quran/sdk) |
+| read translations, tafsir and other content from an API | [`@quranpedia/api`](https://www.npmjs.com/package/@quranpedia/api) |
+
+## How the package works
+
+This is the React Native wrapper for the QVP vector mushaf engine. Each platform has
 a native view (`<QvpPageView />`) and a promise-based module (`QvpModule`) for queries. On
 Android the view hosts the Kotlin library's `QvpPageView` (`ws.quran.qvp`,
 `packages/android/qvp`, JNI over `crates/qvp-ffi/include/qvp.h`). On iOS it hosts QvpKit's
@@ -10,11 +61,7 @@ branch. The wrapper is *thin*: no hit-testing, layout or styling logic in JS or 
 module — it marshals props/targets/selectors and reconciles declarative arrays against engine
 handles. Names follow `docs/API.md`. **The package ships no page data.**
 
-## Install
-
-```sh
-npm install @quran.ws/qvp-react-native        # or a file:/git dependency inside the monorepo
-```
+## The native libraries
 
 Android needs the Kotlin library `ws.quran.qvp`. The module finds it in one of three ways,
 and the first that applies wins:
@@ -101,7 +148,7 @@ const qvp = useQvp();
   ]}
   mask={{ target: '2:255', mode: 'hide' }}                       // or 'block' | 'blur' (+ blockColor, padX, padY, radius)
   reveal={{ lit: 2, grey: '#c9c4b8', ink: '#231f20', ms: 150, at: 3 }}   // greyed page; `at` drives revealGoto
-  onWordTap={({ word, hit }) => …}      // word: {index, surah, ayah, word, line, …, text, wordKey, aid, forms, label, paths[]}
+  onWordTap={({ word, hit }) => …}      // word: {index, surah, ayah, word, line, …, text, wordKey, ayahKey, forms, label, paths[]}
   onDecorationTap={({ decoration, hit }) => …}      // ayah markers, banners, basmalah, rosettes, sajdah signs
   onEmptyTap={() => …}
   onSelectionChanged={({ words, text, citation, textWithCitation }) => …}   // long-press-drag selection

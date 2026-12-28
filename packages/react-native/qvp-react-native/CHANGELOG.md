@@ -4,6 +4,10 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+### Changed
+- The description and keywords on npm use the words that developers search for. The README starts
+  with a short example, and it says which package to use for which task. No code changed.
+
 ## [0.15.0] - 2026-12-26
 
 ### Added

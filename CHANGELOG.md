@@ -6,6 +6,11 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The descriptions and keywords of `@quran.ws/engine` and `@quran.ws/qvp-react-native` on npm use
+  the words that developers search for. The README of the React Native package starts with a short
+  example, and both READMEs say which package to use for which task. No code changed.
+
 ## [0.15.0] - 2026-12-26
 
 ### Added
