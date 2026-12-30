@@ -6,24 +6,47 @@ example is the reference.
 
 ## Data
 
-The example bundles 29 pages as gitignored assets, provisioned by
-`scripts/sync-example-data.sh <platform>`:
+The example shows both mushafs, `hafs-kfgqpc-1441` and `hafs-kfgqpc-1405`. One setting,
+`QVP_BASE`, says where their files are. It is one constant in the example's source, and its
+folders are those of the CDN (`docs/CDN.md`):
 
 ```
-001 to 021, 440 to 445, 582, 604    (.qvp and .words.json)  +  atlas.qva
+<QVP_BASE>/qvp/<data version>/<mushaf>/   042.qvp  042.words.json  042.qvl  atlas.qva
+                                          ornaments.qvo  opening/opening-<mushaf>.qvo
+<QVP_BASE>/tajweed/<scheme version>/<mushaf>/dar-al-maarifa.qtd
 ```
 
-The script also copies the letter layer of each page, `NNN.qvl`, when `dist/letters/` holds
-it (`docs/DATA.md`). A layer attaches only to the page file it was built with, so build the
-pages and the layers from the same source. `QVP_PAGES_DIR` and `QVP_LETTERS_DIR` name other
-directories than `dist/pages` and `dist/letters`. An example works without the layers: its
-letter controls are then disabled.
+The two versions are constants beside `QVP_BASE`.
 
-The iOS example may bundle all 604 pages for the shareable zip, but its default build uses
-the same 29.
+- An `http:` or `https:` value reads the files from that server. A release of the example sets
+  `https://cdn.quran.ws`.
+- An empty value reads the same folders from the files that ship with the app.
+  `scripts/sync-example-data.sh <platform>` puts them there, gitignored. The web example has no
+  files of its own, and an empty value there means the folder of the page.
+
+The mobile examples ship 29 pages of each mushaf:
+
+```
+001 to 021, 440 to 445, 582, 604
+```
+
+A letter layer attaches only to the page file it was built with, so build the pages and the
+layers from the same source. An example works without a letter layer, an ornament set, an
+opening file or a tajweed scheme: the controls that need it are then disabled, and a line says
+which file is missing. `QVP_PAGES_DIR` and `QVP_LETTERS_DIR` name other directories than the
+ones of `scripts/sync-test-data.sh`.
+
+## Errors
+
+A reader never sees an empty page. When the example cannot read a page, or the engine refuses
+it, the place of the page shows one sentence with the address of the file and the reason, and a
+"try again" button. A control that fails says why beside itself. Nothing fails only in a log.
 
 ## Features, in the order the screen shows them
 
+0. **Mushaf**: `hafs-kfgqpc-1441` (the default) or `hafs-kfgqpc-1405`. A change opens the same
+   page of the other mushaf and takes its atlas, ornament set, opening file and tajweed scheme.
+   No file of one mushaf is used with a page of the other.
 1. **Page navigation**: previous, next, go to page, go to surah:ayah through the atlas.
 2. **Tap a word**: the gap-aware hit test. The word's key and text shown.
 3. **Search**: a text field, matches listed, tapping a match highlights it.
@@ -90,7 +113,7 @@ the same 29.
 
     | control | values | default |
     |---|---|---|
-    | mushaf | as printed, or a style of the set that has a page border | as printed |
+    | mushaf | as printed, or a style of the set that has a page border | the style of the chosen mushaf |
     | medallion, band, border, margin frame | as printed (for the border: none, for the margin frame: the plain medallion), or one ornament of the kind | the mushaf's |
     | labels | surah name, surah number, juz, page number, margin marks: each off or on | off |
     | lettering | the border's own, or one of the set | the border's own |
@@ -117,6 +140,17 @@ the same 29.
       page wears follows it.
     - Without `ornaments.qvo`, the panel says that there is no ornament set.
 
+14. **Opening pages**: pages 1 and 2 wear the decorated frame of the worn style, from
+    `opening-<style>.qvo`, and every other page wears its border. "As printed" takes both off.
+    A change of mushaf changes the default style, and with it the frame and the border. The file
+    is large, so the example reads it when it first opens page 1 or 2.
+15. **Tajweed**: a switch, and the legend of the scheme with one toggle for each entry. The
+    scheme is `dar-al-maarifa` of the chosen mushaf, and an example may offer the other schemes.
+    The switch is on when the scheme and the page's letter layer are there. A tap on a letter
+    names its ruling.
+16. **Zoom and reflow**: a pinch steps through the page's zoom steps and reflows the lines. A
+    control names the step, "printed" being the first. A second control magnifies instead.
+
 This list is closed: a platform may add a feature only after adding it here and to the
 other platforms.
 
@@ -139,5 +173,7 @@ platforms follow it.
 
 ## Tests
 
-One UI smoke test per example: open page 042, tap a word, highlight an ayah, assert the
-highlight boxes are non-empty.
+One UI smoke test per example, on both mushafs: open page 042, tap a word, highlight an ayah,
+assert the highlight boxes are non-empty. Open page 2 and assert that it is dressed. Turn
+tajweed on and assert that a letter is coloured. Name a base address that serves nothing and
+assert that the error sentence shows.
