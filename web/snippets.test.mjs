@@ -34,6 +34,9 @@ globalThis.Path2D ??= function () { return nothing }
 globalThis.document ??= { createElement: () => ({ ...canvas }) }
 const realFetch = globalThis.fetch
 globalThis.fetch = async url => ({ ok: true, arrayBuffer: async () => readFileSync(new URL(url)) })
+// the module runs the README's own lines as it loads: they ask for the CDN's page and a canvas
+globalThis.document = { getElementById: () => ({ ...canvas }), createElement: () => ({ ...canvas }) }
+globalThis.fetch = async url => ({ ok: true, arrayBuffer: async () => readFileSync(String(url).startsWith('https:') ? `${base}/042.qvp` : new URL(url)) })
 const { showPage } = await import('../snippets/web/page.mjs')
 assert.equal((await showPage(canvas, new URL('dist/pages', root).href)).page, 42)
 globalThis.fetch = realFetch

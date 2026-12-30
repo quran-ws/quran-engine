@@ -2,7 +2,9 @@
 """Put the code samples of snippets/ into the documents, so that every published sample is a
 file that CI compiles or runs.
 
-A snippet is the lines of a file under snippets/ between `// snippet:<name>` and `// end`. A
+A snippet is the lines of a file under snippets/ between `// snippet:<name>` and `// end`.
+Regions may stand inside one another, and a name used for several regions joins them, so a short
+`readme` sample can sit in the file of the complete `page` one. The marker lines are not shown. A
 document shows it with these three lines, and the script writes the fenced block between them:
 
     <!-- snippet: web/snippets.mjs#draw -->
@@ -27,11 +29,27 @@ def snippet(ref):
     path = ROOT / 'snippets' / name
     if not path.is_file():
         raise SystemExit(f'error: snippets/{name} is missing')
-    found = re.findall(rf'^[ \t]*// snippet:{re.escape(part)}\n(.*?)^[ \t]*// end$', path.read_text(), re.M | re.S)
-    if len(found) != 1:
-        raise SystemExit(f'error: snippets/{name} has {len(found)} regions named {part!r}')
-    return f'```{LANG[path.suffix]}\n{textwrap.dedent(found[0]).rstrip()}\n```\n'
-
+    parts, open_names = [], []
+    for line in path.read_text().splitlines():
+        marker = re.match(r'[ \t]*// (?:snippet:(\S+)|end)$', line)
+        if marker is None:
+            if part in open_names:
+                if not parts[-1]:
+                    parts[-1] = [line]
+                else:
+                    parts[-1].append(line)
+        elif marker[1]:
+            open_names.append(marker[1])
+            if marker[1] == part:
+                parts.append([])
+        elif open_names:
+            open_names.pop()
+        else:
+            raise SystemExit(f'error: snippets/{name} has an end with no region')
+    if open_names or not parts:
+        raise SystemExit(f'error: snippets/{name} has no region {part!r}, or one without its end')
+    code = '\n\n'.join(textwrap.dedent('\n'.join(lines)).strip('\n') for lines in parts)
+    return f'```{LANG[path.suffix]}\n{code}\n```\n'
 
 def main():
     check = '--check' in sys.argv[1:]

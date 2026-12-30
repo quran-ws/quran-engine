@@ -20,10 +20,23 @@ final class PageViewController: UIViewController {
                 // show the reason: an empty screen tells the reader nothing
                 let label = UILabel()
                 label.numberOfLines = 0
-                label.text = error.localizedDescription
+                label.text = "\(error) \(QvpError.lastReason)"
                 view = label
             }
         }
     }
 }
 // end
+
+extension UIViewController {
+    /// A page from the app's own files.
+    func showBundledPage() throws {
+        // snippet:readme
+        let url = Bundle.main.url(forResource: "042", withExtension: "qvp")!
+        let pageView = QvpPageView()
+        pageView.page = try QvpPage(bytes: Data(contentsOf: url))
+        pageView.frame = view.bounds
+        view.addSubview(pageView)
+        // end
+    }
+}

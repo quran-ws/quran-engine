@@ -2,9 +2,11 @@
 // snippet:page
 import React, { useState } from 'react';
 import { Text } from 'react-native';
+// snippet:readme
 import { QvpPageView } from '@quran.ws/qvp-react-native';
+// end
 
-export function MushafPage() {
+export function MushafScreen() {
   const [error, setError] = useState<string | null>(null);
   // show the reason: an empty screen tells the reader nothing
   if (error) return <Text>{error}</Text>;
@@ -17,4 +19,11 @@ export function MushafPage() {
     />
   );
 }
+// end
+
+// snippet:readme
+export const MushafPage = () => (
+  <QvpPageView style={{ flex: 1 }} pageUri="asset://pages/042.qvp"
+    onWordTap={({ word }) => console.log(word.wordKey)} />
+);
 // end

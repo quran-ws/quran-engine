@@ -27,3 +27,11 @@ class PageActivity : Activity() {
     }
 }
 // end
+
+/** A page from the app's own files, in an activity's `onCreate`. */
+fun Activity.showBundledPage() {
+    // snippet:readme
+    val page = QvpPage(assets.open("042.qvp").use { it.readBytes() })
+    setContentView(QvpPageView(this).apply { this.page = page })
+    // end
+}

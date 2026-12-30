@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
 
 class MushafPage extends StatelessWidget {
-  const MushafPage({super.key, this.asset = 'assets/pages/042.qvp'});
+  const MushafPage({super.key, this.asset = 'assets/042.qvp'});
   final String asset;
 
   Future<QvpPage> _load() async {
@@ -28,3 +28,13 @@ class MushafPage extends StatelessWidget {
       );
 }
 // end
+
+Future<Widget> bundledPage() async {
+  // snippet:readme
+  final engine = QvpEngine.open();
+  final data = await rootBundle.load('assets/042.qvp');
+  final page = engine.loadPage(data.buffer.asUint8List());
+  // in build():
+  return QvpPageView(page: page);
+  // end
+}
