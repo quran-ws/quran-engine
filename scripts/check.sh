@@ -84,6 +84,7 @@ for check in "$@"; do
       python3 scripts/test_check_parity.py
       python3 scripts/gen-defaults.py --check
       python3 scripts/check-parity.py --check
+      python3 scripts/snippets.py --check
       # The Flutter bindings are generated from the header. Generating them needs Flutter
       # and libclang, which the standards job does not install; the Flutter workflow runs
       # this check on every change to the header or the package. macOS has libclang with
@@ -206,6 +207,7 @@ for check in "$@"; do
       # The tajweed test colours the letter fixture with a scheme it writes itself, so it needs no
       # data; with dist/tajweed and dist/pages it also runs every published scheme on page 2.
       node web/tajweed.test.mjs
+      node web/snippets.test.mjs
       # The example is plain JavaScript that no test loads, so parse it here. This is a
       # syntax check, not a typecheck; it catches the file being left unrunnable.
       node --check web/example/app.js
