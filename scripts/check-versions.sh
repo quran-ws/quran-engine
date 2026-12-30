@@ -43,7 +43,7 @@ check Package.swift/XCFramework "$(sed -n 's|.*releases/download/v\([^/]*\)/QvpE
 # other mention must equal it. Files read, all of them tracked:
 #   - every build.gradle and build.gradle.kts under packages/ (the ndkVersion pins)
 #   - every README.md under packages/
-#   - packages/android/AGENTS.md, docs/MACOS.md and scripts/check-android-page-size.sh
+#   - docs/guides/*.md, docs/MACOS.md or docs/internals/macos.md, packages/android/AGENTS.md and scripts/check-android-page-size.sh
 # A full version (27.2.12479018) must match exactly. A bare major ("NDK 27") must match the major.
 ndk="$(sed -n 's/^QVP_NDK_VERSION=//p' scripts/build-engine-android.sh)"
 [ -n "$ndk" ] || { echo "error: no QVP_NDK_VERSION in scripts/build-engine-android.sh" >&2; exit 1; }
@@ -57,7 +57,15 @@ while IFS= read -r f; do
   if [ -z "$bad" ]; then printf 'ok       %-52s NDK %s\n' "$f" "$ndk"
   else printf 'MISMATCH %-52s NDK%s (want %s)\n' "$f" "$bad" "$ndk"; status=1; fi
 done < <(git ls-files -- 'packages/*build.gradle' 'packages/*build.gradle.kts' 'packages/*README.md' \
-  packages/android/AGENTS.md docs/MACOS.md scripts/check-android-page-size.sh)
+  'docs/guides/*.md' packages/android/AGENTS.md docs/MACOS.md docs/internals/macos.md scripts/check-android-page-size.sh)
+
+# The package versions that READMEs and guides tell a reader to install.
+while IFS= read -r f; do
+  while IFS= read -r v; do
+    [ -n "$v" ] && check "$f" "$v"
+  done < <({ grep -oE 'qvp-android[:-][0-9]+\.[0-9]+\.[0-9]+|qvp_flutter: *\^?[0-9]+\.[0-9]+\.[0-9]+|quran-engine\.git", from: "[0-9]+\.[0-9]+\.[0-9]+|qvpVersion=[0-9]+\.[0-9]+\.[0-9]+|package-android\.sh [0-9]+\.[0-9]+\.[0-9]+|@quran\.ws/(engine|qvp-react-native)(@|": *"\^?)[0-9]+\.[0-9]+\.[0-9]+' "$f" || true; } |
+    grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -u)
+done < <(git ls-files -- README.md 'packages/*README.md' 'docs/guides/*.md' llms.txt 'packages/*llms.txt')
 
 echo "workspace version: $want"
 exit $status

@@ -4,6 +4,7 @@
 //
 // Data: `dist/pages` and `dist/letters`, and a second mushaf with QVP_SECOND_DATA (a directory
 // with `pages/` and `letters/`). Chrome: CHROME, or google-chrome or chromium on PATH.
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -24,7 +25,7 @@ const chrome = [process.env.CHROME, 'google-chrome', 'chromium', 'chromium-brows
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
   .find(c => c && spawnSync(c, ['--version']).status === 0);
 if (!chrome) skip('web grouping pixels: no Chrome');
-const sets = [new URL('dist/', root).pathname, process.env.QVP_SECOND_DATA].filter(Boolean);
+const sets = [fileURLToPath(new URL('dist/', root)), process.env.QVP_SECOND_DATA].filter(Boolean);
 if (!existsSync(join(sets[0], 'pages', '003.qvp')) || !existsSync(join(sets[0], 'letters', '003.qvl')))
   skip('web grouping pixels: dist/pages or dist/letters is missing');
 

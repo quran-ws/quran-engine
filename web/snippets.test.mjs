@@ -2,9 +2,10 @@
 // without dist/pages unless QVP_REQUIRE_DATA is set. Needs web/qvp_ffi.wasm.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const root = new URL('..', import.meta.url)
-const base = new URL('dist/pages', root).pathname
+const base = fileURLToPath(new URL('dist/pages', root))
 if (!existsSync(`${base}/042.qvp`)) {
   if (process.env.QVP_REQUIRE_DATA) throw new Error('dist/pages is missing and QVP_REQUIRE_DATA is set')
   console.log('snippets: skipped (no dist/pages)')
