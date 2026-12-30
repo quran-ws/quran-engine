@@ -635,7 +635,7 @@ pub enum Extra {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ornament {
     pub kind: OrnamentKind,
-    /// The catalogue's style key, e.g. "mushaf-qalon" or "font-003-regular".
+    /// The catalogue's style key, e.g. "qalun-kfgqpc-1441" or "font-003-regular".
     pub style: String,
     pub lineage: Lineage,
     /// The steps in one asset unit: an outline's point (x, y) stands at (x, y) / quant.

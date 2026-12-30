@@ -32,7 +32,7 @@ class MarshalDressSpecTest {
             "surahHeader" to "madinah",
             "pageFrame" to 0.0,
             "marginFrame" to 5.0,
-            "lettering" to "mushaf-hafs-1441",
+            "lettering" to "hafs-kfgqpc-1441",
             "labels" to arrayListOf("surah_name", "juz", "margin_mark"),
             "gap" to 7.5,
             "bandGap" to 2.0,
@@ -53,7 +53,7 @@ class MarshalDressSpecTest {
         assertEquals(QvpOrnamentRef.Style("madinah"), spec.surahHeader)
         assertEquals(QvpOrnamentRef.Index(0), spec.pageFrame)
         assertEquals(QvpOrnamentRef.Index(5), spec.marginFrame)
-        assertEquals(QvpOrnamentRef.Style("mushaf-hafs-1441"), spec.lettering)
+        assertEquals(QvpOrnamentRef.Style("hafs-kfgqpc-1441"), spec.lettering)
         assertEquals(setOf(QvpDressLabel.SURAH_NAME, QvpDressLabel.JUZ, QvpDressLabel.MARGIN_MARK), spec.labels)
         assertEquals(null, spec.style)
         assertEquals(7.5f, spec.gap, 0f)

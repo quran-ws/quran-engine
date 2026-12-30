@@ -91,7 +91,7 @@ final class DemoUITests: XCTestCase {
     /// Feature 13. A mushaf's border with two labels, then a third label from the sheet. With no
     /// ornament set beside the pages, the sheet says so.
     func testDressSheet() {
-        let app = launch(["-qvpDress", "mushaf-qalon", "-qvpLabels", "surah_name,juz"])
+        let app = launch(["-qvpDress", "qalun-kfgqpc-1441", "-qvpLabels", "surah_name,juz"])
         app.buttons["Dress"].tap()
         let info = app.staticTexts["dressReadout"]
         let pageNumber = app.switches["Page number"]

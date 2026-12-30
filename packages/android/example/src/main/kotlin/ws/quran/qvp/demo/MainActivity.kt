@@ -539,7 +539,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** What a script starts the app with, for a screenshot:
-     * `am start -n ws.quran.qvp.demo/.MainActivity --ei page 440 --es dress mushaf-qalon --es labels juz,page_number --es theme dark`. */
+     * `am start -n ws.quran.qvp.demo/.MainActivity --ei page 440 --es dress qalun-kfgqpc-1441 --es labels juz,page_number --es theme dark`. */
     private fun readIntent() {
         intent.getStringExtra("theme")?.takeIf { it in themes }?.let { choices.theme = it }
         dressPresets.firstOrNull { it.style == intent.getStringExtra("dress") }?.let { choosePreset(it) }

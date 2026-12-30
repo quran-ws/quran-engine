@@ -18,9 +18,9 @@ const ornament = (index: number, kind: Ornament['kind'], style: string): Ornamen
   parts: [part(0, 0xb8860bff, 'c0'), part(1, 0x00000000, 'slot'), part(2, 0x231f20ff, 'line')],
 });
 const LIST = [
-  ornament(0, 'ayah_mark', 'mushaf-qalon'), ornament(1, 'surah_header', 'mushaf-qalon'), ornament(2, 'page_frame', 'mushaf-qalon'),
+  ornament(0, 'ayah_mark', 'qalun-kfgqpc-1441'), ornament(1, 'surah_header', 'qalun-kfgqpc-1441'), ornament(2, 'page_frame', 'qalun-kfgqpc-1441'),
   ornament(3, 'ayah_mark', 'font-003-regular'), ornament(4, 'lettering', 'mushaf-qalun-1443'),
-  ornament(5, 'margin_frame', 'mushaf-qalon'),
+  ornament(5, 'margin_frame', 'qalun-kfgqpc-1441'),
 ];
 const INFO = { ayahMark: 0, surahHeader: 1, pageFrame: 2, marginFrame: 5, lettering: 4, ayahMarks: 7, surahHeaders: 1, frameRepeats: 12, labels: 3, draws: 40, revision: 3, viewBox: [-20, -20, 400, 600] };
 const LABELS: PageLabel[] = [
@@ -52,13 +52,13 @@ test('an ornament set loads, lists, finds and groups by style', async () => {
   expect(set.id).toBe(7);
   expect(set.count).toBe(6);
   expect(set.list[2].licence.redistributable).toBe(true);
-  expect(await set.find('surah_header', 'mushaf-qalon')).toBe(set.list[1]);
-  expect(last('ornamentFind')).toEqual([7, 'surah_header', 'mushaf-qalon']);
+  expect(await set.find('surah_header', 'qalun-kfgqpc-1441')).toBe(set.list[1]);
+  expect(last('ornamentFind')).toEqual([7, 'surah_header', 'qalun-kfgqpc-1441']);
   expect(await set.find('page_frame', 'font-003-regular')).toBeNull();
   expect(set.ofKind('ayah_mark').map(o => o.index)).toEqual([0, 3]);
   const styles = set.styles();
   // a lettering is chosen apart, so it makes no style
-  expect(styles.map(s => s.style)).toEqual(['mushaf-qalon', 'font-003-regular']);
+  expect(styles.map(s => s.style)).toEqual(['qalun-kfgqpc-1441', 'font-003-regular']);
   expect(set.ofKind('lettering').map(o => o.index)).toEqual([4]);
   expect([styles[0].pageFrame?.index, styles[0].marginFrame?.index]).toEqual([2, 5]);
   expect([styles[1].surahHeader, styles[1].marginFrame]).toEqual([null, null]);
@@ -72,7 +72,7 @@ test('an ornament set loads, lists, finds and groups by style', async () => {
 test('dress sends indices, style names and colours the native side reads', async () => {
   const set = await QvpOrnaments.load('asset://pages/ornaments.qvo');
   const info = await Qvp.dress(42, set, {
-    style: 'mushaf-qalon', ayahMark: set.list[3], pageFrame: null, gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'],
+    style: 'qalun-kfgqpc-1441', ayahMark: set.list[3], pageFrame: null, gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'],
     labels: ['surah_name', 'juz'], lettering: set.list[4], labelScale: 1.5, atBinding: true, dark: true,
     colors: [[set.list[1], 0, '#c62828'], [3, 2, 0x0a7d32ff]],
   });
@@ -80,7 +80,7 @@ test('dress sends indices, style names and colours the native side reads', async
   const [tag, id, spec] = last('dress');
   expect([tag, id]).toEqual([42, 7]);
   // a kind key overrides the style; a kind left out takes the style's name; null is none
-  expect(spec).toMatchObject({ ayahMark: 3, surahHeader: 'mushaf-qalon', pageFrame: null, marginFrame: 'mushaf-qalon', gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'] });
+  expect(spec).toMatchObject({ ayahMark: 3, surahHeader: 'qalun-kfgqpc-1441', pageFrame: null, marginFrame: 'qalun-kfgqpc-1441', gap: 3, ayahMarkScale: 1.2, lineArt: ['surah_header'] });
   expect(spec).toMatchObject({ labels: ['surah_name', 'juz'], lettering: 4, labelScale: 1.5, atBinding: true, dark: true });
   expect(spec.colors).toEqual([[1, 0, '#c62828ff'], [3, 2, '#0a7d32ff']]);
   // `true` is every kind of line art and every label; a lettering has no line art
@@ -89,8 +89,8 @@ test('dress sends indices, style names and colours the native side reads', async
   expect(last('dress')[2].labels).toEqual([...DRESS_LABEL]);
   expect(last('dress')[2]).toMatchObject({ ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null, atBinding: false, dark: false });
   // a style is the four ornaments: the border's own lettering goes with it, and the labels stay off
-  await Qvp.dress(42, 7, { style: 'mushaf-qalon' });
-  expect(last('dress')[2]).toMatchObject({ pageFrame: 'mushaf-qalon', marginFrame: 'mushaf-qalon', lettering: null, labels: [] });
+  await Qvp.dress(42, 7, { style: 'qalun-kfgqpc-1441' });
+  expect(last('dress')[2]).toMatchObject({ pageFrame: 'qalun-kfgqpc-1441', marginFrame: 'qalun-kfgqpc-1441', lettering: null, labels: [] });
   // the engine refused: null comes back
   expect(await Qvp.dress(42, set, { ayahMark: 99 })).toBeNull();
   expect(await Qvp.dressInfo(42)).toEqual(INFO);
@@ -105,10 +105,10 @@ test('the dress prop goes to the native view with the set id and a normalised sp
   const set = await QvpOrnaments.load('asset://pages/ornaments.qvo');
   let tree: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
-    tree = ReactTestRenderer.create(<QvpPageView pageUri="asset://pages/604.qvp" dress={{ ornaments: set, style: 'mushaf-qalon', colors: [[0, 0, '#fff']] }} />);
+    tree = ReactTestRenderer.create(<QvpPageView pageUri="asset://pages/604.qvp" dress={{ ornaments: set, style: 'qalun-kfgqpc-1441', colors: [[0, 0, '#fff']] }} />);
   });
   const native = tree!.root.findAll(n => typeof n.type === 'string' && n.props.dress !== undefined)[0];
-  expect(native.props.dress).toMatchObject({ ornaments: 7, ayahMark: 'mushaf-qalon', surahHeader: 'mushaf-qalon', pageFrame: 'mushaf-qalon', marginFrame: 'mushaf-qalon', colors: [[0, 0, '#ffffffff']] });
+  expect(native.props.dress).toMatchObject({ ornaments: 7, ayahMark: 'qalun-kfgqpc-1441', surahHeader: 'qalun-kfgqpc-1441', pageFrame: 'qalun-kfgqpc-1441', marginFrame: 'qalun-kfgqpc-1441', colors: [[0, 0, '#ffffffff']] });
   expect([DEFAULTS.AYAH_MARK_SCALE_SCAN, DEFAULTS.BORDER_GAP]).toEqual([1.5, 12]);
   expect([DEFAULTS.REFLOW_RELAX, DEFAULTS.REFLOW_MAX_STRETCH, DEFAULTS.SELECTION_PAD_X]).toEqual([0.5, 2, 0.6]);
   // every key the native module sends is reachable under its header name, as the header's decimal

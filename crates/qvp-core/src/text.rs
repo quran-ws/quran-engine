@@ -59,12 +59,6 @@ pub fn is_mark(c: char) -> bool {
     )
 }
 
-/// Former name of [`is_mark`].
-#[deprecated(note = "renamed to is_mark")]
-pub fn is_arabic_mark(c: char) -> bool {
-    is_mark(c)
-}
-
 /// The stored key: letters only, nothing folded.
 ///
 /// Feed it the rasm_imlai spelling, never the rasm_uthmani, which writes long

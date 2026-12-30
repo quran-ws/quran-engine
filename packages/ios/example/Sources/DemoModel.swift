@@ -151,7 +151,7 @@ final class DemoModel: ObservableObject {
     /// `-qvpScroll 900` scrolls that many points down a reflowed page; `-qvpTurns 6` turns
     /// that many pages forward, to check what a page turn keeps. `-qvpLetters 1|2` makes a tap
     /// take a letter or a mark, when the page has a letter layer. `-qvpTajweed 0` starts with the
-    /// tajweed colours off. `-qvpDress mushaf-douri -qvpLabels surah_name,juz,page_number` opens
+    /// tajweed colours off. `-qvpDress duri-kfgqpc-1443 -qvpLabels surah_name,juz,page_number` opens
     /// in a border with those labels, `-qvpLineArt 1` as line art.
     private func applyLaunchArguments() {
         let d = UserDefaults.standard
