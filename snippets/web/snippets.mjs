@@ -68,6 +68,34 @@ export async function letters(page, bytes, base) {
   return letter
 }
 
+export function alone(page, canvas, line = 3, word = 0, letter = 0) {
+  // snippet:alone
+  // Draw one line, one word or one letter with nothing else. A letter needs the letter layer:
+  // page.attachLetters(bytes). `scale` is CSS px per page unit.
+  const pathsOfWord = w => Array.from({ length: page.words[w].nPaths }, (_, k) => page.words[w].firstPath + k)
+
+  function drawAlone(paths, box, scale = 4) {
+    canvas.width = Math.ceil((box.x1 - box.x0) * scale)
+    canvas.height = Math.ceil((box.y1 - box.y0) * scale)
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(scale, 0, 0, scale, -box.x0 * scale, -box.y0 * scale)
+    const all = page.buildPaths()
+    for (const i of paths) ctx.fill(all[i], page.pathEvenOdd(i) ? 'evenodd' : 'nonzero')
+  }
+
+  const around = words => ({
+    x0: Math.min(...words.map(w => page.words[w].x0)), y0: Math.min(...words.map(w => page.words[w].y0)),
+    x1: Math.max(...words.map(w => page.words[w].x1)), y1: Math.max(...words.map(w => page.words[w].y1)),
+  })
+
+  const onLine = page.targetWords(T.line(line))
+  drawAlone(onLine.flatMap(pathsOfWord), around(onLine))       // a line
+  drawAlone(pathsOfWord(word), page.words[word])               // a word
+  if (page.hasLetters()) {
+    drawAlone(page.letterMembers(word, letter).map(m => m.path), page.letter(word, letter).box) // a letter
+  }
+  // end
+}
 export async function tajweed(engine, page, bytes, url) {
   // snippet:tajweed
   // `url` is the scheme's file for the mushaf whose pages you show, such as

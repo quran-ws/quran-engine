@@ -40,3 +40,64 @@ extension UIViewController {
         // end
     }
 }
+
+// snippet:tajweed
+/// Colour `page` by tajweed. `letters` are the bytes of the page's `042.qvl`, and `scheme` those
+/// of `<scheme>.qtd` for the same mushaf. Call it before the view gets the page.
+func colourTajweed(_ page: QvpPage, letters: Data, scheme: Data) throws {
+    page.attachLetters(letters)
+    page.styleTajweed(try QvpTajweed(bytes: scheme))
+}
+// end
+
+// snippet:alone
+/// Draws the given paths of a page with nothing else, `box` filling the view's width.
+final class AloneView: UIView {
+    private let page: QvpPage, paths: [Int], box: CGRect
+
+    init(page: QvpPage, paths: [Int], box: CGRect) {
+        (self.page, self.paths, self.box) = (page, paths, box)
+        super.init(frame: .zero)
+        isOpaque = false
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext(), box.width > 0 else { return }
+        let scale = bounds.width / box.width
+        ctx.scaleBy(x: scale, y: scale)
+        ctx.translateBy(x: -box.minX, y: -box.minY)
+        ctx.setFillColor(UIColor.label.cgColor)
+        let all = page.buildPaths()
+        for i in paths {
+            ctx.addPath(all[i])
+            ctx.fillPath(using: page.pathEvenOdd(i) ? .evenOdd : .winding)
+        }
+    }
+}
+
+private extension QvpPage {
+    func pathsOfWord(_ w: Int) -> [Int] { Array(words[w].firstPath ..< words[w].firstPath + words[w].nPaths) }
+    func boxOfWord(_ w: Int) -> CGRect {
+        let b = words[w]
+        return CGRect(x: CGFloat(b.x0), y: CGFloat(b.y0), width: CGFloat(b.x1 - b.x0), height: CGFloat(b.y1 - b.y0))
+    }
+}
+
+func lineAlone(_ page: QvpPage, line: Int) -> UIView {
+    let words = page.targetWords(Target.line(line))
+    let box = words.reduce(CGRect.null) { $0.union(page.boxOfWord($1)) }
+    return AloneView(page: page, paths: words.flatMap { page.pathsOfWord($0) }, box: box)
+}
+
+func wordAlone(_ page: QvpPage, word: Int) -> UIView {
+    AloneView(page: page, paths: page.pathsOfWord(word), box: page.boxOfWord(word))
+}
+
+/// Needs the letter layer: `page.attachLetters(bytes)`.
+func letterAlone(_ page: QvpPage, word: Int, letter: Int) -> UIView? {
+    guard let l = page.letter(word, letter) else { return nil }
+    let box = CGRect(x: CGFloat(l.x0), y: CGFloat(l.y0), width: CGFloat(l.x1 - l.x0), height: CGFloat(l.y1 - l.y0))
+    return AloneView(page: page, paths: page.letterMembers(word, letter).map { $0.path }, box: box)
+}
+// end

@@ -29,6 +29,18 @@ for (const word of [0, 40, page.words.length - 1]) {
 samples.hide(page)
 samples.reflow(page, 390, 844)
 if (existsSync(`${base}/042.qvl`)) await samples.letters(page, bytes, base)
+// a line, a word and a letter alone: each sizes the canvas to what it draws, and fills paths
+{
+  const sizes = []
+  let filled = 0
+  const ctx = { setTransform() {}, fill() { filled++ } }
+  const alone = { set width(w) { sizes.push(w) }, set height(h) {}, getContext: () => ctx }
+  globalThis.Path2D ??= function () { return new Proxy({}, { get: () => () => {} }) }
+  samples.alone(page, alone)
+  assert.equal(sizes.length, page.hasLetters() ? 3 : 2)
+  assert.ok(sizes.every(w => w > 0) && sizes[0] > sizes[1], `sizes ${sizes}`)
+  assert.ok(filled > 0)
+}
 const scheme = new URL('dist/tajweed/dar-al-maarifa.qtd', root)
 if (existsSync(scheme)) await samples.tajweed(engine, page, bytes, scheme)
 assert.equal(samples.errors(engine, new Uint8Array(16)).page, null)
