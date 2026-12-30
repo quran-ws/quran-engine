@@ -5,8 +5,8 @@
 # each folder on its own version line:
 #
 #   qvp/v1.0.0/<mushaf>/   page data from this repo, a folder for each mushaf
-#   svg/pages/v2.0.1/      full-page mushaf SVG, from quran-svg
-#   svg/elements/v3.0.1/   element SVG and index, from quran-svg-elements
+#   svg/pages/v3.0.0/      full-page mushaf SVG, from quran-svg
+#   svg/elements/v4.0.1/   element SVG and index, from quran-svg-elements
 #   engine/wasm/v1.0.0/    the engine builds
 #
 # A version folder is written once and served forever, so objects go up with
