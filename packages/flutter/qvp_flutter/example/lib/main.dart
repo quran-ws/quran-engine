@@ -5,14 +5,24 @@
 // lets QvpPageView draw. Page data is bundled as example assets only — the
 // plugin ships no data.
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:qvp_flutter/qvp_flutter.dart';
 
 void main() => runApp(const MushafApp());
 
-/// Pages bundled with the example (dist/pages/NNN.qvp + NNN.words.json).
+/// Where the files are (docs/EXAMPLE-APP.md, "Data"): an address whose folders are those of
+/// the CDN, or '' for the files that ship with the app. A release sets https://cdn.quran.ws.
+const String kQvpBase = String.fromEnvironment('QVP_BASE');
+const String kDataVersion = 'v1.0.0', kTajweedVersion = 'v0.6.0';
+const List<String> kMushafs = ['hafs-kfgqpc-1441', 'hafs-kfgqpc-1405'];
+
+/// The pages that ship with the example, for each mushaf. With a [kQvpBase] it reads the same
+/// ones from the server.
 const List<int> kPages = [
   1,
   2,
@@ -46,6 +56,41 @@ const List<int> kPages = [
 ];
 
 String _pad(int n) => n.toString().padLeft(3, '0');
+
+/// Where a file is, as the error sentence names it.
+String fileName(String path) =>
+    kQvpBase.isEmpty ? 'assets/$path' : '$kQvpBase/$path';
+
+/// The bytes of a file of the CDN's layout, or an error that says which file and why.
+Future<Uint8List> readFile(String path) async {
+  final name = fileName(path);
+  if (kQvpBase.isEmpty) {
+    try {
+      return (await rootBundle.load(name)).buffer.asUint8List();
+    } catch (_) {
+      throw Exception('$name: not among the files of the app');
+    }
+  }
+  final http.Response r;
+  try {
+    r = await http.get(Uri.parse(name));
+  } catch (e) {
+    throw Exception('$name: $e');
+  }
+  if (r.statusCode != 200) {
+    throw Exception('$name: ${r.statusCode} ${r.reasonPhrase}');
+  }
+  return r.bodyBytes;
+}
+
+/// A file the app works without, or null.
+Future<Uint8List?> readOptional(String path) async {
+  try {
+    return await readFile(path);
+  } catch (_) {
+    return null;
+  }
+}
 
 /// UI palette per theme (the CSS variables of web/app.html).
 class Palette {
@@ -183,7 +228,12 @@ class _ReaderPageState extends State<ReaderPage>
   QvpAtlas? atlas;
   QvpOrnaments? ornaments;
   QvpPage? page;
-  String? loadError;
+  String? loadError, pageError;
+  String mushaf = kMushafs.first, openingNote = '';
+  int errorPage = kPages.first;
+  // style -> why its decorated frame for pages 1 and 2 is missing, '' when the set has it
+  final Map<String, String> openings = {};
+  String dataPath(String name) => 'qvp/$kDataVersion/$mushaf/$name';
   int n = kPages.first, bytes = 0;
   double loadMs = 0, initMs = 0;
   final viewKey = GlobalKey<QvpPageViewState>();
@@ -263,48 +313,94 @@ class _ReaderPageState extends State<ReaderPage>
   Future<void> _init() async {
     try {
       final sw = Stopwatch()..start();
-      final e = QvpEngine.open();
+      final e = kIsWeb ? await QvpEngine.initWeb() : QvpEngine.open();
       initMs = sw.elapsedMicroseconds / 1000;
-      QvpAtlas? a;
-      try {
-        a = e.loadAtlas(
-          (await rootBundle.load('assets/pages/atlas.qva')).buffer
-              .asUint8List(),
-        );
-      } catch (_) {
-        a = null;
-      }
-      // The ornament set is optional: the dress panel says so when it is missing.
-      QvpOrnaments? o;
-      try {
-        o = e.loadOrnaments(
-          (await rootBundle.load('assets/pages/ornaments.qvo')).buffer
-              .asUint8List(),
-        );
-      } catch (_) {
-        o = null;
-      }
-      // The tajweed scheme is optional too. An app bundles only the scheme it offers.
-      QvpTajweed? t;
-      try {
-        t = e.loadTajweed(
-          (await rootBundle.load('assets/tajweed/dar-al-maarifa.qtd')).buffer
-              .asUint8List(),
-        );
-      } catch (_) {
-        t = null;
-      }
-      setState(() {
-        engine = e;
-        atlas = a;
-        ornaments = o;
-        tajweedScheme = t;
-      });
-      await loadPage(kPages.first);
+      engine = e;
+      // on the web the address of the app can name the mushaf and the page: ?mushaf=…&p=…
+      final asked = kIsWeb ? Uri.base.queryParameters : const <String, String>{};
+      if (kMushafs.contains(asked['mushaf'])) mushaf = asked['mushaf']!;
+      await _loadMushaf();
+      await loadPage(int.tryParse(asked['p'] ?? '') ?? kPages.first);
     } catch (err, st) {
       debugPrint('qvp init failed: $err\n$st');
       setState(() => loadError = '$err');
     }
+  }
+
+  /// The files of the mushaf in view: its atlas, its ornament set and its tajweed scheme. Each
+  /// is optional, and the panel that needs one says when it is missing.
+  Future<void> _loadMushaf() async {
+    final e = engine!;
+    final ab = await readOptional(dataPath('atlas.qva'));
+    final ob = await readOptional(dataPath('ornaments.qvo'));
+    final tb = await readOptional(
+      'tajweed/$kTajweedVersion/$mushaf/dar-al-maarifa.qtd',
+    );
+    V? tryLoad<V>(Uint8List? bytes, V Function(Uint8List) load) {
+      try {
+        return bytes == null ? null : load(bytes);
+      } catch (err) {
+        debugPrint('qvp: $err');
+        return null;
+      }
+    }
+
+    atlas?.dispose();
+    ornaments?.dispose();
+    tajweedScheme?.dispose();
+    openings.clear();
+    openingNote = '';
+    atlas = tryLoad(ab, e.loadAtlas);
+    ornaments = tryLoad(ob, e.loadOrnaments);
+    tajweedScheme = tryLoad(tb, e.loadTajweed);
+    tajweedOff.clear();
+    // the page wears the border of its own mushaf until the reader says otherwise
+    final own = ornaments?.find(QvpOrnamentKind.pageFrame, mushaf)?.style;
+    final style = ornaments?.styles().where((s) => s.style == own).firstOrNull;
+    for (final k in _dressKinds) {
+      dressPicks[k] = style?.of(k)?.index;
+    }
+    dressColors = [];
+    dressMarkScale = 0;
+    setState(() {});
+  }
+
+  /// Takes every file of the other mushaf before a page of it opens.
+  Future<void> useMushaf(String id) async {
+    final old = page;
+    _stopPlay(notify: false);
+    setState(() {
+      page = null;
+      mushaf = id;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+    await _loadMushaf();
+    await loadPage(n);
+  }
+
+  /// Pages 1 and 2 wear the decorated frame of the worn style, a large file of its own that is
+  /// read the first time one of them shows. A set takes it only while nothing wears the set.
+  Future<void> _addOpening(int target) async {
+    final set = ornaments, frame = dressPicks[QvpOrnamentKind.pageFrame];
+    if (set == null || frame == null || target > 2) return;
+    final style = set.list[frame].style;
+    if (!openings.containsKey(style)) {
+      final name = dataPath('opening/opening-$style.qvo');
+      final bytes = await readOptional(name);
+      if (bytes == null) {
+        openings[style] =
+            'no decorated frame for pages 1 and 2 (${fileName(name)})';
+      } else {
+        try {
+          if (page?.dressSpec != null) page!.undress();
+          set.add(bytes);
+          openings[style] = '';
+        } catch (e) {
+          openings[style] = 'decorated frame refused: $e';
+        }
+      }
+    }
+    openingNote = openings[style]!;
   }
 
   @override
@@ -340,27 +436,43 @@ class _ReaderPageState extends State<ReaderPage>
         (a, b) => (b - want).abs() < (a - want).abs() ? b : a,
       );
     }
-    final data = (await rootBundle.load('assets/pages/${_pad(target)}.qvp'))
-        .buffer
-        .asUint8List();
-    final sw = Stopwatch()..start();
-    final np = e.loadPage(data);
+    final Uint8List data;
+    final Stopwatch sw;
+    final QvpPage np;
     try {
-      final json = await rootBundle.loadString(
-        'assets/pages/${_pad(target)}.words.json',
-      );
-      np.attachWords(json);
-    } catch (_) {}
+      data = await readFile(dataPath('${_pad(target)}.qvp'));
+      sw = Stopwatch()..start();
+      np = e.loadPage(data);
+    } catch (err) {
+      final name = fileName(dataPath('${_pad(target)}.qvp'));
+      setState(() {
+        errorPage = target;
+        pageError = '$err'.contains(name)
+            ? 'Page $target did not open. $err'
+            : 'Page $target did not open. $name: $err';
+      });
+      return;
+    }
+    final words = await readOptional(dataPath('${_pad(target)}.words.json'));
+    if (words != null) {
+      try {
+        np.attachWords(utf8.decode(words));
+      } catch (_) {}
+    }
     // The letter layer is optional. A missing file or a refused attach disables the controls.
     var letters = false;
-    try {
-      final qvl = await rootBundle.load('assets/pages/${_pad(target)}.qvl');
-      letters = np.attachLetters(qvl.buffer.asUint8List());
-    } catch (_) {}
+    final qvl = await readOptional(dataPath('${_pad(target)}.qvl'));
+    if (qvl != null) {
+      try {
+        letters = np.attachLetters(qvl);
+      } catch (_) {}
+    }
+    await _addOpening(target);
     loadMs = sw.elapsedMicroseconds / 1000;
     final old = page;
     _stopPlay(notify: false);
     setState(() {
+      pageError = null;
       page = np;
       n = target;
       bytes = data.length;
@@ -442,7 +554,7 @@ class _ReaderPageState extends State<ReaderPage>
     }
     dressColors = [];
     dressMarkScale = 0;
-    _applyDress();
+    _addOpening(n).then((_) => _applyDress());
   }
 
   // ── selection ──
@@ -607,8 +719,8 @@ class _ReaderPageState extends State<ReaderPage>
   }
 
   void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(s), duration: const Duration(seconds: 2)),
-  );
+        SnackBar(content: Text(s), duration: const Duration(seconds: 2)),
+      );
 
   // ── copy / crop ──
   Future<void> copy() async {
@@ -656,7 +768,7 @@ class _ReaderPageState extends State<ReaderPage>
       () => cropInfo = svg == null || box == null
           ? 'crop failed'
           : 'SVG ${svg.length} chars · ${svg.substring(0, svg.indexOf('>') + 1).replaceAll(RegExp(r'\s+'), ' ')}\n'
-                'box ${box.x0.toStringAsFixed(1)},${box.y0.toStringAsFixed(1)} → ${box.x1.toStringAsFixed(1)},${box.y1.toStringAsFixed(1)} · ${box.nWords} words${box.ayahMarkDecoration != qvpNone ? ' · ayahMark' : ''}',
+              'box ${box.x0.toStringAsFixed(1)},${box.y0.toStringAsFixed(1)} → ${box.x1.toStringAsFixed(1)},${box.y1.toStringAsFixed(1)} · ${box.nWords} words${box.ayahMarkDecoration != qvpNone ? ' · ayahMark' : ''}',
     );
   }
 
@@ -831,8 +943,8 @@ class _ReaderPageState extends State<ReaderPage>
     tajweedInfo = h == null
         ? ''
         : c == null
-        ? '${h.wordKey}: no tajweed class here'
-        : '${h.wordKey}: ${_tajweedLabel(t!.classes[c].label)}';
+            ? '${h.wordKey}: no tajweed class here'
+            : '${h.wordKey}: ${_tajweedLabel(t!.classes[c].label)}';
     if (c != null) _snack(tajweedInfo);
     setState(() {});
   }
@@ -843,8 +955,8 @@ class _ReaderPageState extends State<ReaderPage>
     final t = selAyah != null
         ? T.ayah(selAyah!.$1, selAyah!.$2)
         : selWord >= 0
-        ? T.ayah(p.words[selWord].surah, p.words[selWord].ayah)
-        : T.page();
+            ? T.ayah(p.words[selWord].surah, p.words[selWord].ayah)
+            : T.page();
     p.maskOptions(blockColor: QvpColor.fromColor(pal.line));
     p.mask(t, maskMode);
     setState(() {});
@@ -974,13 +1086,19 @@ class _ReaderPageState extends State<ReaderPage>
         ),
       );
     }
-    if (p == null) {
+    if (p == null && pageError == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (p == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(mushaf), actions: [_mushafButton()]),
+        body: _errorView(),
+      );
     }
     return LayoutBuilder(
       builder: (context, c) {
         final wide = c.maxWidth >= 800;
-        final stage = Container(
+        final shown = Container(
           color: pal.bg,
           child: Listener(
             onPointerUp: (e) => tapAt = e.localPosition,
@@ -1010,6 +1128,7 @@ class _ReaderPageState extends State<ReaderPage>
             ),
           ),
         );
+        final stage = pageError == null ? shown : _errorView();
         final panel = _panel(wide);
         return Scaffold(
           appBar: AppBar(
@@ -1028,6 +1147,7 @@ class _ReaderPageState extends State<ReaderPage>
               ],
             ),
             actions: [
+              _mushafButton(),
               IconButton(
                 tooltip: 'Fit page',
                 icon: const Icon(Icons.fit_screen),
@@ -1079,6 +1199,47 @@ class _ReaderPageState extends State<ReaderPage>
       },
     );
   }
+
+  // a reader never sees an empty page: the place of the page says why, and offers to try again
+  Widget _errorView() => ColoredBox(
+        color: pal.panel,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  pageError ?? '',
+                  key: const ValueKey('pageError'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: pal.fg),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => loadPage(errorPage),
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _mushafButton() => PopupMenuButton<String>(
+        key: const ValueKey('mushaf'),
+        tooltip: 'Mushaf',
+        onSelected: useMushaf,
+        itemBuilder: (_) => [
+          for (final m in kMushafs)
+            CheckedPopupMenuItem(
+                value: m, checked: m == mushaf, child: Text(m)),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Center(child: Text(mushaf.substring(mushaf.length - 4))),
+        ),
+      );
 
   Widget _navBar() {
     return Material(
@@ -1194,17 +1355,17 @@ class _ReaderPageState extends State<ReaderPage>
   }
 
   Widget _h2(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Text(
-      t.toUpperCase(),
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.6,
-        color: pal.muted,
-      ),
-    ),
-  );
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(
+          t.toUpperCase(),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+            color: pal.muted,
+          ),
+        ),
+      );
   Widget _hint(String t) =>
       Text(t, style: TextStyle(color: pal.muted, fontSize: 12));
   TextStyle get _ar => const TextStyle(fontSize: 26, height: 1.6);
@@ -1609,7 +1770,7 @@ class _ReaderPageState extends State<ReaderPage>
       return KeyedSubtree(
         key: const ValueKey('tajweed'),
         child: _hint(
-          'no tajweed scheme bundled (assets/tajweed/dar-al-maarifa.qtd)',
+          'no tajweed scheme (${fileName('tajweed/$kTajweedVersion/$mushaf/dar-al-maarifa.qtd')})',
         ),
       );
     }
@@ -1747,9 +1908,8 @@ class _ReaderPageState extends State<ReaderPage>
                 max: revealOn && revealStepCount > 0
                     ? (revealStepCount - 1).toDouble()
                     : 0,
-                divisions: revealOn && revealStepCount > 0
-                    ? revealStepCount
-                    : null,
+                divisions:
+                    revealOn && revealStepCount > 0 ? revealStepCount : null,
                 onChanged: revealOn
                     ? (v) {
                         revealPos = v.round();
@@ -1784,27 +1944,28 @@ class _ReaderPageState extends State<ReaderPage>
       int div,
       String text,
       ValueChanged<double> f,
-    ) => Row(
-      children: [
-        SizedBox(
-          width: 84,
-          child: Text(label, style: const TextStyle(fontSize: 12)),
-        ),
-        Expanded(
-          child: Slider(
-            value: v,
-            min: min,
-            max: max,
-            divisions: div,
-            onChanged: f,
-          ),
-        ),
-        SizedBox(
-          width: 44,
-          child: Text(text, style: const TextStyle(fontSize: 12)),
-        ),
-      ],
-    );
+    ) =>
+        Row(
+          children: [
+            SizedBox(
+              width: 84,
+              child: Text(label, style: const TextStyle(fontSize: 12)),
+            ),
+            Expanded(
+              child: Slider(
+                value: v,
+                min: min,
+                max: max,
+                divisions: div,
+                onChanged: f,
+              ),
+            ),
+            SizedBox(
+              width: 44,
+              child: Text(text, style: const TextStyle(fontSize: 12)),
+            ),
+          ],
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1922,22 +2083,23 @@ class _ReaderPageState extends State<ReaderPage>
       V value,
       List<DropdownMenuItem<V>> items,
       ValueChanged<V?> f,
-    ) => Row(
-      children: [
-        SizedBox(
-          width: 84,
-          child: Text(text, style: const TextStyle(fontSize: 12)),
-        ),
-        Expanded(
-          child: DropdownButton<V>(
-            isExpanded: true,
-            value: value,
-            items: items,
-            onChanged: f,
-          ),
-        ),
-      ],
-    );
+    ) =>
+        Row(
+          children: [
+            SizedBox(
+              width: 84,
+              child: Text(text, style: const TextStyle(fontSize: 12)),
+            ),
+            Expanded(
+              child: DropdownButton<V>(
+                isExpanded: true,
+                value: value,
+                items: items,
+                onChanged: f,
+              ),
+            ),
+          ],
+        );
     Widget slider(
       String text,
       double v,
@@ -1946,27 +2108,28 @@ class _ReaderPageState extends State<ReaderPage>
       int div,
       String shown,
       ValueChanged<double> f,
-    ) => Row(
-      children: [
-        SizedBox(
-          width: 84,
-          child: Text(text, style: const TextStyle(fontSize: 12)),
-        ),
-        Expanded(
-          child: Slider(
-            value: v,
-            min: min,
-            max: max,
-            divisions: div,
-            onChanged: f,
-          ),
-        ),
-        SizedBox(
-          width: 76,
-          child: Text(shown, style: const TextStyle(fontSize: 12)),
-        ),
-      ],
-    );
+    ) =>
+        Row(
+          children: [
+            SizedBox(
+              width: 84,
+              child: Text(text, style: const TextStyle(fontSize: 12)),
+            ),
+            Expanded(
+              child: Slider(
+                value: v,
+                min: min,
+                max: max,
+                divisions: div,
+                onChanged: f,
+              ),
+            ),
+            SizedBox(
+              width: 76,
+              child: Text(shown, style: const TextStyle(fontSize: 12)),
+            ),
+          ],
+        );
 
     // One colour well per part of each chosen ornament. A kind drawn as line art has one ink.
     // Line art starts at the page's ink, which is what the engine draws it in.
@@ -2011,8 +2174,8 @@ class _ReaderPageState extends State<ReaderPage>
                       Text(
                         c == own
                             ? (isLineArt
-                                  ? 'the page\'s ink'
-                                  : 'the design\'s own')
+                                ? 'the page\'s ink'
+                                : 'the design\'s own')
                             : QvpColor.hex(c),
                       ),
                     ],
@@ -2048,14 +2211,12 @@ class _ReaderPageState extends State<ReaderPage>
     } else if (info == null) {
       readout = 'the engine refused that dress';
     } else {
-      readout =
-          '${info.ayahMarks} medallions · ${info.surahHeaders} bands · '
+      readout = '${info.ayahMarks} medallions · ${info.surahHeaders} bands · '
           '${info.pageFrame == null ? 'no border' : '${info.frameRepeats} border repeats'}'
           ' · ${info.labels} labels';
       for (final i in [..._worn, info.lettering].whereType<int>()) {
         final o = set.list[i], l = o.licence;
-        readout +=
-            '\n${o.style} ${_kindLabel[o.kind]}: '
+        readout += '\n${o.style} ${_kindLabel[o.kind]}: '
             '${l.id.isEmpty ? 'licence unstated' : l.id}, ${l.status}, '
             'redistributable: ${l.redistributable}';
       }
@@ -2066,30 +2227,34 @@ class _ReaderPageState extends State<ReaderPage>
       Map<K, String> names,
       Set<K> on,
       ValueChanged<Set<K>> f,
-    ) => Wrap(
-      spacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(text, style: const TextStyle(fontSize: 12)),
-        for (final e in names.entries)
-          FilterChip(
-            label: Text(e.value),
-            selected: on.contains(e.key),
-            onSelected: (v) =>
-                f({...on.where((x) => x != e.key), if (v) e.key}),
-          ),
-      ],
-    );
+    ) =>
+        Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(text, style: const TextStyle(fontSize: 12)),
+            for (final e in names.entries)
+              FilterChip(
+                label: Text(e.value),
+                selected: on.contains(e.key),
+                onSelected: (v) =>
+                    f({...on.where((x) => x != e.key), if (v) e.key}),
+              ),
+          ],
+        );
 
-    Widget ornament(QvpOrnamentKind k, String none) =>
-        dropdown<int?>(_kindLabel[k]!, dressPicks[k], [
+    Widget ornament(QvpOrnamentKind k, String none) => dropdown<int?>(
+        _kindLabel[k]!,
+        dressPicks[k],
+        [
           DropdownMenuItem(value: null, child: Text(none)),
           for (final o in set.ofKind(k))
             DropdownMenuItem(
               value: o.index,
               child: Text(label(o), overflow: TextOverflow.ellipsis),
             ),
-        ], (v) => pick(k, v));
+        ],
+        (v) => pick(k, v));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2265,9 +2430,8 @@ class _ReaderPageState extends State<ReaderPage>
           ],
           selected: {letterTarget},
           showSelectedIcon: false,
-          onSelectionChanged: on
-              ? (v) => setState(() => letterTarget = v.single)
-              : null,
+          onSelectionChanged:
+              on ? (v) => setState(() => letterTarget = v.single) : null,
         ),
         const SizedBox(height: 6),
         Wrap(

@@ -145,6 +145,9 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Fixed
 - Flutter: the zoom goes with the reader to the next page, held to that page's own steps.
+- **Flutter, `QvpPageView`:** a style or highlight with a transition, set on a page before the
+  view had it, never ran, so a page an app coloured as it loaded it (tajweed, for one) stayed
+  uncoloured.
 - Flutter: a fade keeps its time when a page is shown again in another view.
 - iOS (UIKit): a swipe turns the page by the engine's distance and speed rules, like every other
   view.

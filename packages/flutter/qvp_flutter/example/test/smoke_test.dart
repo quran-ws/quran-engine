@@ -2,7 +2,7 @@
 // and check that the app highlights it. It runs on the host with the engine built for it.
 //
 // Library: $QVP_LIB, else <repo>/target/release/libqvp_ffi.so (cargo build -p qvp-ffi --release).
-// Data: assets/pages, from scripts/sync-example-data.sh flutter.
+// Data: assets/qvp and assets/tajweed, from scripts/sync-example-data.sh flutter.
 // Run in this directory: QVP_LIB=<repo>/target/release/libqvp_ffi.so flutter test
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -160,9 +160,7 @@ void main() {
     );
     if (toggle.evaluate().isEmpty) {
       expect(
-        find.text(
-          'no tajweed scheme bundled (assets/tajweed/dar-al-maarifa.qtd)',
-        ),
+        find.textContaining('no tajweed scheme ('),
         findsOneWidget,
       );
     } else if (!p.hasLetters()) {
@@ -185,6 +183,29 @@ void main() {
       await tester.tap(entry.at(0));
       await tester.pump(const Duration(milliseconds: 400));
       expect(p.styleHandles(), hasLength(before - 1));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // Features 0 and 14: each mushaf opens, and page 2 wears a page frame. A mushaf whose files
+  // were not synced shows the sentence of the error instead of an empty page.
+  testWidgets('both mushafs open, and page 2 is dressed', (tester) async {
+    await openApp(tester);
+    final state = tester.state(find.byType(ReaderPage)) as dynamic;
+    for (final m in kMushafs) {
+      await tester.runAsync(() => state.useMushaf(m) as Future<void>);
+      await tester.runAsync(() => state.loadPage(2) as Future<void>);
+      await tester.pump(const Duration(milliseconds: 400));
+      if (state.pageError != null) {
+        expect(find.byKey(const ValueKey('pageError')), findsOneWidget);
+        expect(state.pageError as String, contains('002.qvp'));
+        continue;
+      }
+      final page = tester.widget<QvpPageView>(find.byType(QvpPageView)).page;
+      expect(state.n, 2);
+      if (state.ornaments != null) {
+        expect(page.dressInfo()?.pageFrame, isNotNull, reason: m);
+      }
     }
     await tester.pumpWidget(const SizedBox());
   });

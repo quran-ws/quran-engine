@@ -2124,4 +2124,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     p.dispose();
   });
+
+  // last: a view's clock is one for every view, and the cases above tick pages by hand
+  testWidgets('a transition started before the view had the page still runs', (
+    tester,
+  ) async {
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    addTearDown(p.dispose);
+    // as an app does: it styles the page it has just loaded, then hands it to the view
+    p.style(Sel.path(0), '#1a73e8', transitionMs: 100);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: QvpPageView(page: p),
+      ),
+    );
+    await tester.pump();
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final until = DateTime.now().add(const Duration(seconds: 2));
+    while (p.colorOf(0) != 0x1a73e8ff && DateTime.now().isBefore(until)) {
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(state.mounted, isTrue);
+    expect(p.colorOf(0), 0x1a73e8ff);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

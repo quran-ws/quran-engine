@@ -7,6 +7,10 @@
 MUSHAF_1441=hafs-kfgqpc-1441     # the default
 MUSHAF_1405=hafs-kfgqpc-1405
 
+# The versions of the CDN folders that the example apps read, qvp/<version>/ and tajweed/<version>/.
+DATA_VERSION=v1.0.0
+TAJWEED_VERSION=v0.6.0
+
 # The mushafs that a release of @quran.ws/tajweed-schemes must have draws for, from 0.6.0 on.
 TAJWEED_EDITIONS="$MUSHAF_1441 $MUSHAF_1405"
 

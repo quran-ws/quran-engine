@@ -405,6 +405,12 @@ class QvpPageViewState extends State<QvpPageView>
     _laidOut = null;
     _fitted = null;
     _ctl._fitRequested = true;
+    // A page styled or highlighted before the view had it has told nobody of the transition
+    // that is still to run, so the view looks for one itself once it shows the page.
+    final attached = widget.page;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(widget.page, attached)) _ensureTicking();
+    });
   }
 
   /// Whether [a] and [b] put the page in the same place at the same size.
