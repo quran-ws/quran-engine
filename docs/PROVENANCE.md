@@ -22,16 +22,20 @@ of 1405 AH are not the Complex's files, and the Complex did not make or review t
 3. **Text.** The words and their numbers come from
    [quran-text](https://github.com/quran-ws/quran-text). `scripts/mushafs.sh` states the commit,
    and `VERSION.json` records it under `text`.
-4. **Conversion.** `qvp-convert` writes each page as QVP1 and each letter layer as QVL1
+4. **Cleaning, 1405 only.** The published 1405 pages close each cut between two letters with a
+   thin strip of ink, so that a browser shows no light line there. The engine colours each piece
+   by itself and needs the exact cuts, so the strips are taken out before the conversion, and
+   the crumbs that the cutting left are joined to their piece. No ink of a page changes.
+5. **Conversion.** `qvp-convert` writes each page as QVP1 and each letter layer as QVL1
    (`docs/FORMAT.md`). It keeps every curve and point and never changes the data. The identity
    gate renders each source page and its converted page and compares their pixels.
-5. **Ornaments.** `qvp-convert ornaments` builds the set from a commit of
+6. **Ornaments.** `qvp-convert ornaments` builds the set from a commit of
    [quran-assets](https://github.com/quran-ws/quran-assets), which holds the drawings and the
    evidence for each licence. `VERSION.json` records the commit under `ornaments`.
-6. **The two opening pages.** Where a print was measured, `crates/qvp-convert/src/opening_print.json`
+7. **The two opening pages.** Where a print was measured, `crates/qvp-convert/src/opening_print.json`
    states where its surah name and each line of its text stand in the decorated frame. The
    places were measured on scans of the print. Other frames fit the text into their windows.
-7. **Zoom steps.** `scripts/zoom-tables.sh` computes them from the finished pages, one table for
+8. **Zoom steps.** `scripts/zoom-tables.sh` computes them from the finished pages, one table for
    each mushaf.
 
 `docs/DATA.md` describes the files. `docs/UPSTREAM-DATA-ISSUES.md` lists faults that were found
