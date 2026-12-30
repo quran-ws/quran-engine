@@ -12,7 +12,7 @@ pub(crate) const SCHEMA: u32 = 1;
 /// The revision of the layout the steps were searched against.
 pub(crate) const LAYOUT_REVISION: u32 = 1;
 /// A content hash of the page data it was built from.
-pub(crate) const ARTWORK: u64 = 0xe60545aed04c1a65;
+pub(crate) const ARTWORK: u64 = 0xd665c0f2cea88578;
 /// The zoom each step aims at, before the search.
 pub(crate) const NOMINALS: [f32; 3] = [1.4, 1.8, 2.2];
 /// How far either side of a nominal the search went, and in what steps.
@@ -842,7 +842,7 @@ pub(crate) const PAGES: [u64; 604] = [
     0x7854896ef33b6560,
     0x62ea6df1dcbbb751,
     0x72e40f14b75aac12,
-    0x668690ddc3b58c6a,
+    0x26a524ac7110205d,
     0x4449fb17a4bae625,
     0x5d0fe9a4fee56470,
     0xd975cad5e1a09761,
@@ -909,7 +909,7 @@ pub(crate) const PAGES: [u64; 604] = [
     0x63ad9ad04dd5924f,
     0x2e2f11b78a27d3bf,
     0xc8ef2040cf838501,
-    0x6c609b6f19c59150,
+    0xfe642afa30a22103,
     0xd2b48a6b2a06cc3f,
     0xdc1e3f6fdcad5cd0,
     0x59f9cc4f291aa045,
@@ -982,7 +982,7 @@ pub(crate) const PAGES: [u64; 604] = [
     0x0815b718cd240393,
     0xf33503d813a5624d,
     0x46ca94350970a786,
-    0x7eb88782e0a8dd9c,
+    0x576b2e3570e17baa,
     0x801e0c458a286a14,
     0x14f92d53e6c7407a,
     0x8b5457a8a476c002,
@@ -1143,7 +1143,7 @@ pub(crate) const PAGES: [u64; 604] = [
     0x0b73898aab74f7e8,
     0xe72e6fb0e6dfb9be,
     0xccf25d4708b7845e,
-    0x91530fd145f8914b,
+    0x7d5448694f041ac8,
     0xd16ed7fedfa9421b,
     0x8aaf15fd5727fd0c,
     0x91616a5c06c8a7e0,
