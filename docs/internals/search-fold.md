@@ -62,7 +62,7 @@ codepoint rule reproduces it, because the choice is **orthographic, not
 mechanical**.
 
 The `rasm_imlai` spelling already records that choice, per word. This is the
-same conclusion Abdullah reached in Elements on 2026-08-29
+same conclusion Elements reached on 2026-08-29
 (`tools/assign_words.py:3472`) and it is the org's answer; `quran-text` never
 got the memo, though it already ships the data as `rasm_imlai`.
 
@@ -174,7 +174,7 @@ The residual 2.2% differ orthographically in ways no codepoint rule reaches:
 ٱلسَّمَٰوَٰتِ → السموات   (variants give السماوات / السموت)
 ```
 
-**What still needs Abdullah.** Nothing here is blocking, but two calls are his:
+**Two open calls.** Nothing here is blocking:
 whether to source a `rasm_imlai` text for the other six riwayahs (the only
 thing that closes the last 2.2%), and whether 97.83% with a 20% larger index is the right
 trade for the word index, or whether those riwayahs should simply document
