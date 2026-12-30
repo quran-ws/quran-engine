@@ -18,7 +18,14 @@ const { engine, page } = await samples.load(bytes, base)
 if (existsSync(`${base}/ornaments.qvo`)) await samples.dress(engine, page, bytes, base)
 samples.colour(page)
 page.layout({ viewportW: 390, viewportH: 844 })
-samples.hit(page, 195, 422)
+// a tap on a zoomed and scrolled page lands on the word drawn under it
+const view = { scale: 2.5, offsetX: -230, offsetY: -610 }
+for (const word of [0, 40, page.words.length - 1]) {
+  const box = page.wordBoundsView(word)
+  const x = (box.x0 + box.x1) / 2 * view.scale + view.offsetX
+  const y = (box.y0 + box.y1) / 2 * view.scale + view.offsetY
+  assert.equal(samples.hit(page, view, x, y)?.word, word, `a tap on word ${word} of a zoomed page`)
+}
 samples.hide(page)
 samples.reflow(page, 390, 844)
 if (existsSync(`${base}/042.qvl`)) await samples.letters(page, bytes, base)

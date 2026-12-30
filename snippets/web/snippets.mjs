@@ -43,10 +43,12 @@ export function colour(page) {
   return handle
 }
 
-export function hit(page, x, y) {
+export function hit(page, view, x, y) {
   // snippet:hit
-  // x and y are in view points, those of the layout
-  const found = page.hitTestView(x, y, { maxDistance: 6 })
+  // x and y are CSS px from the canvas's top left corner, such as a pointer event's offsetX
+  // and offsetY. `view` is the zoom and scroll the page was drawn with: undo it first.
+  const at = page.viewToLayout(view, x, y)
+  const found = page.hitTestView(at.x, at.y, { maxDistance: 6 })
   if (found) page.select(found.word)
   // end
   return found
