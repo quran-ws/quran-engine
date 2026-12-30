@@ -6,6 +6,11 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+### Added
+- The tajweed schemes on the CDN have a folder for each mushaf, from schemes 0.6.0:
+  `tajweed/v<version>/hafs-kfgqpc-1441/` and `.../hafs-kfgqpc-1405/`. The paths directly in
+  the version folder stay as they were.
+
 ### Changed
 - The descriptions and keywords of `@quran.ws/engine` and `@quran.ws/qvp-react-native` on npm use
   the words that developers search for. The README of the React Native package starts with a short

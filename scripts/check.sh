@@ -146,6 +146,8 @@ for check in "$@"; do
       scripts/check-structure.sh
       ;;
     shell)
+      step "the tajweed publish script, against an npm and a CDN that are files here"
+      scripts/test-publish-cdn-tajweed.sh
       step "shellcheck over every shell script"
       if ! command -v shellcheck >/dev/null; then
         echo "skip shellcheck: not installed (brew install shellcheck); CI runs it"

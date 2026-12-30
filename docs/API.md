@@ -1217,7 +1217,8 @@ A tajweed scheme colours the letters of a page as one printed tajweed mushaf doe
 al-Maʿrifa, Lafz-e-Noor or Quran.com, for example. `quran-ws/quran-tajweed` publishes one
 file for each scheme in the npm package `@quran.ws/tajweed-schemes`, as
 `draws/<scheme>.qtd` (QTD1, `docs/FORMAT.md`). The same files are on the CDN, with a
-manifest that names each scheme: `https://cdn.quran.ws/tajweed/<version>/<scheme>.qtd`, and
+manifest that names each scheme: `https://cdn.quran.ws/tajweed/<version>/<mushaf>/<scheme>.qtd`
+(from schemes 0.6.0; `tajweed/<version>/<scheme>.qtd` is the `hafs-kfgqpc-1441` file), and
 `https://cdn.quran.ws/tajweed/latest.json` names the current version (`docs/CDN.md`). Each release of that
 package carries the fixes of its rules and schemes. A file says which characters of which
 word of an ayah take which class of the scheme. It holds no Quranic text.

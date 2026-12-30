@@ -28,9 +28,14 @@ mushaf. An app fetches only the scheme it offers:
 
 ```
 https://cdn.quran.ws/tajweed/<version>/manifest.json
-https://cdn.quran.ws/tajweed/<version>/dar-al-maarifa.qtd
+https://cdn.quran.ws/tajweed/<version>/hafs-kfgqpc-1441/dar-al-maarifa.qtd
+https://cdn.quran.ws/tajweed/<version>/hafs-kfgqpc-1405/dar-al-maarifa.qtd
 https://cdn.quran.ws/tajweed/latest.json
 ```
+
+A scheme's draws address the words of one mushaf, so take the file in the folder of the mushaf
+whose pages you show. The folders start with schemes 0.6.0. The file directly in the version
+folder, `tajweed/<version>/dar-al-maarifa.qtd`, is the one of `hafs-kfgqpc-1441`, as before.
 
 A data release serves letter layers (`NNN.qvl`, `docs/DATA.md`) only when its `VERSION.json`
 and its manifest list them. `data-v0.6.0` is the first that does: `qvp/v0.6.0/042.qvl` is the
@@ -144,8 +149,10 @@ not run.
 The tajweed schemes are released in quran-ws/quran-tajweed as the npm package
 `@quran.ws/tajweed-schemes`. `scripts/publish-cdn-tajweed.sh <version>` takes one release from
 npm, checks its integrity, and publishes its schemes to `tajweed/v<version>/` with a manifest
-that gives each file's size, sha256, scheme id, title, short name and riwayah. The folder takes the
-package's version. `.github/workflows/publish-cdn-tajweed.yml` looks for a new release once a
+that gives each file's size, sha256, scheme id, title, short name and riwayah: the top files
+under `files`, the files of each mushaf under `editions`. The folder takes the package's
+version. From 0.6.0 the script uploads nothing when a mushaf of `scripts/mushafs.sh` or one
+of its schemes is missing. `.github/workflows/publish-cdn-tajweed.yml` looks for a new release once a
 day and can be run by hand.
 
 The other repositories of the stack publish their own folders the same way, each from its

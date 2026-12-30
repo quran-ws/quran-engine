@@ -70,10 +70,11 @@ jobs:
           curl -fsS "$base/manifest.json" -o /tmp/m.json
           # every scheme: CORS present, bytes as the manifest says. R2 sends the CORS
           # headers only to a request with an Origin.
-          for name in $(jq -r '.files[].name' /tmp/m.json); do
+          for name in $(jq -r '.files[].name, .editions[][].name' /tmp/m.json); do
+            mkdir -p "$(dirname "/tmp/$name")"
             curl -fsS --compressed -H 'Origin: https://example.com' -o "/tmp/$name" -D /tmp/h "$base/$name"
             grep -qi '^access-control-allow-origin' /tmp/h || { echo "$name: no CORS header"; exit 1; }
-            want=$(jq -r --arg n "$name" '.files[]|select(.name==$n)|.sha256' /tmp/m.json)
+            want=$(jq -r --arg n "$name" '[.files[], .editions[][]][]|select(.name==$n)|.sha256' /tmp/m.json)
             got=$(sha256sum "/tmp/$name" | cut -d' ' -f1)
             [ "$want" = "$got" ] || { echo "$name: digest mismatch"; exit 1; }
           done
