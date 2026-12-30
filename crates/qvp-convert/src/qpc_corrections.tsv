@@ -1,6 +1,6 @@
 # Words whose `qpc` text in the quran-svg-elements v3.0.1 index of hafs-kfgqpc-1405 lacks a sign
 # that the mushaf draws: the small maddah (U+06E4) of the line above, and the sajdah sign (U+06E9).
-# The wanted text is that of quran-ws/quran-text at 13f460207b0ef60d4921d057c48a3137f61fccc5.
+# The wanted text is that of quran-ws/quran-text at 75bbdd2bf28743194502b7fe2c778e048f3d6e15.
 # word	text in the index	text of quran-text
 7:206:11	يَسۡجُدُونَ	يَسۡجُدُونَۤ۩
 13:15:1	وَلِلَّهِ	وَلِلَّهِۤ

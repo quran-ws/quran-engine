@@ -15,7 +15,7 @@ TAJWEED_VERSION=v0.6.0
 TAJWEED_EDITIONS="$MUSHAF_1441 $MUSHAF_1405"
 
 # The commit of quran-ws/quran-text that the data follows. VERSION.json records it.
-QURAN_TEXT_COMMIT=${QURAN_TEXT_COMMIT:-13f460207b0ef60d4921d057c48a3137f61fccc5}
+QURAN_TEXT_COMMIT=${QURAN_TEXT_COMMIT:-75bbdd2bf28743194502b7fe2c778e048f3d6e15}
 
 # The releases that the 1.0 data is built from: the pages of quran-ws/quran-svg and the words and
 # letters of quran-ws/quran-svg-elements.
