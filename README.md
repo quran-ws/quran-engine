@@ -1,75 +1,42 @@
 <div align="center">
 
-<img src=".github/banner.svg" alt="Quran Engine" width="820">
+# Quran Engine
 
-### Mushaf pages that an app can read, colour and touch, down to one letter.
+**Mushaf pages that an app can read, colour and touch, down to one letter.**
 
-Quran Engine is an open-source library for Quran apps. It draws the pages of a printed mushaf
-as vectors, with the platform's own graphics. The page looks as it does in print, and the app
-can act on every word, letter and mark.
+<a href="https://engine.quran.ws/?lang=en"><img src="https://raw.githubusercontent.com/quran-ws/quran-engine/main/.github/showcase.png" alt="The live demo: a mushaf page with tajweed colours on each letter" width="820"></a>
 
-<a href="https://engine.quran.ws/?lang=en"><img alt="Open the live demo" src="https://img.shields.io/badge/Open_the_live_demo_%E2%86%92-D4A94E?style=for-the-badge&labelColor=102F29" height="54"></a>
-
-<a href="https://engine.quran.ws/?lang=en"><img src=".github/showcase.png" alt="The live demo: a mushaf page with tajweed colours on each letter" width="820"></a>
-
-[العرض بالعربية](https://engine.quran.ws/) · [npm](https://www.npmjs.com/package/@quran.ws/engine)
+[Live demo](https://engine.quran.ws/?lang=en) · [العرض بالعربية](https://engine.quran.ws/) · [Documentation](https://github.com/quran-ws/quran-engine/blob/main/docs/README.md)
 
 </div>
 
-> **محرّك عرض صفحات المصحف.** يرسم Quran Engine صفحة المصحف كما طُبعت، ويتيح للتطبيق التعامل مع كل كلمة وحرف وعلامة فيها. [افتح العرض التفاعلي](https://engine.quran.ws/).
+Quran Engine is an open-source library for Quran apps. It draws the pages of a printed mushaf as vectors with the platform's own graphics. An app can act on each word, letter and mark.
 
-## What an app can do with it
+An app can:
 
-| | |
-|---|---|
-| **Tajweed colours** | Colour each ruling on its own letter. |
-| **Recitation** | Highlight the word, or the letter, that the reciter says. |
-| **Memorisation** | Hide ayahs and show them word by word, by touch or by voice. |
-| **Reading** | Zoom, reflow the lines for a small screen, and change paper and ink. |
-| **Touch and search** | Know the word or letter under a finger. Search the text and select a range. |
+- Know the word or the letter that the reader touches.
+- Colour each tajweed ruling on its own letter.
+- Follow a recitation, on the word or the letter that the reciter says.
+- Hide ayahs for memorisation, and show them word by word.
+- Show larger text, with lines that reflow to fit the screen.
+- Dress a page in the ornaments of a mushaf.
 
-Each of these runs in the [live demo](https://engine.quran.ws/?lang=en).
+## Mushafs
 
-The pages are lossless vectors, sharp at every size. One Rust core computes the layout, and each
-platform draws it natively. The demo compares this with page images, SVG files and fonts.
-
-## Install
-
-| platform | package | guide |
-|---|---|---|
-| Web | `npm install @quran.ws/engine` | [the API](docs/API.md) |
-| Flutter | `flutter pub add qvp_flutter` | [`qvp_flutter`](packages/flutter/qvp_flutter/README.md) |
-| React Native | `npm install @quran.ws/qvp-react-native` | [`qvp-react-native`](packages/react-native/qvp-react-native/README.md) |
-| Android | `ws.quran:qvp-android` on Maven Central | [`qvp`](packages/android/qvp/README.md) |
-| iOS and macOS | `https://github.com/quran-ws/quran-engine.git`, product `QvpKit` | [`QvpKit`](packages/ios/QvpKit/README.md) |
-
-The packages hold code only. The app loads the page data from the
-[CDN](docs/CDN.md) or from its own files.
-
-## The mushafs
-
-| mushaf | print of the King Fahd Complex | riwayah | page data on the CDN |
+| mushaf | print of the King Fahd Complex | riwayah | pages |
 |---|---|---|---|
-| `hafs-kfgqpc-1441` | the Madinah mushaf of 1441 AH | Hafs from Asim | `qvp/<version>/hafs-kfgqpc-1441/` |
-| `hafs-kfgqpc-1405` | the Madinah mushaf of 1405 AH | Hafs from Asim | `qvp/<version>/hafs-kfgqpc-1405/` |
+| `hafs-kfgqpc-1441` | the Madinah mushaf of 1441 AH | Ḥafṣ, from ʿĀṣim al-Kūfī | 604 |
+| `hafs-kfgqpc-1405` | the Madinah mushaf of 1405 AH | Ḥafṣ, from ʿĀṣim al-Kūfī | 604 |
 
-Each mushaf has 604 pages. [`docs/PROVENANCE.md`](docs/PROVENANCE.md) says how the data is made.
+## Platforms
 
-## Which package do I need?
+The packages hold code only. An app gets the page files from the CDN: `https://cdn.quran.ws/qvp/v1.0.0/<mushaf>/042.qvp`. Each example shows page 42 of `hafs-kfgqpc-1441`. Outside the web, put `042.qvp` in the app's files first.
 
-| You want to | Package |
-|---|---|
-| show mushaf pages in a web app | [`@quran.ws/engine`](https://www.npmjs.com/package/@quran.ws/engine) |
-| show mushaf pages in React Native | [`@quran.ws/qvp-react-native`](https://www.npmjs.com/package/@quran.ws/qvp-react-native) |
-| get the Quran text, or a JSON file of it, in seven riwayahs | [`@quran.ws/text`](https://www.npmjs.com/package/@quran.ws/text) |
-| show ayahs with coloured tajweed in React | [`@quran.ws/tajweed-react`](https://www.npmjs.com/package/@quran.ws/tajweed-react) |
-| play recitations, with the time of each ayah and word | [`@mp3quran/sdk`](https://www.npmjs.com/package/@mp3quran/sdk) |
-| read translations, tafsir and other content from an API | [`@quranpedia/api`](https://www.npmjs.com/package/@quranpedia/api) |
+### Web
 
-## Show a page on the web
+`npm install @quran.ws/engine`. The page needs `<canvas id="page">` with a CSS width and height.
 
-This code draws page 42. It needs a `<canvas id="page">` that has a width and a height in CSS.
-
+<!-- snippet: web/page.mjs#readme -->
 ```js
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
 
@@ -77,34 +44,75 @@ const bytes = async url => new Uint8Array(await (await fetch(url)).arrayBuffer()
 const engine = await QvpEngine.init(await bytes(wasmUrl))
 const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/042.qvp'))
 
-const canvas = document.getElementById('page')
-const { width, height } = canvas.getBoundingClientRect()
-const dpr = window.devicePixelRatio || 1
-canvas.width = Math.round(width * dpr)
-canvas.height = Math.round(height * dpr)
-
-const layout = page.layout({ viewportW: width, viewportH: height })
-const view = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY }
-new CanvasRenderer(canvas).draw(page, view, dpr)
+new CanvasRenderer(document.getElementById('page')).draw(page)
 ```
+<!-- /snippet -->
 
-[The API](docs/API.md) shows how to highlight, hide, search and follow a
-[recitation](docs/API.md#recitation).
+### React Native
+
+`npm install @quran.ws/qvp-react-native`, then `cd ios && pod install`.
+
+<!-- snippet: react-native/Page.tsx#readme -->
+```tsx
+import { QvpPageView } from '@quran.ws/qvp-react-native';
+
+export const MushafPage = () => (
+  <QvpPageView style={{ flex: 1 }} pageUri="asset://pages/042.qvp"
+    onWordTap={({ word }) => console.log(word.wordKey)} />
+);
+```
+<!-- /snippet -->
+
+### Flutter
+
+`flutter pub add qvp_flutter`. Declare `assets/042.qvp` in `pubspec.yaml`. Flutter web starts the engine differently: see the guide.
+
+<!-- snippet: flutter/page.dart#readme -->
+```dart
+final engine = QvpEngine.open();
+final data = await rootBundle.load('assets/042.qvp');
+final page = engine.loadPage(data.buffer.asUint8List());
+// in build():
+return QvpPageView(page: page);
+```
+<!-- /snippet -->
+
+### Android
+
+`implementation("ws.quran:qvp-android:1.0.0")`.
+
+<!-- snippet: android/PageActivity.kt#readme -->
+```kotlin
+val page = QvpPage(assets.open("042.qvp").use { it.readBytes() })
+setContentView(QvpPageView(this).apply { this.page = page })
+```
+<!-- /snippet -->
+
+### iOS and macOS
+
+Add the package `https://github.com/quran-ws/quran-engine.git`, product `QvpKit`. This example is for a `UIViewController`. The iOS guide has SwiftUI and macOS.
+
+<!-- snippet: ios/PageViewController.swift#readme -->
+```swift
+let url = Bundle.main.url(forResource: "042", withExtension: "qvp")!
+let pageView = QvpPageView()
+pageView.page = try QvpPage(bytes: Data(contentsOf: url))
+pageView.frame = view.bounds
+view.addSubview(pageView)
+```
+<!-- /snippet -->
 
 ## Documentation
 
-| | |
-|---|---|
-| **How the engine works** | [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) |
-| **The API** | [`docs/API.md`](docs/API.md) |
-| **Page data and the CDN** | [`docs/DATA.md`](docs/DATA.md) · [`docs/CDN.md`](docs/CDN.md) · [`docs/PROVENANCE.md`](docs/PROVENANCE.md) |
-| **The demo's source** | [`web/demo/`](web/demo/README.md) |
+- [Quick start](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/quickstart.md)
+- Guides: [web](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/web.md), [React Native](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/react-native.md), [Flutter](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/flutter.md), [Android](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/android.md), [iOS and macOS](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/ios.md)
+- [Page data](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/data.md) · [CDN](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/cdn.md) · [Tajweed](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/tajweed.md) · [Ornaments](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/ornaments.md)
+- [API reference](https://github.com/quran-ws/quran-engine/blob/main/docs/reference/README.md)
+- [Moving from 0.15 to 1.0](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/moving-to-1.0.md)
+- [For contributors](https://github.com/quran-ws/quran-engine/blob/main/docs/internals/README.md) · [CONTRIBUTING.md](https://github.com/quran-ws/quran-engine/blob/main/CONTRIBUTING.md)
 
-## Contribute
-
-Issues and pull requests are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the rules.
+Other packages: [`@quran.ws/text`](https://www.npmjs.com/package/@quran.ws/text) (Quran text), [`@quran.ws/tajweed-react`](https://www.npmjs.com/package/@quran.ws/tajweed-react) (tajweed in React), [`@mp3quran/sdk`](https://www.npmjs.com/package/@mp3quran/sdk) (recitations), [`@quranpedia/api`](https://www.npmjs.com/package/@quranpedia/api) (translations and tafsir).
 
 ## Licence
 
-The code is MIT. The page data has the terms of its source bundle:
-[licensing in full](https://github.com/quran-ws/docs/blob/main/content/en/licensing.md).
+The code is MIT. The page data has the terms of its source: [licensing](https://github.com/quran-ws/docs/blob/main/content/en/licensing.md).
