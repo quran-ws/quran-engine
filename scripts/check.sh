@@ -213,6 +213,7 @@ for check in "$@"; do
       # data; with dist/tajweed and dist/pages it also runs every published scheme on page 2.
       node web/tajweed.test.mjs
       node web/snippets.test.mjs
+      node web/renderer.test.mjs
       # The example is plain JavaScript that no test loads, so parse it here. This is a
       # syntax check, not a typecheck; it catches the file being left unrunnable.
       node --check web/example/app.js

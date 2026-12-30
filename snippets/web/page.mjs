@@ -14,13 +14,7 @@ export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.0.0/h
   const engine = await QvpEngine.init(await bytes(wasmUrl))
   const page = engine.loadPage(await bytes(`${base}/042.qvp`))
 
-  const { width, height } = canvas.getBoundingClientRect()
-  const dpr = window.devicePixelRatio || 1
-  canvas.width = Math.round(width * dpr)
-  canvas.height = Math.round(height * dpr)
-  const layout = page.layout({ viewportW: width, viewportH: height })
-  const view = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY }
-  new CanvasRenderer(canvas).draw(page, view, dpr)
+  new CanvasRenderer(canvas).draw(page)
   return page
 }
 // end
@@ -30,11 +24,5 @@ const bytes = async url => new Uint8Array(await (await fetch(url)).arrayBuffer()
 const engine = await QvpEngine.init(await bytes(wasmUrl))
 const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/042.qvp'))
 
-const canvas = document.getElementById('page')
-const { width, height } = canvas.getBoundingClientRect()
-const dpr = window.devicePixelRatio || 1
-canvas.width = Math.round(width * dpr)
-canvas.height = Math.round(height * dpr)
-const L = page.layout({ viewportW: width, viewportH: height })
-new CanvasRenderer(canvas).draw(page, { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY }, dpr)
+new CanvasRenderer(document.getElementById('page')).draw(page)
 // end

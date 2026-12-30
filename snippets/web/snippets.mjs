@@ -16,14 +16,13 @@ export async function load(bytes, base) {
 
 export function draw(page, canvas) {
   // snippet:draw
-  const { width, height } = canvas.getBoundingClientRect()
-  const dpr = window.devicePixelRatio || 1
-  canvas.width = Math.round(width * dpr)
-  canvas.height = Math.round(height * dpr)
+  const renderer = new CanvasRenderer(canvas)
+  renderer.draw(page) // the whole page, fitted; call it again after a resize
 
-  const layout = page.layout({ viewportW: width, viewportH: height })
-  const view = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY }
-  new CanvasRenderer(canvas).draw(page, view, dpr)
+  // your own zoom and scroll: size the canvas yourself and pass the view
+  const { fitScale, fitX, fitY } = page.currentLayout
+  const view = { scale: fitScale, offsetX: fitX, offsetY: fitY }
+  renderer.draw(page, view)
   // end
 }
 

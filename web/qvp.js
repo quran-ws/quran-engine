@@ -1049,8 +1049,12 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const ex = this.e.ex, s = this.e.scratch;
       this._writeLayoutSpec(spec, s);
       ex.qvp_layout(this.h, s, s + 128);
+      this._keepSpec(spec);
       return this._readLayout(s + 128);
     }
+    /** a copy of the spec the page was last laid out for: `CanvasRenderer.draw` without a view
+     * lays out with it again when only the viewport has changed */
+    _keepSpec(spec) { this._layoutSpec = { ...spec, reflow: spec.reflow && { ...spec.reflow } }; }
     /** read a QvpLayout the engine has written at `o`, and everything that goes with it */
     _readLayout(o) {
       const ex = this.e.ex; let d = this.e.dv();
@@ -1105,7 +1109,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       this.e.ex.qvp_zoom_pinch(this.h, s, z, v, factor, x, y, this.e.scratch);
       const c = this._getZoomChange(this.e.scratch);
       // the engine laid the page out inside the call: keep the cached layout with it
-      if (c.relaid) this.layoutCurrent();
+      if (c.relaid) { this._keepSpec(this.zoomSpec(spec, c.zoom)); this.layoutCurrent(); }
       return c;
     }
     /** the control moved straight to a step: a size button, a double tap, a reset. Step 0 is
@@ -1116,7 +1120,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const v = this.e._putView(view, this.e.scratch2 + 42000);
       this.e.ex.qvp_zoom_to_step(this.h, s, z, step, v, this.e.scratch);
       const c = this._getZoomChange(this.e.scratch);
-      if (c.relaid) this.layoutCurrent();
+      if (c.relaid) { this._keepSpec(this.zoomSpec(spec, c.zoom)); this.layoutCurrent(); }
       return c;
     }
     /** `spec` with this control's zoom in it: what the host lays out and draws with */
@@ -1786,11 +1790,34 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       }
       flush();
     }
+    /** size the canvas and the layout to the canvas's CSS size, and return the view that fits */
+    _fit(page, dpr) {
+      const box = this.canvas.getBoundingClientRect?.();
+      const width = box?.width, height = box?.height;
+      if (!(width > 0 && height > 0)) throw new Error(`CanvasRenderer.draw without a view: the canvas has no size on the screen (${width ?? 'no'} × ${height ?? 'no'} CSS px). Give it a CSS width and height, show it before drawing, or pass a view`);
+      const w = Math.round(width * dpr), h = Math.round(height * dpr);
+      if (this.canvas.width !== w) this.canvas.width = w;
+      if (this.canvas.height !== h) this.canvas.height = h;
+      const spec = page._layoutSpec;
+      if (!page.currentLayout || spec?.viewportW !== width || spec?.viewportH !== height) page.layout({ ...spec, viewportW: width, viewportH: height });
+      const L = page.currentLayout;
+      return { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
+    }
     /**
      * Draw one frame of the page into the canvas: the view's pan and zoom on top of the current
-     * layout, at `dpr` device px per CSS px. The base ink is cached between frames.
+     * layout, at `dpr` device px per CSS px (the window's by default). The base ink is cached
+     * between frames.
+     *
+     * With no view the call shows the whole page in the canvas: it sizes the canvas to its CSS
+     * size times `dpr`, lays the page out for that size with the rest of the last layout spec
+     * (padding, reflow and so on), and draws it fitted. `page.currentLayout` then holds
+     * `fitScale`, `fitX` and `fitY`. It throws when the canvas has no CSS size.
+     * @param {QvpPage} page
+     * @param {{scale: number, offsetX: number, offsetY: number}} [view]
+     * @param {number} [dpr]
      */
-    draw(page, view, dpr) {
+    draw(page, view, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1) {
+      view ??= this._fit(page, dpr);
       const paths = page.buildPaths();
       // the header's order: the styled paths, then the draw revision, then the draw list
       const styled = page.styledPaths();

@@ -84,6 +84,10 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Added
 
+- **Web, `CanvasRenderer.draw(page)`:** with no view, the call sizes the canvas to its CSS size
+  times the pixel ratio, lays the page out again only when that size changed, keeps the rest of the
+  last layout spec (padding, reflow), and draws the page fitted. A canvas with no size is an error.
+  `dpr` now defaults to the window's ratio. A call with a view draws as before.
 - The tajweed schemes on the CDN have a folder for each mushaf, from schemes 0.6.0:
   `tajweed/v<version>/hafs-kfgqpc-1441/` and `.../hafs-kfgqpc-1405/`. The paths directly in
   the version folder stay as they were.
