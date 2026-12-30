@@ -10,7 +10,8 @@
 #   QVP_TAJWEED_VERSION  a version or dist-tag of @quran.ws/tajweed-schemes (default latest)
 #   QVP_TAJWEED_FROM     a directory of .qtd files to copy instead, such as
 #                        quran-tajweed/packages/schemes/draws after `pnpm build` there
-# Output: dist/tajweed/*.qtd and dist/tajweed/.version; a line saying fetched, kept or copied.
+# Output: dist/tajweed/*.qtd, from 0.6.0 dist/tajweed/<mushaf>/*.qtd too, and
+# dist/tajweed/.version; a line saying fetched, kept or copied.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +19,11 @@ out=dist/tajweed
 if [ -n "${QVP_TAJWEED_FROM:-}" ]; then
   rm -rf "$out" && mkdir -p "$out"
   cp "$QVP_TAJWEED_FROM"/*.qtd "$out"/
+  for f in "$QVP_TAJWEED_FROM"/*/*.qtd; do
+    [ -f "$f" ] || continue
+    dir="$out/$(basename "$(dirname "$f")")"
+    mkdir -p "$dir" && cp "$f" "$dir"/
+  done
   echo "local" > "$out/.version"
   echo "copied   $out ($(find "$out" -maxdepth 1 -name '*.qtd' | wc -l | tr -d ' ') schemes from $QVP_TAJWEED_FROM)"
   exit 0
@@ -44,6 +50,6 @@ got="sha512-$(openssl dgst -sha512 -binary "$tmp/schemes.tgz" | openssl base64 -
 tar -xzf "$tmp/schemes.tgz" -C "$tmp" package/draws 2>/dev/null || true
 ls "$tmp"/package/draws/*.qtd >/dev/null 2>&1 || { echo "error: @quran.ws/tajweed-schemes $version has no draws/" >&2; exit 1; }
 rm -rf "$out" && mkdir -p "$out"
-cp "$tmp"/package/draws/*.qtd "$out"/
+cp -R "$tmp"/package/draws/. "$out"/
 echo "$version" > "$out/.version"
 echo "fetched  $out (@quran.ws/tajweed-schemes $version, integrity verified, $(find "$out" -maxdepth 1 -name '*.qtd' | wc -l | tr -d ' ') schemes)"
