@@ -4,7 +4,7 @@
 
 Use it when an app shows mushaf pages as they are printed and needs more than a picture: a tap on a word, an ayah highlight, a highlight that follows a recitation, tajweed colours, memorisation masks, or zoom that moves words to new lines.
 
-Current version: {{VERSION}}. The code is MIT. The page data keeps the terms of its source: {{REPO}}/blob/main/docs/DATA.md
+Current version: {{VERSION}}. The code is MIT. The page data keeps the terms of its source: {{REPO}}/blob/main/docs/guides/data.md
 
 ## Install
 

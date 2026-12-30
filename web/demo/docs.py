@@ -20,18 +20,27 @@ RAW = 'https://raw.githubusercontent.com/quran-ws/quran-engine/main'
 
 # name on the site, file in the repository, title, what the page answers
 PAGES = (
-    ('start', 'README.md', 'Start here', 'What the engine does, the install for each platform, and a first page on the web'),
-    ('flutter', 'packages/flutter/qvp_flutter/README.md', 'Flutter', 'Show mushaf pages in a Flutter app with qvp_flutter'),
-    ('react-native', 'packages/react-native/qvp-react-native/README.md', 'React Native', 'Show mushaf pages in a React Native app'),
-    ('android', 'packages/android/qvp/README.md', 'Android', 'Show mushaf pages in a Kotlin app'),
-    ('ios', 'packages/ios/QvpKit/README.md', 'iOS and macOS', 'Show mushaf pages in a Swift app with QvpKit'),
-    ('api', 'docs/API.md', 'API reference', 'Every call: layout, hit testing, highlights, recitation, memorisation, tajweed, search'),
-    ('data', 'docs/DATA.md', 'Page data', 'What the page files hold, their source and their licence'),
-    ('cdn', 'docs/CDN.md', 'CDN', 'The URLs of the page data and how to cache it for offline use'),
-    ('how-it-works', 'docs/HOW-IT-WORKS.md', 'How it works', 'The parts of the engine, and a glossary'),
-    ('lite-passages', 'docs/LITE-PASSAGES.md', 'Lite decoder', 'Draw pages and passages in a browser without WebAssembly'),
+    ('start', 'README.md', 'Start here', 'What the engine does, and a first page on each platform'),
+    ('quickstart', 'docs/guides/quickstart.md', 'Quick start', 'Show a page and touch a word, with a complete sample for each platform'),
+    ('lite-passages', 'docs/guides/web.md', 'Web', 'Show mushaf pages in a web app, also without WebAssembly'),
+    ('flutter', 'docs/guides/flutter.md', 'Flutter', 'Show mushaf pages in a Flutter app with qvp_flutter'),
+    ('react-native', 'docs/guides/react-native.md', 'React Native', 'Show mushaf pages in a React Native app'),
+    ('android', 'docs/guides/android.md', 'Android', 'Show mushaf pages in a Kotlin app'),
+    ('ios', 'docs/guides/ios.md', 'iOS and macOS', 'Show mushaf pages in a Swift app with QvpKit'),
+    ('api', 'docs/reference/README.md', 'API reference', 'Every call: layout, hit testing, highlights, recitation, memorisation, tajweed, search'),
+    ('data', 'docs/guides/data.md', 'Page data', 'What the page files hold, their source and their licence'),
+    ('cdn', 'docs/guides/cdn.md', 'CDN', 'The URLs of the page data and how to cache it for offline use'),
+    ('tajweed', 'docs/guides/tajweed.md', 'Tajweed', 'Colour a page as a printed tajweed mushaf does'),
+    ('ornaments', 'docs/guides/ornaments.md', 'Ornaments', 'Page borders and the opening pages'),
+    ('moving-to-1.0', 'docs/guides/moving-to-1.0.md', 'Moving to 1.0', 'What changes when an app moves from 0.15'),
+    ('how-it-works', 'docs/internals/how-it-works.md', 'How it works', 'The parts of the engine, and a glossary'),
 )
-BY_FILE = {file: name for name, file, _, _ in PAGES}
+# The pages of the API reference, under /docs/api/. The menu does not list them.
+REFERENCE = ('conventions', 'pages', 'search', 'hit-testing', 'layout', 'reflow', 'zoom', 'styles', 'memorisation',
+             'letters', 'ornaments', 'passages', 'atlas-export', 'c-abi', 'symbols')
+SUBPAGES = tuple((f'api/{n}', f'docs/reference/{n}.md', f'API: {n.replace("-", " ")}', f'API reference: {n.replace("-", " ")}')
+                 for n in REFERENCE)
+BY_FILE = {file: name for name, file, _, _ in PAGES + SUBPAGES}
 
 STYLE = '''
 :root { color-scheme:light dark; --bg:#fffdf7; --ink:#231f20; --muted:#5d6b67; --line:#d9ddd6; --link:#17605a; --code:#f1efe6 }
@@ -54,6 +63,9 @@ img { max-width:100%; height:auto }
 def absolute(link, file, local):
     """The address of `link`, found in `file`. A document of PAGES gives its page on the site
     (`local` for its HTML, else its Markdown), and another file of the repository its GitHub page."""
+    # the README links with full addresses, for npm; on the site they lead to the site
+    if link.startswith(f'{REPO}/blob/main/'):
+        link, file = link[len(f'{REPO}/blob/main/'):], ''
     if re.match(r'[a-z][a-z0-9+.-]*:|//|#', link, re.I):
         return link
     path, _, anchor = link.partition('#')
@@ -141,7 +153,7 @@ def write(root, out):
 
     version = re.search(r'^version = "(.+)"$', read('Cargo.toml'), re.M)[1]
     full = []
-    for name, file, title, about in PAGES:
+    for name, file, title, about in PAGES + SUBPAGES:
         text = read(file)
         md = with_links(text, file)
         put(f'docs/{name}.md', md)
@@ -161,6 +173,6 @@ def write(root, out):
     put('llms-full.txt', llms + '\n' + '\n---\n\n'.join(full))
 
     put('robots.txt', f'User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n')
-    urls = ['/', '/docs/', *(f'/docs/{n}/' for n, _, _, _ in PAGES)]
+    urls = ['/', '/docs/', *(f'/docs/{n}/' for n, _, _, _ in PAGES + SUBPAGES)]
     put('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + ''.join(f'  <url><loc>{SITE}{u}</loc></url>\n' for u in urls) + '</urlset>\n')

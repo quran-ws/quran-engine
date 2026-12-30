@@ -26,7 +26,7 @@ on:
     paths:
       - "web/**"
       - "README.md"
-      - "docs/*.md"
+      - "docs/**"
       - "packages/*/*/README.md"
       - "crates/**"
       - "Cargo.toml"
