@@ -44,6 +44,8 @@ UIKit view takes its place.
 | `page.attachWords(json)` | attach `NNN.words.json` (`{"s:a:w": {rasm_uthmani, rasm_imlai, qpc, rasm, search}}`); returns words updated |
 | `page.pathKind/Mark/Family/Category(p)`, `pathWord(p)`, `pathLine(p)`, `pathNthMark(p)` | per-path facts from the geometry table |
 
+The `qpc` text of a word holds the waqf and sajdah signs that follow it (U+06D6 to U+06DB, U+06E4 and U+06E9). The rub el hizb sign U+06DE is not in it.
+
 An ayah is several fragments. `targetWords('2:255')` gives all its words on the page;
 `ayahWordCount(s,a)` returns `{count, isComplete}`; `isComplete` is false when the ayah
 continues on another page.
