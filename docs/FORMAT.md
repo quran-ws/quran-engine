@@ -36,7 +36,7 @@ A page file is a 64-byte header followed by six sections whose lengths the heade
 | 4 | u16 | format version, 1 |
 | 6 | u16 | `quant`, the quantisation factor |
 | 8 | u16 | page number |
-| 10 | u16 | flags, reserved, 0 |
+| 10 | u16 | `blank_top`: the blank of the page box above the first printed row of the mushaf, in quant units. 0 = not given |
 | 12 | f32 | page width in page units |
 | 16 | f32 | page height in page units |
 | 20 | u16 | number of lines |
@@ -47,8 +47,15 @@ A page file is a 64-byte header followed by six sections whose lengths the heade
 | 32 | u16 | number of strings |
 | 34 | u16 | number of glyph outlines |
 | 36 | u16 | number of glyph instances |
-| 38 | u16 | padding, 0 |
+| 38 | u16 | `blank_bottom`: the same below the last row |
 | 40 | 6 × u32 | the byte length of each section, in file order |
+
+`blank_top` and `blank_bottom` are values of the mushaf, the same in each of its page files.
+They are the least blank that any page of the mushaf leaves above and below its ink, pages 1
+and 2 apart, without the page number and the running head. A page border stands on these two
+lines. So the border has one size and one place on every page, and no mark touches it.
+`qvp-convert batch` writes them when it converts at least 100 pages. A reader that does not
+know them ignores them.
 
 The sections follow the header back to back, in this order: tables, opcodes, close
 indices, x deltas, y deltas, strings.
@@ -215,8 +222,9 @@ with the page format version, and a change to one format does not change the oth
 
 ## QVO2: an ornament set
 
-An ornament set holds the ayah medallions, surah bands, page borders and margin frames of other
-mushafs and fonts, and the labels those mushafs print around their text. The converter builds it
+An ornament set holds the ayah medallions, surah bands, page borders, margin frames and the
+decorated frames of the two opening pages of other mushafs and fonts, and the labels those
+mushafs print around their text. The converter builds it
 from the `quran-ws/quran-assets` catalogue. The reference implementation is
 `crates/qvp-format/src/ornaments.rs`. A reader refuses a `QVO1` file, the version before it: its
 borders were whole drawings cut into slices. `docs/DATA.md`, "Which engine reads which set", names
@@ -243,13 +251,13 @@ The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc 
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.
 
 **Ornament**: `kind` u8 (0 ayah mark, 1 surah header, 2 page frame, 3 margin frame,
-4 lettering), `lineage` u8 (0 scan, 1 font, 2 the publisher's own outlines), `quant` u16 (the
+4 lettering, 5 opening frame), `lineage` u8 (0 scan, 1 font, 2 the publisher's own outlines), `quant` u16 (the
 steps in one asset unit),
 `style` str, `riwayah` str, `license_id` str, `license_status` str, `redistributable` flag,
 `attribution` str, part count, then per part `name` str, `color` u32 (`0xRRGGBBAA`) and `stroke`
 flag. The asset follows: `view_box` 4 × f32 (`x, y, w, h`), `has_slot` flag, when 1 `slot`
 4 × f32, and a run. Then `extra` u8 says what else the ornament has: 0 nothing, 1 a border, 2 a
-margin frame, 3 a lettering.
+margin frame, 3 a lettering, 4 an opening frame, 5 a border with units.
 
 **Border** (a page frame): lengths in asset units, then the runs of its pieces.
 
@@ -267,6 +275,21 @@ margin frame, 3 a lettering.
 | line layers | count, varints | the filled layers that line art keeps beside the pen lines |
 | `ground` | varint | the part the border is mostly painted in |
 | `lettering` | str | the style of the lettering printed with it, or empty |
+
+**Border with units** (extra 5): a border, then the pieces of its own that the design has.
+
+| field | type | meaning |
+|---|---|---|
+| units | count, units | per unit a run, `length` f32 (how much of a side it takes), `out` f32 (how far it stands over the outer line), a `has` u8 (1 joint, 2 plaque end, 4 plaque bar, 8 text box), those runs in that order, and with 8 the text box as 4 × f32 `x0, y0, x1, y1` in the units of the piece |
+| `rail` | run | the straight lines of a whole side, one piece 10 units long, or an empty run |
+| `axis_side` | f32 | `axis` of the upright sides, 0 when they have the top's |
+| `repeat_side` | f32 | `repeat` of the upright sides, 0 when they have the top's |
+| `edge_side`, `joint_side` | 2 runs | the edge and the joint of the upright sides, empty when they have the top's |
+| rows | count, rows | per row the links of a top side, then of the bottom side that goes with it |
+| sides | count, sides | per upright side its links |
+
+A list of links is a count and the links. A link is a u8: 0 an edge, 1 a short edge, 2 a plaque
+followed by its length as f32, 3 a unit followed by its index as u8.
 
 **Margin frame**: the ornament around the words of a margin mark. Lengths in asset units, then
 the runs of its pieces.
@@ -292,14 +315,24 @@ of the words, and a count of numbers. Per number: `of` u8 (0 juz, 1 hizb), `cent
 `baseline`, `scale` and `spacing` as f32. `has_two_caps` is 1 for a medallion that ends in the
 same ornament above and below. A margin frame in its place then has two caps.
 
+**Opening frame**: the decorated frame of the two opening pages. The asset is the drawing of
+page 1. Its fields are the run of the drawing of page 2, then the window of the text on page 1
+and on page 2 and the window of the surah name on page 1 and on page 2, each 4 × f32
+(`x, y, w, h` in asset units), then a count of print places and per place `page` u8, `source`
+4 × f32 (the box of the print's text in page units) and `text` and `name`, each 3 × f32 (a
+scale, then where the page's origin stands in the drawing).
+
 **Gradient**: `kind` u8 (0 linear, 1 radial), `matrix` 6 × f32, stop count, then per stop
 `offset` f32 and `color` u32. The matrix is `a, b, c, d, e, f` of an SVG matrix. It puts the
 line from (0, 0) to (1, 0), or the unit circle round (0, 0), on the asset.
 
-**Path**: `part`, `layer`, `flags` u8 (1 even-odd, 2 stroke, 4 gradient), with flag 2
-`stroke_width` as a zigzag varint in quantised asset units, with flag 4 the index of the
-gradient, then `op_len`. The opcodes of the paths lie in the order of the paths, so a length is
-enough. A path's bounding box is derived at load.
+**Path**: `part`, `layer`, `flags` u8 (1 even-odd, 2 stroke, 4 gradient, 8 mirrored), with flag
+2 `stroke_width` as a zigzag varint in quantised asset units, with flag 4 the index of the
+gradient, then `op_len`. A mirrored path has no opcodes of its own and no `op_len`. It has the
+index of an earlier path that is not mirrored, then `mirror` as a zigzag varint in quantised
+asset units: it draws that path's opcodes with `x` replaced by `mirror - x`, with its own part
+and paint. The opcodes of the other paths lie in the order of the paths, so a length is enough.
+A path's bounding box is derived at load.
 
 ### How a border is put together
 
@@ -321,6 +354,23 @@ pieces overlap where they meet. A mirror image runs the other way round, so a re
 fills back, or the overlap would be a hole. Strokes that meet at a joint are drawn as one line.
 Drawn one by one, their round ends lie over each other and paint the edges of the line twice,
 which leaves a dark spot on a line about as thin as a pixel. Each gradient is drawn by itself.
+
+A border with units and a `rail` has no repeating edge. A top side is the `top` of one of its
+rows, the bottom side is that row's `bottom`, and an upright side is one of `sides`, which starts
+`axis_side` from the corner. Rows and sides stand shortest first. A side is its corners, its
+units without joints, and the rail stretched from the first link to the last.
+
+A border with units and no rail is put together as any border with plaques. Its rows are the
+sides as the print has them. A row can also set a side with as many plaques as it has: its
+plaques grow or shrink alike to fill the side. A unit between the links is drawn there, a joint
+beside a unit is that unit's `joint` when it has one (mirrored on the unit's right), and a plaque
+takes the `end` and `bar` of the unit beyond its joint.
+
+Upright sides drawn apart from the top have their own `axis_side`, `repeat_side`, `edge_side`
+and `joint_side`; such a border may have no units at all.
+
+A link in the second half of a side is mirrored, unless it is a plaque. A unit's text box is a
+place for a label, as the inside of a plaque is.
 
 ### How a margin frame is put together
 

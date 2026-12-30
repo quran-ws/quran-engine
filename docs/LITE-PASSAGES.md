@@ -8,7 +8,7 @@ This is an optional entry point. Importing `@quran.ws/engine/lite` alone does no
 import { decodeGeometry } from '@quran.ws/engine/lite'
 import { QvpPassage } from '@quran.ws/engine/lite/passage'
 
-const response = await fetch('https://cdn.quran.ws/qvp/v0.4.0/042.qvp')
+const response = await fetch('https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/042.qvp')
 if (!response.ok) throw new Error(`Page: HTTP ${response.status}`)
 const page = decodeGeometry(await response.arrayBuffer())
 const passage = new QvpPassage([page], { surah: 2, from: 255 })
@@ -32,6 +32,8 @@ Pages 1 and 2 print their words smaller than the other pages. A passage draws ev
 
 - `width`, `height`, `scale`: CSS-pixel canvas dimensions and the actual scale from page units. Scale shrinks only if a whole word and its attached signs would exceed the width.
 - `rows`: each row's `box` and `baseline` in CSS pixels.
+- Every record below also has the engine's names for its box: `x0`, `y0`, `x1`, `y1` (and
+  `wordX0` to `wordY1` on a word).
 - `words`: `{surah, ayah, word, row, box, wordBox}`. `box` includes the signs that travel with
   that word. `wordBox` is the word alone: the word that closes an ayah leaves its medallion out.
 - `ayahs`: `{surah, ayah, text, box}`, suitable for an accessible text layer or scrolling to a cited ayah.

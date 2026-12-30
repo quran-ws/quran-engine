@@ -54,7 +54,7 @@ spelling used for search. The **surah-name assets** under `surah-names/` contain
 calligraphic title ink, for reuse in a list without loading its full page. A host can choose
 individual or combined QVP and SVG files, or one WOFF2 font. The same engine that draws a
 page loads the QVP forms. The page file still owns the frame. Printed layouts render it by default; a host
-that supplies its own frame sets `surahFrames: false`.
+that supplies its own frame sets `surahHeaderFrames: false`.
 
 The converter can also build a **letter layer** (`NNN.qvl`) from the letters archive of
 `quran-svg-elements`. For each word it lists the letters and the page paths that draw each

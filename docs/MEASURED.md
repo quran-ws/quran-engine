@@ -249,7 +249,7 @@ and 0.88 µs in the program above.
 
 ## Known rough edges
 
-- `surahs()` returns a `bannerDecoration` field that `docs/API.md` does not list; it
+- `surahs()` returns a `surahHeaderDecoration` field that `docs/API.md` does not list; it
   indexes into `page.decorations`.
 - npm, crates.io, pub.dev and Maven Central publish from the tag workflow; the first three
   through trusted publishing.

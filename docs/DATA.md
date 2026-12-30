@@ -11,7 +11,7 @@ and under what terms an app may use it.
 | `NNN.qvp` | one printed page in the QVP1 format (`docs/FORMAT.md`): outlines, words, ayah fragments, lines, decorations |
 | `NNN.words.json` | that page's five text forms per word key: `rasm_uthmani`, `rasm_imlai`, `qpc`, `rasm`, `search`. Page data built from the v2.0.0 words archive of `quran-svg-elements` also carries `w`, the word's number in the quran-text release. `w` is not a key, because its numbering has gaps. |
 | `atlas.qva` | the cross-page index in the QVA1 format: pages, surahs, the 240 `rubu_al_hizb` boundaries |
-| `atlas.json` | the same atlas as JSON, for tooling |
+| `atlas.json` | the same atlas as JSON, for tooling. A surah's number is `number`. The key `n`, with the same value, is deprecated and stays through 1.x |
 | `surah-names/qvp/NNN.qvp` | one compact, title-only engine asset for surah `NNN` |
 | `surah-names/svg/NNN.svg` | the same title as a standalone SVG |
 | `surah-names/qvp/all.qvp`, `surah-names/svg/all.svg` | all 114 titles on one frame-free sprite sheet |
@@ -27,13 +27,13 @@ manifest records exact sizes and digests.
 
 ## Where it comes from
 
-The mushaf is the **King Fahd Glorious Qur'an Printing Complex (KFGQPC) Madani mushaf,
-version 4, 1441 AH**, in the Hafs reading, as vector artwork. The immediate source is the
-`quran-svg-elements` release (`https://github.com/quran-ws/quran-svg-elements`,
-`hafs-kfgqpc` bundle): one SVG per page with every word tagged by its key, plus an index of
-the text forms. From v2.0.0 that release holds two archives. The page data is built from
-the words archive. `docs/UPSTREAM-DATA-ISSUES.md` lists what was found wrong in that source
-and fixed there; the converter never patches data.
+Both mushafs are in the Hafs reading, as vector artwork. The immediate source is the
+`quran-svg-elements` release (`https://github.com/quran-ws/quran-svg-elements`): one SVG per
+page with every word tagged by its key, plus an index of the text forms. From v2.0.0 that
+release holds two archives, and the page data is built from the words archive. The outlines of
+1441 AH are the King Fahd Complex's vector files. Those of 1405 AH are traced by Quran.ws from a
+scanned print. `docs/PROVENANCE.md` states each step. `docs/UPSTREAM-DATA-ISSUES.md` lists what
+was found wrong in the source and fixed there; the converter never patches data.
 
 ## The ornament set
 
@@ -45,8 +45,8 @@ whose licence is not confirmed.
 
 ### Which engine reads which set
 
-**Update the engine and the ornament set together.** An engine reads one format of the set and
-refuses the other:
+**Before 1.0, update the engine and the ornament set together.** An engine up to now reads one
+format of the set and refuses the other. From 1.0, the rule is in `standards/VERSIONING.md`:
 
 | engine | take `ornaments.qvo` from | format | what the set holds |
 |---|---|---|---|
@@ -70,8 +70,8 @@ A set in the wrong format does not load. These are the errors of engine 0.13.0:
 | React Native | the promise of `QvpOrnaments.load` rejects |
 | C | `qvp_ornaments_load` returns `NULL` |
 
-Write the data version into the app. `https://cdn.quran.ws/qvp/latest.json` names the newest data
-release, and a new release can hold a set that an older engine refuses.
+Write the data version into the app. `https://cdn.quran.ws/qvp/<mushaf>/latest.json` names the
+newest data release of a mushaf, and a new release can hold a set that an older engine refuses.
 
 ### What is in it
 
@@ -270,10 +270,11 @@ that naming) and is never rewritten; a correction is a new version.
 ## Where to get it
 
 - The GitHub release: `https://github.com/quran-ws/quran-engine/releases`, the
-  `quran-engine-pages-hafs-kfgqpc.tar.gz` asset and its `.sha256`.
+  `quran-engine-pages-<mushaf>.tar.gz` asset of each mushaf and its `.sha256` ("The mushafs"
+  in `docs/CDN.md`).
 - The CDN, for apps that load pages over HTTP:
-  `https://cdn.quran.ws/qvp/<version>/NNN.qvp` and
-  `https://cdn.quran.ws/qvp/<version>/surah-names/qvp/NNN.qvp` (or the matching SVG,
+  `https://cdn.quran.ws/qvp/<version>/<mushaf>/NNN.qvp` and
+  `https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/qvp/NNN.qvp` (or the matching SVG,
   combined asset or font), immutable per version, with a
   `manifest.json` of digests (`docs/CDN.md`).
 - The tajweed schemes are separate from the page data: one `.qtd` file per printed mushaf,

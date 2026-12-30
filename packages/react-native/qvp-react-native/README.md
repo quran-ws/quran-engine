@@ -12,7 +12,7 @@ cd ios && pod install
 ```
 
 The package has no page data. Download the pages that you want to show, for example
-[`042.qvp`](https://cdn.quran.ws/qvp/v0.9.0/042.qvp), and put them in the app:
+[`042.qvp`](https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/042.qvp), and put them in the app:
 
 - Android: in the folder `android/app/src/main/assets/pages/`.
 - iOS: in a folder with the name `pages`, added to the Xcode project as a folder reference.
@@ -135,19 +135,19 @@ const qvp = useQvp();
   lineSpacing={1} fillHeight={false}                            // engine layout knobs
   // spacing only opens up: lineSpacing < 1 is clamped to "as printed"
   paperColor="#fffdf7" defaultInk="#231f20"
-  theme={{ diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', ms: 200 }}     // page.theme(...) — one handle
+  theme={{ diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', transitionMs: 200 }}     // page.theme(...) — one handle
   styles={[
     { id: 'hide-marks', selector: Sel.kind(KIND.MARK), hide: true },                  // page.hide(sel)
-    { id: 'gold', selector: Sel.decoration(DECORATION.AYAH_MARK), color: '#b8860b', ms: 300, layer: LAYER.THEME + 1 },
-    { id: 'mark', selector: Sel.wordMark(12, 1), color: '#ef6c00', ms: 200, layer: LAYER.TOP },  // 2nd diacritic of word 12
+    { id: 'gold', selector: Sel.decoration(DECORATION.AYAH_MARK), color: '#b8860b', transitionMs: 300, layer: LAYER.THEME + 1 },
+    { id: 'mark', selector: Sel.wordMark(12, 1), color: '#ef6c00', transitionMs: 200, layer: LAYER.TOP },  // 2nd diacritic of word 12
     { id: 'ayah', target: '2:255', color: '#0a7d32' },                                 // page.styleTarget(...)
   ]}
   highlights={[
-    { id: 'sel', target: T.word(12), style: { mode: 'both', ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, ms: 250, layer: LAYER.SELECTION } },
+    { id: 'sel', target: T.word(12), style: { mode: 'both', ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, transitionMs: 250, layer: LAYER.SELECTION } },
     { id: 'search', target: T.words([3, 9, 41]), style: { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink' } },
   ]}
   mask={{ target: '2:255', mode: 'hide' }}                       // or 'block' | 'blur' (+ blockColor, padX, padY, radius)
-  reveal={{ lit: 2, grey: '#c9c4b8', ink: '#231f20', ms: 150, at: 3 }}   // greyed page; `at` drives revealGoto
+  reveal={{ lit: 2, grey: '#c9c4b8', ink: '#231f20', transitionMs: 150, at: 3 }}   // greyed page; `at` drives revealGoto
   onWordTap={({ word, hit }) => …}      // word: {index, surah, ayah, word, line, …, text, wordKey, ayahKey, forms, label, paths[]}
   onDecorationTap={({ decoration, hit }) => …}      // ayah markers, banners, basmalah, rosettes, sajdah signs
   onEmptyTap={() => …}

@@ -9,7 +9,8 @@ and `qvp_hit_test(...)` in C.
 **Conventions**
 
 - **Colours** are `0xRRGGBBAA`. Alpha 0 means *hidden* in a style and *leave alone* in a theme.
-  Wrappers also accept `'#rgb'`, `'#rrggbb'`, `'#rrggbbaa'`.
+  Wrappers also accept `'#rgb'`, `'#rgba'`, `'#rrggbb'` and `'#rrggbbaa'`, read by the engine
+  (`qvp_color_parse`). Any other string is an error.
 - **Page units** are the printed page's viewBox space (345 × 550 for this mushaf, y down).
   Anything named `…View` is in *viewport pixels through the current layout*.
 - **Defaults.** Every default a wrapper applies (ink, highlight colours and padding, gap bias,
@@ -18,6 +19,29 @@ and `qvp_hit_test(...)` in C.
   padding `QVP_DEFAULT_SELECTION_PAD_X`, the ink band's ceiling `QVP_DEFAULT_MAX_INK_HEIGHT`) is a `QVP_DEFAULT_*` value in `qvp.h`,
   defined once in the engine (`crates/qvp-core/src/defaults.rs`) and mirrored as `QvpDefaults`
   in each wrapper; the parity check keeps every copy equal.
+- **Errors.** A wrong argument is an error on every platform, never a silent default: an unknown
+  name (form, division, mask, highlight, search, zoom or reflow mode, path kind, mark), a colour
+  or target string that does not parse, and a reflow `fill`, `breaks` or `gaps` that the engine
+  does not know. JavaScript throws `TypeError`, Kotlin `IllegalArgumentException`, Dart
+  `ArgumentError`, React Native rejects or throws in JavaScript. In Swift the typed values make
+  most of these impossible; a bad colour or mark name stops the program.
+- **Numbers out of range** (a surah, ayah, word or page above 65535 or not in the data) find
+  nothing or are refused. The engine never cuts them to 16 bits.
+- **Dress.** A style the set does not have, or an index it does not hold, refuses the whole
+  dress: nothing is applied and the call answers null, nil or false. A style that has no ornament
+  of one kind leaves that kind off.
+- **Passages** are drawn whole. When a page of the passage is not given to the draw call, the call
+  fails and draws nothing (`Error`, `IllegalArgumentException`, `ArgumentError`,
+  `QvpError.missingPage`).
+- **Lines of a reflowed page.** A reflowed page has rows of words, not the printed lines, so
+  `lineTransform` and `lineMatrix` fail on it (web and Kotlin throw; Swift returns nil). Use
+  `decorationTransform` or the layout's placements.
+- **Page views** start the same on every platform: no padding, no width cap, no shadow and a
+  transparent paper. A host that wants margins sets them.
+- **Page view callbacks.** `onSelectionChanged` is called when the selected words change, during
+  the drag and on clearing, with an empty list after a clear. `onZoomChanged` is called when the
+  reader's zoom changes (mode, step or size), by a gesture or a call. A zoom that is carried to
+  the next page is not a change and calls nothing.
 - **Handles.** Every mutating style/highlight call returns a handle; removing the handle
   undoes exactly that call and nothing else. There is a `clear`, but you never need it.
 - **Targets** resolve to a word list: `'page'`, `'2:255'` (ayah), `'2:255:3'` (word),
@@ -62,6 +86,16 @@ Cached arrays such as `page.words`, `page.lines` and `page.currentLayout` stay r
 `engine.free()` frees every handle still open; `free()` on one of them afterwards does
 nothing.
 
+A load that fails throws the platform's error with the engine's reason, such as
+`qvp_page_load failed: not this kind of file`. `engine.lastError()` (C `qvp_last_error`, Swift
+`QvpError.lastReason`) gives the reason of the last load on the thread, or an empty string.
+React Native rejects the promise with the reason in its message.
+
+`page.pageLabel(language)` is what a page view says of itself to a screen reader:
+`Mushaf page 42`, or `صفحة المصحف 42`. The views of Android, iOS and Flutter read it, in
+English unless their `labelLanguage` says Arabic. A label an app sets itself on an Android or
+UIKit view takes its place.
+
 `page.width/height/page/nLines/nAyahs/nWords/nPaths/nDecorations`, `page.lineSpacing`,
 `page.grid`.
 
@@ -92,7 +126,7 @@ compound written as one word split into two, or the reverse); map at the boundar
 
 ## Metadata (no database needed)
 
-`surahs()` → `{number, arabic, latin, english, place, ayahCount, hasBanner, hasBasmalah}`;
+`surahs()` → `{number, arabic, latin, english, place, ayahCount, hasSurahHeader, hasBasmalah}`;
 `divisions()` → juz/hizb/nisf/`rubu_al_hizb` that **start** on the page; `rosettes()` (drawn division
 marks); `sajdahs()`; `ayahMarks()` → real ayah medallions with centre/radius and the
 ornament/numeral path indices (swap or recolorStyle them); `ayahKeys()`; `wordLabel(i)`,
@@ -137,12 +171,12 @@ A negative `gapBias` means the engine default, 0.6, in the hit tests and in `hit
 const L = page.layout({viewportW, viewportH, padTop, padBottom, padLeft, padRight,
                        lineSpacing: 1.0, fillHeight: false, gridLines: 0,
                        cropLeft: 0, cropRight: 0, maxAspectSlack: 0, bannerZoom: 0,
-                       surahFrames: true});
+                       surahHeaderFrames: true});
 // L = {scale, offsetX, offsetY, contentW, contentH, lineSpacing, lineDy[], slots[], fitScale, fitX, fitY}
 page.layoutLineSpacingToFill(spec)   // the lineSpacing multiplier that fills the padded viewport of spec
 page.layoutWastedFraction(spec)      // the share of the padded viewport left empty at fit-to-width
 page.layoutPrintedHeight(spec)       // the page's height at the printed pitch: contentH before fill-height adds leading
-page.grid                            // {lines, lineSpacing}: the mushaf's line count and the printed spacing
+page.grid                            // {nLines, lineSpacing}: the mushaf's line count and the printed spacing
 page.lineSpacing                     // the printed line spacing of this page, in page units
 ```
 
@@ -168,7 +202,7 @@ words around it until it fills the row, which for a surah name is about five tim
 frame around the printed name wants, since the frame has a shape to keep. Only a reflowed page
 grows a banner at all.
 
-**`surahFrames` controls the source-native frame around a surah name.** It defaults to
+**`surahHeaderFrames` controls the source-native frame around a surah name.** It defaults to
 `true`, preserving the printed page. Set it to `false` when the host supplies its own frame.
 The native frame is then omitted from drawing and from exact hit testing. Reflowed titles and
 the reusable title assets are frameless either way.
@@ -180,7 +214,7 @@ native frame, whether the layout draws one or not, so the numbers do not change 
 reader turns the frame off. `page.surahHeaders()` is the same in page units.
 
 ```js
-page.layout({ ...spec, surahFrames: false, bannerZoom: 1 });
+page.layout({ ...spec, surahHeaderFrames: false, bannerZoom: 1 });
 for (const h of page.surahHeadersView()) {
   ctx.strokeRect(h.x0, h.y0, h.x1 - h.x0, h.y1 - h.y0);   // your frame
 }
@@ -199,7 +233,9 @@ width of a tall viewport it leaves a band of empty paper top and bottom. The lay
 exist to fill that empty band with leading, so the lines drift apart until the page fills
 the screen, and for nothing else. They are an expansion control, never a compression one.
 
-Horizontal placement is as printed; each line moves by `lineDy[line]`. Lines are never
+Horizontal placement is as printed; each line moves by `lineDy[line]`. The one exception is page 1
+or 2 in a page frame ("The two opening pages" below): there each line also has a scale, and
+`layoutPlacements()[line]` is what maps it. Lines are never
 re-spread onto a grid (printed lines are not equally tall or equally spaced, and ink
 crosses into neighbouring lines): every line keeps its printed position and the same
 delta is added between each pair of consecutive lines. One name covers the concept at
@@ -223,7 +259,7 @@ adjustable either: the page is always fitted to the padded viewport width
 is more leading, never a narrower or wider line.
 
 `gridLines` is the grid the page is laid out inside, not the page's own line count. 0
-means the page's grid (`page.grid.lines`: 15 for this mushaf, or more when a page has
+means the page's grid (`page.grid.nLines`: 15 for this mushaf, or more when a page has
 more), clamped up to `page.nLines`, never down. A short page laid out on 15 lines,
 Fatihah's 7 for instance, is therefore centred in a full-page box: without `fillHeight` it
 draws at under half the height with the rest of the viewport left empty; with it, its lines
@@ -237,7 +273,7 @@ default only when several pages must share one grid.
 
 ```js
 const L = page.layout({viewportW, viewportH, padLeft, padRight,
-                       reflow: {zoom: 1.6, fill: 'ragged' | 'justified' | 'centred', gaps: 'printed',
+                       reflow: {zoom: 1.6, fill: 'ragged' | 'justified' | 'centered', gaps: 'printed',
                                 wordGap: 1, maxStretch: 1.6}});
 // L.reflowed, L.rows, L.groups (dx, dy, kx, ky per group)
 // L.pathGroup (qvp_layout_path_groups): the group of every path, null until the page reflows
@@ -264,7 +300,7 @@ The running head (surah name and juz) and the page number are printed outside th
 They belong to the sheet, and a reflowed page has none, so they are left out and their paths
 are listed in `L.omitted` for renderers to skip. `qvp_layout_omitted_paths` is that list. Once
 the page reflows, the native frame around a surah name joins it, because a reflowed title is
-frameless (see `surahFrames` above). A host that needs the sheet's furniture draws its own,
+frameless (see `surahHeaderFrames` above). A host that needs the sheet's furniture draws its own,
 from `page.pageNumber` and the atlas.
 
 What the engine holds to: a word is placed whole and is never reshaped or resized, an ayah
@@ -327,6 +363,12 @@ out once and ship it.
 what a reader's zoom control uses: the search runs once, at release time, and the engine ships
 the answer. A lookup takes about 0.02 ms against about 40 ms for the search.
 
+The table holds one mushaf: the Hafs KFGQPC pages of the data release. The engine reads a row
+only for the page it was searched on, which it knows by the page's number and a fingerprint of
+its size and of where its words and decorations stand. A page of another mushaf, or a redrawn
+page, searches its own steps with the spec of the first call, and does not weigh them against
+its neighbours.
+
 The steps were chosen for the whole mushaf at once, weighing a page's own rows against how much
 the ink changes size at the page turn, so no page turn changes the text size by more than 7%
 and half change it by about 1%. They were chosen for the engine's own breaking and spacing: a
@@ -348,7 +390,7 @@ and the layout produce. `scripts/check.sh gates` runs the check, and the table c
 was built from, so a change to the artwork or to the spacing defaults is caught rather than
 left to drift.
 
-`fill` is `centred` (the default), `ragged` (the row starts at the right margin) or `justified`
+`fill` is `centered` (the default), `ragged` (the row starts at the right margin) or `justified`
 (gaps stretch to both margins; a row that cannot reach them, the row that ends a block or one
 whose gaps would stretch past `maxStretch`, is centred). `gaps` is `uniform` (the
 default) or `printed`, and `wordGap` scales whichever it picked. The knobs are read on the
@@ -438,6 +480,11 @@ is in:
 ```js
 for (const {path, placement} of drawList) { setTransform(places[placement]); fill(paths[path]); }
 ```
+
+To put something of your own over a decoration, such as a frame over a surah name, read
+`page.decorationPlacement(i)`: `{dx, dy, kx, ky}` in the current layout, on a printed page and
+on a reflowed one. It is null with no layout, for an index with no decoration, and for one a
+reflow leaves out.
 
 The band holds it to a part of the laid-out page, in viewport px, as `L.slots` and every
 `…View` answer are; a band no taller than nothing means the whole page.
@@ -625,6 +672,21 @@ sideways travel and the drag means `'turnPage'`. Only a magnified page answers `
 reads this and does not decide for itself, so every platform answers the same gesture the
 same way.
 
+## Page view callbacks
+
+The page views (Android, Flutter, UIKit and SwiftUI, and React Native through them) call these
+at the same moments. Each view keeps its platform's gestures and timings.
+
+| callback | when it is called |
+|---|---|
+| `onWordTap`, `onDecorationTap` | A single tap lands on a word or a decoration. A tap on a word is a word tap. |
+| `onEmptyTap` | A single tap lands on neither. |
+| `onSelectionChanged` | The selected words change: when a long press starts a selection, at each word the finger reaches, and on clearing, with an empty list. The same words again call nothing. |
+| `onZoomChanged` | The reader's zoom control changes: its mode, step or size, by a pinch or by a call. A pinch calls it as it commits each step. Setting the mode calls it. A zoom carried to another page is not a change and calls nothing. |
+| `onSwipe` | A released drag turns the page, by the engine's swipe rule, on a page that is not magnified. The value is the number of pages to move. |
+| `onDoubleTap` | UIKit and SwiftUI: a double tap, with what it hit. The other views reset the view on a double tap and call nothing. |
+| `onLongPress`, `onLongPressAt` | UIKit and SwiftUI: a long press while selection is off. |
+
 ## Where geometry is answered
 
 Every call named `…View` answers in viewport pixels through the current layout:
@@ -641,16 +703,16 @@ printed line's, so the partition is computed again.
 ## Styles
 
 ```js
-const h = page.style(Sel.wordMark(w, 1), '#1a73e8', {ms: 200});     // the 2nd diacritic only
+const h = page.style(Sel.wordMark(w, 1), '#1a73e8', {transitionMs: 200});     // the 2nd diacritic only
 page.styleTarget('2:255', '#0a7d32', {layer: LAYER.HIGHLIGHT});
 page.hide(Sel.kind('mark'));                                          // reading view without tashkil
-page.theme({ink: '#e8e4dc', diacritics: '#7fb0e8', dots: '#ff8a80', ayahMark: '#b8860b', ms: 300});
+page.theme({ink: '#e8e4dc', diacritics: '#7fb0e8', dots: '#ff8a80', ayahMark: '#b8860b', transitionMs: 300});
 page.recolorStyle(h, '#ff0000', 100); page.removeStyle(h); page.setDefaultColor('#231f20');
 ```
 
 Rules live in **layers** (`LAYER.BASE 0`, `THEME 10`, `HIGHLIGHT 50`, `SELECTION 60`,
 `TOP 100`, or any integer). Resolution per path: highest layer wins, then the most
-specific selector, then the newest rule. Every rule carries a `ms` transition; colours
+specific selector, then the newest rule. Every rule carries a `transitionMs` transition; colours
 fade on the engine clock. Precedence around rules: masked words are hidden above
 everything; the greyed-page reveal sits below rules and above the default ink.
 
@@ -827,7 +889,7 @@ selectors and one query address letters:
 |---|---|---|
 | `QVP_SELECTOR_LETTER` (16) | word, letter, part | A part of one letter. `QVP_LETTER_PART_ALL` takes every member. `QVP_LETTER_PART_BODY_AND_DOTS` takes each member at the letter's own offset: the body, its dots, and a sign that is part of the code point, such as a hamzah or a `hamzat_al_wasl` sign. These are the paths of `WORD_CHARS` over that one offset. `QVP_LETTER_PART_MARKS` takes the other members, a mark with no offset included. |
 | `QVP_SELECTOR_LETTER_MARK` (17) | word, letter, n | The nth mark of the letter, in text order. Dots count, and a body never does. A mark at the letter's own offset counts too. |
-| `QVP_SELECTOR_LETTER_MARK_NAMED` (18) | word, letter, mark id | Each member whose path has that mark, a body that the page stores as a mark included, such as `omitted_alif` (12). Mark id 0, or an id above 255, takes nothing. An id with no name (36 to 254) counts as 255, `unknown`, as in `QVP_SELECTOR_MARK`. |
+| `QVP_SELECTOR_LETTER_MARK_NAMED` (18) | word, letter, mark id | Each member whose path has that mark, a body that the page stores as a mark included, such as `omitted_alif` (12). Mark id 0, or an id above 255, takes nothing. An id with no name (37 to 254) counts as 255, `unknown`, as in `QVP_SELECTOR_MARK`. |
 | `QVP_SELECTOR_WORD_CHARS` (19) | word, first, last | Every path that draws one of the `qpc` characters from `first` to `last`, both included. |
 | `qvp_style_add_letters` | a `QvpLetterQuery` | The letters of a scope that are one character, carry one mark, or both, and the query's part of each. |
 
@@ -878,6 +940,13 @@ pieces agree again and their transitions end, the path draws whole again.
 pieces, and a piece whose path draws whole. `qvp_crop_svg` writes the pieces of a cut path
 that draws as its pieces, never both. `qvp_colors` covers every path and every piece, drawn or
 not. A cut path whose pieces all resolve to one colour has that colour.
+
+**Seams.** Two pieces filled one by one leave a faint light line along the cut between them.
+So a renderer fills the pieces of one outline that have one colour in one call. Bit 2 of the
+top byte of a geometry row's `flags` (`page.pathContinues(i)`) marks a piece cut from the same
+outline as the path before it. The wrappers' renderers and `crop_svg` do this. A host that
+draws the list itself does the same: add each such path to the path of its colour, and fill
+when the outline or the placement changes. Where two colours meet, the faint line stays.
 
 A host draws a page only through the draw list. It never decides itself which of a cut path
 and its pieces to draw.
@@ -995,7 +1064,7 @@ if (rev != kept_rev || layout_changed || band_changed) {
 /* draw kept[i] = {path, placement} with colors[path] and g's outlines */
 
 /* a tap, in viewport px */
-QvpHitOptions opt = { 6.0f, -1.0f, 1 };
+QvpHitOptions opt = { .struct_size = sizeof opt, .max_distance = 6.0f, .gap_bias = -1.0f, .prefer_exact = 1 };
 QvpLetterHit hit;
 if (qvp_hit_test_letter_view(page, tap_x, tap_y, &opt, &hit) && hit.is_exact) {
   /* hit.word, hit.letter (QVP_NONE for a word-level mark), hit.is_body */
@@ -1007,7 +1076,7 @@ qvp_style_remove(page, h);
 
 ```js
 const h = page.highlight('2:255', {mode: 'both', ink: '#0a7d32', band: '#0a7d3224',
-                                   height: 'lineSpacing', padX: 1.2, radius: 1.5, seam: 0.25, ms: 250});
+                                   height: 'lineSpacing', padX: 1.2, radius: 1.5, seam: 0.25, transitionMs: 250});
 page.moveHighlight(h, '2:256');      // the band slides to the new words, ink cross-fades
 page.restyleHighlight(h, {...});   // recolour in place
 page.removeHighlight(h);               // fades out, then disappears
@@ -1023,23 +1092,28 @@ and `moveHighlight` for word-by-word following.
 ## Selection
 
 `select(anchor, focus)` snaps to whole words; `selection()`, `selectionText(form, withCitation)`.
-Draw the band with a highlight in `LAYER.SELECTION`; see `web/example/app.js` for drag-to-select.
+`selectionBand(style)` gives the page a band that follows the selection: the engine draws it
+when words are selected, moves it with them and removes it when the selection is cleared, by
+whatever call. `selectionBand(null)` turns it off. Use `LAYER.SELECTION` for its layer; see
+`web/example/app.js` for drag-to-select. The views of Android, iOS and Flutter set their own
+band, with their `selectionBand` colour, when the reader first selects on a page.
 
 ## Memorisation
 
 ```js
 page.mask('2:255', 'hide' | 'block' | 'blur'); page.unmaskNext(1); page.maskBack(1);
-page.unmaskWord(i); page.unmaskAll(); page.maskAll(); page.unmask(); page.maskHidden()
-const steps = page.revealStart({lit: 2, byAyah: false, grey: '#c9c4b8', ink: '#231f20', ayahMarks: true, ms: 150});
+page.unmaskWord(i); page.unmaskAll(); page.maskAll(); page.removeMask(); page.maskHidden()
+const steps = page.revealStart({lit: 2, byAyah: false, grey: '#c9c4b8', ink: '#231f20', ayahMarks: true, transitionMs: 150});
 page.revealGoto(at); page.revealStop();
 ```
 
 `hide` keeps the page's shape (ink alpha 0). `block`/`blur` keep the ink and hand the
 host `maskBoxesView()` to draw over. The boxes of one printed line have the same top and
 bottom, those of the tallest ink of the line's words, so a box does not show how tall its
-word is. `qvp_mask_transition(ms)` (iOS `maskTransition`) fades
+word is. `qvp_mask_transition(transition_ms)` (`page.maskTransition(transitionMs)`; in React Native the `transitionMs` of the
+`mask` prop) fades
 `hide` words in and out on the engine clock instead of switching at once — the ink keeps
-its colour and only its alpha moves; `unmask()` resets it like the other mask options.
+its colour and only its alpha moves; `removeMask()` resets it like the other mask options.
 The greyed-page reveal lights a window of `lit` steps
 ending at `at`; a medallion lights with the ayah it closes.
 
@@ -1088,7 +1162,8 @@ page.undress();
 | `ayahMark`, `surahHeader`, `pageFrame`, `marginFrame` | an ornament of that kind, its index or its style name. It overrides `style` for that kind | the style's |
 | `labels` | `true` for every label, or a list of `surah_name`, `surah_number`, `juz`, `page_number`, `margin_mark` | none |
 | `lettering` | what the labels are drawn in: an ornament of that kind, its index or its style name | the one printed with the border, or the first of the set |
-| `gap` | the air between the text and the border, in page units | 12 |
+| `gap` | the air beside the text, between it and the border, in page units | 12 |
+| `gapY` | the same above and below the text. 0 takes the mushaf's own, and a negative value is no air. The mushaf's own is 1 on a page that states its blank, and `gap` on a page released before 1.0 | 0 |
 | `bandGap` | how far a surah band stays inside the text column on each side, in page units | 0 |
 | `ayahMarkScale` | the medallion's size against the printed ring | the design's own: 1.5 for a scanned mushaf, 1 for a font |
 | `pageFrameScale` | the border's size against its printed proportion | the printed proportion, but no more than a narrow screen has room for |
@@ -1104,7 +1179,7 @@ lettering belongs to no style, because several mushafs share one: `set.ofKind('l
 lists them. `parts` is the design's printed palette, and `colors` repaints any part of it.
 The slot of a design is the transparent window it leaves for the number, the name or the
 text. The paper of a scanned design, its pure white `c1`, is left open too, so the host's
-page shows through. Repaint `c1` to put a paper colour back.
+page shows through. Repaint `c1` to put a paper colour back. The engine groups them, so every platform lists the same styles.
 
 **A border is part of the page.** The padding of a layout runs from the edge of the viewport
 to the edge of the artwork. `contentW`, `contentH` and the fit hold the text, the border and
@@ -1113,6 +1188,13 @@ no other call for it. `dress` and `undress` lay the page out again from its own 
 wrapper reads that layout into `page.currentLayout`. The border goes around the text column.
 The print sets that column left of the middle of the sheet, by 3.4 page units on a right page
 and by 1.4 on a left one. A page with a border stands in the middle.
+
+**The border hugs the writing of the mushaf, not of the page.** Above and below, it stands `gapY`
+from the highest and the lowest ink that any page of the mushaf draws, pages 1 and 2 apart. The
+page file states these two blanks (`blank_top` and `blank_bottom` in `docs/FORMAT.md`). So the
+border has one size and one place on every page, and no mark touches it. A page file that states
+neither was released before 1.0: its border takes the air beside the text above and below it too,
+as the engine of 0.15.0 placed it.
 
 **The ornament never stretches.** Each side of a border is a whole number of repeats of the
 pattern between two corners. The two directions take one scale, and the second half of a side
@@ -1138,6 +1220,13 @@ page they stand outside, and the layout makes room for them.
 - The running head names the surah that most lines of the page belong to, and the juz of most
   lines. A page on which two or more surahs start names each of them. A lettering whose mushaf
   names hizbs gives the hizb in place of the juz (`label` is then `hizb`).
+- In the plaques of a border, the two names have one size, never under three quarters of the
+  size of a name of ordinary length there. As in print, no number follows a surah's name, and the
+  plaque of a long name is made wider: a plaque that stretches takes room from the other one, and
+  a plaque of fixed pieces takes a longer piece. Where that is not enough, a page on which three
+  surahs or more begin names the first and the last, and then the first alone. A juz whose name
+  still has no room is left out. A name left out is still listed, with `isDrawn` false and an
+  empty place, so an app can show its own text.
 - The margin marks stand in the outer margin: the right side of an odd page and the left side
   of an even one. They name the juz, the hizb and its quarters, the sajdahs and the saktahs.
   They are the marks that the lettering's mushaf prints, or all of these in a set without a
@@ -1156,7 +1245,8 @@ page they stand outside, and the layout makes room for them.
 the free place a label stands in, `side` is the side of it the label is set at, and `ink` is
 the box of its words. The free place of a margin mark is inside its frame, or its plain
 medallion. `isDrawn` is false when the set has no drawing for a label. A host can then write that
-label in a font of its own.
+label in a font of its own. Write nothing for a label whose place is empty: it is a name that a plaque has no room
+for.
 
 **Every ornament is placed from a measurement**, never a fixed offset: the medallion from
 the printed ring's centre and radius, with the design's slot centre on the ring centre, the
@@ -1204,6 +1294,44 @@ they are, on a light page and on a dark one. A lettering has two parts: 0 is the
 the page's ink, and 1 is the plain medallion of a margin mark, in a tint of the colour the
 border is mostly painted in.
 
+### The two opening pages
+
+Pages 1 and 2 print one short surah in a decorated frame of their own. When the reader wears a
+page frame, these two pages follow it in one of two ways. The frame stands where the border of
+page 3 stands, the hit tests, highlights, selection, ayah bands, tajweed colours, letters and ink
+animation follow the words, and without a page frame the pages stay as printed.
+
+**The decorated frame.** Each style can have a file of its own, `opening-<style>.qvo`. Add it to
+the set before the set is worn, and the style's page frame brings it:
+
+```js
+const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));
+set.add(await fetchBytes('opening-mushaf-hafs-adi.qvo'));
+page.dress(set, { style: 'mushaf-hafs-adi' });   // pages 1 and 2 wear the decorated frame
+```
+
+The file is large: 2.6 MB to 8.9 MB, 1.5 MB to 4.4 MB gzipped (the 1405 style 1.5 MB, the
+'Adi style 2.0 MB, Kabir 2.9 MB, Mumtaza 3.0 MB). Load it only when the reader wants that style,
+and only for an app that shows pages 1 and 2. A surah band is not drawn on these pages, the surah
+name stands in the drawing's own place for it, and the ayah markers are the style's. Page 2 has a
+drawing of its own; it is not page 1 mirrored. The drawing is as wide as the border of page 3, to
+the same outer line, and keeps its shape, so a spine band that runs off the printed sheet ends
+where the drawing ends. The style `mushaf-hafs-madinah-1405` has two drawings, the plain one and
+the coloured one of the 1984 print (`opening-mushaf-hafs-madinah-1405-coloured.qvo`): add one of
+them.
+
+Where the page files are those of the print the drawing was traced from, the words and the surah
+name stand where that print has them. With another mushaf's pages they are fitted into the
+drawing's windows. The windows are made for Hafs text.
+
+**Without the file**, or for a style that has none, the surah name's band and the text stand as
+one block in the middle of the ordinary page frame, the two pages at one scale.
+
+**Zoom.** Magnifying (`magnify`) magnifies the drawing. Once the text is laid out again under zoom,
+pages 1 and 2 leave the decorated frame for the ordinary one, and the words grow by the step from
+the size the reader saw. They are never set smaller than on a page at zoom 1, so in the frame of
+another mushaf the first step can grow them more.
+
 **The ornaments are not part of the pages.** The data release carries an `ornaments.qvo`
 of the assets whose licence is confirmed (`docs/DATA.md`). A fuller set is built from a
 `quran-ws/quran-assets` checkout by `qvp-convert ornaments`. Each ornament carries its own
@@ -1235,6 +1363,10 @@ Before schemes 0.3, `lafz-e-noor` was `indo-pak` and `tajweed-quran-16-line` was
 `indo-pak-16-line`. Show `header.shortName` in a list or on a button, and `header.name` as the
 title. Every class on each print's legend is coloured: `header.missing` is empty in 0.3.
 
+`classes` and `legend` are what the engine reads from the file, the same on every platform:
+`color` is 0xRRGGBBAA. `header` and `headerJson` keep the file's own header, with its colour
+strings.
+
 The scheme is optional. An app that does not colour tajweed loads no file, and an app that
 offers one scheme ships one file of 140 to 340 KiB. The colours take single letters, so the
 page needs its letter layer ("Letters" above). With no layer, the rules select nothing
@@ -1242,8 +1374,10 @@ until one is attached.
 
 ```js
 const tajweed = engine.loadTajweed(await fetchBytes('https://cdn.quran.ws/tajweed/v0.3.0/dar-al-maarifa.qtd'));
-tajweed.header.name.ar          // the mushaf's name; header.classes and header.legend are its legend
-tajweed.header.shortName.en     // its short name, for a button or a list (schemes 0.3 and later)
+tajweed.name.ar                 // the mushaf's name
+tajweed.shortName.en            // its short name, for a button or a list (schemes 0.3 and later)
+tajweed.classes                 // [{index, id, label: {ar, en}, color, priority}]
+tajweed.legend                  // [{label, color, classes}]: the printed legend
 page.attachLetters(await fetchBytes('letters/042.qvl'));
 const all = page.styleTajweed(tajweed);                     // every class in its own colour
 page.removeStyle(all);
@@ -1294,14 +1428,14 @@ let layout = passage.layout(QvpPassageSpec(width: 366, scale: 22 / passage.lineS
 for draw in layout!.draws {   // draw page draw.page's path draw.path under placements[draw.placement]
 }
 // the last layout's draws as the page styles them: the letters it colours, in their colours
-layout!.draw(in: ctx, pages: [42: page], draws: passage.styledDrawList(pages: [page]), pageColors: true)
+try layout!.draw(in: ctx, pages: [42: page], draws: passage.styledDrawList(pages: [page]), pageColors: true)
 let basmalah = try QvpPassage(basmalahOf: 2, pages: [page])          // a surah's basmalah, sized like an ayah
 let bare = passage.layout(QvpPassageSpec(width: 366, scale: 22 / passage.lineSpacing, omitAyahMarks: true))
 let mark = try QvpPassage(ayahMarkOf: 255, surah: 2, pages: [page])  // 2:255's medallion alone
 mark.layout(QvpPassageSpec(scale: bare!.scale))                      // the size it has after the words
 passage.dress(ornaments, DressSpec(style: "font-003-regular"))       // the reader's medallion, as on the page
 let dressed = passage.layout(spec)!                                  // lay out again: it makes room for the design
-dressed.draw(in: ctx, pages: [42: page])                             // the designs behind the ink
+try dressed.draw(in: ctx, pages: [42: page])                           // the designs behind the ink
 ```
 
 ```js
@@ -1378,7 +1512,7 @@ engine.names('mark')            // every name of a table, index = id: 'mark' | '
                                 //   'category' | 'decoration' | 'division' | 'place'
 engine.name('decoration', 0)    // 'ayah-mark'
 engine.nameId('mark', 'shaddah')  // 7; 255 when the table has no such name
-engine.nameCount('mark')        // 36
+engine.nameCount('mark')        // 37
 ```
 
 The engine holds every name table. A wrapper reads them from the engine when it starts
@@ -1396,9 +1530,16 @@ function in the header has no row here, or a row names a function the header lac
 |---|---|---|---|
 | memory | `qvp_alloc` | engine internal | Allocate `len` bytes inside the engine's memory, for hosts without their own allocator (wasm). |
 | memory | `qvp_dealloc` | engine internal | Free bytes from `qvp_alloc`. |
+| memory | `qvp_hit_options_default` | the defaults of `page.hitTest(x, y, options)` | Fill a C hit options with the engine's defaults, as far as its `struct_size` goes; 0 for a struct too small. A wrapper's own option object has these defaults already. |
+| memory | `qvp_layout_spec_default` | the defaults of `page.layout(spec)` | Fill a C layout spec with the engine's defaults, as far as its `struct_size` goes; 0 for a struct too small. A wrapper's own option object has these defaults already. |
+| memory | `qvp_highlight_style_default` | the defaults of `page.highlight(target, style)` | Fill a C highlight style with the engine's defaults, as far as its `struct_size` goes; 0 for a struct too small. A wrapper's own option object has these defaults already. |
+| memory | `qvp_passage_spec_default` | the defaults of `passage.layout(spec)` | Fill a C passage spec with the engine's defaults, as far as its `struct_size` goes; 0 for a struct too small. A wrapper's own option object has these defaults already. |
+| memory | `qvp_dress_spec_default` | the defaults of `page.dress(set, spec)` | Fill a C dress spec with the engine's defaults, as far as its `struct_size` goes; 0 for a struct too small. A wrapper's own option object has these defaults already. |
+| memory | `qvp_last_error` | `engine.lastError()` | Why the last load on this thread failed, in English; empty when it did not. The wrappers put it in the load's error. |
 | page | `qvp_page_load` | `engine.loadPage(bytes)` | Decode a page file into a page handle; null on a malformed file; the bytes are copied. |
 | page | `qvp_page_free` | `page.free()` | Free the page handle. |
 | page | `qvp_page_info` | `page.width`, `.height`, `.page`, `.nLines`, `.nAyahs`, `.nWords`, `.nPaths`, `.nDecorations` | Return the page's dimensions and element counts. `n_paths` counts a letter layer's pieces. |
+| page | `qvp_page_label` | `page.pageLabel(language)` | What a page view says of itself to a screen reader, in English or Arabic. |
 | page | `qvp_geometry` | `page.paths`, `page.buildPaths()` | Return the outline streams and the per-path table a renderer draws from; they live as long as the page, or until `qvp_attach_letters` returns 0. With a letter layer the table holds its pieces after the page's own paths. Ink outside the page's box gets no outline, so a host draws the page and not what the artwork left beyond it. |
 | page | `qvp_word_info` | `page.words[i]` | Return one word: key, line, ayah fragment, bounds, text and its path range. |
 | page | `qvp_word_form` | `page.wordForm(i, form)` | Return one of a word's text forms; the derived forms need the words sidecar. |
@@ -1471,6 +1612,7 @@ function in the header has no row here, or a row names a function the header lac
 | layout | `qvp_layout_draw_revision` | `page.layoutDrawRevision()` | Return a number that counts up when the draw list can change with the same layout and band. Key a cached draw list on it. |
 | layout | `qvp_layout_ink_band` | `page.layoutInkBand(view, viewportW, viewportH, {maxHeight, maxPixels})` | Return the band of the layout to keep drawn for a view: the whole page when it fits, otherwise two screens around the reader, with a top that moves in steps. |
 | layout | `qvp_layout_placements` | `page.layoutPlacements()` | Return what a draw list's placement indexes: the groups, then the repeats. |
+| layout | `qvp_decoration_placement` | `page.decorationPlacement(i)` | Where the current layout put a decoration, on a printed page and on a reflowed one. |
 | layout | `qvp_layout_row_words` | `page.rowWords(row)` | Return the words of a reflowed row, in reading order. |
 | layout | `qvp_layout_word_row` | `page.wordRow(word)` | Return the row a word landed on, or null when it is on none. |
 | layout | `qvp_reflow_max_zoom` | `page.reflowMaxZoom(spec)` | Return the largest reflow zoom whose rows still hold every word. |
@@ -1481,9 +1623,9 @@ function in the header has no row here, or a row names a function the header lac
 | layout | `qvp_layout_wasted_fraction` | `page.layoutWastedFraction(spec)` | Return the share of the padded viewport of a spec left empty when the page is fitted to width. |
 | layout | `qvp_layout_printed_height` | `page.layoutPrintedHeight(spec)` | Return the page's height laid out for a spec at the printed pitch, in viewport px: `contentH` before fill-height adds any leading. |
 | layout | `qvp_word_bounds_view` | `page.wordBoundsView(i)` | Return a word's bounds in viewport pixels through the current layout. |
-| styles | `qvp_style_add` | `page.style(selector, colour, ms, layer)` | Add a colour rule for a selector on a layer; returns a handle, 0 for a bad selector. |
-| styles | `qvp_style_add_letters` | `page.styleLetters(query, colour, {ms, layer})` | Add one colour rule for the letters that a query finds. Returns a handle, or 0 for a bad query. |
-| styles | `qvp_style_add_target` | `page.styleTarget(target, colour, ms, layer)` | Add a colour rule for a target's words. |
+| styles | `qvp_style_add` | `page.style(selector, colour, transitionMs, layer)` | Add a colour rule for a selector on a layer; returns a handle, 0 for a bad selector. |
+| styles | `qvp_style_add_letters` | `page.styleLetters(query, colour, {transitionMs, layer})` | Add one colour rule for the letters that a query finds. Returns a handle, or 0 for a bad query. |
+| styles | `qvp_style_add_target` | `page.styleTarget(target, colour, transitionMs, layer)` | Add a colour rule for a target's words. |
 | styles | `qvp_style_remove` | `page.removeStyle(handle)` | Remove a rule by handle; returns how many rules were removed. |
 | styles | `qvp_style_recolor` | `page.recolorStyle(handle, colour, ms)` | Change a rule's colour in place, with a transition. |
 | styles | `qvp_style_clear` | `page.clearStyles()` | Remove every rule. |
@@ -1507,19 +1649,20 @@ function in the header has no row here, or a row names a function the header lac
 | highlights | `qvp_word_bands` | `page.wordBands(words, options)` | Return band rectangles for an arbitrary word list, in page units. |
 | highlights | `qvp_word_bands_view` | `page.wordBandsView(words, options)` | The same band rectangles, in viewport pixels through the current layout. |
 | selection | `qvp_select` | `page.select(anchor, focus)` | Select the whole words between two word indices; `QVP_NONE` clears. |
+| selection | `qvp_selection_band` | `page.selectionBand(style)` | Set the band that follows the selection: the engine draws it, moves it and takes it away. Null takes it off. |
 | selection | `qvp_selection` | `page.selection()` | Return the selected word indices. |
 | selection | `qvp_selection_text` | `page.selectionText(form, citation)` | Return the selected text, with its citation when asked. |
 | memorisation | `qvp_mask` | `page.mask(target, mode)` | Mask a target's words: hide, block or blur. |
 | memorisation | `qvp_mask_from` | `page.maskFrom(word, mode)` | Mask every word from a word index to the end of the page. |
 | memorisation | `qvp_mask_options` | `page.maskOptions(options)` | Set the block colour, padding, radius and direction of the mask. |
-| memorisation | `qvp_mask_transition` | none yet (a declared gap); `page.maskTransition(ms)` in Swift | Set the fade time of a hide in milliseconds; 0 is instant, and unmask resets it. |
+| memorisation | `qvp_mask_transition` | `page.maskTransition(transitionMs)` | Set the fade time of a hide in milliseconds; 0 is instant, and removing the mask resets it. |
 | memorisation | `qvp_unmask_next` | `page.unmaskNext(n)` | Unhide the next `n` hidden words, in mask order (from the end when the mask is reversed); returns how many it unhid. |
 | memorisation | `qvp_mask_back` | `page.maskBack(n)` | Hide again the last `n` shown words of the mask, walking back from its end (from its start when reversed); returns how many it hid. The position in the mask decides, not the order the words were shown in. |
 | memorisation | `qvp_unmask_word` | `page.unmaskWord(i)` | Unhide one word. |
 | memorisation | `qvp_mask_word` | `page.maskWord(i)` | Hide one word again. |
 | memorisation | `qvp_unmask_all` | `page.unmaskAll()` | Unhide every masked word. |
 | memorisation | `qvp_mask_all` | `page.maskAll()` | Hide every word in the mask again. |
-| memorisation | `qvp_unmask` | `page.unmask()` | Remove the mask. |
+| memorisation | `qvp_mask_remove` | `page.removeMask()` | Remove the mask. |
 | memorisation | `qvp_mask_hidden` | `page.maskHidden()` | Return the words currently hidden. |
 | memorisation | `qvp_mask_words` | `page.maskWords()` | Return the words in the mask's scope. |
 | memorisation | `qvp_mask_boxes_view` | `page.maskBoxesView()` | Return the block or blur rectangles in viewport pixels for the host to draw. |
@@ -1532,10 +1675,14 @@ function in the header has no row here, or a row names a function the header lac
 | crop | `qvp_crop_bounds` | `page.cropBounds(target, options)` | Return the crop rectangle of a target with padding, and whether the ayah mark is inside it. |
 | crop | `qvp_crop_svg` | `page.cropSvg(target, options)` | Return a standalone SVG of a target with the current colours applied. |
 | dress | `qvp_ornaments_load` | `engine.loadOrnaments(bytes)` | Decode an ornament set; null on a malformed file; the bytes are copied. |
+| dress | `qvp_ornaments_add` | `set.add(bytes)` | Add the ornaments of another file, such as a style's decorated opening frame, to a set that nothing wears yet. 0 for a file it refuses or a worn set. |
 | dress | `qvp_ornaments_free` | `set.free()` | Free the ornament set. |
 | dress | `qvp_ornament_count` | `set.count` | Return how many ornaments the set holds. |
 | dress | `qvp_ornament_info` | `set.list[i]` | Return one ornament: kind, lineage, style, riwayah, licence, part count, and whether it holds labels inside itself. |
 | dress | `qvp_ornament_find` | `set.find(kind, style)` | Return the ornament of one kind in one style, or null. The C call returns its index, or −1. |
+| dress | `qvp_ornament_style_count` | `set.styles()` | Return how many styles a set has. |
+| dress | `qvp_ornament_style` | `set.styles()` | Return one style: the ornaments drawn to go together, by index. |
+| dress | `qvp_dress_spec_style` | `page.dress(set, {style})` | Name one style's medallion, band, border and margin frame in a C dress spec. A wrapper's dress spec takes the style's name itself. |
 | dress | `qvp_ornament_part` | `set.list[i].parts[k]` | Return one printed colour of an ornament: colour, stroke flag and name. |
 | dress | `qvp_dress` | `page.dress(set, spec)` | Put the chosen ornaments and labels on the page, and lay it out again with them. Returns 0 for a spec it refuses. |
 | dress | `qvp_undress` | `page.undress()` | Take the ornaments and the labels off, and lay the page out again. The printed rings and bands come back. |
@@ -1548,8 +1695,13 @@ function in the header has no row here, or a row names a function the header lac
 | tajweed | `qvp_tajweed_header` | `tajweed.header` | Return the header JSON: the scheme, the text its offsets count in, and the classes with their labels and colours. |
 | tajweed | `qvp_tajweed_class_count` | `tajweed.classCount` | Return how many classes the scheme has. |
 | tajweed | `qvp_tajweed_class_color` | `tajweed.classColor(i)` | Return the colour of a class, or 0 for a class the scheme lacks. |
+| tajweed | `qvp_tajweed_info` | `tajweed.scheme`, `.riwayah`, `.legend` | Return the scheme id, the riwayah, and the numbers of classes and legend entries. |
+| tajweed | `qvp_tajweed_class` | `tajweed.classes` | Return one class: its id, colour and priority. |
+| tajweed | `qvp_tajweed_legend` | `tajweed.legend` | Return one legend entry: its colour and how many classes it covers. |
+| tajweed | `qvp_tajweed_legend_classes` | `tajweed.legend[i].classes` | Return the classes a legend entry covers. |
+| tajweed | `qvp_tajweed_text` | `tajweed.name`, `.shortName`, `.label` | Return the names and labels of a scheme by language. |
 | tajweed | `qvp_tajweed_class_at` | `page.tajweedClassAt(tajweed, w, at)` | Return the class that colours one `qpc` character of a word, or none. |
-| tajweed | `qvp_style_add_tajweed` | `page.styleTajweed(tajweed, {classIndex, color, ms, layer})` | Colour the page as the scheme does, under one handle: every class or one, in the scheme's colours or one colour. Returns 0 for a class the scheme lacks. |
+| tajweed | `qvp_style_add_tajweed` | `page.styleTajweed(tajweed, {classIndex, color, transitionMs, layer})` | Colour the page as the scheme does, under one handle: every class or one, in the scheme's colours or one colour. Returns 0 for a class the scheme lacks. |
 | atlas | `qvp_atlas_load` | `engine.loadAtlas(bytes)` | Decode the atlas file; null on a malformed file. |
 | atlas | `qvp_atlas_free` | `atlas.free()` | Free the atlas. |
 | atlas | `qvp_atlas_page_of` | `atlas.pageOf(surah, ayah)` | Return the page an ayah is on. |
@@ -1593,6 +1745,8 @@ function in the header has no row here, or a row names a function the header lac
 | names | `qvp_version` | `engine.version()` | Return the engine version as a string, `0.2.0`. |
 | names | `qvp_format_version` | `engine.formatVersion()` | Return the page format version the engine reads. |
 | names | `qvp_engine_name` | `engine.engineName()` | Return the engine's name, `qvp`. |
+| names | `qvp_color_parse` | `engine.parseColor(text)` | Read `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` into `0xRRGGBBAA`; 0 for any other string, 1 when the string states its alpha, 2 when it does not. |
+| names | `qvp_target_parse` | `engine.parseTarget(text)` | Read a target string; 0 when it names none, 2 for a word key. |
 
 ## C ABI notes
 
@@ -1603,6 +1757,20 @@ Use a page from one thread at a time. A call that takes a `const QvpPage*` can s
 the page's caches, such as the draw list, so two threads must not call into one page at
 the same time. Different pages can be on different threads.
 `qvp_alloc/qvp_dealloc` exist for hosts without `malloc` (wasm).
+
+Each struct of options starts with `struct_size`. Zero the struct, set `struct_size` to its
+`sizeof`, then set the fields that you use:
+
+```c
+QvpLayoutSpec spec = { .struct_size = sizeof spec, .viewport_w = 690, .viewport_h = 1100,
+                       .line_spacing = 1, .reflow_fill = 255, .reflow_breaks = 255, .surah_header_frames = 1 };
+```
+
+The options are `QvpLayoutSpec`, `QvpHitOptions`, `QvpHighlightStyle`, `QvpTheme`,
+`QvpDressSpec` and `QvpPassageSpec`. `qvp_zoom_spec` writes a `QvpLayoutSpec`, so set the
+`struct_size` of its `out` before the call. The engine refuses a struct that is shorter than
+its 1.0 size, and each function then does what its comment in `qvp.h` says. The wrappers set
+the field for you.
 
 ## The lite decoder on the web
 
@@ -1617,6 +1785,16 @@ const page = await loadPage('/pages/042.qvp')
 const canvas = document.querySelector('canvas')
 page.draw(canvas.getContext('2d'), page.fit(canvas, 24))
 ```
+
+Where the lite modules overlap the engine, they use the engine's names, default ink and
+highlight band, and limits. These differences stay:
+
+- The lite hit test takes word boxes only, with no gap bias and no distance.
+- A bad input throws, where the engine answers null.
+- A lite passage keeps `box` (`[x0, y0, x1, y1]`) and `wordBox` beside the engine's `x0`, `y0`,
+  `x1`, `y1` and `wordX0` to `wordY1`.
+- A lite passage always draws the ayah medallions. It has no `maxRows`, ellipsis,
+  `keepAyahMark`, `omitAyahMarks`, basmalah, medallion alone or dress.
 
 ### Canvas resolution
 
@@ -1642,7 +1820,7 @@ Page files are served from `cdn.quran.ws` under immutable, versioned URLs, so a
 browser can load one page without shipping the data — `docs/CDN.md`:
 
 ```js
-const page = await loadPage('https://cdn.quran.ws/qvp/v0.5.0/042.qvp')
+const page = await loadPage('https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/042.qvp')
 ```
 
 `cdn.quran.ws` mirrors the signed releases of the stack. This repo publishes two
@@ -1650,10 +1828,10 @@ kinds of artifact, each on its own version line:
 
 | folder | holds |
 |---|---|
-| `qvp/<version>/` | page data, atlas, text sidecars, QVP/SVG/font surah-name assets, the brotli bundle |
+| `qvp/<version>/<mushaf>/` | page data, atlas, text sidecars, QVP/SVG/font surah-name assets, the brotli bundle |
 | `engine/wasm/<version>/`, `engine/apple/<version>/`, `engine/android/<version>/` | engine builds |
 
-`latest.json` beside each names the current version. Other repositories of the
+A `latest.json` names the current version of each mushaf's data and of each engine build. Other repositories of the
 stack publish their own folders on the same host — `docs/CDN.md` has the layout.
 
 `qvp.quran.ws/<version>/` redirects to `cdn.quran.ws/qvp/<version>/`, so URLs

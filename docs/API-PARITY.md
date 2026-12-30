@@ -29,6 +29,43 @@ is owed.
 |---|---|---|
 | `qvp_alloc` | android | not applicable: the host allocates; `qvp_alloc` serves the wasm host |
 | `qvp_hit_areas_view` | react-native | other shape: JavaScript hit-tests in view dp with `hitTestView` and `hitTestExactView`. The page-unit `qvp_hit_areas` does not reach JavaScript either |
+| `qvp_hit_options_default` | web | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_hit_options_default` | android | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_hit_options_default` | flutter | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_hit_options_default` | ios | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_hit_options_default` | react-native | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_layout_spec_default` | web | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_layout_spec_default` | android | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_layout_spec_default` | flutter | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_layout_spec_default` | ios | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_layout_spec_default` | react-native | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_highlight_style_default` | web | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_highlight_style_default` | android | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_highlight_style_default` | flutter | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_highlight_style_default` | ios | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_highlight_style_default` | react-native | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_passage_spec_default` | web | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_passage_spec_default` | android | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_passage_spec_default` | flutter | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_passage_spec_default` | ios | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_passage_spec_default` | react-native | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_dress_spec_default` | web | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_dress_spec_default` | android | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_dress_spec_default` | flutter | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_dress_spec_default` | ios | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_dress_spec_default` | react-native | other shape: the wrapper's own option object starts at the defaults |
+| `qvp_dress_spec_style` | web | other shape: the wrapper's dress spec takes a style name |
+| `qvp_dress_spec_style` | android | other shape: the wrapper's dress spec takes a style name |
+| `qvp_dress_spec_style` | flutter | other shape: the wrapper's dress spec takes a style name |
+| `qvp_dress_spec_style` | ios | other shape: the wrapper's dress spec takes a style name |
+| `qvp_dress_spec_style` | react-native | other shape: the wrapper's dress spec takes a style name |
+| `qvp_last_error` | react-native | other shape: a load that fails rejects its promise with the reason in the message |
+| `qvp_ornament_style` | react-native | native: the kit calls it for `styles()`, and `ornamentStyles` hands the answer to JavaScript |
+| `qvp_ornament_style_count` | react-native | native: the kit calls it for `styles()`, and `ornamentStyles` hands the answer to JavaScript |
+| `qvp_tajweed_class` | react-native | native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript |
+| `qvp_tajweed_legend` | react-native | native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript |
+| `qvp_tajweed_legend_classes` | react-native | native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript |
+| `qvp_tajweed_text` | react-native | native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript |
 | `qvp_layout_current` | react-native | native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript |
 | `qvp_layout_draw_list` | react-native | native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript |
 | `qvp_layout_draw_revision` | react-native | native: `QvpRnPageView` calls it through the platform view while rendering; no drawing happens in JavaScript |
@@ -65,6 +102,8 @@ is owed.
 | `qvp_dealloc` | android | not applicable: the host allocates; `qvp_alloc` serves the wasm host |
 | `qvp_dealloc` | ios | not applicable: the host allocates; `qvp_alloc` serves the wasm host |
 | `qvp_dealloc` | react-native | not applicable: the host allocates; `qvp_alloc` serves the wasm host |
+| `qvp_color_parse` | react-native | other shape: JavaScript checks the colour itself (`css`, held to `conformance/parsing.tsv`) before it crosses to the native side |
+| `qvp_target_parse` | react-native | other shape: JavaScript checks the target string itself (`checkTarget`) and the native side parses it |
 | `qvp_page_grid` | react-native | other shape: bound as `grid()` |
 | `qvp_page_line_spacing` | react-native | other shape: `info().lineSpacing` |
 | `qvp_page_load` | react-native | native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript (`pageUri` prop) |
@@ -92,6 +131,7 @@ is owed.
 | `qvp_style_recolor` | react-native | declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript |
 | `qvp_style_clear` | react-native | declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript |
 | `qvp_style_clear_layer` | react-native | declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript |
+| `qvp_mask_remove` | react-native | declarative: the `mask` prop; a change or removal of the prop removes the old mask natively |
 | `qvp_style_default_color` | react-native | declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript |
 | `qvp_highlight_clear` | react-native | declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript |
 | `qvp_highlight_words` | react-native | declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript |
@@ -106,9 +146,6 @@ is owed.
 | `qvp_letter_info` | react-native | list form: bound as `letters()`, which gives each letter of a word with its members and marks |
 | `qvp_letter_members` | react-native | list form: bound as `letters()`, which gives each letter of a word with its members and marks |
 | `qvp_text` | react-native | list form: `text(target)` takes a target |
-| `qvp_mask_transition` | web | issue (to open): a binding is owed; the fade landed on iOS first |
-| `qvp_mask_transition` | android | issue (to open): a binding is owed; the fade landed on iOS first |
-| `qvp_mask_transition` | flutter | issue (to open): a binding is owed; the fade landed on iOS first |
 | `qvp_alloc` | flutter | not applicable: the host allocates; `qvp_alloc` serves the wasm host |
 | `qvp_dealloc` | flutter | not applicable: the host allocates; `qvp_alloc` serves the wasm host |
 | `qvp_zoom_level_candidates` | flutter | not applicable: the steps a page ships with are `qvp_zoom_steps`; these two are the search behind them, which the lab drives |
@@ -117,7 +154,6 @@ is owed.
 | `qvp_layout_repeats` | flutter | other shape: `qvp_layout_draw_list` and `qvp_layout_placements` carry the same placements, and the draw list leaves out what the layout omits |
 | `qvp_layout_path_groups` | flutter | other shape: `qvp_layout_draw_list` and `qvp_layout_placements` carry the same placements, and the draw list leaves out what the layout omits |
 | `qvp_layout_omitted_paths` | flutter | other shape: `qvp_layout_draw_list` and `qvp_layout_placements` carry the same placements, and the draw list leaves out what the layout omits |
-| `qvp_mask_transition` | react-native | issue (to open): a binding is owed; the fade landed on iOS first |
 | `qvp_passage_load` | react-native | native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout` |
 | `qvp_passage_load_basmalah` | react-native | native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout` |
 | `qvp_passage_load_ayah_mark` | react-native | native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout` |
@@ -144,6 +180,29 @@ is owed.
 | gap | wrappers | issue |
 |---|---|---|
 | no CI job builds the iOS, macOS, Windows or web targets | flutter | #129 |
+
+## Renames for 1.0
+
+These ship without aliases. This table is the migration guide and the changelog repeats it.
+
+| before | 1.0 |
+|---|---|
+| C `qvp_unmask` | `qvp_mask_remove` |
+| `page.unmask()` (web, Kotlin, Swift, Dart, React Native) | `page.removeMask()` |
+| Rust `Page::unmask` | `Page::remove_mask` |
+| `ms`, the transition time: web, Dart and React Native options and arguments | `transitionMs` |
+| C `qvp_mask_transition(page, ms)`, the parameter name | `transition_ms` |
+| Dart `layoutRowWords`, `layoutWordRow` | `rowWords`, `wordRow` |
+| `QvpGrid.lines` (C), `grid.lines` (wrappers), Rust `Grid::lines` | `n_lines`, `nLines` |
+| theme `numeral`, `headers` | `ayah_number` / `ayahNumber`, `surah_header` / `surahHeader` |
+| ayah mark `numeral_path` / `numeralPath` | `ayah_number_path` / `ayahNumberPath` |
+| surah `has_banner` / `hasBanner` | `has_surah_header` / `hasSurahHeader` |
+| surah `banner_decoration` / `bannerDecoration` | `surah_header_decoration` / `surahHeaderDecoration` |
+| layout `surah_frames` / `surahFrames` | `surah_header_frames` / `surahHeaderFrames` |
+| line `centre` | `center` |
+| reflow fill `centred` (`Fill::Centred`, `QvpFill.CENTRED`, `.centred`) | `centered` (`Fill::Centered`, `CENTERED`, `.centered`); `'centred'` is no longer accepted |
+| Rust `Page::line_centre`, `slot_centre` | `line_center`, `slot_center` |
+| atlas JSON, surah key `"n"` | `"number"`; `"n"` is still written, deprecated, through 1.x |
 
 ## Renames for 0.2
 
@@ -198,7 +257,7 @@ to every language.
 | layout | `qvp_gap_to_fill` | (removed) | `engine.gapToFill(pageW, …)` | (removed) | `qvp_layout_line_spacing_to_fill` covers it from a spec |
 | layout | `qvp_layout_gap_to_fill` | `qvp_layout_line_spacing_to_fill` | `page.layoutGapToFill` | `page.layoutLineSpacingToFill` | returns the multiplier, not a gap: `line_gap` is gone |
 | layout | `qvp_wasted_fraction` | `qvp_layout_wasted_fraction` | `engine.wastedFraction(pageW, …)` | `page.layoutWastedFraction(spec)` | takes the page and a spec |
-| layout | (new) | `qvp_page_grid` |  | `page.grid` | `{lines, line_spacing}` of the mushaf's design grid; replaces `QvpLayoutSpec.nominal_lines` |
+| layout | (new) | `qvp_page_grid` |  | `page.grid` | `{n_lines, line_spacing}` of the mushaf's design grid; replaces `QvpLayoutSpec.nominal_lines` |
 | layout | (new) | `qvp_layout_printed_height` |  | `page.layoutPrintedHeight(spec)` | the page's height at the printed pitch for a spec, before fill-height adds leading |
 | version | `qvp_version` | `qvp_format_version` | `engine.version` | `engine.formatVersion` | the page format version |
 | version | (new) | `qvp_version` |  | `engine.version` | the engine version as a string, `0.2.0` |
@@ -231,7 +290,7 @@ to every language.
 | abbreviations | `QvpHit.deco` | `QvpHit.decoration` |  |
 | abbreviations | `QvpLineBand.line_no` | `QvpLineBand.line_number` |  |
 | abbreviations | `QvpLayout.ox / oy` | `QvpLayout.offset_x / offset_y` |  |
-| abbreviations | `QvpSurahInfo.banner_deco` | `QvpSurah.banner_decoration` |  |
+| abbreviations | `QvpSurahInfo.banner_deco` | `QvpSurah.surah_header_decoration` |  |
 | abbreviations | `QvpDivision.n / ayah_idx` | `QvpDivision.number / ayah_index` |  |
 | abbreviations | `QvpAyahMark.deco` | `QvpAyahMark.decoration` |  |
 | abbreviations | `QvpRosette.deco` | `QvpRosette.decoration` |  |
@@ -261,7 +320,7 @@ The object fields every wrapper exposes follow the C fields:
 | `deco.kind` | `decoration.decoration` |
 | `division.kind / n` | `division.division / number` |
 | `ayah.ayahMarkDeco` | `ayah.ayahMarkDecoration` |
-| `surah.bannerDeco` | `surah.bannerDecoration` |
+| `surah.bannerDeco` | `surah.surahHeaderDecoration` |
 | `layout.ox / oy / pitch` | `layout.offsetX / offsetY / lineSpacing` |
 | `LayoutSpec.lineGap / nominalLines` | (removed) |
 | `HitOptions.exactFirst` | `HitOptions.preferExact` |
@@ -287,7 +346,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 ## Matrix
 
 <!-- parity:begin -->
-199 symbols in the header, 199 Rust exports. web: 198 bound, android: 196 bound, flutter: 190 bound, ios: 193 bound, react-native: 109 bound.
+219 symbols in the header, 219 Rust exports. web: 213 bound, android: 211 bound, flutter: 205 bound, ios: 207 bound, react-native: 114 bound.
 
 | symbol | web | android | flutter | ios | react-native |
 |---|---|---|---|---|---|
@@ -317,17 +376,21 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_category_name` | yes | yes | yes | yes | yes |
 | `qvp_citation` | yes | yes | yes | yes | yes |
 | `qvp_color_of` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
+| `qvp_color_parse` | yes | yes | yes | yes | gap (other shape: JavaScript checks the colour itself (`css`, held to `conformance/parsing.tsv`) before it crosses to the native side) |
 | `qvp_colors` | yes | yes | yes | yes | yes |
 | `qvp_crop_bounds` | yes | yes | yes | yes | yes |
 | `qvp_crop_svg` | yes | yes | yes | yes | yes |
 | `qvp_dealloc` | yes | gap (not applicable: the host allocates; `qvp_alloc` serves the wasm host) | gap (not applicable: the host allocates; `qvp_alloc` serves the wasm host) | gap (not applicable: the host allocates; `qvp_alloc` serves the wasm host) | gap (not applicable: the host allocates; `qvp_alloc` serves the wasm host) |
 | `qvp_decoration_info` | yes | yes | yes | yes | gap (list form: bound as `decorations()`) |
+| `qvp_decoration_placement` | yes | yes | yes | yes | yes |
 | `qvp_divisions` | yes | yes | yes | yes | yes |
 | `qvp_dress` | yes | yes | yes | yes | yes |
 | `qvp_dress_draw_list` | yes | yes | yes | yes | gap (native: `QvpRnPageView` takes the `dress` prop and draws the ornaments and the labels behind the ink; no drawing happens in JavaScript) |
 | `qvp_dress_info` | yes | yes | yes | yes | yes |
 | `qvp_dress_labels` | yes | yes | yes | yes | yes |
 | `qvp_dress_outline` | yes | yes | yes | yes | gap (native: `QvpRnPageView` takes the `dress` prop and draws the ornaments and the labels behind the ink; no drawing happens in JavaScript) |
+| `qvp_dress_spec_default` | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) |
+| `qvp_dress_spec_style` | gap (other shape: the wrapper's dress spec takes a style name) | gap (other shape: the wrapper's dress spec takes a style name) | gap (other shape: the wrapper's dress spec takes a style name) | gap (other shape: the wrapper's dress spec takes a style name) | gap (other shape: the wrapper's dress spec takes a style name) |
 | `qvp_engine_name` | yes | yes | yes | yes | yes |
 | `qvp_family_name` | yes | yes | yes | yes | yes |
 | `qvp_find_letters` | yes | yes | yes | yes | yes |
@@ -343,9 +406,11 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_highlight_move` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
 | `qvp_highlight_remove` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
 | `qvp_highlight_restyle` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
+| `qvp_highlight_style_default` | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) |
 | `qvp_highlight_words` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
 | `qvp_hit_areas` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_hit_areas_view` | yes | yes | yes | yes | gap (other shape: JavaScript hit-tests in view dp with `hitTestView` and `hitTestExactView`. The page-unit `qvp_hit_areas` does not reach JavaScript either) |
+| `qvp_hit_options_default` | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) |
 | `qvp_hit_test` | yes | yes | yes | yes | yes |
 | `qvp_hit_test_exact` | yes | yes | yes | yes | yes |
 | `qvp_hit_test_exact_view` | yes | yes | yes | yes | yes |
@@ -353,6 +418,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_hit_test_letter_view` | yes | yes | yes | yes | yes |
 | `qvp_hit_test_view` | yes | yes | yes | yes | yes |
 | `qvp_kind_name` | yes | yes | yes | yes | yes |
+| `qvp_last_error` | yes | yes | yes | yes | gap (other shape: a load that fails rejects its promise with the reason in the message) |
 | `qvp_layout` | yes | yes | yes | yes | yes |
 | `qvp_layout_current` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_layout_draw_list` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
@@ -366,6 +432,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_layout_printed_height` | yes | yes | yes | yes | yes |
 | `qvp_layout_repeats` | yes | yes | gap (other shape: `qvp_layout_draw_list` and `qvp_layout_placements` carry the same placements, and the draw list leaves out what the layout omits) | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_layout_row_words` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
+| `qvp_layout_spec_default` | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) |
 | `qvp_layout_wasted_fraction` | yes | yes | yes | yes | yes |
 | `qvp_layout_word_row` | yes | yes | yes | gap (native: `QvpPageView` calls it while rendering; the app sets the size through the zoom control) | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_letter_at_offset` | yes | yes | yes | yes | yes |
@@ -384,7 +451,8 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_mask_from` | yes | yes | yes | yes | yes |
 | `qvp_mask_hidden` | yes | yes | yes | yes | yes |
 | `qvp_mask_options` | yes | yes | yes | yes | yes |
-| `qvp_mask_transition` | gap (issue (to open): a binding is owed; the fade landed on iOS first) | gap (issue (to open): a binding is owed; the fade landed on iOS first) | gap (issue (to open): a binding is owed; the fade landed on iOS first) | yes | gap (issue (to open): a binding is owed; the fade landed on iOS first) |
+| `qvp_mask_remove` | yes | yes | yes | yes | gap (declarative: the `mask` prop; a change or removal of the prop removes the old mask natively) |
+| `qvp_mask_transition` | yes | yes | yes | yes | yes |
 | `qvp_mask_word` | yes | yes | yes | yes | yes |
 | `qvp_mask_words` | yes | yes | yes | yes | yes |
 | `qvp_name` | yes | yes | yes | yes | yes |
@@ -394,11 +462,15 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_ornament_find` | yes | yes | yes | yes | yes |
 | `qvp_ornament_info` | yes | yes | yes | yes | yes |
 | `qvp_ornament_part` | yes | yes | yes | yes | yes |
+| `qvp_ornament_style` | yes | yes | yes | yes | gap (native: the kit calls it for `styles()`, and `ornamentStyles` hands the answer to JavaScript) |
+| `qvp_ornament_style_count` | yes | yes | yes | yes | gap (native: the kit calls it for `styles()`, and `ornamentStyles` hands the answer to JavaScript) |
+| `qvp_ornaments_add` | yes | yes | yes | yes | yes |
 | `qvp_ornaments_free` | yes | yes | yes | yes | yes |
 | `qvp_ornaments_load` | yes | yes | yes | yes | yes |
 | `qvp_page_free` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_page_grid` | yes | yes | yes | yes | gap (other shape: bound as `grid()`) |
 | `qvp_page_info` | yes | yes | yes | yes | yes |
+| `qvp_page_label` | yes | yes | yes | yes | yes |
 | `qvp_page_line_spacing` | yes | yes | yes | yes | gap (other shape: `info().lineSpacing`) |
 | `qvp_page_load` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript (`pageUri` prop)) |
 | `qvp_passage_ayah_count` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
@@ -416,6 +488,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_passage_load_basmalah` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
 | `qvp_passage_placements` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
 | `qvp_passage_rows` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
+| `qvp_passage_spec_default` | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) | gap (other shape: the wrapper's own option object starts at the defaults) |
 | `qvp_passage_styled_draw_list` | yes | yes | yes | yes | gap (not applicable: `QvpRnPassageView` opens its own pages, with no letter layer and no rules, so the styled list is its draw list) |
 | `qvp_passage_undress` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink) |
 | `qvp_passage_words` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
@@ -433,6 +506,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_search` | yes | yes | yes | yes | yes |
 | `qvp_select` | yes | yes | yes | yes | yes |
 | `qvp_selection` | yes | yes | yes | yes | yes |
+| `qvp_selection_band` | yes | yes | yes | yes | yes |
 | `qvp_selection_text` | yes | yes | yes | yes | yes |
 | `qvp_sideways_drag` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_style_add` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
@@ -452,18 +526,23 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_surah_headers` | yes | yes | yes | yes | yes |
 | `qvp_surah_headers_view` | yes | yes | yes | yes | yes |
 | `qvp_swipe_pages` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
+| `qvp_tajweed_class` | yes | yes | yes | yes | gap (native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript) |
 | `qvp_tajweed_class_at` | yes | yes | yes | yes | yes |
 | `qvp_tajweed_class_color` | yes | yes | yes | yes | yes |
 | `qvp_tajweed_class_count` | yes | yes | yes | yes | yes |
 | `qvp_tajweed_free` | yes | yes | yes | yes | yes |
 | `qvp_tajweed_header` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_info` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_legend` | yes | yes | yes | yes | gap (native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript) |
+| `qvp_tajweed_legend_classes` | yes | yes | yes | yes | gap (native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript) |
 | `qvp_tajweed_load` | yes | yes | yes | yes | yes |
+| `qvp_tajweed_text` | yes | yes | yes | yes | gap (native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript) |
+| `qvp_target_parse` | yes | yes | yes | yes | gap (other shape: JavaScript checks the target string itself (`checkTarget`) and the native side parses it) |
 | `qvp_target_words` | yes | yes | yes | yes | yes |
 | `qvp_text` | yes | yes | yes | yes | yes |
 | `qvp_theme` | yes | yes | yes | yes | yes |
 | `qvp_tick` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_undress` | yes | yes | yes | yes | yes |
-| `qvp_unmask` | yes | yes | yes | yes | yes |
 | `qvp_unmask_all` | yes | yes | yes | yes | yes |
 | `qvp_unmask_next` | yes | yes | yes | yes | yes |
 | `qvp_unmask_word` | yes | yes | yes | yes | yes |

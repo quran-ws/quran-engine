@@ -2,6 +2,16 @@
 
 ## A code release (`vX.Y.Z`)
 
+Before step 1, after the last change to any page data, run
+`scripts/zoom-tables.sh <1441 pages> <1405 pages>` and commit the two tables it writes.
+
+One thing no automated test covers, since a unit test cannot build an Android view. Check it on a
+device before the release:
+
+- Android `QvpPageView`: TalkBack reads the page label, in Arabic with
+  `labelLanguage = QvpLanguage.ARABIC`. A long press draws the selection band. `page.select` then
+  moves the band, and `clearSelection` takes it off.
+
 1. On a release branch, run `scripts/set-version.sh X.Y.Z`, move the `Unreleased` section of
    `CHANGELOG.md` under the new version, and copy per-package entries into each package's
    changelog. Push the branch and open one PR.
@@ -80,16 +90,27 @@ on 2029-09-13 and must be replaced in GitHub before then.
 4. `scripts/package-data.sh X.Y.Z`: writes `VERSION.json` (data version, source bundle
    version, engine commit, format version, page and surah-name counts, and SHA-256 digests
    of every generated page, sidecar, atlas and surah-name asset), the upstream rights notice,
-   and `dist/quran-engine-pages-hafs-kfgqpc.tar.gz` with its `.sha256`. For a release with an
+   and `dist/quran-engine-pages-hafs-kfgqpc-1441.tar.gz` with its `.sha256`. For a release with an
    ornament set, build the set first, from a checkout of quran-assets:
    `cargo run -p qvp-convert --release -- ornaments <checkout> dist/pages/ornaments.qvo --redistributable`.
    Then set `QVP_ASSETS_COMMIT` to the commit of the checkout. With that variable set,
    `scripts/sync-test-data.sh` builds the same set too. The packaging script refuses a set that
    has an ornament whose licence is not confirmed. In step 5, upload the same file as a separate
    asset beside the tarball, for users who fetch the set on its own.
+   The decorated frames of pages 1 and 2 are one file a style, built from the same checkout:
+   `cargo run -p qvp-convert --release -- ornaments <checkout> dist/opening/opening-<style>.qvo --opening --style <style>`,
+   for each style under `assets/opening-frames/`. Add `--redistributable`; the packaging script
+   refuses a drawing whose licence is not confirmed. It puts the files in `opening/` of the
+   tarball.
+   To test them, put `ornaments.qvo` and the opening files in one directory and run
+   `QVP_OPENING_DIR=<directory> cargo test -p qvp-core --release --test opening`.
+   The mushaf of 1405 AH is a second tarball of the same release. Build its pages and letter
+   layers with the same two commands into `dist/hafs-kfgqpc-1405/pages` and `dist/hafs-kfgqpc-1405/letters`,
+   write the quran-svg-elements release of its archives to `dist/hafs-kfgqpc-1405/source.tag`, and run
+   `scripts/package-data.sh X.Y.Z hafs-kfgqpc-1405`. Attach both tarballs and both checksums in step 5.
 5. `gh release create data-vX.Y.Z` with the tarball, the checksum, a sample page and, when
    there is one, `dist/pages/ornaments.qvo`.
-   `publish-cdn.yml` mirrors it to `cdn.quran.ws/qvp/` under an immutable folder. If its last
+   `publish-cdn.yml` mirrors each mushaf to `cdn.quran.ws/qvp/<version>/<mushaf>/`, immutable. If its last
    step fails, read "Publishing" in `docs/CDN.md` first: the files can all be in place.
 
 A published data version is never rewritten. Cut a new one.

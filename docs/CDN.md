@@ -1,27 +1,49 @@
 # cdn.quran.ws
 
 The engine ships code; an app loads page data. For the web that data has to come over HTTP
-with CORS, so each release is mirrored to a CDN under versioned, immutable URLs:
+with CORS, so each release is mirrored to a CDN under versioned, immutable URLs.
+
+## The mushafs
+
+A mushaf is named by its riwayah, its publisher and its year. These have page data:
+
+| mushaf | print of the King Fahd Complex | riwayah | page data |
+|---|---|---|---|
+| `hafs-kfgqpc-1441` | the Madinah mushaf of 1441 AH | Hafs from Asim | `qvp/<version>/hafs-kfgqpc-1441/` |
+| `hafs-kfgqpc-1405` | the Madinah mushaf of 1405 AH | Hafs from Asim | `qvp/<version>/hafs-kfgqpc-1405/` |
+
+Each has a folder of its own in the version folder, with the same files, its own manifest and
+its own bundle:
 
 ```
-https://cdn.quran.ws/qvp/<version>/manifest.json
-https://cdn.quran.ws/qvp/<version>/001.qvp
-https://cdn.quran.ws/qvp/<version>/001.words.json
-https://cdn.quran.ws/qvp/<version>/atlas.qva
-https://cdn.quran.ws/qvp/<version>/ornaments.qvo
-https://cdn.quran.ws/qvp/<version>/surah-names/qvp/001.qvp
-https://cdn.quran.ws/qvp/<version>/surah-names/qvp/all.qvp
-https://cdn.quran.ws/qvp/<version>/surah-names/svg/001.svg
-https://cdn.quran.ws/qvp/<version>/surah-names/svg/all.svg
-https://cdn.quran.ws/qvp/<version>/surah-names/surah-names.woff2
-https://cdn.quran.ws/qvp/<version>/surah-names/map.json
-https://cdn.quran.ws/qvp/<version>/hafs-kfgqpc.tar.br
+https://cdn.quran.ws/qvp/<version>/<mushaf>/manifest.json
+https://cdn.quran.ws/qvp/<version>/<mushaf>/001.qvp
+https://cdn.quran.ws/qvp/<version>/<mushaf>/001.words.json
+https://cdn.quran.ws/qvp/<version>/<mushaf>/001.qvl
+https://cdn.quran.ws/qvp/<version>/<mushaf>/atlas.qva
+https://cdn.quran.ws/qvp/<version>/<mushaf>/ornaments.qvo
+https://cdn.quran.ws/qvp/<version>/<mushaf>/opening/opening-<style>.qvo
+https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/qvp/001.qvp
+https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/qvp/all.qvp
+https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/svg/001.svg
+https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/svg/all.svg
+https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/surah-names.woff2
+https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/map.json
+https://cdn.quran.ws/qvp/<version>/<mushaf>/<mushaf>.tar.br
 ```
+
+Each mushaf names its newest version in a file of its own,
+`https://cdn.quran.ws/qvp/<mushaf>/latest.json`. Each manifest states its mushaf under
+`mushaf`. Do not mix files of two mushafs: an atlas, a words file and a letter layer belong to
+their own pages. The ornament set and the decorated frames of pages 1 and 2 (`docs/API.md`,
+"The two opening pages") serve both, and each folder holds a copy. The bundle does not have the
+frames. `scripts/mushafs.sh` states the ids for the scripts, which also accept the names used
+before 1.0.
 
 A reader fetches the pages near its position and caches them. A surah list can choose
 individual QVP or SVG titles, either combined sheet, or the WOFF2 font without loading a
-full page. The atlas supplies aggregate lookup and search metadata. A service worker can prefetch a juz from the manifest. Nothing needs the
-whole data set up front.
+full page. The atlas supplies aggregate lookup and search metadata. A service worker can
+prefetch a juz from the manifest. Nothing needs the whole data set up front.
 
 The tajweed schemes (`docs/API.md`, "Tajweed") are served the same way, one file per printed
 mushaf. An app fetches only the scheme it offers:
@@ -49,8 +71,11 @@ its own version line, so a page-data release and an SVG release never collide:
 ```
 cdn.quran.ws/
 ├── qvp/                    page data, from quran-engine
-│   ├── v0.3.0/
-│   └── latest.json
+│   ├── v1.0.0/
+│   │   ├── hafs-kfgqpc-1441/
+│   │   └── hafs-kfgqpc-1405/
+│   ├── hafs-kfgqpc-1441/latest.json
+│   └── hafs-kfgqpc-1405/latest.json
 ├── svg/
 │   ├── pages/              full-page mushaf SVG, from quran-svg
 │   │   ├── v1.2.0/
@@ -67,13 +92,13 @@ cdn.quran.ws/
     └── android/v0.2.1/     the AAR
 ```
 
-`latest.json` sits beside the version folders, not inside one. It names the current version
-and the URL of its manifest, and it only moves forward, so republishing an older release
-does not send consumers back to it:
+`latest.json` sits beside the version folders, not inside one: one for each mushaf of the page
+data, one for each other family. It names the current version and the URL of its manifest, and
+it only moves forward, so republishing an older release does not send consumers back to it:
 
 ```json
-{ "version": "v0.4.0",
-  "manifest": "https://cdn.quran.ws/qvp/v0.4.0/manifest.json",
+{ "version": "v1.0.0",
+  "manifest": "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/manifest.json",
   "updated": "2026-09-15T00:00:00Z" }
 ```
 
@@ -81,6 +106,9 @@ Write a version into the app, and read `latest.json` only to learn that a newer 
 release can hold a file that an older engine does not read. For example, `ornaments.qvo` of
 `v0.9.0` needs engine 0.13.0 or newer, and engine 0.12.0 needs the one of `v0.8.0`
 (`docs/DATA.md`, "Which engine reads which set").
+
+Data releases before 1.0 have one mushaf, of 1441 AH, directly in `qvp/vX.Y.Z/`. Their
+versions are named in `qvp/latest.json`, which the publish script no longer writes.
 
 A data release is tagged `data-vX.Y.Z` and publishes to `qvp/vX.Y.Z/`: the tag says which of
 this repository's two release lines produced it, and the URL says the version alone. The engine
@@ -122,8 +150,9 @@ The GitHub release is the canonical artefact. The CDN is a mirror of it, built f
 signed tarball, never from a working tree:
 
 ```
-scripts/publish-cdn.sh v0.2.0 --from-release    # verify sha256, extract, stage, upload
-scripts/publish-cdn.sh v0.2.0 --from-release --stage-only  # stage, upload nothing
+scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1441   # verify sha256, extract, stage, upload
+scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1405
+scripts/publish-cdn.sh v1.0.0 --from-release --stage-only             # stage, upload nothing
 ```
 
 `.github/workflows/publish-cdn.yml` runs the first form when a release is published, then
@@ -134,7 +163,7 @@ That check can fail with every file in place. It reads the public address, and t
 enough to cause this, so do not open the address of a version before it is published. When the
 step "Check it is live" fails with a 404:
 
-1. Get `https://cdn.quran.ws/qvp/<version>/manifest.json?check=1`. The query makes the CDN look
+1. Get `https://cdn.quran.ws/qvp/<version>/<mushaf>/manifest.json?check=1`. The query makes the CDN look
    for the file again. If the answer is 200, the file is there.
 2. Wait three minutes, then run the commands of that step by hand.
 3. Do not start the workflow again. It refuses a version that is already published, so the run

@@ -39,7 +39,7 @@ lipo'd into one slice) and macOS (arm64 + x86_64, one slice, so `swift test` run
 → `packages/ios/QvpKit/QvpEngine.xcframework`. Rerun after any engine change.
 
 Page data is a separate download — the whole mushaf, not built here:
-`example/sync-pages.sh` fetches the `quran-engine-pages-hafs-kfgqpc.tar.gz` asset of the
+`example/sync-pages.sh` fetches the `quran-engine-pages-hafs-kfgqpc-1441.tar.gz` asset of the
 [`v0.1.0` data release](https://github.com/quran-ws/quran-engine/releases/tag/v0.1.0), checks its
 sha256 and unpacks it into `dist/pages` (`NNN.qvp`, `NNN.words.json` text-forms sidecar, `atlas.qva`).
 Set `QVP_DATA_TAG` to pin another release, or `QVP_PAGES=<dir>` to use converter output
@@ -93,8 +93,8 @@ page.colors(); page.styledPaths(); page.colorOf(i)             // display list (
 let hl = page.highlight("2:255", QvpHighlightStyle(mode: .both, transitionMs: 200)); page.moveHighlight(hl, Target.word(3)); page.removeHighlight(hl)
 page.highlightBoxesView(); page.wordBands(words)             // viewport px; draw each id as one nonzero path behind the ink
 page.select(anchor, focus); page.selection(); page.selectionText(.rasmUthmani, citation: true); page.clearSelection()
-page.mask("2:255", .hide); page.unmaskNext(); page.maskBack(); page.unmask(); page.maskHidden(); page.maskBoxesView()
-page.maskTransition(200)                  // hide / unmask fade on the engine clock (ms; unmask() resets it)
+page.mask("2:255", .hide); page.unmaskNext(); page.maskBack(); page.removeMask(); page.maskHidden(); page.maskBoxesView()
+page.maskTransition(200)                  // hide / unmask fade on the engine clock (ms; removeMask() resets it)
 page.revealStart(lit: 2); page.revealGoto(3); page.revealPosition(); page.revealStepCount(); page.revealStop()
 page.cropBounds("2:255"); page.cropSvg("2:255:1", background: 0xfffdf7ff)
 page.close()                                             // frees the native page (also on deinit)
@@ -104,9 +104,9 @@ let l = passage.layout(QvpPassageSpec(width: 366, scale: 22 / passage.lineSpacin
 passage.layout(QvpPassageSpec(width: 366, scale: 22 / passage.lineSpacing, align: .justified))  // rows reach both edges; maxStretch caps the gaps
 let basmalah = try QvpPassage(basmalahOf: 2, pages: [page])   // a surah's basmalah, one row, no words; throws for surahs 1 and 9
 l?.draws; l?.placements; l?.words; l?.ellipsis           // draw page `page`'s path `path` at scale·(kx·x+dx), scale·(ky·y+dy)
-l?.draw(in: ctx, pages: [page.pageNo: page])            // or let the layout fill itself into a CGContext, in its fill colour
+try l?.draw(in: ctx, pages: [page.pageNo: page])        // or let the layout fill itself into a CGContext, in its fill colour
 // the letters the page colours (tajweed), in their colours: the last layout's draws as the page styles them
-l?.draw(in: ctx, pages: [page.pageNo: page], draws: passage.styledDrawList(pages: [page]), pageColors: true)
+try l?.draw(in: ctx, pages: [page.pageNo: page], draws: passage.styledDrawList(pages: [page]), pageColors: true)
 let bare = passage.layout(QvpPassageSpec(width: 366, scale: 22 / passage.lineSpacing, omitAyahMarks: true))  // no medallions, no room for them
 let mark = try QvpPassage(ayahMarkOf: 255, surah: 2, pages: [page])   // 2:255's medallion alone; lay it out at bare!.scale
 passage.dress(set, spec)   // the page's DressSpec: its medallion on every ring; lay out again, and draw paints layout.ornaments behind the ink

@@ -4,9 +4,9 @@
 
 ### Mushaf pages that an app can read, colour and touch, down to one letter.
 
-Quran Engine is an open-source library for Quran apps. It draws the 604 pages of the printed
-Madinah Mushaf (Hafs) as vectors, with the platform's own graphics. The page looks as it does
-in print, and the app can act on every word, letter and mark.
+Quran Engine is an open-source library for Quran apps. It draws the pages of a printed mushaf
+as vectors, with the platform's own graphics. The page looks as it does in print, and the app
+can act on every word, letter and mark.
 
 <a href="https://engine.quran.ws/?lang=en"><img alt="Open the live demo" src="https://img.shields.io/badge/Open_the_live_demo_%E2%86%92-D4A94E?style=for-the-badge&labelColor=102F29" height="54"></a>
 
@@ -30,13 +30,8 @@ in print, and the app can act on every word, letter and mark.
 
 Each of these runs in the [live demo](https://engine.quran.ws/?lang=en).
 
-## Why use it
-
-- **Sharp at every size.** The pages are lossless vectors of the printed mushaf.
-- **Small.** The whole mushaf is 26 MB as one bundle, and the web engine is about 0.6 MB.
-- **The same on every platform.** One Rust core computes the layout. Each platform draws it natively.
-
-The demo compares it with page images, SVG files and fonts, and measures each on your device.
+The pages are lossless vectors, sharp at every size. One Rust core computes the layout, and each
+platform draws it natively. The demo compares this with page images, SVG files and fonts.
 
 ## Install
 
@@ -51,6 +46,15 @@ The demo compares it with page images, SVG files and fonts, and measures each on
 The packages hold code only. The app loads the page data from the
 [CDN](docs/CDN.md) or from its own files.
 
+## The mushafs
+
+| mushaf | print of the King Fahd Complex | riwayah | page data on the CDN |
+|---|---|---|---|
+| `hafs-kfgqpc-1441` | the Madinah mushaf of 1441 AH | Hafs from Asim | `qvp/<version>/hafs-kfgqpc-1441/` |
+| `hafs-kfgqpc-1405` | the Madinah mushaf of 1405 AH | Hafs from Asim | `qvp/<version>/hafs-kfgqpc-1405/` |
+
+Each mushaf has 604 pages. [`docs/PROVENANCE.md`](docs/PROVENANCE.md) says how the data is made.
+
 ## Which package do I need?
 
 | You want to | Package |
@@ -64,15 +68,14 @@ The packages hold code only. The app loads the page data from the
 
 ## Show a page on the web
 
-This code draws page 42 and highlights the ayah that the reader taps. It needs a
-`<canvas id="page">` that has a width and a height in CSS.
+This code draws page 42. It needs a `<canvas id="page">` that has a width and a height in CSS.
 
 ```js
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
 
 const bytes = async url => new Uint8Array(await (await fetch(url)).arrayBuffer())
 const engine = await QvpEngine.init(await bytes(wasmUrl))
-const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v0.9.0/042.qvp'))
+const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/042.qvp'))
 
 const canvas = document.getElementById('page')
 const { width, height } = canvas.getBoundingClientRect()
@@ -82,28 +85,11 @@ canvas.height = Math.round(height * dpr)
 
 const layout = page.layout({ viewportW: width, viewportH: height })
 const view = { scale: layout.fitScale, offsetX: layout.fitX, offsetY: layout.fitY }
-const renderer = new CanvasRenderer(canvas)
-
-function draw(now) {
-  const moving = page.tick(now)
-  renderer.draw(page, view, dpr)
-  if (moving) requestAnimationFrame(draw)
-}
-requestAnimationFrame(draw)
-
-let highlight = null
-canvas.addEventListener('click', event => {
-  const { x, y } = page.viewToLayout(view, event.offsetX, event.offsetY)
-  const hit = page.hitTestView(x, y)
-  if (!hit || hit.word < 0) return
-  if (highlight !== null) page.removeHighlight(highlight)
-  highlight = page.highlight(hit.ayahKey, { mode: 'band', ms: 200 })
-  requestAnimationFrame(draw)
-})
+new CanvasRenderer(canvas).draw(page, view, dpr)
 ```
 
-To follow a recitation, move the highlight from word to word with `page.moveHighlight`. See
-[Recitation](docs/API.md#recitation).
+[The API](docs/API.md) shows how to highlight, hide, search and follow a
+[recitation](docs/API.md#recitation).
 
 ## Documentation
 
@@ -111,7 +97,7 @@ To follow a recitation, move the highlight from word to word with `page.moveHigh
 |---|---|
 | **How the engine works** | [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) |
 | **The API** | [`docs/API.md`](docs/API.md) |
-| **Page data and the CDN** | [`docs/DATA.md`](docs/DATA.md) · [`docs/CDN.md`](docs/CDN.md) |
+| **Page data and the CDN** | [`docs/DATA.md`](docs/DATA.md) · [`docs/CDN.md`](docs/CDN.md) · [`docs/PROVENANCE.md`](docs/PROVENANCE.md) |
 | **The demo's source** | [`web/demo/`](web/demo/README.md) |
 
 ## Contribute
