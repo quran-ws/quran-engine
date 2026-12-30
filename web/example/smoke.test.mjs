@@ -1,7 +1,8 @@
-// The web example's UI smoke test (docs/standards/TESTING.md): open page 440, click a word,
-// and check that the app highlights it. Then the letter controls: a letter tap when the page
-// has a letter layer, the disabled state when it has none. Chromium runs the built example
-// from dist/web.
+// The web example's UI smoke test (docs/standards/TESTING.md, docs/EXAMPLE-APP.md): open page
+// 440, click a word, and check that the app highlights it. Then the letter controls: a letter
+// tap when the page has a letter layer, the disabled state when it has none. Then, on each
+// mushaf that has data: page 2 is dressed, tajweed colours the page, and an address that serves
+// nothing shows a sentence in place of the page. Chromium runs the built example from dist/web.
 //
 // Run:
 //   python3 web/example/build.py dev        # dist/web, with pages/ linked to dist/pages
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../dist/web/', import.meta.url));
-for (const need of ['index.html', 'qvp_ffi.wasm', 'pages/440.qvp']) {
+for (const need of ['index.html', 'qvp_ffi.wasm', 'qvp/v1.0.0/hafs-kfgqpc-1441/440.qvp']) {
   if (existsSync(join(root, need))) continue;
   const what = `dist/web/${need} is missing; run scripts/sync-test-data.sh and python3 web/example/build.py dev`;
   if (process.env.QVP_REQUIRE_DATA) throw new Error(what);
@@ -58,7 +59,7 @@ try {
   console.log('ok  the example opens page 440');
 
   const before = await page.evaluate(bluePixels, -1);
-  if (before > 50) throw new Error(`the page shows ${before} selection-blue pixels before any click`);
+  // a border or a tajweed scheme has blue of its own, so the click is judged by what it adds
 
   // Halfway down the page view, right of centre. At this viewport the page fits the view's
   // height, and that point is on the fourth line of Yasin (surah 36), which starts on page 440.
@@ -81,7 +82,7 @@ try {
     .then(h => h.jsonValue(), () => 0);
   if (!boxes) throw new Error('the engine has no highlight boxes after the click');
   // The highlight fades in over the app's transition time; wait for the canvas to show it.
-  const after = await page.waitForFunction(bluePixels, 200, { timeout: 5000 }).then(h => h.jsonValue());
+  const after = await page.waitForFunction(bluePixels, before + 200, { timeout: 5000 }).then(h => h.jsonValue());
   console.log(`ok  highlight boxes from the engine: ${boxes}; selection-blue pixels on the canvas: ${after} (${before} before)`);
 
   // A click on the same word clears the highlight, as on every platform.
@@ -115,6 +116,26 @@ try {
     if (!off || line !== 'no letter layer for this page') throw new Error(`with no letter layer the controls are not disabled (${off}) or the line is wrong: ${line}`);
     console.log('ok  no letter layer for page 440: the letter controls are disabled and say so');
   }
+
+  // Both mushafs (features 0, 14 and 15). hafs-kfgqpc-1405 has its own data folder.
+  for (const mushaf of ['hafs-kfgqpc-1441', 'hafs-kfgqpc-1405']) {
+    if (!existsSync(join(root, `qvp/v1.0.0/${mushaf}/002.qvp`))) { console.log(`skip ${mushaf}: no data for it`); continue; }
+    await page.goto(`${base}?mushaf=${mushaf}&p=2`);
+    await page.waitForFunction(() => window.__qvp && window.__qvp.S.n === 2 && window.__qvp.S.page, null, { timeout: 30000 });
+    if (existsSync(join(root, `qvp/v1.0.0/${mushaf}/ornaments.qvo`))) {
+      await page.waitForFunction(() => window.__qvp.S.page.dressInfo()?.pageFrame != null, null, { timeout: 30000 });
+      console.log(`ok  ${mushaf}: page 2 wears a page frame`);
+    }
+    if (existsSync(join(root, `tajweed/v0.6.0/${mushaf}/dar-al-maarifa.qtd`)) && await page.evaluate(() => window.__qvp.S.letters)) {
+      await page.waitForFunction(() => window.__qvp.S.page.styleHandles().length > 0, null, { timeout: 5000 });
+      console.log(`ok  ${mushaf}: tajweed colours are on page 2`);
+    }
+  }
+  await page.goto(`${base}?base=${encodeURIComponent(base + 'nothing-here')}`);
+  await page.waitForSelector('#pageError:not([hidden])', { timeout: 15000 });
+  const said = await page.locator('#pageErrorText').innerText();
+  if (!/nothing-here\/qvp\/.*\.qvp.*404/.test(said)) throw new Error(`the error does not name the file and the reason: ${said}`);
+  console.log('ok  a base address that serves nothing is said in place of the page');
 
   if (errors.length) throw new Error(`the page threw: ${errors.join('; ')}`);
 } finally {

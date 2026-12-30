@@ -27,6 +27,8 @@
   main { flex:1; display:grid; grid-template-columns:1fr 380px; min-height:0 }
   .work { display:flex; flex-direction:column; min-width:0; min-height:0 }
   #stage { position:relative; flex:1; min-height:0; overflow:hidden; touch-action:none; cursor:grab }
+  #pageError { position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; background:var(--panel); text-align:center; overflow-wrap:anywhere }
+  #pageError[hidden] { display:none }
   #stage.dragging { cursor:grabbing } #stage.selecting { cursor:text }
   canvas { display:block; position:absolute; inset:0 }
   #paper { position:absolute; background:var(--paper); box-shadow:0 8px 30px rgba(0,0,0,.12); border-radius:4px; pointer-events:none }
@@ -109,6 +111,7 @@
 <header>
   <div><h1>Mushaf Vector Reader</h1><div class="sub">the QVP engine in wasm, drawn on a canvas</div></div>
   <div class="nav">
+    <select id="mushaf" title="The printed mushaf"><option value="hafs-kfgqpc-1441">1441</option><option value="hafs-kfgqpc-1405">1405</option></select>
     <input id="goto" type="text" placeholder="2:255 · Yasin · juz 30" style="width:160px" title="Go to an ayah key, a surah name or 'juz N'">
     <span class="sep"></span>
     <button id="prev" title="Previous page">◀</button>
@@ -124,6 +127,7 @@
   <div class="work">
     <div id="stage">
       <div id="paper"></div><canvas id="cv"></canvas>
+      <div id="pageError" role="alert" hidden><p id="pageErrorText"></p><button id="pageErrorRetry">Try again</button></div>
       <div class="tapbar" id="tapbar" title="What a tap on the page selects">
         <span>tap selects</span>
         <span class="seg" id="tapTarget"><button data-tap="word" class="on">word</button><button data-tap="letter">letter</button><button data-tap="mark">mark</button></span>

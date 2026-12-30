@@ -2,8 +2,10 @@
 """Build the web example.
 
   python3 web/example/build.py dev
-      dist/web/: index.html, qvp.js, app.js, qvp_ffi.wasm, a link to dist/pages, a link
-      to dist/letters when it is there, and a link to dist/tajweed.
+      dist/web/: index.html, qvp.js, app.js, qvp_ffi.wasm, and the data laid out as on the CDN:
+      qvp/<version>/<mushaf>/ and tajweed/<version>/<mushaf>/, as links. hafs-kfgqpc-1441 comes
+      from dist/pages and dist/letters, hafs-kfgqpc-1405 from dist/hafs-kfgqpc-1405/pages and
+      letters (QVP_PAGES_DIR_1405, QVP_LETTERS_DIR_1405). Opening frames come from pages/opening/.
       Serve that directory: (cd dist/web && python3 -m http.server 8765), open /?p=42
   python3 web/example/build.py embed 1-21,440-445,582,604
       dist/demo.html: one file with the engine and the listed pages inlined.
@@ -32,6 +34,44 @@ def link(target, at):
         shutil.rmtree(at)
     if os.path.isdir(target):
         os.symlink(target, at)
+MUSHAFS = ('hafs-kfgqpc-1441', 'hafs-kfgqpc-1405')
+DATA_VERSION, TAJWEED_VERSION = 'v1.0.0', 'v0.6.0'   # those of app.js
+
+
+def files(directory, *suffixes):
+    if not os.path.isdir(directory):
+        return []
+    return [os.path.join(directory, n) for n in sorted(os.listdir(directory)) if n.endswith(suffixes)]
+
+
+def stage(out_dir):
+    """Lay dist/web/ out as the CDN is: qvp/<version>/<mushaf>/ and tajweed/<version>/<mushaf>/,
+    as links to the built files. A mushaf with no pages has no folder."""
+    for name in ('pages', 'letters', 'qvp', 'tajweed'):
+        link('', os.path.join(out_dir, name))
+    for mushaf in MUSHAFS:
+        first = mushaf == MUSHAFS[0]
+        own = dist if first else os.path.join(dist, mushaf)
+        pages = pages_dir if first else os.path.abspath(os.environ.get('QVP_PAGES_DIR_1405') or os.path.join(own, 'pages'))
+        letters = letters_dir if first else os.path.abspath(os.environ.get('QVP_LETTERS_DIR_1405') or os.path.join(own, 'letters'))
+        data = os.path.join(out_dir, 'qvp', DATA_VERSION, mushaf)
+        for f in files(pages, '.qvp', '.words.json', '.qva', '.qvo', '.qvl') + files(letters, '.qvl'):
+            put(f, data)
+        for f in files(os.path.join(pages, 'opening'), '.qvo'):
+            put(f, os.path.join(data, 'opening'))
+        schemes = os.path.join(tajweed_dir, mushaf)
+        for f in files(schemes if os.path.isdir(schemes) or not first else tajweed_dir, '.qtd'):
+            put(f, os.path.join(out_dir, 'tajweed', TAJWEED_VERSION, mushaf))
+
+
+def put(target, directory):
+    os.makedirs(directory, exist_ok=True)
+    at = os.path.join(directory, os.path.basename(target))
+    if os.path.lexists(at):
+        os.remove(at)
+    os.symlink(target, at)
+
+
 frag = open(os.path.join(example, 'app.html')).read()
 qvp = open(os.path.join(web, 'qvp.js')).read()
 app = open(os.path.join(example, 'app.js')).read()
@@ -57,9 +97,7 @@ if mode == 'dev':
     open(os.path.join(out_dir, 'index.html'), 'w').write(html)
     for name, src in (('qvp.js', web), ('app.js', example), ('qvp_ffi.wasm', web)):
         shutil.copy(os.path.join(src, name), os.path.join(out_dir, name))
-    link(pages_dir, os.path.join(out_dir, 'pages'))
-    link(letters_dir, os.path.join(out_dir, 'letters'))
-    link(tajweed_dir, os.path.join(out_dir, 'tajweed'))
+    stage(out_dir)
     print('dist/web/ written; serve it: (cd dist/web && python3 -m http.server 8765)')
 else:
     pages = pages_arg(sys.argv[2] if len(sys.argv) > 2 else '1-21,440-445,582,604')
