@@ -63,9 +63,28 @@ pub fn merge_words_index(words: &mut [WordText], json: &[u8], warnings: &mut Vec
         fill(&mut w.qpc, &f.qpc);
         fill(&mut w.rasm, &f.rasm);
         fill(&mut w.search, &f.search);
+        correct_qpc(&w.word_key, &mut w.qpc);
         n += 1;
     }
     n
+}
+
+/// The rows of `qpc_corrections.tsv`: the word, its text in the words index and its text in
+/// quran-text.
+fn qpc_corrections() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    include_str!("qpc_corrections.tsv").lines().filter(|l| !l.starts_with('#')).filter_map(|l| {
+        let mut f = l.split('\t');
+        Some((f.next()?, f.next()?, f.next()?))
+    })
+}
+
+/// Give a word the signs that the words index leaves out of its `qpc` text. A row applies only
+/// while the index still has the text it names, so a corrected release passes through. The
+/// signs go at the end of the word: the offsets of the letters in the text do not move.
+fn correct_qpc(word_key: &str, qpc: &mut String) {
+    if let Some((_, _, wanted)) = qpc_corrections().find(|(k, now, _)| *k == word_key && *now == qpc.as_str()) {
+        wanted.clone_into(qpc);
+    }
 }
 
 /// Escape for JSON string values.
@@ -165,5 +184,34 @@ mod words_number_tests {
         let found: Vec<_> = bad.report.warnings.iter().filter(|w| w.contains("data-w")).collect();
         assert_eq!(found.len(), 1, "{:?}", bad.report.warnings);
         assert!(found[0].contains("2:6:2") && found[0].contains(r#""6x""#), "{}", found[0]);
+    }
+}
+
+#[cfg(test)]
+mod qpc_tests {
+    use super::*;
+
+    #[test]
+    fn every_correction_only_adds_signs_at_the_end() {
+        let rows: Vec<_> = qpc_corrections().collect();
+        assert_eq!(rows.len(), 39);
+        for (key, now, wanted) in rows {
+            let added = wanted.strip_prefix(now).unwrap_or_else(|| panic!("{key}: the text changes"));
+            assert!(!added.is_empty() && added.chars().all(|c| matches!(c, '\u{6e4}' | '\u{6e9}')), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_word_of_the_index_gets_its_signs_and_a_complete_one_stays() {
+        let (key, now, wanted) = qpc_corrections().find(|r| r.0 == "7:206:11").unwrap();
+        assert!(wanted.ends_with("\u{6e4}\u{6e9}"));
+        for text in [now, wanted] {
+            let mut qpc = text.to_owned();
+            correct_qpc(key, &mut qpc);
+            assert_eq!(qpc, wanted);
+        }
+        let mut other = now.to_owned();
+        correct_qpc("7:206:10", &mut other);
+        assert_eq!(other, now);
     }
 }
