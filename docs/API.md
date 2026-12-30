@@ -1145,11 +1145,11 @@ update both together (`docs/DATA.md`, "Which engine reads which set").
 ```js
 const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));
 page.layout(spec);
-page.dress(set, { style: 'mushaf-qalon' });                          // its medallion, band and border, and its margin frame
-page.dress(set, { style: 'mushaf-qalon', labels: ['surah_name', 'juz', 'page_number'] });
-page.dress(set, { style: 'mushaf-qalon', ayahMark: 'font-003-regular' });   // a kind key overrides the style
+page.dress(set, { style: 'qalun-kfgqpc-1441' });                          // its medallion, band and border, and its margin frame
+page.dress(set, { style: 'qalun-kfgqpc-1441', labels: ['surah_name', 'juz', 'page_number'] });
+page.dress(set, { style: 'qalun-kfgqpc-1441', ayahMark: 'font-003-regular' });   // a kind key overrides the style
 page.dress(set, { labels: true, dark: true });                       // every label, no ornament, on a dark page
-page.dress(set, { labels: ['margin_mark'], marginFrame: 'mushaf-warsh' });  // the margin marks alone, in their ornament
+page.dress(set, { labels: ['margin_mark'], marginFrame: 'warsh-kfgqpc-1440' });  // the margin marks alone, in their ornament
 page.dressInfo();        // {ayahMark, surahHeader, pageFrame, marginFrame, lettering, ayahMarks, surahHeaders, frameRepeats, labels, draws, revision, viewBox}
 page.dressDrawList();    // [{path, transform, color, kind, evenOdd, stroke, strokeWidth, mitre, gradient, part, placement}]
 page.dressLabels();      // [{label, number, side, isDrawn, x0, y0, x1, y1, ink, baseline}]
@@ -1306,8 +1306,8 @@ the set before the set is worn, and the style's page frame brings it:
 
 ```js
 const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));
-set.add(await fetchBytes('opening-mushaf-hafs-adi.qvo'));
-page.dress(set, { style: 'mushaf-hafs-adi' });   // pages 1 and 2 wear the decorated frame
+set.add(await fetchBytes('opening-hafs-kfgqpc-1441.qvo'));
+page.dress(set, { style: 'hafs-kfgqpc-1441' });   // pages 1 and 2 wear the decorated frame
 ```
 
 The file is large: 2.6 MB to 8.9 MB, 1.5 MB to 4.4 MB gzipped (the 1405 style 1.5 MB, the
@@ -1316,8 +1316,8 @@ and only for an app that shows pages 1 and 2. A surah band is not drawn on these
 name stands in the drawing's own place for it, and the ayah markers are the style's. Page 2 has a
 drawing of its own; it is not page 1 mirrored. The drawing is as wide as the border of page 3, to
 the same outer line, and keeps its shape, so a spine band that runs off the printed sheet ends
-where the drawing ends. The style `mushaf-hafs-madinah-1405` has two drawings, the plain one and
-the coloured one of the 1984 print (`opening-mushaf-hafs-madinah-1405-coloured.qvo`): add one of
+where the drawing ends. The style `hafs-kfgqpc-1405` has two drawings, the plain one and
+the coloured one of the 1984 print (`opening-hafs-kfgqpc-1405-coloured.qvo`): add one of
 them.
 
 Where the page files are those of the print the drawing was traced from, the words and the surah

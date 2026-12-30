@@ -202,9 +202,9 @@ The pages are the same in both releases.
 ```dart
 final set = engine.loadOrnaments(bytes);                  // ornaments.qvo
 final info = page.dress(set, const QvpDressSpec(          // null when refused
-    style: 'mushaf-qalon', labels: {QvpDressLabel.surahName, QvpDressLabel.juz, QvpDressLabel.pageNumber}));
-final mark = set.find(QvpOrnamentKind.ayahMark, 'mushaf-warsh');
-page.dress(set, QvpDressSpec(style: 'mushaf-qalon', ayahMark: mark, gap: 8, dark: true,
+    style: 'qalun-kfgqpc-1441', labels: {QvpDressLabel.surahName, QvpDressLabel.juz, QvpDressLabel.pageNumber}));
+final mark = set.find(QvpOrnamentKind.ayahMark, 'warsh-kfgqpc-1440');
+page.dress(set, QvpDressSpec(style: 'qalun-kfgqpc-1441', ayahMark: mark, gap: 8, dark: true,
     lineArt: {QvpOrnamentKind.pageFrame}, colors: [(mark!, 1, '#8a5a1a')]));
 for (final l in page.dressLabels()) { /* l.isDrawn false: write it in the place l.x0, l.y0, l.x1, l.y1 */ }
 for (final d in page.dressDrawList()) { /* path, transform, color or gradient, stroke, placement */ }

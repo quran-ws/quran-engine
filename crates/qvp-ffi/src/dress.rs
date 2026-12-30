@@ -423,7 +423,18 @@ pub unsafe extern "C" fn qvp_dress_spec_style(
             return 0;
         }
         let name = in_str(style, len);
-        let Some(style) = (*s).styles().into_iter().find(|x| x.style == name) else { return 0 };
+        let mut styles = (*s).styles();
+        let at = styles.iter().position(|x| x.style == name).or_else(|| {
+            // an id of the other age (qvp_format::ornaments::STYLE_ALIASES), by way of any kind it has
+            let found = OrnamentKind::ALL
+                .iter()
+                .filter(|&&k| k != OrnamentKind::Lettering)
+                .find_map(|&k| oset(s).find(k, name))?;
+            let id = &oset(s).ornaments.get(found)?.style;
+            styles.iter().position(|x| x.style == id.as_str())
+        });
+        let Some(at) = at else { return 0 };
+        let style = styles.swap_remove(at);
         std::ptr::addr_of_mut!((*spec).ayah_mark).write(style.ayah_mark.unwrap_or(NONE));
         std::ptr::addr_of_mut!((*spec).surah_header).write(style.surah_header.unwrap_or(NONE));
         std::ptr::addr_of_mut!((*spec).page_frame).write(style.page_frame.unwrap_or(NONE));

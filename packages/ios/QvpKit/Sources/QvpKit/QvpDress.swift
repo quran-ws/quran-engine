@@ -471,7 +471,7 @@ extension DressSpec {
         }
         // the style takes four kinds together; a lettering is chosen by itself
         let whole = style.map { OrnamentChoice.style($0) } ?? .absent
-        let known = style.map { s in set.list.contains { $0.kind != .lettering && $0.style == s } } ?? true
+        let known = style.map { s in OrnamentKind.allCases.contains { $0 != .lettering && set.find($0, s) != nil } } ?? true
         let ayah = known ? index(ayahMark, .ayahMark, else: whole) : wrong, header = index(surahHeader, .surahHeader, else: whole)
         let frame = index(pageFrame, .pageFrame, else: whole)
         let margin = index(marginFrame, .marginFrame, else: whole), letters = index(lettering, .lettering)

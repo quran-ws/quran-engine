@@ -645,7 +645,7 @@ data class QvpDressSpec(
             QvpOrnamentKind.OPENING_FRAME -> null // the page frame of its style brings it
         }
         if (kind == QvpOrnamentKind.AYAH_MARK && style != null &&
-            set.list.none { it.kind != QvpOrnamentKind.LETTERING && it.style == style }) return WRONG
+            QvpOrnamentKind.entries.none { it != QvpOrnamentKind.LETTERING && set.find(it, style) != null }) return WRONG
         return when (ref) {
             null, QvpOrnamentRef.None -> -1
             is QvpOrnament -> ref.index

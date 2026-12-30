@@ -333,7 +333,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       // A name the set does not have refuses the whole dress, as a wrong index does: the engine gets
       // an index no set holds. A style that lacks one kind leaves that kind off.
       const WRONG = NONE - 1;
-      const known = typeof style !== 'string' || set.list.some(o => o.kind !== 'lettering' && o.style === style);
+      const known = typeof style !== 'string' || ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame'].some(k => set.find(k, style));
       const index = (v, kind, key) => {
         const own = v !== undefined;
         if (!own) v = style;

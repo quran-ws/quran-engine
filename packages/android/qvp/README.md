@@ -111,10 +111,10 @@ The pages are the same in both releases.
 ```kotlin
 val set = QvpOrnaments(assets.open("pages/ornaments.qvo").readBytes())
 val labels = setOf(QvpDressLabel.SURAH_NAME, QvpDressLabel.JUZ, QvpDressLabel.PAGE_NUMBER)
-val info = page.dress(set, QvpDressSpec(style = "mushaf-qalon", labels = labels))   // null when refused
+val info = page.dress(set, QvpDressSpec(style = "qalun-kfgqpc-1441", labels = labels))   // null when refused
 view.resetView()
 val marker = set.find(QvpOrnamentKind.AYAH_MARK, "font-003-regular")
-page.dress(set, QvpDressSpec(style = "mushaf-qalon", ayahMark = marker, dark = true))   // a kind overrides the style
+page.dress(set, QvpDressSpec(style = "qalun-kfgqpc-1441", ayahMark = marker, dark = true))   // a kind overrides the style
 for (label in page.dressLabels()) if (!label.isDrawn) {
     // write it in a font of your own: label.label, label.number, and its place from (x0, y0) to (x1, y1)
 }

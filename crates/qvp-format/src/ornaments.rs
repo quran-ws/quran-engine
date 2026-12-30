@@ -751,10 +751,39 @@ impl Default for PathPaint {
     }
 }
 
+/// Style ids that earlier data releases used, with the ids quran-assets 0.2.0 gives the same
+/// drawings. A set of either age answers to both names. This is the one table of them.
+pub const STYLE_ALIASES: &[(&str, &str)] = &[
+    ("mushaf-hafs-1441", "hafs-kfgqpc-1441"),
+    ("mushaf-hafs-adi", "hafs-kfgqpc-1441"),
+    ("mushaf-hafs-madinah-1405", "hafs-kfgqpc-1405"),
+    ("mushaf-hafs-madinah-1405-coloured", "hafs-kfgqpc-1405-coloured"),
+    ("mushaf-hafs-madinah-mumtaza-1414", "hafs-kfgqpc-1414"),
+    ("mushaf-hafs-madinah-kabir", "hafs-kfgqpc-1440-large"),
+    ("mushaf-hafs-madinah-mumtaza", "hafs-kfgqpc-1443-premium"),
+    ("mushaf-qalon", "qalun-kfgqpc-1441"),
+    ("mushaf-qalun-1443", "qalun-kfgqpc-1443"),
+    ("mushaf-warsh", "warsh-kfgqpc-1440"),
+    ("mushaf-warsh-1442", "warsh-kfgqpc-1442"),
+    ("mushaf-douri", "duri-kfgqpc-1443"),
+    ("mushaf-duri-1443", "duri-kfgqpc-1443"),
+    ("mushaf-sousi", "susi-kfgqpc-1437"),
+    ("mushaf-shubah", "shubah-kfgqpc-1442"),
+    ("mushaf-shubah-1443", "shubah-kfgqpc-1443"),
+];
+
 impl OrnamentSet {
-    /// The index of the ornament of `kind` in `style`.
+    /// The index of the ornament of `kind` in `style`. A style the set does not have under
+    /// that id is looked up under its other name in [`STYLE_ALIASES`].
     pub fn find(&self, kind: OrnamentKind, style: &str) -> Option<usize> {
-        self.ornaments.iter().position(|o| o.kind == kind && o.style == style)
+        let exact = |name: &str| self.ornaments.iter().position(|o| o.kind == kind && o.style == name);
+        exact(style).or_else(|| {
+            STYLE_ALIASES.iter().find_map(|&(old, new)| match style {
+                s if s == old => exact(new),
+                s if s == new => exact(old),
+                _ => None,
+            })
+        })
     }
     pub fn path_cmds(&self, i: usize) -> Result<Vec<Cmd>, Error> {
         let p = self.paths.get(i).ok_or(Error::Corrupt("ornament path index"))?;

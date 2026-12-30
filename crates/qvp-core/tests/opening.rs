@@ -184,19 +184,8 @@ fn an_opening_page_wears_the_frame_of_the_print() {
         return;
     }
     let (Some(mut one), Some(mut two), Some(mut three)) = (page(1), page(2), page(3)) else { return };
-    let styles = [
-        "mushaf-douri",
-        "mushaf-hafs-adi",
-        "mushaf-hafs-madinah-1405",
-        "mushaf-hafs-madinah-1405-coloured",
-        "mushaf-hafs-madinah-kabir",
-        "mushaf-hafs-madinah-mumtaza",
-        "mushaf-hafs-madinah-mumtaza-1414",
-        "mushaf-qalon",
-        "mushaf-shubah",
-        "mushaf-sousi",
-        "mushaf-warsh",
-    ];
+    // the styles quran-assets 0.2.0 draws an opening frame for
+    let styles = ["hafs-kfgqpc-1405", "hafs-kfgqpc-1405-coloured", "hafs-kfgqpc-1414", "hafs-kfgqpc-1441"];
     for style in styles {
         let set = with_opening(style).expect("the opening file of every style");
         // a style with no page frame of its own is worn by naming a frame of the style
@@ -297,13 +286,11 @@ fn the_lines_stand_where_the_print_has_them() {
         return;
     }
     #[rustfmt::skip]
-    let print: [(&str, [&[f32]; 2]); 6] = [
-        ("mushaf-hafs-adi", [&[0.3879, 0.4297, 0.4672, 0.5064, 0.543, 0.5858, 0.6221], &[0.4251, 0.4659, 0.5056, 0.5444, 0.5817, 0.6222]]),
-        ("mushaf-hafs-madinah-1405", [&[0.3724, 0.417, 0.4568, 0.5003, 0.5465, 0.5892, 0.6308], &[0.4081, 0.4523, 0.4961, 0.5372, 0.5815, 0.6276]]),
-        ("mushaf-hafs-madinah-mumtaza", [&[0.376, 0.4202, 0.4599, 0.5014, 0.54, 0.5854, 0.6238], &[0.4157, 0.4591, 0.5011, 0.5423, 0.5818, 0.6247]]),
-        ("mushaf-hafs-madinah-1405-coloured", [&[0.3859, 0.4266, 0.4636, 0.501, 0.5421, 0.58, 0.6182], &[0.4197, 0.4572, 0.4952, 0.5296, 0.5662, 0.6064]]),
-        ("mushaf-hafs-madinah-mumtaza-1414", [&[0.3725, 0.4166, 0.4562, 0.4993, 0.5441, 0.5865, 0.6278], &[0.4122, 0.456, 0.4986, 0.5388, 0.5811, 0.6257]]),
-        ("mushaf-hafs-madinah-kabir", [&[0.386, 0.4272, 0.464, 0.5026, 0.5386, 0.5807, 0.6164], &[0.4224, 0.4626, 0.5017, 0.5398, 0.5765, 0.6163]]),
+    let print: [(&str, [&[f32]; 2]); 4] = [
+        ("hafs-kfgqpc-1441", [&[0.3879, 0.4297, 0.4672, 0.5064, 0.543, 0.5858, 0.6221], &[0.4251, 0.4659, 0.5056, 0.5444, 0.5817, 0.6222]]),
+        ("hafs-kfgqpc-1405", [&[0.3724, 0.417, 0.4568, 0.5003, 0.5465, 0.5892, 0.6308], &[0.4081, 0.4523, 0.4961, 0.5372, 0.5815, 0.6276]]),
+        ("hafs-kfgqpc-1405-coloured", [&[0.3859, 0.4266, 0.4636, 0.501, 0.5421, 0.58, 0.6182], &[0.4197, 0.4572, 0.4952, 0.5296, 0.5662, 0.6064]]),
+        ("hafs-kfgqpc-1414", [&[0.3725, 0.4166, 0.4562, 0.4993, 0.5441, 0.5865, 0.6278], &[0.4122, 0.456, 0.4986, 0.5388, 0.5811, 0.6257]]),
     ];
     for (style, pages) in print {
         // the prints of 1405 and 1414 hold the pages of 1405, the others the pages of 1441
@@ -343,7 +330,7 @@ fn a_pinch_on_an_opening_page_holds_the_word() {
         eprintln!("skip: set QVP_OPENING_DIR to test the decorated frames");
         return;
     }
-    let styles = ["mushaf-hafs-adi", "mushaf-hafs-madinah-mumtaza", "mushaf-hafs-madinah-1405"];
+    let styles = ["hafs-kfgqpc-1441", "hafs-kfgqpc-1405"];
     for (style, (w, h), number) in styles.into_iter().flat_map(|s| {
         [(390.0, 844.0), (834.0, 1194.0), (1440.0, 900.0)].into_iter().flat_map(move |v| [(s, v, 1), (s, v, 2)])
     }) {

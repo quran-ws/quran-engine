@@ -72,6 +72,11 @@ All notable changes to the engine and its packages. The format follows
 `@quran.ws/engine/lite` draws its highlight band in the engine's colour (`#d6a3264d`), not
 `#bedbfa`; pass `band` to keep the old one.
 
+**Ornament style ids.** Ornament sets built from `quran-assets` 0.2.0 name a style by its mushaf,
+such as `hafs-kfgqpc-1441` or `qalun-kfgqpc-1441`, where earlier sets had `mushaf-hafs-1441` and
+`mushaf-qalon`. `find` and `dress` take either id with either set. `set.list` and `set.styles()`
+give the ids that the file holds, so code that compares them with a fixed string needs the new id.
+
 The other breaking changes, the names among them, are under "Changed".
 
 ### Added

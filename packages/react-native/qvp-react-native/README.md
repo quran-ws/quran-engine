@@ -217,7 +217,7 @@ const set = await QvpOrnaments.load('asset://pages/ornaments.qvo');
 const medallion = await set.find('ayah_mark', 'font-003-regular');
 <QvpPageView
   pageUri="asset://pages/604.qvp"
-  dress={{ ornaments: set, style: 'mushaf-qalon', ayahMark: medallion, labels: ['surah_name', 'juz', 'page_number'] }}
+  dress={{ ornaments: set, style: 'qalun-kfgqpc-1441', ayahMark: medallion, labels: ['surah_name', 'juz', 'page_number'] }}
   onDressChanged={({ info }) => console.log(info?.ayahMarks, info?.frameRepeats, info?.labels)}   // null: refused
 />
 ```

@@ -208,12 +208,12 @@ The pages are the same in both releases.
 
 ```swift
 let set = try QvpOrnaments(path: pagesDir + "/ornaments.qvo")
-let info = page.dress(set, DressSpec(style: "mushaf-qalon", labels: [.surahName, .juz, .pageNumber]))
+let info = page.dress(set, DressSpec(style: "qalun-kfgqpc-1441", labels: [.surahName, .juz, .pageNumber]))
 view.resetView()
 // info?.ayahMarks, info?.frameRepeats, info?.labels; set.list[i].licence says what each design may be published under
 
 // line art and no border, on a dark page
-page.dress(set, DressSpec(style: "mushaf-qalon", pageFrame: .absent, lineArt: [.ayahMark, .surahHeader], dark: true))
+page.dress(set, DressSpec(style: "qalun-kfgqpc-1441", pageFrame: .absent, lineArt: [.ayahMark, .surahHeader], dark: true))
 for label in page.dressLabels() where !label.isDrawn {
     // write it in a font of your own: label.label, label.number, and its place from (x0, y0) to (x1, y1)
 }

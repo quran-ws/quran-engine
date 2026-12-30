@@ -86,17 +86,20 @@ usage rights that it publishes also rule out the import of printed mushafs into 
 sale. The licence id is `LicenseRef-KFGQPC`. `redistributable` is true for these ornaments, and it
 does not state the exceptions. The evidence is in `sources/licenses/` of `quran-ws/quran-assets`.
 
+The style ids are those of `quran-assets` 0.2.0. A set of an earlier release has `mushaf-` ids,
+and the engine finds a style under either id (`STYLE_ALIASES` in `crates/qvp-format`).
+
 | style | mushaf |
 |---|---|
-| `mushaf-douri` | Duri |
-| `mushaf-hafs-adi` | Hafs, the ordinary mushaf |
-| `mushaf-hafs-madinah-kabir` | Hafs, Madinah, large |
-| `mushaf-hafs-madinah-mumtaza` | Hafs, Madinah, mumtaza |
-| `mushaf-hafs-madinah-mumtaza-1414` | Hafs, Madinah, mumtaza, the print of 1414 AH |
-| `mushaf-qalon` | Qalun |
-| `mushaf-shubah` | Shu'bah |
-| `mushaf-sousi` | Susi |
-| `mushaf-warsh` | Warsh |
+| `duri-kfgqpc-1443` | Duri |
+| `hafs-kfgqpc-1441` | Hafs, the ordinary mushaf |
+| `hafs-kfgqpc-1440-large` | Hafs, Madinah, large |
+| `hafs-kfgqpc-1443-premium` | Hafs, Madinah, mumtaza |
+| `hafs-kfgqpc-1414` | Hafs, Madinah, mumtaza, the print of 1414 AH |
+| `qalun-kfgqpc-1441` | Qalun |
+| `shubah-kfgqpc-1442` | Shu'bah |
+| `susi-kfgqpc-1437` | Susi |
+| `warsh-kfgqpc-1440` | Warsh |
 
 A border is a set of pieces with whole repeats: the engine puts it together for each page and
 never stretches it. A margin frame is a set of pieces too, and its straight lines take the length

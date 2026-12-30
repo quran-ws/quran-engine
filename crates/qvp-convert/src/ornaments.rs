@@ -35,7 +35,7 @@ const THIN: f64 = 0.006;
 
 /// The lettering of the mushaf the pages come from. It is written first, because the engine
 /// takes the first one for labels that stand beside no border.
-const PAGE_LETTERING: &str = "mushaf-hafs-1441";
+const PAGE_LETTERING: &str = "hafs-kfgqpc-1441";
 
 #[derive(Clone, Debug, Default)]
 pub struct BuildOptions {
@@ -679,7 +679,7 @@ const SLICES: [&str; 14] = [
 /// a border is put together: the drawing units of the finished files, the reach of a joint, and how
 /// much higher than the pieces the finished files of a print are drawn. `grey` are the greys of a
 /// drawing the engine does not make; its line art is one ink.
-const RECORDS: [&str; 5] = ["scale", "cut", "stretch", "grey", "one_outline"];
+const RECORDS: [&str; 6] = ["scale", "cut", "stretch", "grey", "one_outline", "pointed"];
 /// The keys inside `run` and `plaque`.
 const RUN: [&str; 11] =
     ["top", "side", "bottom", "steps", "axis_side", "spare", "after", "drop", "even", "text", "over"];
@@ -1633,7 +1633,7 @@ mod tests {
             text.contains("t page_frame: ") && text.contains("on c2, a repeat of 40, labels of mushaf-other"),
             "{text}"
         );
-        assert!(text.contains("mushaf-hafs-1441 lettering: 2 parts, 3 labels, 6 margin marks"), "{text}");
+        assert!(text.contains("hafs-kfgqpc-1441 lettering: 2 parts, 3 labels, 6 margin marks"), "{text}");
 
         // the page of the letter scenarios, in a border with every label
         let hex = include_str!("../../../conformance/qvp1-letters.hex");
