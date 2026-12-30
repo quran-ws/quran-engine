@@ -126,7 +126,7 @@ Compose modifier) follow that platform's conventions and must not shadow an engi
 ## Pending renames
 
 The rename list that applies this standard to today's header lives in
-`docs/API-PARITY.md`. Before 1.0, renames ship without aliases, and the changelog carries
+`docs/internals/api-parity.md`. Before 1.0, renames ship without aliases, and the changelog carries
 the old → new table.
 
 ## How it is checked

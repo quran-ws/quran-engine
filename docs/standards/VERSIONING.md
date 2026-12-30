@@ -86,7 +86,7 @@ older 1.x engine does not have to read a newer set. It refuses a new format, and
 When the format or the kinds change:
 
 1. Publish the data release with the new set before the engine release that reads it.
-2. Add a row to the table in `docs/DATA.md`, "Which engine reads which set".
+2. Add a row to the table in `docs/guides/ornaments.md`, "Which engine reads which set".
 3. Start the changelog section of the engine release with the file that an app must take.
 
 ## Changelogs

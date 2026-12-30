@@ -111,7 +111,7 @@ on 2029-09-13 and must be replaced in GitHub before then.
 5. `gh release create data-vX.Y.Z` with the tarball, the checksum, a sample page and, when
    there is one, `dist/pages/ornaments.qvo`.
    `publish-cdn.yml` mirrors each mushaf to `cdn.quran.ws/qvp/<version>/<mushaf>/`, immutable. If its last
-   step fails, read "Publishing" in `docs/CDN.md` first: the files can all be in place.
+   step fails, read `docs/internals/publishing-data.md` first: the files can all be in place.
 
 A published data version is never rewritten. Cut a new one.
 

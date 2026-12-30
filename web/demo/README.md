@@ -24,7 +24,7 @@ The repository holds no data, no font and no key. `build.py` reads these variabl
 
 | variable | what it names | without it |
 |---|---|---|
-| `QVP_PAGES_DIR`, `QVP_LETTERS_DIR` | pages and letter layers from the same build (`docs/DATA.md`) | `dist/pages`, `dist/letters` |
+| `QVP_PAGES_DIR`, `QVP_LETTERS_DIR` | pages and letter layers from the same build (`docs/internals/page-data.md`) | `dist/pages`, `dist/letters` |
 | `QVP_ORNAMENTS` | an ornament set (`.qvo`) | the set beside the pages |
 | `QVP_FONT_QURAN` | a `.woff2` font for a word of the Quran outside the page | a web font |
 | `QVP_FONT_QPC`, `QVP_SVG_DIR` | QPC page fonts and page SVGs, for the comparison | those two rows show no measure |
@@ -34,8 +34,7 @@ The repository holds no data, no font and no key. `build.py` reads these variabl
 A build can hold some pages only. Then `pages/index.json` lists them, as `{"pages": [1, 3, 42]}`,
 and each scene stays inside the list.
 
-The tajweed scene offers the five schemes of `@quran.ws/tajweed-schemes` (`docs/API.md`,
-"Tajweed"), Dar al-Maʿrifa first. The build carries them: `scripts/sync-tajweed.sh` takes the
+The tajweed scene offers the five schemes of `@quran.ws/tajweed-schemes` (`docs/guides/tajweed.md`), Dar al-Maʿrifa first. The build carries them: `scripts/sync-tajweed.sh` takes the
 latest release, so each build of the site has the fixes of quran-ws/quran-tajweed.
 
 The build also writes the documentation pages (`/docs/`), `llms.txt`, `llms-full.txt`,
@@ -88,7 +87,7 @@ has the steps.
 
 The site's dress scene shows the ornaments of the Madinah mushafs. The job builds that
 set from a fixed commit of `quran-ws/quran-assets`, which the workflow names. The King Fahd
-Complex permits all use except printing inside Saudi Arabia (`docs/DATA.md`).
+Complex permits all use except printing inside Saudi Arabia (`docs/guides/data.md`).
 
 The buttons under "Around the text" need a lettering in the set. With a set that has none, the
 page shows these buttons disabled.

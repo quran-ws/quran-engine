@@ -55,7 +55,7 @@ page.search("الله")                                             // normalise
 ```
 
 `example/Sources/DemoModel.swift` is the honest reference: every visual state in the demo is engine
-state, and the view only paints. `docs/API.md` lists the rest — layout, selection, crop-to-SVG,
+state, and the view only paints. `docs/reference/` lists the rest — layout, selection, crop-to-SVG,
 the cross-page atlas.
 
 ## The page data
