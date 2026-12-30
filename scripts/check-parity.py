@@ -7,14 +7,14 @@ Inputs
   packages/android/qvp/src/main/cpp/qvp.h      the Android copy of the header
   the wrapper sources listed in WRAPPERS
   the published JavaScript entry points listed in JS_SURFACES
-  docs/API-PARITY.md                           the "Declared gaps" table (symbol, wrapper, issue)
+  docs/internals/api-parity.md                           the "Declared gaps" table (symbol, wrapper, issue)
   the React Native target and selector codes   written by scripts/gen-rn-enums.py
 
 Output
-  docs/API-PARITY.md, regenerated between the parity markers (default), or checked
+  docs/internals/api-parity.md, regenerated between the parity markers (default), or checked
   against the current sources (--check). Exit 1 on: a header/Rust mismatch, a stale
   Android header copy, a symbol that a wrapper neither binds nor declares as a gap, a
-  header function without a row in the "Every symbol" table of docs/API.md (or a row
+  header function without a row in the "Every symbol" table of docs/reference/symbols.md (or a row
   without a function), a wrapper that leaves out a QVP_KIND_*, QVP_FAMILY_*,
   QVP_CATEGORY_*, QVP_DECORATION_* or QVP_LETTER_PART_* code or gives it another value, an abbreviated field name in a published JavaScript entry point, or
   React Native code files that differ from what scripts/gen-rn-enums.py writes from the
@@ -36,8 +36,8 @@ HEADER = ROOT / "crates/qvp-ffi/include/qvp.h"
 WEB_QVP_JS = ROOT / "web/qvp.js"
 RUST_SRC = ROOT / "crates/qvp-ffi/src"
 ANDROID_HEADER = ROOT / "packages/android/qvp/src/main/cpp/qvp.h"
-API_DOC = ROOT / "docs/API.md"
-PARITY = ROOT / "docs/API-PARITY.md"
+API_DOC = ROOT / "docs/reference/symbols.md"
+PARITY = ROOT / "docs/internals/api-parity.md"
 BEGIN, END = "<!-- parity:begin -->", "<!-- parity:end -->"
 
 WRAPPERS = {
@@ -63,21 +63,21 @@ def rust_exports() -> list[str]:
 
 
 def check_api_table(symbols: list[str], problems: list[str]) -> None:
-    """docs/API.md, "Every symbol": one row per header function, none for a function the header lacks."""
+    """docs/reference/symbols.md, "Every symbol": one row per header function, none for a function the header lacks."""
     text = API_DOC.read_text()
-    start = text.find("## Every symbol")
+    start = text.find("# Every symbol")
     if start < 0:
-        problems.append("docs/API.md has no 'Every symbol' section")
+        problems.append("docs/reference/symbols.md has no 'Every symbol' section")
         return
     end = text.find("\n## ", start + 1)
     table = text[start:end if end >= 0 else len(text)]
     rows = re.findall(r"^\|[^|]+\|\s*`(qvp_[a-z0-9_]+)`\s*\|", table, re.M)
     for s in sorted(set(symbols) - set(rows)):
-        problems.append(f"docs/API.md 'Every symbol' has no row for `{s}`")
+        problems.append(f"docs/reference/symbols.md 'Every symbol' has no row for `{s}`")
     for s in sorted(set(rows) - set(symbols)):
-        problems.append(f"docs/API.md 'Every symbol' has a row for `{s}`, which the header lacks")
+        problems.append(f"docs/reference/symbols.md 'Every symbol' has a row for `{s}`, which the header lacks")
     for s in sorted({r for r in rows if rows.count(r) > 1}):
-        problems.append(f"docs/API.md 'Every symbol' has more than one row for `{s}`")
+        problems.append(f"docs/reference/symbols.md 'Every symbol' has more than one row for `{s}`")
 
 
 def camel(symbol: str, drop_noun: bool) -> str:
@@ -156,7 +156,7 @@ DEFAULT_SITES = {
 }
 
 
-# Names that 1.0 replaced (docs/API-PARITY.md, "Renames for 1.0"). None may come back: each
+# Names that 1.0 replaced (docs/internals/api-parity.md, "Renames for 1.0"). None may come back: each
 # pattern finds an old name where code declares or calls it. Comments are not read.
 RETIRED_NAMES = {
     r"\bqvp_unmask\b(?!_)|\bunmask\s*\(": "removeMask / qvp_mask_remove",
@@ -417,7 +417,7 @@ def main(argv: list[str]) -> int:
 
     if check:
         if new != current:
-            problems.append("docs/API-PARITY.md is out of date; run scripts/check-parity.py")
+            problems.append("docs/internals/api-parity.md is out of date; run scripts/check-parity.py")
     else:
         PARITY.write_text(new)
 
