@@ -3,7 +3,7 @@
 # demo app. They need Xcode and nothing else — no Rust, no page-data pipeline, no repo access.
 #
 # Layout inside the zip (example and QvpKit stay siblings, as the demo project expects):
-#   README.md  QvpKit/  example/(+pages)  docs/{API.md,qvp.h,ios.md}
+#   README.md  QvpKit/  example/(+pages)  docs/{reference/,guides/ios.md,qvp.h}
 #
 # Needs: scripts/build-engine-ios.sh run first (for QvpEngine.xcframework).
 # Page data is fetched by example/sync-pages.sh — which needs `gh auth login` while the release is private.
@@ -17,15 +17,15 @@ packages/ios/example/sync-pages.sh
 
 STAGE=$(mktemp -d)/qvp-ios-demo
 trap 'rm -rf "$(dirname "$STAGE")"' EXIT
-mkdir -p "$STAGE/docs"
+mkdir -p "$STAGE/docs/guides"
 
 rsync -a --exclude 'build/' --exclude '.build/' --exclude '.swiftpm/' --exclude 'xcuserdata/' \
       --exclude '.DS_Store' packages/ios/QvpKit "$STAGE/"
 rsync -a --exclude 'build/' --exclude 'xcuserdata/' --exclude '.DS_Store' packages/ios/example "$STAGE/"
 cp scripts/package-ios-demo.README.md "$STAGE/README.md"
-cp docs/API.md "$STAGE/docs/API.md"
+cp -R docs/reference "$STAGE/docs/reference"
 cp crates/qvp-ffi/include/qvp.h "$STAGE/docs/qvp.h"
-cp packages/ios/QvpKit/README.md "$STAGE/docs/ios.md"
+cp docs/guides/ios.md "$STAGE/docs/guides/ios.md"
 
 [ -f "$STAGE/example/pages/atlas.qva" ] || { echo "error: no page data staged — example/sync-pages.sh did not run" >&2; exit 1; }
 [ -d "$STAGE/QvpKit/QvpEngine.xcframework" ] || { echo "error: the engine did not make it into the bundle" >&2; exit 1; }

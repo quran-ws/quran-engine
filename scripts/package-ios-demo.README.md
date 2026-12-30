@@ -11,9 +11,9 @@ repository access.**
 ```
 QvpKit/       the SDK — a Swift package (Sources/) + QvpEngine.xcframework (the prebuilt engine)
 example/      a SwiftUI reader app built on QvpKit, with all 604 pages in example/pages/
-docs/API.md   the full engine API, one page, every call
-docs/qvp.h    the C ABI the SDK wraps — the contract, if you want to see underneath
-docs/ios.md   the iOS integration guide: architecture, the renderer, gestures, tests
+docs/reference/   the full engine API, one page per subject; start at README.md
+docs/qvp.h        the C ABI the SDK wraps — the contract, if you want to see underneath
+docs/guides/ios.md  the iOS integration guide: architecture, the renderer, gestures, tests
 ```
 
 ## Run the demo (2 minutes)
@@ -55,7 +55,7 @@ page.search("الله")                                             // normalise
 ```
 
 `example/Sources/DemoModel.swift` is the honest reference: every visual state in the demo is engine
-state, and the view only paints. `docs/reference/` lists the rest — layout, selection, crop-to-SVG,
+state, and the view only paints. `docs/reference/README.md` lists the rest — layout, selection, crop-to-SVG,
 the cross-page atlas.
 
 ## The page data
