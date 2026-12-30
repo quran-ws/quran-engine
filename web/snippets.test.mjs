@@ -25,4 +25,15 @@ const scheme = new URL('dist/tajweed/dar-al-maarifa.qtd', root)
 if (existsSync(scheme)) await samples.tajweed(engine, page, bytes, scheme)
 assert.equal(samples.errors(engine, new Uint8Array(16)).page, null)
 assert.ok(samples.errors(engine, new Uint8Array(16)).message)
+// the shortest page: fetch and the canvas are stubs, the engine and the data are the real ones
+const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true })
+const canvas = { width: 0, height: 0, getContext: () => nothing, getBoundingClientRect: () => ({ width: 390, height: 844 }) }
+globalThis.window ??= { devicePixelRatio: 2 }
+globalThis.Path2D ??= function () { return nothing }
+globalThis.document ??= { createElement: () => ({ ...canvas }) }
+const realFetch = globalThis.fetch
+globalThis.fetch = async url => ({ ok: true, arrayBuffer: async () => readFileSync(new URL(url)) })
+const { showPage } = await import('../snippets/web/page.mjs')
+assert.equal((await showPage(canvas, new URL('dist/pages', root).href)).page, 42)
+globalThis.fetch = realFetch
 console.log('ok   snippets/web runs against the package')

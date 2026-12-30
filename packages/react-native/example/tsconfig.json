@@ -10,6 +10,6 @@
       "@quran.ws/qvp-react-native": ["../qvp-react-native/src"]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx"],
+  "include": ["**/*.ts", "**/*.tsx", "../../../snippets/react-native/*.tsx"],
   "exclude": ["**/node_modules", "**/Pods"]
 }

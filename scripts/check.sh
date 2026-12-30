@@ -53,6 +53,11 @@ for check in "$@"; do
       else
         echo "skipped  letter gates and letter engine test (no $letters_dir/; QVP_SYNC=letters scripts/sync-test-data.sh fetches it)"
       fi
+      # the C sample of the documents: compiled, linked and run on a page
+      cargo build -p qvp-ffi --release
+      target="${CARGO_TARGET_DIR:-target}"
+      cc -Wall -Werror snippets/c/page.c -Icrates/qvp-ffi/include -L"$target/release" -lqvp_ffi -o "$target/release/snippet-page"
+      LD_LIBRARY_PATH="$target/release" DYLD_LIBRARY_PATH="$target/release" "$target/release/snippet-page" dist/pages/042.qvp
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test line_shift
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test zoom_control
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test passage

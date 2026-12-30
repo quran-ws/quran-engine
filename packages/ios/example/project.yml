@@ -19,6 +19,8 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      # the samples the documents print, compiled here
+      - path: ../../../snippets/ios
       - path: pages
         type: folder
         buildPhase: resources

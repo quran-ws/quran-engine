@@ -1,6 +1,8 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 android {
+    // the samples the documents print, compiled here
+    sourceSets["main"].kotlin.srcDir("../../../snippets/android")
     namespace = "ws.quran.qvp.demo"
     compileSdk = 35
     defaultConfig {
