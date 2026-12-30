@@ -156,6 +156,52 @@ DEFAULT_SITES = {
 }
 
 
+# Names that 1.0 replaced (docs/API-PARITY.md, "Renames for 1.0"). None may come back: each
+# pattern finds an old name where code declares or calls it. Comments are not read.
+RETIRED_NAMES = {
+    r"\bqvp_unmask\b(?!_)|\bunmask\s*\(": "removeMask / qvp_mask_remove",
+    r"\bhas_banner\b|\bhasBanner\b": "hasSurahHeader",
+    r"\bbanner_decoration\b|\bbannerDecoration\b": "surahHeaderDecoration",
+    r"\bsurah_frames\b|\b(set)?[sS]urahFrames\w*": "surahHeaderFrames",
+    r"\bnumeral_path\b|\bnumeralPath\b": "ayahNumberPath",
+    r"\bnumeral\b\s*[:=?,)]|[\"']numeral[\"']": "ayahNumber",
+    r"\bheaders\b\s*(\?:|: (Color|QvpColor|int|Rgba|Option))|[\"']headers[\"']|\bt\.headers\b": "surahHeader",
+    r"\bcentre\b\s*[:=,)]|\.centre\b|[\"']centr(e|ed)[\"']|\bCENTRED\b|\bCentred\b|\bcentred\s*[,=]": "center / centered",
+    r"\b(line|slot)_centre\s*\(": "line_center / slot_center",
+    r"(?<![.\w])layout(RowWords|WordRow)\b": "rowWords / wordRow",
+    r"\bgrid\.lines\b": "grid.nLines",
+    r"[{,(]\s*ms\s*(\?:|:\s*(Int|int|number|UInt32)\b|=\s*0\b)": "transitionMs",
+}
+RETIRED_SURFACES = ["crates/qvp-ffi/include/qvp.h", "packages/android/qvp/src/main/cpp/qvp.h", "crates/qvp-core/src", "crates/qvp-ffi/src", "crates/qvp-format/src", "web/lite.mjs", "web/lite-passage.mjs", "packages/react-native/qvp-react-native/ios"]
+
+
+# The calls into the C library, which keep the C names, and the parameter names no app sees.
+INTERNAL = {"QvpNative.kt", "qvp_jni.c"}
+
+
+def retired_in(text: str) -> list[str]:
+    """The old names of RETIRED_NAMES that the code of `text` still has, as "old -> new"."""
+    code = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    code = re.sub(r"(?<![:\\])//[^\n]*", " ", code)
+    return [f"`{m.group(0).strip()}` -> {new}" for old, new in RETIRED_NAMES.items() for m in [re.search(old, code)] if m]
+
+
+def check_retired_names(problems: list[str]) -> None:
+    paths = [p for w in WRAPPERS.values() for p in w] + RETIRED_SURFACES
+    for path in sorted(set(paths)):
+        root = ROOT / path
+        files = [root] if root.is_file() else sorted(f for f in root.rglob("*") if f.is_file() and f.suffix in {".rs", ".h", ".c", ".kt", ".swift", ".dart", ".ts", ".tsx", ".js", ".mjs", ".m"})
+        for f in files:
+            if str(f.relative_to(ROOT)) in GENERATED or f.name in INTERNAL or "backend" in f.parts or "tests" in f.parts:
+                continue
+            text = f.read_text()
+            if f.suffix == ".rs":
+                # the public names of the crates are what an app can reach; locals are not
+                text = "\n".join(line for line in text.split("\n") if re.match(r"\s*pub(?!\()\b", line))
+            for hit in retired_in(text):
+                problems.append(f"{f.relative_to(ROOT)}: a name that 1.0 replaced: {hit}")
+
+
 def number(text: str) -> float:
     """A header or wrapper literal as a number. A suffix is stripped by literal form: `u`/`L`
     after a hex colour, `f`/`u`/`L` after a decimal. A hex digit f is part of the number, so
@@ -319,6 +365,7 @@ def main(argv: list[str]) -> int:
     check_defaults(problems)
     check_enums(problems)
     check_js_names(problems)
+    check_retired_names(problems)
     check_rn_codes(problems)
 
     symbols = header_symbols()

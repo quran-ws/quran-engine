@@ -2,50 +2,67 @@
 # Package a data release from dist/pages: VERSION.json, the upstream notice, the tarball
 # and its checksum. Run after `qvp-convert batch` and the full identity gate.
 #
-# Usage: scripts/package-data.sh X.Y.Z
-# Inputs: dist/pages/ (604 pages and sidecars, atlas.qva, generated surah-name assets),
+# Usage: scripts/package-data.sh X.Y.Z [hafs-kfgqpc-1441|hafs-kfgqpc-1405]
+# One run packages one mushaf, named as scripts/mushafs.sh states. The default is hafs-kfgqpc-1441.
+# Inputs of hafs-kfgqpc-1405: dist/hafs-kfgqpc-1405/pages/ and .../letters/ (same layout as below),
+#         and dist/hafs-kfgqpc-1405/source.tag, the quran-svg-elements release of its words archive.
+#         The ornament set and the opening frames below serve every mushaf, and each package
+#         holds them.
+# Inputs of hafs-kfgqpc-1441: dist/pages/ (604 pages and sidecars, atlas.qva, generated surah-name assets),
 #         pages/.tag (the quran-svg-elements tag).
 #         Optional: dist/letters/ (604 letter layers, NNN.qvl, built from the same source
 #         release as the pages).
 #         Optional: dist/pages/ornaments.qvo, built with --redistributable, and
 #         QVP_ASSETS_COMMIT. The script refuses a set with any ornament whose licence
 #         is not confirmed.
-# Output: dist/quran-engine-pages-hafs-kfgqpc.tar.gz and .sha256, ready for
+#         Optional: dist/opening/opening-<style>.qvo, the decorated frames of pages 1 and 2,
+#         built from the same commit with --opening --redistributable.
+# Output: dist/quran-engine-pages-<mushaf>.tar.gz and .sha256, ready for
 #         `gh release create data-vX.Y.Z`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-v="${1:?usage: scripts/package-data.sh X.Y.Z}"
-name="quran-engine-pages-hafs-kfgqpc"
-[ -f dist/pages/atlas.qva ] || { echo "error: dist/pages is missing; run the batch converter first" >&2; exit 1; }
-count="$(find dist/pages -maxdepth 1 -type f -name '*.qvp' | wc -l | tr -d ' ')"
-[ "$count" = 604 ] || { echo "error: expected 604 pages in dist/pages, found $count" >&2; exit 1; }
-sidecars="$(find dist/pages -maxdepth 1 -type f -name '*.words.json' | wc -l | tr -d ' ')"
-[ "$sidecars" = 604 ] || { echo "error: expected 604 word sidecars in dist/pages, found $sidecars" >&2; exit 1; }
-if [ ! -d dist/pages/surah-names/qvp ] || [ ! -d dist/pages/surah-names/svg ]; then
-  echo "error: dist/pages/surah-names is incomplete; run the batch converter first" >&2
+. scripts/mushafs.sh
+v="${1:?usage: scripts/package-data.sh X.Y.Z [$MUSHAF_1441|$MUSHAF_1405]}"
+mushaf="$(mushaf_id "${2:-$MUSHAF_1441}")" || {
+  echo "error: unknown mushaf '$2'; use $MUSHAF_1441 or $MUSHAF_1405" >&2; exit 2; }
+if [ "$mushaf" = "$MUSHAF_1441" ]; then
+  pages=dist/pages; layers=dist/letters; tagfile=pages/.tag
+else
+  pages=dist/$mushaf/pages; layers=dist/$mushaf/letters; tagfile=dist/$mushaf/source.tag
+fi
+# the ornaments serve every mushaf, so each package holds the one set
+ornaments=dist/pages/ornaments.qvo
+name="quran-engine-pages-$mushaf"
+[ -f "$pages/atlas.qva" ] || { echo "error: $pages is missing; run the batch converter first" >&2; exit 1; }
+count="$(find "$pages" -maxdepth 1 -type f -name '*.qvp' | wc -l | tr -d ' ')"
+[ "$count" = 604 ] || { echo "error: expected 604 pages in $pages, found $count" >&2; exit 1; }
+sidecars="$(find "$pages" -maxdepth 1 -type f -name '*.words.json' | wc -l | tr -d ' ')"
+[ "$sidecars" = 604 ] || { echo "error: expected 604 word sidecars in $pages, found $sidecars" >&2; exit 1; }
+if [ ! -d "$pages/surah-names/qvp" ] || [ ! -d "$pages/surah-names/svg" ]; then
+  echo "error: $pages/surah-names is incomplete; run the batch converter first" >&2
   exit 1
 fi
-surah_names="$(find dist/pages/surah-names/qvp -maxdepth 1 -type f -name '[0-9][0-9][0-9].qvp' | wc -l | tr -d ' ')"
-surah_svgs="$(find dist/pages/surah-names/svg -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')"
+surah_names="$(find "$pages/surah-names/qvp" -maxdepth 1 -type f -name '[0-9][0-9][0-9].qvp' | wc -l | tr -d ' ')"
+surah_svgs="$(find "$pages/surah-names/svg" -maxdepth 1 -type f -name '[0-9][0-9][0-9].svg' | wc -l | tr -d ' ')"
 [ "$surah_names" = 114 ] || { echo "error: expected 114 QVP surah names, found $surah_names" >&2; exit 1; }
 [ "$surah_svgs" = 114 ] || { echo "error: expected 114 SVG surah names, found $surah_svgs" >&2; exit 1; }
 # bash 3.2, which macOS ships, drops the zeros of {001..114}; seq -w keeps them everywhere
 for number in $(seq -w 1 114); do
-  [ -f "dist/pages/surah-names/qvp/$number.qvp" ] || { echo "error: missing surah-names/qvp/$number.qvp" >&2; exit 1; }
-  [ -f "dist/pages/surah-names/svg/$number.svg" ] || { echo "error: missing surah-names/svg/$number.svg" >&2; exit 1; }
+  [ -f "$pages/surah-names/qvp/$number.qvp" ] || { echo "error: missing surah-names/qvp/$number.qvp" >&2; exit 1; }
+  [ -f "$pages/surah-names/svg/$number.svg" ] || { echo "error: missing surah-names/svg/$number.svg" >&2; exit 1; }
 done
 for asset in qvp/all.qvp svg/all.svg surah-names.woff2 surah-names.css map.json; do
-  [ -f "dist/pages/surah-names/$asset" ] || { echo "error: missing surah-names/$asset" >&2; exit 1; }
+  [ -f "$pages/surah-names/$asset" ] || { echo "error: missing surah-names/$asset" >&2; exit 1; }
 done
 
 # The ornament set is optional: a release without one is still a page release. When it is
 # present it must be the redistributable build, and its source commit is recorded.
 ornaments_commit="${QVP_ASSETS_COMMIT:-}"
-if [ -f dist/pages/ornaments.qvo ]; then
-  [ -n "$ornaments_commit" ] || { echo "error: dist/pages/ornaments.qvo is present; set QVP_ASSETS_COMMIT to the quran-assets commit it was built from" >&2; exit 1; }
+if [ -n "$ornaments" ] && [ -f "$ornaments" ]; then
+  [ -n "$ornaments_commit" ] || { echo "error: $ornaments is present; set QVP_ASSETS_COMMIT to the quran-assets commit it was built from" >&2; exit 1; }
   cargo build -q -p qvp-convert --release
-  info="$(target/release/qvp-convert ornaments-info dist/pages/ornaments.qvo)" || {
-    echo "error: dist/pages/ornaments.qvo does not decode" >&2
+  info="$(target/release/qvp-convert ornaments-info "$ornaments")" || {
+    echo "error: $ornaments does not decode" >&2
     exit 1
   }
   last="$(printf '%s\n' "$info" | tail -n 1)"
@@ -54,38 +71,55 @@ if [ -f dist/pages/ornaments.qvo ]; then
     exit 1
   fi
   if [ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]; then
-    echo "error: dist/pages/ornaments.qvo has ${BASH_REMATCH[1]} redistributable ornaments of ${BASH_REMATCH[2]}; build it with --redistributable" >&2
+    echo "error: $ornaments has ${BASH_REMATCH[1]} redistributable ornaments of ${BASH_REMATCH[2]}; build it with --redistributable" >&2
     exit 1
   fi
+fi
+
+# The frames of the two opening pages are optional too, one file a style, for every mushaf.
+opening=()
+if [ -d dist/opening ]; then
+  for f in dist/opening/opening-*.qvo; do
+    [ -f "$f" ] || continue
+    [ -n "$ornaments_commit" ] || { echo "error: $f is present; set QVP_ASSETS_COMMIT to the quran-assets commit it was built from" >&2; exit 1; }
+    cargo build -q -p qvp-convert --release
+    last="$(target/release/qvp-convert ornaments-info "$f" | tail -n 1)"
+    if [[ ! "$last" =~ ^redistributable:\ ([0-9]+)\ of\ ([0-9]+)$ ]] || [ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]; then
+      echo "error: $f: $last; build it with --redistributable" >&2; exit 1
+    fi
+    opening+=( "$f" )
+  done
 fi
 
 # The letter layers are optional. A layer is built for one exact page file, so the engine
 # must accept each layer for its page before the release carries them.
 letters=0
-if [ -d dist/letters ]; then
-  letters="$(find dist/letters -maxdepth 1 -type f -name '[0-9][0-9][0-9].qvl' | wc -l | tr -d ' ')"
-  [ "$letters" = 604 ] || { echo "error: expected 604 letter layers in dist/letters, found $letters" >&2; exit 1; }
-  [ "$(cat pages-letters/.tag 2>/dev/null)" = "$(cat pages/.tag 2>/dev/null)" ] || {
+if [ -d "$layers" ]; then
+  letters="$(find "$layers" -maxdepth 1 -type f -name '[0-9][0-9][0-9].qvl' | wc -l | tr -d ' ')"
+  [ "$letters" = 604 ] || { echo "error: expected 604 letter layers in $layers, found $letters" >&2; exit 1; }
+  [ "$mushaf" != "$MUSHAF_1441" ] || [ "$(cat pages-letters/.tag 2>/dev/null)" = "$(cat pages/.tag 2>/dev/null)" ] || {
     echo "error: pages/ and pages-letters/ are not from the same quran-svg-elements release" >&2; exit 1; }
 fi
 
 stage="$(mktemp -d)/$name"; trap 'rm -rf "$(dirname "$stage")"' EXIT
 mkdir -p "$stage/surah-names"
-if [ -f dist/pages/ornaments.qvo ]; then
-  cp dist/pages/ornaments.qvo "$stage/"
+if [ -n "$ornaments" ] && [ -f "$ornaments" ]; then
+  cp "$ornaments" "$stage/"
 fi
-cp dist/pages/*.qvp dist/pages/*.words.json dist/pages/atlas.qva dist/pages/atlas.json "$stage/"
-cp -R dist/pages/surah-names/. "$stage/surah-names/"
-if [ "$letters" = 604 ]; then cp dist/letters/[0-9][0-9][0-9].qvl "$stage/"; fi
-python3 - "$stage" "$v" "$(cat pages/.tag 2>/dev/null || echo unknown)" "$(git rev-parse HEAD)" "$ornaments_commit" <<'PY'
+cp "$pages"/*.qvp "$pages"/*.words.json "$pages"/atlas.qva "$pages"/atlas.json "$stage/"
+cp -R "$pages"/surah-names/. "$stage/surah-names/"
+if [ "$letters" = 604 ]; then cp "$layers"/[0-9][0-9][0-9].qvl "$stage/"; fi
+if [ "${#opening[@]}" != 0 ]; then mkdir "$stage/opening"; cp "${opening[@]}" "$stage/opening/"; fi
+python3 - "$stage" "$v" "$(cat "$tagfile" 2>/dev/null || echo unknown)" "$(git rev-parse HEAD)" "$ornaments_commit" "$name" "$mushaf" "$QURAN_TEXT_COMMIT" <<'PY'
 import hashlib, json, pathlib, sys, datetime
-stage, v, svg_tag, commit, assets_commit = sys.argv[1:6]
+stage, v, svg_tag, commit, assets_commit, name, mushaf, text_commit = sys.argv[1:9]
 root = pathlib.Path(stage)
 files = sorted(p for p in root.rglob("*") if p.is_file())
 version = {
-    "name": "quran-engine-pages-hafs-kfgqpc", "version": v,
+    "name": name, "version": v, "mushaf": mushaf,
     "source": "quran-ws/quran-svg-elements", "source_version": svg_tag,
     "engine_commit": commit, "format_version": 1,
+    "text": {"source": "quran-ws/quran-text", "commit": text_commit},
     "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "pages": sum(1 for p in files if p.parent == root and p.suffix == ".qvp"),
     "surah_names": sum(1 for p in files if p.parent.name == "qvp" and p.stem.isdigit() and p.suffix == ".qvp"),
@@ -100,7 +134,7 @@ version = {
                  "division": "DigitalKhatt medinamushafanalyzer, commit 056191f, MIT licence"}
                 if any(p.suffix == ".qvl" for p in files) else None),
     "ornaments": ({"source": "quran-ws/quran-assets", "source_commit": assets_commit, "redistributable_only": True}
-                  if (root / "ornaments.qvo").exists() else None),
+                  if (root / "ornaments.qvo").exists() or (root / "opening").exists() else None),
     "files": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
 }
 (root / "VERSION.json").write_text(json.dumps(version, indent=1) + "\n")
@@ -113,10 +147,10 @@ if [ "$letters" = 604 ]; then
   printf '\n%s\n%s\n' 'Letter division by DigitalKhatt medinamushafanalyzer (commit 056191f),' \
     'MIT licence. https://github.com/DigitalKhatt/medinamushafanalyzer' >> "$stage/NOTICE.txt"
 fi
-if [ -f dist/pages/ornaments.qvo ]; then
+if [ -n "$ornaments" ] && [ -f "$ornaments" ]; then
   cat >> "$stage/NOTICE.txt" <<'TXT'
 
-ORNAMENTS (ornaments.qvo)
+ORNAMENTS (ornaments.qvo and opening/)
 The ornaments with a style name that starts with mushaf- come from mushafs of the King Fahd
 Glorious Qur'an Printing Complex: drawings and tracings of its prints, and outlines of its page
 files. The designs belong to the Complex, which permits all use except printing inside Saudi
@@ -126,8 +160,17 @@ Open Font License 1.1. The notice of each font is in sources/licenses/ of
 https://github.com/quran-ws/quran-assets, at the commit that VERSION.json names.
 TXT
 fi
+if [ "$mushaf" = "$MUSHAF_1405" ]; then
+  cat >> "$stage/NOTICE.txt" <<'TXT'
+
+MUSHAF OF 1405 AH (hafs-kfgqpc-1405)
+The page artwork is a tracing by Quran.ws of the writing approved in 1405 AH, from a printed copy
+of the King Fahd Glorious Qur'an Printing Complex. The artwork and the Quranic text are the
+Complex's. Name the Complex and Quran.ws.
+TXT
+fi
 mkdir -p dist
 tar -czf "dist/$name.tar.gz" -C "$(dirname "$stage")" "$name"
 (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
-extra=""; [ -f dist/pages/ornaments.qvo ] && extra=" dist/pages/ornaments.qvo"
+extra=""; [ -n "$ornaments" ] && [ -f "$ornaments" ] && extra=" $ornaments"
 echo "packaged dist/$name.tar.gz ($letters letter layers, $count pages, $sidecars word sidecars, $surah_names surah names, data version $v); next: gh release create data-v$v dist/$name.tar.gz dist/$name.tar.gz.sha256$extra"

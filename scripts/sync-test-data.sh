@@ -5,7 +5,7 @@
 #                 release on GitHub; needed by the ABI test and every wrapper test.
 #                 Each directory records its tag, and a tag that does not match is refetched.
 #                 A locally built dist/pages records no tag, so set QVP_KEEP_PAGES=1 to keep it.
-#   pages/ index/ the words archive of the quran-svg-elements release (hafs-kfgqpc);
+#   pages/ index/ the words archive of the quran-svg-elements release (scripts/mushafs.sh states its name);
 #                 needed by the identity gate.
 #   pages-letters/ the letters archive of the same release: NNN.svg, index/ and
 #                 schema/FORMAT.md. It unpacks to 614 MB. Only QVP_SYNC=letters fetches it.
@@ -27,6 +27,8 @@
 # Output: the directories above; a line per artifact saying fetched, kept or skipped.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/mushafs.sh
+. scripts/mushafs.sh
 
 sync="${QVP_SYNC:-all}"
 case "$sync" in
@@ -43,7 +45,7 @@ if [ "$sync" = letters ]; then
 fi
 
 tag="${QVP_DATA_TAG:-data-v0.9.0}"
-asset="quran-engine-pages-hafs-kfgqpc.tar.gz"
+asset="quran-engine-pages-$(pages_name "$tag").tar.gz"
 base="https://github.com/quran-ws/quran-engine/releases/download/$tag"
 
 if [ -n "${QVP_KEEP_PAGES:-}" ] && [ -f dist/pages/atlas.qva ]; then
@@ -103,8 +105,8 @@ fi
 # From v2.0.0 a release holds two archives, words and letters. The pages are built from
 # the words archive. A release before v2.0.0 holds one archive, which has word pages.
 case "$svg_tag" in
-  v0|v0.*|v1|v1.*) svg_asset="quran-svg-elements-hafs-kfgqpc.tar.gz" ;;
-  *)                svg_asset="quran-svg-elements-hafs-kfgqpc-words.tar.gz" ;;
+  v0|v0.*|v1|v1.*) svg_asset="quran-svg-elements-$(svg_name "$svg_tag").tar.gz" ;;
+  *)                svg_asset="quran-svg-elements-$(svg_name "$svg_tag")-words.tar.gz" ;;
 esac
 svg_base="https://github.com/quran-ws/quran-svg-elements/releases/download/$svg_tag"
 
@@ -127,7 +129,7 @@ fi
 
 # The letters archive. Its pages/ goes to pages-letters/, its index/ to
 # pages-letters/index/. A later step reads schema/FORMAT.md, so keep it too.
-letters_asset="quran-svg-elements-hafs-kfgqpc-letters.tar.gz"
+letters_asset="quran-svg-elements-$(svg_name "$svg_tag")-letters.tar.gz"
 if [ -f pages-letters/001.svg ] && [ -d pages-letters/index/by-page ] \
    && [ "$(cat pages-letters/.tag 2>/dev/null)" = "$svg_tag" ]; then
   echo "kept     pages-letters/ ($svg_tag)"

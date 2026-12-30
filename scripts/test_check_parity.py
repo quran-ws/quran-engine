@@ -13,6 +13,16 @@ PARITY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PARITY)
 
 
+class RetiredNameTests(unittest.TestCase):
+    def test_an_old_name_in_code_is_found(self) -> None:
+        for code in ("m.numeralPath", "fun unmask() {}", "val centre: Float", "{ ink, ms = 0 }", '"headers" to x', "set.setSurahFrames(b)"):
+            self.assertTrue(PARITY.retired_in(code), code)
+
+    def test_the_new_names_and_comments_pass(self) -> None:
+        for code in ("m.ayahNumberPath; page.removeMask(); l.center", "// the numeral: centre, unmask()", "/* headers: none */", "page.unmaskAll(); timeMs: Int"):
+            self.assertEqual(PARITY.retired_in(code), [], code)
+
+
 class EnumBodyTests(unittest.TestCase):
     def test_a_commented_out_code_is_removed(self) -> None:
         body = PARITY.enum_body(" a = 0, // b = 1,\n /* c = 2, */ /// d = 3\n e = 4 } f = 5")

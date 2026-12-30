@@ -45,13 +45,15 @@ elif have_all dist/pages; then
 else
   archive="$(mktemp -t qvp-pages.XXXXXX)"
   trap 'rm -f "$archive"' EXIT
+  . scripts/mushafs.sh
+  packed="quran-engine-pages-$(pages_name "$tag")"
   curl --fail --location --retry 3 \
-    "https://github.com/quran-ws/quran-engine/releases/download/$tag/quran-engine-pages-hafs-kfgqpc.tar.gz" \
+    "https://github.com/quran-ws/quran-engine/releases/download/$tag/$packed.tar.gz" \
     --output "$archive"
   for p in "${pages[@]}"; do
-    tar -xOf "$archive" "quran-engine-pages-hafs-kfgqpc/$p.qvp" > "$destination/$p.qvp"
+    tar -xOf "$archive" "$packed/$p.qvp" > "$destination/$p.qvp"
   done
-  tar -xOf "$archive" quran-engine-pages-hafs-kfgqpc/042.qvl > "$destination/042.qvl" 2>/dev/null || rm -f "$destination/042.qvl"
+  tar -xOf "$archive" "$packed/042.qvl" > "$destination/042.qvl" 2>/dev/null || rm -f "$destination/042.qvl"
 fi
 # one tajweed scheme (scripts/sync-tajweed.sh); the tests that need it skip without it
 rm -f "$destination"/*.qtd

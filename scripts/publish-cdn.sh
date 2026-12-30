@@ -11,6 +11,12 @@
 #   scripts/publish-cdn.sh v0.1.0                 # publish an extracted package in dist/pages
 #   scripts/publish-cdn.sh v0.1.0 --from-release  # fetch the release tarball instead
 #   scripts/publish-cdn.sh v0.1.0 --from-release --stage-only  # stage, upload nothing
+#   scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1405
+#
+# One run publishes one mushaf, named as scripts/mushafs.sh states, to qvp/<version>/<mushaf>/,
+# with a manifest of its own, and names that version in qvp/<mushaf>/latest.json. The default is
+# hafs-kfgqpc-1441, whose package is dist/pages; the others are in dist/<mushaf>/pages.
+# qvp/latest.json names the newest 0.x data release, and this script leaves it alone.
 #
 # Two shapes of the same data go up. The individual objects are what a reader fetches — it
 # wants page 42 or one surah title, not the whole data set. The bundle is for "download the
@@ -33,14 +39,19 @@ set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
 
-VERSION="${1:?usage: publish-cdn.sh <version> [--from-release] [--stage-only]}"; shift
-FROM_RELEASE=0; STAGE_ONLY=0
-for arg in "$@"; do
-  case "$arg" in
+# shellcheck source=scripts/mushafs.sh
+. "$(dirname "$0")/mushafs.sh"
+usage="usage: publish-cdn.sh <version> [--from-release] [--stage-only] [--mushaf hafs-kfgqpc-1405]"
+VERSION="${1:?$usage}"; shift
+FROM_RELEASE=0; STAGE_ONLY=0; MUSHAF=$MUSHAF_1441
+while [ $# -gt 0 ]; do
+  case "$1" in
     --from-release) FROM_RELEASE=1 ;;
     --stage-only)   STAGE_ONLY=1 ;;
-    *) echo "unknown flag: $arg" >&2; exit 2 ;;
+    --mushaf)       MUSHAF="${2:?$usage}"; shift ;;
+    *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
+  shift
 done
 
 # shellcheck source=scripts/cdn-put.sh
@@ -49,17 +60,21 @@ done
 FAMILY=qvp
 RELEASE="$VERSION"           # the tag, for `gh release download`
 VERSION="$(cdn_version "$VERSION")"   # the folder, without the data- prefix
-PREFIX="$FAMILY/$VERSION"
-SRC=dist/pages
-STAGE="dist/cdn/$VERSION"
+MUSHAF="$(mushaf_id "$MUSHAF")" || { echo "unknown mushaf: $MUSHAF" >&2; exit 2; }
+PREFIX="$FAMILY/$VERSION/$MUSHAF"; STAGE="dist/cdn/$VERSION-$MUSHAF"
+if [ "$MUSHAF" = "$MUSHAF_1441" ]; then
+  SRC=dist/pages; ARCHIVE="quran-engine-pages-$(pages_name "$RELEASE")"
+else
+  SRC="dist/$MUSHAF/pages"; ARCHIVE="quran-engine-pages-$MUSHAF"
+fi
 
 # 1. Source the files. The release tarball is canonical; a local dist/pages must be an
 #    extracted package, including VERSION.json. Either way we publish exactly the signed bytes.
 if [ "$FROM_RELEASE" = 1 ]; then
-  TAR=dist/quran-engine-pages-hafs-kfgqpc.tar.gz
+  TAR="dist/$ARCHIVE.tar.gz"
   mkdir -p dist && rm -rf "$SRC"
   gh release download "$RELEASE" --repo quran-ws/quran-engine --clobber -D dist \
-    -p 'quran-engine-pages-hafs-kfgqpc.tar.gz*'
+    -p "$ARCHIVE.tar.gz*"
   echo "== verifying $TAR"
   want=$(cut -d' ' -f1 < "$TAR.sha256"); got=$(sha256 "$TAR")
   [ "$want" = "$got" ] || { echo "sha256 mismatch: want $want got $got" >&2; exit 1; }
@@ -119,6 +134,10 @@ done
 if [ -f "$SRC/ornaments.qvo" ]; then
   printf '%s\t%s\t%s\n' "ornaments.qvo" "$(wc -c < "$SRC/ornaments.qvo" | tr -d ' ')" "$(sha256 "$SRC/ornaments.qvo")" >> "$STAGE/.files.tsv"
 fi
+# the frames of the opening pages, single objects like the letter layers
+for f in "$SRC"/opening/opening-*.qvo; do
+  printf '%s\t%s\t%s\n' "${f#"$SRC/"}" "$(wc -c < "$f" | tr -d ' ')" "$(sha256 "$f")" >> "$STAGE/.files.tsv"
+done
 for f in $extras; do
   printf '%s\t%s\t%s\n' "$f" "$(wc -c < "$SRC/$f" | tr -d ' ')" "$(sha256 "$SRC/$f")" >> "$STAGE/.files.tsv"
 done
@@ -126,7 +145,7 @@ done
 # 2b. The solid bundle, named for the edition alone: the host says the format and the prefix
 #     says the version, so anything more just repeats the URL. Built once per release; quality
 #     11 over the complete data tree takes a few minutes.
-BUNDLE="hafs-kfgqpc.tar.br"
+BUNDLE="$MUSHAF.tar.br"
 echo "== building $BUNDLE (solid brotli, this takes a few minutes)"
 # COPYFILE_DISABLE: macOS tar otherwise stores extended attributes as AppleDouble "._name"
 # members. `tar tf` on macOS hides them, but Linux, iOS and every JS untar see them — the
@@ -150,13 +169,13 @@ echo "   $(echo "scale=1; $bundle_bytes/1048576" | bc) MB"
 
 # 3. A manifest so a service worker can prefetch a range of pages and verify what it got,
 #    without 604 HEAD requests. Carries the data release's own VERSION.json verbatim.
-jq -n --arg version "$VERSION" \
+jq -n --arg version "$VERSION" --arg mushaf "$MUSHAF" \
       --arg base "https://$CDN_HOST/$PREFIX/" \
       --arg bundle "$BUNDLE" --arg bbytes "$bundle_bytes" --arg bsha "$bundle_sha" \
       --arg tbytes "$tar_bytes" --arg tsha "$tar_sha" \
       --slurpfile release "$SRC/VERSION.json" \
       --rawfile tsv "$STAGE/.files.tsv" '
-  {version: $version, base: $base, encoding: "identity", release: $release[0],
+  {version: $version, mushaf: $mushaf, base: $base, encoding: "identity", release: $release[0],
    bundle: {name: $bundle, bytes: ($bbytes|tonumber), sha256: $bsha,
             compression: "brotli — the client decodes it; no Content-Encoding is used",
             contains: "ustar archive of every file below",
@@ -180,6 +199,6 @@ export PREFIX SRC
 cut -f1 "$STAGE/.files.tsv" | xargs -P 16 -I{} bash -c 'cdn_put "$PREFIX/{}" "$SRC/{}"'
 cdn_put "$PREFIX/$BUNDLE" "$STAGE/$BUNDLE"
 cdn_put "$PREFIX/manifest.json" "$STAGE/manifest.json" "public, max-age=300"
-cdn_latest "$FAMILY" "$VERSION"
+cdn_latest "$FAMILY/$MUSHAF" "$VERSION" "$PREFIX"
 
 echo "== published https://$CDN_HOST/$PREFIX/manifest.json"

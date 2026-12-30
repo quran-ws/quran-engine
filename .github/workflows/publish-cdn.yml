@@ -37,7 +37,20 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET || vars.R2_BUCKET }}
           VERSION: ${{ inputs.version || github.event.release.tag_name }}
-        run: ./scripts/publish-cdn.sh "$VERSION" --from-release
+        run: |
+          . scripts/mushafs.sh
+          for mushaf in "$MUSHAF_1441" "$MUSHAF_1405"; do
+            archive="quran-engine-pages-$mushaf.tar.gz"
+            [ "$mushaf" != "$MUSHAF_1441" ] || archive="quran-engine-pages-$(pages_name "$VERSION").tar.gz"
+            if gh release view "$VERSION" --repo quran-ws/quran-engine --json assets \
+                 --jq '.assets[].name' | grep -qx "$archive"; then
+              ./scripts/publish-cdn.sh "$VERSION" --from-release --mushaf "$mushaf"
+              echo "$mushaf" >> /tmp/published
+            else
+              echo "this release has no $archive"
+            fi
+          done
+          [ -s /tmp/published ] || { echo "nothing was published"; exit 1; }
 
       - name: Check it is live
         env:
@@ -45,7 +58,8 @@ jobs:
         run: |
           # the tag may carry a data- prefix; the URL never does
           v="${VERSION#data-}"
-          base="https://cdn.quran.ws/qvp/$v"
+          while read -r mushaf; do
+          base="https://cdn.quran.ws/qvp/$v/$mushaf"
           curl -fsS "$base/manifest.json" -o /tmp/m.json
 
           # a page: CORS must be present, and the bytes must match the manifest digest.
@@ -67,11 +81,12 @@ jobs:
           [ "$want" = "$got" ] || { echo "bundle digest mismatch: want $want got $got"; exit 1; }
 
           # latest.json must name this version, or consumers that follow it never see it
-          got=$(curl -fsS "https://cdn.quran.ws/qvp/latest.json" | jq -r .version)
-          [ "$got" = "$v" ] || { echo "latest.json names '$got', expected '$v'"; exit 1; }
+          got=$(curl -fsS "https://cdn.quran.ws/qvp/$mushaf/latest.json" | jq -r .version)
+          [ "$got" = "$v" ] || { echo "$mushaf/latest.json names '$got', expected '$v'"; exit 1; }
 
           # the old hostname must still resolve, or links published before the move break
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -I "https://qvp.quran.ws/$v/manifest.json")
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -I "https://qvp.quran.ws/$v/$mushaf/manifest.json")
           [ "$code" = 301 ] || echo "::warning::qvp.quran.ws returned $code, expected 301 — check the redirect rule"
 
-          echo "pages, digests, bundle encoding and latest all ok"
+          echo "$mushaf: pages, digests, bundle encoding and latest all ok"
+          done < /tmp/published
