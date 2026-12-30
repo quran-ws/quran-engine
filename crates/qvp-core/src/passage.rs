@@ -445,6 +445,9 @@ struct Sign {
     kind: DecoKind,
     paths: Vec<u32>,
     rect: Rect,
+    /// The move from where the sign is printed to where `rect` and `bands` have it: none, but
+    /// for a sign printed on the line after its word.
+    shift: (f64, f64),
     bands: Vec<Band>,
     /// The printed ring of an ayah medallion that a dress can replace.
     ring: Option<Ring>,
@@ -599,12 +602,12 @@ impl Passage {
         let drop = median(
             (0..lines)
                 .filter(|&li| data.lines[li].n_words > 0)
-                .map(|li| (page.line_baseline(li) - page.line_centre(li)) as f64)
+                .map(|li| (page.line_baseline(li) - page.line_center(li)) as f64)
                 .collect(),
             0.0,
         );
         let centre = if (deco.line as usize) < lines {
-            page.line_centre(deco.line as usize) as f64
+            page.line_center(deco.line as usize) as f64
         } else {
             (rect[1] + rect[3]) / 2.0
         };
@@ -650,14 +653,12 @@ impl Passage {
         }
         distinct_pages(pages)?;
         let missing = PassageError::NoAyahMark { surah, ayah };
-        let (page, deco) = pages
+        let (page, index, deco) = pages
             .iter()
             .find_map(|p| {
-                p.data()
-                    .decorations
-                    .iter()
-                    .find(|d| d.kind == DecoKind::AyahMark && d.surah == surah && d.ayah == ayah)
-                    .map(|d| (*p, *d))
+                let found =
+                    |d: &&qvp_format::DecoRec| d.kind == DecoKind::AyahMark && d.surah == surah && d.ayah == ayah;
+                p.data().decorations.iter().enumerate().find(|(_, d)| found(d)).map(|(i, d)| (*p, i as u32, *d))
             })
             .ok_or(missing)?;
         let data = page.data();
@@ -676,7 +677,9 @@ impl Passage {
         // word of its ayah, the word it goes with.
         let owner = data.words.iter().rposition(|w| w.surah == surah && w.ayah == ayah).ok_or(missing)?;
         let line = data.words[owner].line_index;
-        let baseline = page.line_baseline(line as usize) as f64;
+        // A medallion printed at the start of the next line is measured against that line.
+        let wrapped = page.wrapped_marks(owner as u32, &[index], 0.0);
+        let baseline = page.line_baseline(line as usize) as f64 - wrapped.map_or(0.0, |w| f64::from(w.dy));
         let mut budget = Budget { points: MAX_POINTS, bands: MAX_BANDS };
         let bands = trace(page.geometry(), paths.iter().copied(), baseline, &mut budget)?;
         let ring = ring(page, &deco, &paths, baseline, &mut budget)?;
@@ -1004,9 +1007,20 @@ impl Passage {
                 let size = shapes.atoms[i].size;
                 placements.push((dx, dy, size, size, r as u32));
                 let page = shapes.atoms[i].page;
-                draws.extend(atom.paths.iter().map(|&p| (page, p, placement)));
-                for design in atom.design.iter().chain(atom.signs.iter().filter_map(|s| s.design.as_ref())) {
+                let moved_signs = || atom.signs.iter().filter(|s| s.shift != (0.0, 0.0));
+                let own = |p: &&u32| !moved_signs().any(|s| s.paths.contains(p));
+                draws.extend(atom.paths.iter().filter(own).map(|&p| (page, p, placement)));
+                let in_place = atom.signs.iter().filter(|s| s.shift == (0.0, 0.0));
+                for design in atom.design.iter().chain(in_place.filter_map(|s| s.design.as_ref())) {
                     ornaments.put(design, placement);
+                }
+                for sign in moved_signs() {
+                    let placement = placements.len() as u32;
+                    placements.push((dx + sign.shift.0, dy + sign.shift.1, size, size, r as u32));
+                    draws.extend(sign.paths.iter().map(|&p| (page, p, placement)));
+                    if let Some(design) = &sign.design {
+                        ornaments.put(design, placement);
+                    }
                 }
                 let rect = moved(atom.rect, dx, dy);
                 boxes.push(rect);
@@ -1027,7 +1041,7 @@ impl Passage {
                     let (dx, dy) = (cursor - sign.rect[2], baseline - atoms[owner].baseline);
                     let placement = placements.len() as u32;
                     let size = shapes.atoms[owner].size;
-                    placements.push((dx, dy, size, size, r as u32));
+                    placements.push((dx + sign.shift.0, dy + sign.shift.1, size, size, r as u32));
                     let page = shapes.atoms[owner].page;
                     draws.extend(sign.paths.iter().map(|&p| (page, p, placement)));
                     if let Some(design) = &sign.design {
@@ -1216,7 +1230,7 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
 
     let mut signs: Vec<Vec<Sign>> = vec![Vec::new(); data.words.len()];
     let mut strokes = Vec::new();
-    for deco in &data.decorations {
+    for (di, deco) in data.decorations.iter().enumerate() {
         if !matches!(deco.kind, DecoKind::AyahMark | DecoKind::DivisionMark | DecoKind::SajdahMark) {
             continue;
         }
@@ -1252,7 +1266,7 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
             } else {
                 let mut best = 0;
                 for li in 1..data.lines.len() {
-                    if (page.line_centre(li) as f64 - middle).abs() < (page.line_centre(best) as f64 - middle).abs() {
+                    if (page.line_center(li) as f64 - middle).abs() < (page.line_center(best) as f64 - middle).abs() {
                         best = li;
                     }
                 }
@@ -1286,13 +1300,35 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
         };
         let owner = owner.ok_or(PassageError::UnattachedSign)?;
         let baseline = baselines[data.words[owner as usize].line_index as usize];
-        let bands = trace(geometry, paths.iter().copied(), baseline, &mut budget)?;
-        let ring = if deco.kind == DecoKind::AyahMark && deco.ayah != 0 {
-            ring(page, deco, &paths, baseline, &mut budget)?
+        // A sign the print draws on the next line goes after its word again. A sajdah sign
+        // moves with the medallion of its ayah, so the two keep their distance.
+        let medallion = data
+            .decorations
+            .iter()
+            .position(|d| d.kind == DecoKind::AyahMark && d.surah == deco.surah && d.ayah == deco.ayah);
+        let group: Vec<u32> = [Some(di), medallion.filter(|&m| m != di && deco.kind == DecoKind::SajdahMark)]
+            .into_iter()
+            .flatten()
+            .map(|i| i as u32)
+            .collect();
+        let shift = page
+            .wrapped_marks(owner, &group, gap as f32)
+            .filter(|w| w.decos.contains(&(di as u32)))
+            .map_or((0.0, 0.0), |w| (f64::from(w.dx), f64::from(w.dy)));
+        let at = baseline - shift.1;
+        let mut bands = trace(geometry, paths.iter().copied(), at, &mut budget)?;
+        shift_bands(&mut bands, shift.0);
+        let mut ring = if deco.kind == DecoKind::AyahMark && deco.ayah != 0 {
+            ring(page, deco, &paths, at, &mut budget)?
         } else {
             None
         };
-        signs[owner as usize].push(Sign { kind: deco.kind, paths, rect: sign_rect, bands, ring, design: None });
+        if let Some((rect, bands)) = ring.as_mut().and_then(|r| r.rest.as_mut()) {
+            *rect = moved(*rect, shift.0, shift.1);
+            shift_bands(bands, shift.0);
+        }
+        let rect = moved(sign_rect, shift.0, shift.1);
+        signs[owner as usize].push(Sign { kind: deco.kind, paths, rect, shift, bands, ring, design: None });
     }
 
     let atoms = data
@@ -1331,6 +1367,13 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
         })
         .collect();
     Ok(Prepared { atoms, strokes })
+}
+
+fn shift_bands(bands: &mut [Band], dx: f64) {
+    for b in bands {
+        b.1 += dx;
+        b.2 += dx;
+    }
 }
 
 /// Trace paths into bands of the shared height: where the ink starts and ends at each height.
@@ -1676,11 +1719,14 @@ impl Atom {
                 signs.push(s.clone());
                 continue;
             };
-            let d = design(ring, self.baseline)?;
+            let mut d = design(ring, self.baseline - s.shift.1)?;
+            d.rect = moved(d.rect, s.shift.0, s.shift.1);
+            shift_bands(&mut d.bands, s.shift.0);
             let (rect, bands) = with_rest(ring, &d);
             hidden.extend(&ring.paths);
             signs.push(Sign {
                 kind: s.kind,
+                shift: s.shift,
                 paths: s.paths.iter().copied().filter(|p| !ring.paths.contains(p)).collect(),
                 rect,
                 bands,
@@ -1734,6 +1780,7 @@ impl Atom {
                 .iter()
                 .map(|s| Sign {
                     kind: s.kind,
+                    shift: (s.shift.0 * k, s.shift.1 * k),
                     paths: s.paths.clone(),
                     rect: rect(s.rect),
                     bands: resized_bands(&s.bands, k),
@@ -1917,7 +1964,15 @@ mod tests {
         let mut line = bbox(0);
         line.union(&bbox(2));
         PageData {
-            header: Header { version: VERSION, quant: 100, page: number, flags: 0, width: 110.0, height: 40.0 },
+            header: Header {
+                version: VERSION,
+                quant: 100,
+                page: number,
+                blank_top: 0,
+                blank_bottom: 0,
+                width: 110.0,
+                height: 40.0,
+            },
             lines: vec![LineRec { line_number: 1, first_word: 0, n_words: 3, bbox: line }],
             ayahs: vec![AyahRec {
                 surah: 1,

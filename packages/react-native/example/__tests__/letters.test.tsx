@@ -125,7 +125,7 @@ test('lettersUri and a style rule with letters reach the native view', async () 
         wordsUri="asset://pages/001.words.json"
         lettersUri="asset://pages/001.qvl"
         styles={[
-          { id: 'lam', letters, color: '#c62828', ms: 200 },
+          { id: 'lam', letters, color: '#c62828', transitionMs: 200 },
           { id: 'one', selector: Sel.letter(3, 0, LETTER_PART.BODY_AND_DOTS), color: '#1a73e8' },
         ]}
       />,
@@ -136,7 +136,7 @@ test('lettersUri and a style rule with letters reach the native view', async () 
   expect(native.props.wordsUri).toBe('asset://pages/001.words.json');
   // the query goes as it is; the colour goes as '#rrggbbaa', as in every rule
   expect(native.props.styles).toEqual([
-    { id: 'lam', letters, color: '#c62828ff', ms: 200 },
+    { id: 'lam', letters, color: '#c62828ff', transitionMs: 200 },
     { id: 'one', selector: { selector: 16, a: 3, b: 0, c: 1 }, color: '#1a73e8ff' },
   ]);
 });

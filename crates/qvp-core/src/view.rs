@@ -266,26 +266,25 @@ impl Page {
             .into_iter()
             .map(|b| {
                 // a printed band still carries its line's own shift; a reflow band is placed
-                let dy = if reflowed {
-                    0.0
-                } else {
-                    self.current_layout().and_then(|l| l.line_dy.get(b.line as usize).copied()).unwrap_or(0.0)
+                let p = match self.current_layout() {
+                    Some(l) if !reflowed => l.line_placement(b.line as usize),
+                    _ => crate::Placement::IDENTITY,
                 };
                 let slots: &[(f32, f32)] = match self.current_layout() {
                     Some(l) if !reflowed => &l.line_slots,
                     _ => &[],
                 };
                 let (y0, y1) = match height {
-                    BandHeight::LineSpacing => self.band_on_slot(slots, b.line as usize, b.y0, b.y1, scale),
+                    BandHeight::LineSpacing => self.band_on_slot(slots, b.line as usize, b.y0, b.y1, scale * p.ky),
                     BandHeight::Ink => None,
                 }
-                .unwrap_or(((b.y0 + dy) * scale, (b.y1 + dy) * scale));
+                .unwrap_or((p.apply(0.0, b.y0).1 * scale, p.apply(0.0, b.y1).1 * scale));
                 ViewBox {
                     highlight: 0,
                     line: b.line,
-                    x0: ox + b.x0 * scale,
+                    x0: ox + p.apply(b.x0, 0.0).0 * scale,
                     y0: oy + y0,
-                    x1: ox + b.x1 * scale,
+                    x1: ox + p.apply(b.x1, 0.0).0 * scale,
                     y1: oy + y1,
                     color: 0,
                     radius: 0.0,
@@ -308,18 +307,14 @@ impl Page {
                 .hit_areas(gap_bias)
                 .into_iter()
                 .map(|a| {
-                    let dy = l.line_dy.get(a.line as usize).copied().unwrap_or(0.0);
-                    HitArea {
-                        x0: ox + a.x0 * scale,
-                        y0: oy + (a.y0 + dy) * scale,
-                        x1: ox + a.x1 * scale,
-                        y1: oy + (a.y1 + dy) * scale,
-                        ink_x0: ox + a.ink_x0 * scale,
-                        ink_y0: oy + (a.ink_y0 + dy) * scale,
-                        ink_x1: ox + a.ink_x1 * scale,
-                        ink_y1: oy + (a.ink_y1 + dy) * scale,
-                        ..a
-                    }
+                    let p = l.line_placement(a.line as usize);
+                    let at = |x: f32, y: f32| {
+                        let (x, y) = p.apply(x, y);
+                        (ox + x * scale, oy + y * scale)
+                    };
+                    let ((x0, y0), (x1, y1)) = (at(a.x0, a.y0), at(a.x1, a.y1));
+                    let ((ink_x0, ink_y0), (ink_x1, ink_y1)) = (at(a.ink_x0, a.ink_y0), at(a.ink_x1, a.ink_y1));
+                    HitArea { x0, y0, x1, y1, ink_x0, ink_y0, ink_x1, ink_y1, ..a }
                 })
                 .collect();
         };

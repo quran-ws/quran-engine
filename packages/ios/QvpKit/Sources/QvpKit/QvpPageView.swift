@@ -15,7 +15,8 @@ import QuartzCore
 public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollViewDelegate {
     public var page: QvpPage? {
         didSet {
-            base = nil; baseKey = ""; selectionHandle = 0; drawList = nil; ornaments.clear()
+            base = nil; baseKey = ""; bandColor = nil; told = []; drawList = nil; ornaments.clear()
+            describe()
             // A step means the same size to the reader on any page: the engine chose every
             // page's steps so the ink barely changes across a turn. So the step carries over,
             // and the new page says what it means. Carrying the size instead and rounding it to
@@ -32,13 +33,23 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     public var lineSpacing: Float = 1 { didSet { relayout() } }
     public var fillHeight = false { didSet { relayout() } }
     /// Draw source-native frames around surah names on the printed page.
-    public var surahFrames = true { didSet { guard oldValue != surahFrames else { return }; relayout() } }
+    public var surahHeaderFrames = true { didSet { guard oldValue != surahHeaderFrames else { return }; relayout() } }
     /// How the words are broken onto rows as the reader zooms in.
     public var reflowBreaks: QvpBreaks = .fitted { didSet { guard oldValue != reflowBreaks else { return }; relayout() } }
     /// Paper behind the page content (nil = transparent).
     public var paperColor: UIColor? { didSet { invalidateContent() } }
     /// 0xRRGGBBAA band colour of the drag selection.
     public var selectionBand: UInt32 = QvpDefaults.SELECTION_BAND
+    /// The language of the label a screen reader reads for the page. The label is on the view
+    /// that draws the page, so your own subviews stay reachable, and an `accessibilityLabel`
+    /// you set on the page view itself takes its place.
+    public var labelLanguage: QvpLanguage = .english { didSet { describe() } }
+    private func describe() {
+        let label = page.flatMap { $0.isOpen ? $0.pageLabel(labelLanguage) : nil }
+        contentHost.accessibilityLabel = label
+        contentHost.isAccessibilityElement = label != nil
+        contentHost.accessibilityTraits = .image
+    }
     public var onWordTap: ((QvpWord, QvpHit) -> Void)?
     public var onDecorationTap: ((QvpDecoration, QvpHit) -> Void)?
     public var onEmptyTap: (() -> Void)?
@@ -80,6 +91,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         didSet {
             guard let p = page, p.isOpen, oldValue != zoomMode else { return }
             zoom = p.zoomMode(baseSpec, zoom, zoomMode); relayout(); resetView()
+            onZoomChanged?(zoom)
         }
     }
     /// Where the reader's zoom control stands, as the engine last answered.
@@ -128,7 +140,8 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     /// by us. It is `contentHost` that the band sits in, and the scroll view that moves it.
     private let scroller = UIScrollView()
     private let contentHost = UIView()
-    private var selectionHandle = 0
+    /// The band colour the page in hand was given, or nil before the first selection on it.
+    private var bandColor: UInt32?
     private var selAnchor = -1
     private var selecting = false
     private var link: CADisplayLink?
@@ -144,6 +157,8 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     /// pinch pans the page by its own drift, so a drag inside it would move the page twice; the
     /// drag stands aside until the fingers lift.
     private var pinching = false
+    /// The drag that turns the page.
+    private let turn = UIPanGestureRecognizer()
     private var fitScale: CGFloat = 1
     /// True once the reader has zoomed in, by either road: the view magnified past the fitted
     /// size, or the page reflowed to a size above the printed one. The engine decides, so every
@@ -181,18 +196,11 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         let long = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress)); long.minimumPressDuration = longPressDuration; longPressRecognizer = long
         pan.require(toFail: long)
         for g in [dbl, tap, pinch, pan, long] { g.delegate = self; addGestureRecognizer(g) }
-        // A page turn answers the moment UIKit recognises the swipe, rather than waiting for
-        // the finger to lift and reading the drag afterwards.
-        for dir in [UISwipeGestureRecognizer.Direction.left, .right] {
-            let sw = UISwipeGestureRecognizer(target: self, action: #selector(onSwipeGesture))
-            sw.direction = dir
-            sw.delegate = self
-            addGestureRecognizer(sw)
-            // The scroll view waits for the swipe to fail before it scrolls. A swipe fails as
-            // soon as the finger is going the other way, so an up-and-down drag loses almost
-            // nothing of its start, and a sideways flick is never eaten by the scroll.
-            scroller.panGestureRecognizer.require(toFail: sw)
-        }
+        // A page turn is read from a drag of its own: one finger, and the engine decides from how far
+        // and how fast it went. It recognises beside the others, so the drag that pans and the
+        // scroll view's own are left as they are.
+        turn.addTarget(self, action: #selector(onTurnDrag)); turn.maximumNumberOfTouches = 1; turn.delegate = self
+        addGestureRecognizer(turn)
     }
     deinit { link?.invalidate(); springLink?.invalidate() }
 
@@ -201,11 +209,13 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         // fail, which would put a hesitation at the start of every scroll. It only answers a
         // quick sideways flick, and the scroll view is locked to the other axis, so the two
         // cannot both mean something.
-        if a is UISwipeGestureRecognizer || b is UISwipeGestureRecognizer { return true }
+        if a === turn || b === turn { return true }
         return (a is UIPinchGestureRecognizer && b is UIPanGestureRecognizer) || (a is UIPanGestureRecognizer && b is UIPinchGestureRecognizer)
     }
 
     public override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        // only a drag that starts sideways can turn the page: an up-and-down one is the scroll's
+        if g === turn { let v = turn.velocity(in: self); return abs(v.x) > abs(v.y) }
         // A reflowed page is scrolled by the scroll view, so our own drag stands aside rather
         // than moving the page twice.
         if g is UIPanGestureRecognizer, g !== scroller.panGestureRecognizer, isReflowed { return false }
@@ -241,6 +251,8 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         // Set before any early return: a pinch that ends while the reader selects, or with zoom
         // off, must not leave the one-finger drag switched off.
         pinching = zoomEnabled && !selecting && [.began, .changed].contains(g.state)
+        // a second finger ends the drag that would have turned the page
+        if pinching { turn.isEnabled = false; turn.isEnabled = true }
         // The pinch pans the page by its own drift, so the scroll view's drag stands aside too
         // until the fingers lift. Two drags would move a reflowed page twice.
         if scroller.panGestureRecognizer.isEnabled == pinching { scroller.panGestureRecognizer.isEnabled = !pinching }
@@ -310,7 +322,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         case .began:
             guard let h = hitAt(pt), h.word >= 0 else { return }
             selecting = true; selAnchor = h.word
-            p.select(h.word, h.word); paintSelection()
+            bandOn(p); p.select(h.word, h.word); paintSelection()
         case .changed:
             guard selecting, let h = hitAt(pt, QvpHitOptions()), h.word >= 0 else { return }
             p.select(selAnchor, h.word); paintSelection()
@@ -318,19 +330,28 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
             selecting = false
         }
     }
+    /// The words `onSelectionChanged` was last told of.
+    private var told: [Int] = []
+    private func tellSelection(_ words: [Int]) {
+        guard words != told else { return }
+        told = words
+        onSelectionChanged?(words)
+    }
+    /// Give the page the view's band, which the engine then keeps on the selection.
+    private func bandOn(_ p: QvpPage) {
+        guard bandColor != selectionBand else { return }
+        p.selectionBand(QvpHighlightStyle(mode: .band, band: selectionBand, padX: QvpDefaults.SELECTION_PAD_X, layer: QvpLayer.SELECTION))
+        bandColor = selectionBand
+    }
     private func paintSelection() {
         guard let p = page else { return }
-        let ws = p.selection()
-        let t = Target.words(ws)
-        if selectionHandle != 0 { p.moveHighlight(selectionHandle, t) }
-        else { selectionHandle = p.highlight(t, QvpHighlightStyle(mode: .band, band: selectionBand, padX: QvpDefaults.SELECTION_PAD_X, layer: QvpLayer.SELECTION)) }
-        onSelectionChanged?(ws); invalidateContent()
+        tellSelection(p.selection()); invalidateContent()
     }
     /// Clear the selection band and the engine selection.
     public func clearSelection() {
         guard let p = page else { return }
-        p.clearSelection(); if selectionHandle != 0 { p.removeHighlight(selectionHandle); selectionHandle = 0 }
-        onSelectionChanged?([]); invalidateContent()
+        p.clearSelection()
+        tellSelection([]); invalidateContent()
     }
 
     // ── layout ──
@@ -347,7 +368,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     /// `layoutLineSpacingToFill`, `layoutWastedFraction` and `layoutPrintedHeight` measure it.
     public var baseSpec: QvpLayoutSpec {
         QvpLayoutSpec(viewportW: Float(bounds.width), viewportH: Float(bounds.height), padTop: Float(padTop), padBottom: Float(padBottom), padLeft: Float(padSide), padRight: Float(padSide), lineSpacing: lineSpacing, fillHeight: fillHeight,
-                      reflow: QvpReflowSpec(zoom: 0, breaks: reflowBreaks), surahFrames: surahFrames)
+                      reflow: QvpReflowSpec(zoom: 0, breaks: reflowBreaks), surahHeaderFrames: surahHeaderFrames)
     }
     /// The spec in force: the knobs above with the reader's zoom control folded in.
     public var layoutSpec: QvpLayoutSpec {
@@ -393,11 +414,14 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         if done { stopSpring() }
     }
     private func stopSpring() { spring = nil; springLink?.invalidate(); springLink = nil }
-    /// Page units of `line` → view points (engine layout + pan/zoom).
-    public func lineTransform(_ line: Int) -> CGAffineTransform {
+    /// Page units of `line` → view points (engine layout + pan/zoom). A reflowed page has rows
+    /// of words, not the printed lines: nil on one.
+    public func lineTransform(_ line: Int) -> CGAffineTransform? {
         let l = page?.currentLayout
-        let dy = (l.flatMap { line < $0.lineDy.count ? $0.lineDy[line] : nil }) ?? 0
-        return transform(QvpPlacement(dx: 0, dy: dy, kx: 1, ky: 1))
+        if l?.reflowed == true { return nil }
+        // a printed page has a placement a line: an opening page in a frame has bigger lines
+        let places = page?.layoutPlacements() ?? []
+        return transform(places.indices.contains(line) ? places[line] : .identity)
     }
     /// Page units → view points under one placement (engine layout + pan/zoom). `layout` is the
     /// one of a page drawn ahead: nil is the page in hand.
@@ -588,14 +612,18 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         CATransaction.commit()
     }
 
-    /// A sideways swipe turns the page. The scroll view owns the up-and-down axis and locks the
-    /// sideways one, so the gesture is free to mean this whether or not the reader has zoomed in.
-    @objc private func onSwipeGesture(_ g: UISwipeGestureRecognizer) {
-        guard let cb = onSwipe, !selecting, sideways == .turnPage else { return }
-        // the muṣḥaf runs right to left: a flick right is the next page. The engine's own
-        // classifier says which, from a drag that stands for the flick.
-        let w: CGFloat = g.direction == .right ? 200 : -200
-        cb(qvpSwipePages(translation: CGSize(width: w, height: 0), velocity: .zero) ?? 0)
+    /// A sideways drag turns the page whether or not the reader has zoomed in: a reflowed page
+    /// has nothing to pan sideways, so the gesture is free to mean this.
+    @objc private func onTurnDrag(_ g: UIPanGestureRecognizer) {
+        guard g.state == .ended else { return }
+        let t = g.translation(in: self), v = g.velocity(in: self)
+        turnPage(translation: CGSize(width: t.x, height: t.y), velocity: CGSize(width: v.x, height: v.y))
+    }
+    /// The muṣḥaf runs right to left: a drag to the right is the next page. The engine's own
+    /// rules say whether the drag was far and straight enough, or fast enough.
+    func turnPage(translation: CGSize, velocity: CGSize) {
+        guard let cb = onSwipe, !selecting, !pinching, sideways == .turnPage else { return }
+        if let pages = qvpSwipePages(translation: translation, velocity: velocity) { cb(pages) }
     }
 
     private func rebuildBand() {
@@ -678,10 +706,15 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         let places = p.layoutPlacements()
         let place = { (i: Int) -> QvpPlacement in i < places.count ? places[i] : .identity }
         var cur = -1, n = 0
-        for d in draws where !styledSet.contains(d.path) {
-            if d.placement != cur { if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(at(place(d.placement))); cur = d.placement }
-            bc.addPath(paths(p)[d.path]); bc.fillPath(using: p.pathEvenOdd(d.path) ? .evenOdd : .winding); n += 1
+        let filler = QvpInkFiller { path, col, evenOdd in
+            if let col { bc.setFillColor(QvpColor.cgColor(col)) }
+            bc.addPath(path); bc.fillPath(using: evenOdd ? .evenOdd : .winding)
         }
+        for d in draws where !styledSet.contains(d.path) {
+            if d.placement != cur { filler.flush(); if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(at(place(d.placement))); cur = d.placement }
+            filler.add(p, d.path, paths(p)[d.path], nil); n += 1
+        }
+        filler.flush()
         if cur >= 0 { bc.restoreGState() }
         lastBaseMs = (CACurrentMediaTime() - t0) * 1000; lastBasePaths = n
         let t1 = CACurrentMediaTime()
@@ -689,9 +722,10 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         let colors = Dictionary(styled, uniquingKeysWith: { a, _ in a })
         for d in draws {
             guard let col = colors[d.path], col & 0xff != 0 else { continue }
-            if d.placement != cur { if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(at(place(d.placement))); cur = d.placement }
-            bc.setFillColor(QvpColor.cgColor(col)); bc.addPath(paths(p)[d.path]); bc.fillPath(using: p.pathEvenOdd(d.path) ? .evenOdd : .winding)
+            if d.placement != cur { filler.flush(); if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(at(place(d.placement))); cur = d.placement }
+            filler.add(p, d.path, paths(p)[d.path], col)
         }
+        filler.flush()
         if cur >= 0 { bc.restoreGState() }
         drawBoxes(bc, masks, offsetY: off)
         lastOverlayMs = (CACurrentMediaTime() - t1) * 1000; lastOverlayPaths = styled.count; lastBands = bands.count

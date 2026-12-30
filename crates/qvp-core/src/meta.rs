@@ -11,10 +11,10 @@ pub struct SurahInfo {
     /// "makkah" | "madinah" | ""
     pub revelation_place: String,
     pub ayah_count: u16,
-    pub has_banner: bool,
+    pub has_surah_header: bool,
     pub has_basmalah: bool,
     /// decoration index of the banner, or NONE
-    pub banner_decoration: u32,
+    pub surah_header_decoration: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub struct Division {
 
 /// A surah heading on the page: the box a frame fills, and the title ink inside it.
 ///
-/// A host that turns `surah_frames` off supplies its own frame. It needs two boxes: the row
+/// A host that turns `surah_header_frames` off supplies its own frame. It needs two boxes: the row
 /// the heading occupies across the page's text block, and the calligraphy alone. Both leave
 /// out a native frame, whether the layout draws one or not, so the same numbers work for a
 /// page that carries a frame and a page that does not.
@@ -64,7 +64,7 @@ pub struct MarkerInfo {
     pub r: f32,
     /// ornament and numeral path index ranges (NONE when absent)
     pub ornament_path: u32,
-    pub numeral_path: u32,
+    pub ayah_number_path: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +77,14 @@ pub struct Rosette {
     pub nisf: u16,
     pub rubu_al_hizb: u16,
     pub rubu_al_hizb_in_hizb: u16,
+}
+
+/// The language of a label the engine writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Language {
+    #[default]
+    English,
+    Arabic,
 }
 
 impl Page {
@@ -92,9 +100,9 @@ impl Page {
                     english: String::new(),
                     revelation_place: String::new(),
                     ayah_count: 0,
-                    has_banner: false,
+                    has_surah_header: false,
                     has_basmalah: false,
-                    banner_decoration: NONE,
+                    surah_header_decoration: NONE,
                 });
             }
         }
@@ -112,9 +120,9 @@ impl Page {
                         english: String::new(),
                         revelation_place: String::new(),
                         ayah_count: 0,
-                        has_banner: false,
+                        has_surah_header: false,
                         has_basmalah: false,
-                        banner_decoration: NONE,
+                        surah_header_decoration: NONE,
                     });
                     out.last_mut().unwrap()
                 }
@@ -130,8 +138,8 @@ impl Page {
                 }
             }
             if dc.kind == DecoKind::SurahName {
-                s.has_banner = true;
-                s.banner_decoration = di as u32;
+                s.has_surah_header = true;
+                s.surah_header_decoration = di as u32;
             } else {
                 s.has_basmalah = true;
             }
@@ -233,7 +241,7 @@ impl Page {
             .enumerate()
             .filter(|(_, x)| x.kind == DecoKind::AyahMark && x.ayah != 0)
             .map(|(i, x)| {
-                let (cx, cy, r, ornament_path, numeral_path) = self.ring_of(x);
+                let (cx, cy, r, ornament_path, ayah_number_path) = self.ring_of(x);
                 MarkerInfo {
                     decoration: i as u32,
                     surah: x.surah,
@@ -243,7 +251,7 @@ impl Page {
                     cy,
                     r,
                     ornament_path,
-                    numeral_path,
+                    ayah_number_path,
                 }
             })
             .collect()
@@ -313,7 +321,7 @@ impl Page {
                 let title = if title.is_empty() { x.bbox } else { title };
                 let line = x.line as usize;
                 let centre = if line < self.data().lines.len() {
-                    self.line_centre(line)
+                    self.line_center(line)
                 } else {
                     (title.y0 + title.y1) as f32 / 2.0 / q
                 };
@@ -346,6 +354,14 @@ impl Page {
             && d.decorations
                 .iter()
                 .any(|x| x.line as usize == li && matches!(x.kind, DecoKind::SurahName | DecoKind::Basmalah))
+    }
+
+    /// What a page view says of itself to a screen reader.
+    pub fn page_label(&self, language: Language) -> String {
+        match language {
+            Language::English => format!("Mushaf page {}", self.page_number()),
+            Language::Arabic => format!("صفحة المصحف {}", self.page_number()),
+        }
     }
 
     /// Accessible label for a word: "text (s:a:w)".

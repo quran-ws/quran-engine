@@ -6,7 +6,15 @@ import Foundation
 import CoreGraphics
 import QvpFFI
 
-public enum QvpError: Error { case badPage, badAtlas, badPassage, badOrnaments, badTajweed }
+public enum QvpError: Error {
+    case badPage, badAtlas, badPassage, badOrnaments, badTajweed, missingPage
+    /// Why the last load on this thread failed, in English; empty when it did not. Read it in the
+    /// `catch` of that load.
+    public static var lastReason: String { var s = QvpStr(); qvp_last_error(&s); return s.string }
+}
+
+/// The language of a text the engine writes for a reader.
+public enum QvpLanguage: UInt8 { case english = 0, arabic = 1 }
 
 public final class QvpPage {
     private var h: OpaquePointer?
@@ -71,7 +79,7 @@ public final class QvpPage {
         lines = (0..<Int(info.n_lines)).map { k in
             var l = QvpLineInfo(); _ = qvp_line_info(h, UInt32(truncatingIfNeeded: k), &l)
             return QvpLine(index: k, lineNumber: Int(l.line_number), isHeader: l.is_header != 0, firstWord: Int(l.first_word), nWords: Int(l.n_words),
-                           x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, bandY0: l.band_y0, bandY1: l.band_y1, centre: l.centre)
+                           x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, bandY0: l.band_y0, bandY1: l.band_y1, center: l.center)
         }
         decorations = (0..<Int(info.n_decorations)).map { k in
             var d = QvpDecorationInfo(); _ = qvp_decoration_info(h, UInt32(truncatingIfNeeded: k), &d)
@@ -102,6 +110,8 @@ public final class QvpPage {
     public func pathMark(_ i: Int) -> Int { Int((pathFlags(i) >> 8) & 0xff) }
     public func pathFamily(_ i: Int) -> Int { Int((pathFlags(i) >> 16) & 0xff) }
     public func pathEvenOdd(_ i: Int) -> Bool { (pathFlags(i) >> 24) & 1 == 1 }
+    /// Whether path `i` is a letter piece cut from the same outline as the path before it.
+    public func pathContinues(_ i: Int) -> Bool { (pathFlags(i) >> 24) & 4 == 4 }
     public func pathWord(_ i: Int) -> Int { index(table[i * 8 + 5]) }
     public func pathLine(_ i: Int) -> Int { Int(table[i * 8 + 6]) }
     public func pathCategory(_ i: Int) -> Int { Int(table[i * 8 + 7] & 0xff) }
@@ -135,7 +145,7 @@ public final class QvpPage {
     /// The text of word `i` in `form`, or "" when the page has no such word or form.
     public func wordForm(_ i: Int, _ form: Form = .rasmUthmani) -> String { var s = QvpStr(); return qvp_word_form(p, UInt32(truncatingIfNeeded: i), UInt8(truncatingIfNeeded: form.rawValue), &s) != 0 ? s.string : "" }
     /// The index of the word `surah:ayah:word` on this page, or -1.
-    public func findWord(_ surah: Int, _ ayah: Int, _ word: Int) -> Int { Int(qvp_find_word(p, UInt16(truncatingIfNeeded: surah), UInt16(truncatingIfNeeded: ayah), UInt16(truncatingIfNeeded: word))) }
+    public func findWord(_ surah: Int, _ ayah: Int, _ word: Int) -> Int { Int(qvp_find_word(p, UInt32(clamping: surah), UInt32(clamping: ayah), UInt32(clamping: word))) }
     public func target(_ s: String) -> Target { Target.parse(s, page: self) }
     public func targetWords(_ t: Target) -> [Int] { t.withC { tp in collect(512) { o, c in qvp_target_words(p, tp, o, c) } }.map { Int($0) } }
     public func targetWords(_ s: String) -> [Int] { targetWords(target(s)) }
@@ -229,7 +239,7 @@ public final class QvpPage {
     public func surahs() -> [QvpSurah] {
         (0..<Int(qvp_surah_count(p))).map { i in
             var s = QvpFFI.QvpSurah(); _ = qvp_surah_at(p, UInt32(truncatingIfNeeded: i), &s)
-            return QvpSurah(number: Int(s.number), ayahCount: Int(s.ayah_count), hasBanner: s.has_banner != 0, hasBasmalah: s.has_basmalah != 0, place: place(s.place), bannerDecoration: index(s.banner_decoration), arabic: s.arabic.string, latin: s.latin.string, english: s.english.string)
+            return QvpSurah(number: Int(s.number), ayahCount: Int(s.ayah_count), hasSurahHeader: s.has_surah_header != 0, hasBasmalah: s.has_basmalah != 0, place: place(s.place), surahHeaderDecoration: index(s.surah_header_decoration), arabic: s.arabic.string, latin: s.latin.string, english: s.english.string)
         }
     }
     private func header(_ h: QvpFFI.QvpSurahHeader) -> QvpSurahHeader {
@@ -241,23 +251,23 @@ public final class QvpPage {
     /// The same boxes in viewport px through the current layout — where a reflowed page put them.
     public func surahHeadersView() -> [QvpSurahHeader] { collect(32) { o, c in qvp_surah_headers_view(p, o, c) }.map(header) }
     public func divisions() -> [QvpDivision] { collect(64) { o, c in qvp_divisions(p, o, c) }.map { (d: QvpFFI.QvpDivision) in QvpDivision(division: Division(rawValue: Int(d.division)) ?? .juz, number: Int(d.number), surah: Int(d.surah), ayah: Int(d.ayah), line: Int(d.line), ayahIndex: Int(d.ayah_index)) } }
-    public func ayahMarks() -> [QvpAyahMark] { collect(128) { o, c in qvp_ayah_marks(p, o, c) }.map { (m: QvpFFI.QvpAyahMark) in QvpAyahMark(decoration: index(m.decoration), surah: Int(m.surah), ayah: Int(m.ayah), line: Int(m.line), cx: m.cx, cy: m.cy, r: m.r, ornamentPath: index(m.ornament_path), numeralPath: index(m.numeral_path)) } }
+    public func ayahMarks() -> [QvpAyahMark] { collect(128) { o, c in qvp_ayah_marks(p, o, c) }.map { (m: QvpFFI.QvpAyahMark) in QvpAyahMark(decoration: index(m.decoration), surah: Int(m.surah), ayah: Int(m.ayah), line: Int(m.line), cx: m.cx, cy: m.cy, r: m.r, ornamentPath: index(m.ornament_path), ayahNumberPath: index(m.ayah_number_path)) } }
     public func ayahMarkOf(_ surah: Int, _ ayah: Int) -> QvpAyahMark? { ayahMarks().first { $0.surah == surah && $0.ayah == ayah } }
     /// The same marks in viewport px through the current layout — where a reflowed page put them.
-    public func ayahMarksView() -> [QvpAyahMark] { collect(128) { o, c in qvp_ayah_marks_view(p, o, c) }.map { (m: QvpFFI.QvpAyahMark) in QvpAyahMark(decoration: index(m.decoration), surah: Int(m.surah), ayah: Int(m.ayah), line: Int(m.line), cx: m.cx, cy: m.cy, r: m.r, ornamentPath: index(m.ornament_path), numeralPath: index(m.numeral_path)) } }
+    public func ayahMarksView() -> [QvpAyahMark] { collect(128) { o, c in qvp_ayah_marks_view(p, o, c) }.map { (m: QvpFFI.QvpAyahMark) in QvpAyahMark(decoration: index(m.decoration), surah: Int(m.surah), ayah: Int(m.ayah), line: Int(m.line), cx: m.cx, cy: m.cy, r: m.r, ornamentPath: index(m.ornament_path), ayahNumberPath: index(m.ayah_number_path)) } }
     public func rosettes() -> [QvpRosette] { collect(32) { o, c in qvp_rosettes(p, o, c) }.map { (r: QvpFFI.QvpRosette) in QvpRosette(decoration: index(r.decoration), surah: Int(r.surah), ayah: Int(r.ayah), juz: Int(r.juz), hizb: Int(r.hizb), nisf: Int(r.nisf), rubuAlHizb: Int(r.rubu_al_hizb), rubuAlHizbInHizb: Int(r.rubu_al_hizb_in_hizb)) } }
     public func sajdahs() -> [QvpSajdah] { collect(16) { o, c in qvp_sajdahs(p, o, c) }.map { (s: QvpFFI.QvpSajdah) in QvpSajdah(decoration: index(s.decoration), surah: Int(s.surah), ayah: Int(s.ayah), signPath: index(s.sign_path)) } }
     public func ayahKeys() -> [(Int, Int)] { collect(256) { o, c in qvp_ayah_keys(p, o, c) }.map { (k: UInt32) in (Int(k >> 16), Int(k & 0xffff)) } }
     /// (count on this page, whole ayah is here)
-    public func ayahWordCount(_ surah: Int, _ ayah: Int) -> (count: Int, isComplete: Bool) { var c: UInt8 = 0; let n = qvp_ayah_word_count(p, UInt16(truncatingIfNeeded: surah), UInt16(truncatingIfNeeded: ayah), &c); return (Int(n), c != 0) }
+    public func ayahWordCount(_ surah: Int, _ ayah: Int) -> (count: Int, isComplete: Bool) { var c: UInt8 = 0; let n = qvp_ayah_word_count(p, UInt32(clamping: surah), UInt32(clamping: ayah), &c); return (Int(n), c != 0) }
     /// Words for n recitation segments, or nil when the counts disagree (follow the ayah whole).
     public func reciteMap(_ surah: Int, _ ayah: Int, nSegments: Int) -> [Int]? {
         // The engine says how many it wrote; the buffer grows below when that is more. The C ABI
         // reads nSegments as unsigned, so a negative or huge count is the engine's to answer.
         var buf = [UInt32](repeating: 0, count: 64)
-        let n = buf.withUnsafeMutableBufferPointer { qvp_recite_map(p, UInt16(truncatingIfNeeded: surah), UInt16(truncatingIfNeeded: ayah), UInt32(truncatingIfNeeded: nSegments), $0.baseAddress, UInt32(truncatingIfNeeded: $0.count)) }
+        let n = buf.withUnsafeMutableBufferPointer { qvp_recite_map(p, UInt32(clamping: surah), UInt32(clamping: ayah), UInt32(truncatingIfNeeded: nSegments), $0.baseAddress, UInt32(truncatingIfNeeded: $0.count)) }
         if n < 0 { return nil }
-        if Int(n) > buf.count { buf = [UInt32](repeating: 0, count: Int(n)); _ = buf.withUnsafeMutableBufferPointer { qvp_recite_map(p, UInt16(truncatingIfNeeded: surah), UInt16(truncatingIfNeeded: ayah), UInt32(truncatingIfNeeded: nSegments), $0.baseAddress, UInt32(truncatingIfNeeded: $0.count)) } }
+        if Int(n) > buf.count { buf = [UInt32](repeating: 0, count: Int(n)); _ = buf.withUnsafeMutableBufferPointer { qvp_recite_map(p, UInt32(clamping: surah), UInt32(clamping: ayah), UInt32(truncatingIfNeeded: nSegments), $0.baseAddress, UInt32(truncatingIfNeeded: $0.count)) } }
         return buf.prefix(Int(n)).map { Int($0) }
     }
     /// An accessibility label for word `i`.
@@ -273,11 +283,11 @@ public final class QvpPage {
     public func hitTestExactView(_ viewX: Float, _ viewY: Float) -> QvpHit? { var v = QvpFFI.QvpHit(); return hit(qvp_hit_test_exact_view(p, viewX, viewY, &v), v) }
     /// Gap-aware: every point on a printed line resolves to the word the reader meant.
     public func hitTest(_ x: Float, _ y: Float, _ o: QvpHitOptions = QvpHitOptions()) -> QvpHit? {
-        var opt = QvpFFI.QvpHitOptions(max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0); var v = QvpFFI.QvpHit()
+        var opt = QvpFFI.QvpHitOptions(struct_size: UInt32(MemoryLayout<QvpFFI.QvpHitOptions>.stride), max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0, _pad: (0, 0, 0)); var v = QvpFFI.QvpHit()
         return hit(qvp_hit_test(p, x, y, &opt, &v), v)
     }
     public func hitTestView(_ viewX: Float, _ viewY: Float, _ o: QvpHitOptions = QvpHitOptions()) -> QvpHit? {
-        var opt = QvpFFI.QvpHitOptions(max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0); var v = QvpFFI.QvpHit()
+        var opt = QvpFFI.QvpHitOptions(struct_size: UInt32(MemoryLayout<QvpFFI.QvpHitOptions>.stride), max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0, _pad: (0, 0, 0)); var v = QvpFFI.QvpHit()
         return hit(qvp_hit_test_view(p, viewX, viewY, &opt, &v), v)
     }
     private func letterHit(_ ok: Int32, _ v: QvpFFI.QvpLetterHit) -> QvpLetterHit? {
@@ -288,12 +298,12 @@ public final class QvpPage {
     /// ink's word. Off ink, it is the nearest letter of the word `hitTest` finds with the same
     /// options, so check `isExact` or `distance`. Nil with no layer.
     public func hitTestLetter(_ x: Float, _ y: Float, _ o: QvpHitOptions = QvpHitOptions()) -> QvpLetterHit? {
-        var opt = QvpFFI.QvpHitOptions(max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0); var v = QvpFFI.QvpLetterHit()
+        var opt = QvpFFI.QvpHitOptions(struct_size: UInt32(MemoryLayout<QvpFFI.QvpHitOptions>.stride), max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0, _pad: (0, 0, 0)); var v = QvpFFI.QvpLetterHit()
         return letterHit(qvp_hit_test_letter(p, x, y, &opt, &v), v)
     }
     /// The same, viewport px through the current layout, printed or reflowed.
     public func hitTestLetterView(_ viewX: Float, _ viewY: Float, _ o: QvpHitOptions = QvpHitOptions()) -> QvpLetterHit? {
-        var opt = QvpFFI.QvpHitOptions(max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0); var v = QvpFFI.QvpLetterHit()
+        var opt = QvpFFI.QvpHitOptions(struct_size: UInt32(MemoryLayout<QvpFFI.QvpHitOptions>.stride), max_distance: o.maxDistance, gap_bias: o.gapBias, prefer_exact: o.preferExact ? 1 : 0, _pad: (0, 0, 0)); var v = QvpFFI.QvpLetterHit()
         return letterHit(qvp_hit_test_letter_view(p, viewX, viewY, &opt, &v), v)
     }
     public func lineBands() -> [QvpLineBand] { collect(64) { o, c in qvp_line_bands(p, o, c) }.map { (b: QvpFFI.QvpLineBand) in QvpLineBand(line: Int(b.line), lineNumber: Int(b.line_number), y0: b.y0, y1: b.y1, mid: b.mid, inkY0: b.ink_y0, inkY1: b.ink_y1) } }
@@ -393,7 +403,7 @@ public final class QvpPage {
     /// On a page dressed in a border or with labels it is the height that holds them too.
     public func layoutPrintedHeight(_ spec: QvpLayoutSpec) -> Float { var s = spec.c; return qvp_layout_printed_height(p, &s) }
     /// The grid this page is laid out inside: the mushaf's line count and the printed line spacing.
-    public var grid: QvpGrid { var g = QvpFFI.QvpGrid(); qvp_page_grid(p, &g); return QvpGrid(lines: Int(g.lines), lineSpacing: g.line_spacing) }
+    public var grid: QvpGrid { var g = QvpFFI.QvpGrid(); qvp_page_grid(p, &g); return QvpGrid(nLines: Int(g.n_lines), lineSpacing: g.line_spacing) }
     /// A word's box in viewport px through the current layout (x0, y0, x1, y1).
     public func wordBoundsView(_ i: Int) -> (x0: Float, y0: Float, x1: Float, y1: Float)? {
         var b: (Float, Float, Float, Float) = (0, 0, 0, 0)
@@ -426,7 +436,7 @@ public final class QvpPage {
     @discardableResult public func theme(_ t: QvpTheme) -> Int {
         let pairs: [UInt32] = t.marks.flatMap { [UInt32(truncatingIfNeeded: markId($0.key)), $0.value] }
         return pairs.withUnsafeBufferPointer { mp in
-            var c = QvpFFI.QvpTheme(ink: t.ink ?? 0, diacritics: t.diacritics ?? 0, dots: t.dots ?? 0, waqf: t.waqf ?? 0, sifr: t.sifr ?? 0, ayah_mark: t.ayahMark ?? 0, numeral: t.numeral ?? 0, headers: t.headers ?? 0, transition_ms: UInt32(truncatingIfNeeded: t.transitionMs), marks: pairs.isEmpty ? nil : mp.baseAddress, n_marks: UInt32(truncatingIfNeeded: pairs.count / 2))
+            var c = QvpFFI.QvpTheme(struct_size: UInt32(MemoryLayout<QvpFFI.QvpTheme>.stride), ink: t.ink ?? 0, diacritics: t.diacritics ?? 0, dots: t.dots ?? 0, waqf: t.waqf ?? 0, sifr: t.sifr ?? 0, ayah_mark: t.ayahMark ?? 0, ayah_number: t.ayahNumber ?? 0, surah_header: t.surahHeader ?? 0, transition_ms: UInt32(truncatingIfNeeded: t.transitionMs), marks: pairs.isEmpty ? nil : mp.baseAddress, n_marks: UInt32(truncatingIfNeeded: pairs.count / 2), _pad: 0)
             return Int(qvp_theme(p, &c))
         }
     }
@@ -477,6 +487,25 @@ public final class QvpPage {
     /// Select the words from `anchor` to `focus`, whole words. A negative index clears that end.
     public func select(_ anchor: Int, _ focus: Int? = nil) { qvp_select(p, anchor < 0 ? QVP_NONE : UInt32(truncatingIfNeeded: anchor), (focus ?? anchor) < 0 ? QVP_NONE : UInt32(truncatingIfNeeded: focus ?? anchor)) }
     public func clearSelection() { qvp_select(p, QVP_NONE, QVP_NONE) }
+    /// The band that follows the selection from now on, or nil for none. The engine draws it,
+    /// moves it and takes it away as the selection changes.
+    public func selectionBand(_ style: QvpHighlightStyle?) {
+        guard let style else { _ = qvp_selection_band(p, nil); return }
+        var s = style.c
+        _ = qvp_selection_band(p, &s)
+    }
+    /// What a page view says of itself to a screen reader.
+    public func pageLabel(_ language: QvpLanguage = .english) -> String { var s = QvpStr(); _ = qvp_page_label(p, language.rawValue, &s); return s.string }
+    /// Where the current layout put decoration `index`, like one placement of the layout: on a
+    /// printed page its line's shift, on a reflowed one the place its own group landed. Nil with
+    /// no layout, no such decoration, or one a
+    /// reflow leaves out.
+    public func decorationPlacement(_ index: Int) -> QvpPlacement? {
+        guard index >= 0 else { return nil }
+        var v: [Float] = [0, 0, 0, 0]
+        let ok = v.withUnsafeMutableBufferPointer { qvp_decoration_placement(p, UInt32(truncatingIfNeeded: index), $0.baseAddress) }
+        return ok != 0 ? QvpPlacement(dx: v[0], dy: v[1], kx: v[2], ky: v[3]) : nil
+    }
     public func selection() -> [Int] { collect(512) { o, c in qvp_selection(p, o, c) }.map { (w: UInt32) in Int(w) } }
     /// The text of the selection in `form`, with its citation when asked.
     public func selectionText(_ form: Form = .rasmUthmani, includeCitation: Bool = false) -> String { var s = QvpStr(); qvp_selection_text(p, UInt8(truncatingIfNeeded: form.rawValue), includeCitation ? 1 : 0, &s); return s.string }
@@ -489,7 +518,7 @@ public final class QvpPage {
     /// Mask every word from `wordIndex` to the end of the page.
     public func maskFrom(_ wordIndex: Int, _ mode: MaskMode = .hide) { qvp_mask_from(p, UInt32(truncatingIfNeeded: wordIndex), UInt8(truncatingIfNeeded: mode.rawValue)) }
     public func maskOptions(blockColor: UInt32 = QvpDefaults.MASK_BLOCK, padX: Float = QvpDefaults.MASK_PAD, padY: Float = QvpDefaults.MASK_PAD, radius: Float = QvpDefaults.MASK_RADIUS, reverse: Bool = false) { qvp_mask_options(p, blockColor, padX, padY, radius, reverse ? 1 : 0) }
-    /// Fade `.hide` words in and out over `ms` on the engine clock (0 = instant). Reset by `unmask()`.
+    /// Fade `.hide` words in and out over `ms` on the engine clock (0 = instant). Reset by `removeMask()`.
     public func maskTransition(_ ms: Int) { qvp_mask_transition(p, UInt32(truncatingIfNeeded: max(ms, 0))) }
     /// Unhide the next `n` hidden words, in mask order; returns how many it unhid.
     @discardableResult public func unmaskNext(_ n: Int = 1) -> Int { Int(qvp_unmask_next(p, UInt32(truncatingIfNeeded: n))) }
@@ -501,7 +530,7 @@ public final class QvpPage {
     @discardableResult public func maskWord(_ wordIndex: Int) -> Bool { qvp_mask_word(p, UInt32(truncatingIfNeeded: wordIndex)) != 0 }
     public func unmaskAll() { qvp_unmask_all(p) }
     public func maskAll() { qvp_mask_all(p) }
-    public func unmask() { qvp_unmask(p) }
+    public func removeMask() { qvp_mask_remove(p) }
     public func maskHidden() -> [Int] { collect(512) { o, c in qvp_mask_hidden(p, o, c) }.map { (w: UInt32) in Int(w) } }
     public func maskWords() -> [Int] { collect(512) { o, c in qvp_mask_words(p, o, c) }.map { (w: UInt32) in Int(w) } }
     /// Block/blur boxes in viewport px, drawn over the ink.
@@ -550,32 +579,32 @@ public final class QvpAtlas {
         ok != 0 ? QvpAtlasSurah(number: Int(s.number), page: Int(s.first_page), ayahCount: Int(s.ayah_count), place: place(s.place), arabic: s.arabic.string, latin: s.latin.string, english: s.english.string) : nil
     }
     /// The page that prints `surah:ayah`, or nil.
-    public func pageOf(_ surah: Int, _ ayah: Int) -> Int? { let v = qvp_atlas_page_of(p, UInt16(truncatingIfNeeded: surah), UInt16(truncatingIfNeeded: ayah)); return v < 0 ? nil : Int(v) }
+    public func pageOf(_ surah: Int, _ ayah: Int) -> Int? { let v = qvp_atlas_page_of(p, UInt32(clamping: surah), UInt32(clamping: ayah)); return v < 0 ? nil : Int(v) }
     /// ((first surah, first ayah), (last surah, last ayah)) printed on the page.
     public func pageRange(_ page: Int) -> (first: (Int, Int), last: (Int, Int))? {
         var r: (UInt16, UInt16, UInt16, UInt16) = (0, 0, 0, 0)
-        let ok = withUnsafeMutablePointer(to: &r) { $0.withMemoryRebound(to: UInt16.self, capacity: 4) { qvp_atlas_page_range(p, UInt16(truncatingIfNeeded: page), $0) } }
+        let ok = withUnsafeMutablePointer(to: &r) { $0.withMemoryRebound(to: UInt16.self, capacity: 4) { qvp_atlas_page_range(p, UInt32(clamping: page), $0) } }
         return ok != 0 ? ((Int(r.0), Int(r.1)), (Int(r.2), Int(r.3))) : nil
     }
     public func pageCount() -> Int { Int(qvp_atlas_page_count(p)) }
     /// Surah `n` and the page it starts on, or nil.
-    public func surah(_ n: Int) -> QvpAtlasSurah? { var s = QvpFFI.QvpAtlasSurah(); return surah(qvp_atlas_surah(p, UInt16(truncatingIfNeeded: n), &s), s) }
+    public func surah(_ n: Int) -> QvpAtlasSurah? { var s = QvpFFI.QvpAtlasSurah(); return surah(qvp_atlas_surah(p, UInt32(clamping: n), &s), s) }
     /// Every surah, in order.
     public func surahs() -> [QvpAtlasSurah] { (0..<Int(qvp_atlas_surah_count(p))).compactMap { var s = QvpFFI.QvpAtlasSurah(); return surah(qvp_atlas_surah_at(p, UInt32(truncatingIfNeeded: $0), &s), s) } }
     public func pageOfSurah(_ n: Int) -> Int? { surah(n)?.page }
     public func division(_ division: Division, _ n: Int) -> QvpAtlasRubuAlHizb? {
         var r = QvpFFI.QvpAtlasRubuAlHizb()
-        return qvp_atlas_division(p, UInt8(truncatingIfNeeded: division.rawValue), UInt16(truncatingIfNeeded: n), &r) != 0 ? QvpAtlasRubuAlHizb(rubuAlHizb: Int(r.rubu_al_hizb), surah: Int(r.surah), ayah: Int(r.ayah), page: Int(r.page)) : nil
+        return qvp_atlas_division(p, UInt8(truncatingIfNeeded: division.rawValue), UInt32(clamping: n), &r) != 0 ? QvpAtlasRubuAlHizb(rubuAlHizb: Int(r.rubu_al_hizb), surah: Int(r.surah), ayah: Int(r.ayah), page: Int(r.page)) : nil
     }
     public func juz(_ n: Int) -> QvpAtlasRubuAlHizb? { division(.juz, n) }
     public func hizb(_ n: Int) -> QvpAtlasRubuAlHizb? { division(.hizb, n) }
     public func rubuAlHizb(_ n: Int) -> QvpAtlasRubuAlHizb? { division(.rubuAlHizb, n) }
     /// The number of the division that contains `surah:ayah`, or nil.
-    public func divisionOf(_ division: Division, _ surah: Int, _ ayah: Int) -> Int? { let v = qvp_atlas_division_of(p, UInt8(truncatingIfNeeded: division.rawValue), UInt16(truncatingIfNeeded: surah), UInt16(truncatingIfNeeded: ayah)); return v < 0 ? nil : Int(v) }
+    public func divisionOf(_ division: Division, _ surah: Int, _ ayah: Int) -> Int? { let v = qvp_atlas_division_of(p, UInt8(truncatingIfNeeded: division.rawValue), UInt32(clamping: surah), UInt32(clamping: ayah)); return v < 0 ? nil : Int(v) }
     public func juzOf(_ surah: Int, _ ayah: Int) -> Int? { divisionOf(.juz, surah, ayah) }
     public func pagesOfJuz(_ n: Int) -> (Int, Int)? {
         var r: (UInt16, UInt16) = (0, 0)
-        let ok = withUnsafeMutablePointer(to: &r) { $0.withMemoryRebound(to: UInt16.self, capacity: 2) { qvp_atlas_pages_of_juz(p, UInt16(truncatingIfNeeded: n), $0) } }
+        let ok = withUnsafeMutablePointer(to: &r) { $0.withMemoryRebound(to: UInt16.self, capacity: 2) { qvp_atlas_pages_of_juz(p, UInt32(clamping: n), $0) } }
         return ok != 0 ? (Int(r.0), Int(r.1)) : nil
     }
     /// 'cow' | 'البقرة' | '2' → matching surahs.

@@ -1,4 +1,6 @@
 // QvpOrnaments — a loaded ornament set, and the paths its outlines are drawn with.
+import 'dart:typed_data';
+
 import 'engine.dart';
 import 'ornament_paint.dart';
 
@@ -6,8 +8,7 @@ import 'ornament_paint.dart';
 /// margin frames and the letterings of the labels.
 class QvpOrnaments {
   /// Wraps a set the backend has loaded. Apps call [QvpEngine.loadOrnaments] instead.
-  QvpOrnaments.fromHandle(this.engine, this._backend, this._handle, this.list)
-    : count = list.length;
+  QvpOrnaments.fromHandle(this.engine, this._backend, this._handle, this._list);
 
   /// The engine that loaded the set.
   final QvpEngine engine;
@@ -17,11 +18,18 @@ class QvpOrnaments {
   /// The paths of the set's outlines, shared by every page and passage that wears it.
   final OrnamentPaths _paths = OrnamentPaths();
 
+  List<QvpOrnament> _list;
+
   /// How many ornaments the set holds.
-  final int count;
+  int get count => _list.length;
 
   /// Every ornament of the set, in order.
-  final List<QvpOrnament> list;
+  List<QvpOrnament> get list => _list;
+
+  /// Adds the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated
+  /// frame pages 1 and 2 wear with that style's page frame. Add before the set is worn. Throws
+  /// a [FormatException] when the bytes are refused; [list] then stays as it was.
+  void add(Uint8List bytes) => _list = _backend.ornamentsAdd(handle, bytes);
 
   /// Throws a [StateError] once the set is disposed, in every build mode.
   OrnamentsHandle get handle =>
@@ -58,28 +66,17 @@ class QvpOrnaments {
   /// Every style in the set, with the ornament it has of each kind. The letterings are no part
   /// of a style: [ofKind] lists them.
   List<QvpOrnamentStyle> styles() {
-    final order = <String>[];
-    final byStyle = <String, Map<QvpOrnamentKind, QvpOrnament>>{};
-    final first = <String, QvpOrnament>{};
-    for (final o in list) {
-      if (o.kind == QvpOrnamentKind.lettering) continue;
-      if (!byStyle.containsKey(o.style)) {
-        order.add(o.style);
-        byStyle[o.style] = {};
-        first[o.style] = o;
-      }
-      byStyle[o.style]![o.kind] = o;
-    }
+    QvpOrnament? of(int i) => i == qvpNone ? null : list[i];
     return [
-      for (final s in order)
+      for (final s in _backend.ornamentStyles(handle))
         QvpOrnamentStyle(
-          style: s,
-          riwayah: first[s]!.riwayah,
-          lineage: first[s]!.lineage,
-          ayahMark: byStyle[s]![QvpOrnamentKind.ayahMark],
-          surahHeader: byStyle[s]![QvpOrnamentKind.surahHeader],
-          pageFrame: byStyle[s]![QvpOrnamentKind.pageFrame],
-          marginFrame: byStyle[s]![QvpOrnamentKind.marginFrame],
+          style: s.style,
+          riwayah: s.riwayah,
+          lineage: QvpLineage.values[s.lineage],
+          ayahMark: of(s.ornaments[0]),
+          surahHeader: of(s.ornaments[1]),
+          pageFrame: of(s.ornaments[2]),
+          marginFrame: of(s.ornaments[3]),
         ),
     ];
   }

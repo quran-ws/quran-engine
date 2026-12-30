@@ -66,7 +66,7 @@ impl Page {
             .iter()
             .enumerate()
             .map(|(i, l)| {
-                let mid = self.line_centre(i);
+                let mid = self.line_center(i);
                 LineBand {
                     line: i as u32,
                     line_number: l.line_number,
@@ -324,7 +324,7 @@ impl Page {
             }
         }
         let li = li?;
-        let py = y - l.line_dy[li];
+        let (x, py) = l.line_placement(li).invert(x, y);
         let mut o = *opt;
         o.prefer_exact = false;
         let mut h = self.hit_test_gap(x, py, &o)?;

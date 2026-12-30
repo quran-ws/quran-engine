@@ -164,7 +164,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
         if (zoomStepProp >= 0 && zoomStepProp != inner.zoom.step) inner.zoomToStep(zoomStepProp)
     }
     fun setFillHeightProp(v: Boolean) { inner.fillHeight = v; layoutDirty = true }
-    fun setSurahFramesProp(v: Boolean) { inner.surahFrames = v; layoutDirty = true }
+    fun setSurahHeaderFramesProp(v: Boolean) { inner.surahHeaderFrames = v; layoutDirty = true }
 
     private fun readUri(uri: String): ByteArray = QvpRnBytes.read(ctx, uri)
 
@@ -269,9 +269,9 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
             // A tajweed rule with no colour has each class's own, which a recolour cannot give back: it is added again.
             val sameShape = old != null && !tajweed && old.entry["tajweed"] == null && old.entry["selector"] == e["selector"] && old.entry["letters"] == e["letters"] &&
                 old.entry["target"] == e["target"] && old.entry["layer"] == e["layer"] && old.entry["hide"] == e["hide"] && e["hide"] != true
-            if (sameShape) { p.recolorStyle(old!!.handle, Marshal.color(e["color"], 0), (e["ms"] as? Number)?.toInt() ?: 0); styleHandles[id] = Rule(old.handle, e); continue }
+            if (sameShape) { p.recolorStyle(old!!.handle, Marshal.color(e["color"], 0), (e["transitionMs"] as? Number)?.toInt() ?: 0); styleHandles[id] = Rule(old.handle, e); continue }
             if (old != null) p.removeStyle(old.handle)
-            val ms = (e["ms"] as? Number)?.toInt() ?: 0
+            val ms = (e["transitionMs"] as? Number)?.toInt() ?: 0
             val layer = (e["layer"] as? Number)?.toInt() ?: if (tajweed) QvpLayer.THEME else QvpLayer.BASE
             val color = Marshal.color(e["color"], 0)
             val h = when {
@@ -304,10 +304,11 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
     private fun applyMask(p: QvpPage) {
         if (maskProp == appliedMask) return
         appliedMask = maskProp
-        p.unmask()
+        p.removeMask()
         val m = maskProp ?: return
         val paper = Marshal.color(m["blockColor"], QvpDefaults.MASK_BLOCK)
         p.maskOptions(paper, (m["padX"] as? Number)?.toFloat() ?: QvpDefaults.MASK_PAD, (m["padY"] as? Number)?.toFloat() ?: QvpDefaults.MASK_PAD, (m["radius"] as? Number)?.toFloat() ?: QvpDefaults.MASK_RADIUS, m["reverse"] == true)
+        p.maskTransition((m["transitionMs"] as? Number)?.toInt() ?: 0)
         val from = m["from"] as? Number
         if (from != null) p.maskFrom(from.toInt(), Marshal.maskMode(m["mode"])) else p.mask(Marshal.target(m["target"], p), Marshal.maskMode(m["mode"]))
     }
@@ -318,7 +319,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
             appliedReveal = cfg; appliedRevealAt = null
             if (cfg == null) { p.revealStop(); revealStepCount = 0; emit("onRevealChanged", mapOf("steps" to 0, "at" to null)); return }
             revealStepCount = p.revealStart((cfg["lit"] as? Number)?.toInt() ?: QvpDefaults.REVEAL_LIT, cfg["byAyah"] == true, Marshal.color(cfg["grey"], QvpDefaults.REVEAL_GREY), Marshal.color(cfg["ink"], appliedInk ?: QvpDefaults.INK),
-                cfg["ayahMarks"] != false, (cfg["ms"] as? Number)?.toInt() ?: 0)
+                cfg["ayahMarks"] != false, (cfg["transitionMs"] as? Number)?.toInt() ?: 0)
             emit("onRevealChanged", mapOf("steps" to revealStepCount, "at" to -1))
         }
         if (r == null) return

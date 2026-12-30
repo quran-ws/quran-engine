@@ -231,7 +231,7 @@ final class QvpLettersTests: XCTestCase {
         case "removeHighlight": XCTAssertEqual(p.removeHighlight(handles[s["handle"] as! String]!), s["result"] as! Bool, tag)
         case "maskTransition": p.maskTransition(int(s["ms"]))
         case "mask": p.mask(Target.word(int(s["word"])))
-        case "unmask": p.unmask()
+        case "removeMask": p.removeMask()
         case "hasLetters": XCTAssertEqual(p.hasLetters, value as! Bool, tag)
         // the geometry only: reading the colours here would apply a pending rule
         case "nPaths": XCTAssertEqual([p.nPaths, p.table.count / 8], [int(value), int(value)], tag)
@@ -358,13 +358,13 @@ final class QvpLettersTests: XCTestCase {
         // in the page colours: the lam red, the ba in the page's ink, whatever the host's ink
         paper()
         ctx.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
-        l.draw(in: ctx, pages: [p.pageNo: p], draws: draws, pageColors: true)
+        try l.draw(in: ctx, pages: [p.pageNo: p], draws: draws, pageColors: true)
         XCTAssertTrue(near(color(path: 9, 44.5, 15), channels(red)), "\(color(path: 9, 44.5, 15))")
         XCTAssertTrue(near(color(path: 8, 52, 15), channels(QvpDefaults.INK)), "\(color(path: 8, 52, 15))")
         // without pageColors, every path takes the host's ink
         paper()
         ctx.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
-        l.draw(in: ctx, pages: [p.pageNo: p], draws: draws)
+        try l.draw(in: ctx, pages: [p.pageNo: p], draws: draws)
         XCTAssertTrue(near(color(path: 9, 44.5, 15), [0, 0, 255]), "\(color(path: 9, 44.5, 15))")
     }
 

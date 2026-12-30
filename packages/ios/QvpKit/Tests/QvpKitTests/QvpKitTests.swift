@@ -88,14 +88,14 @@ final class QvpKitTests: XCTestCase {
                                           space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
         ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         ctx.setFillColor(gray: 0, alpha: 1)
-        l.draw(in: ctx, pages: [page.pageNo: page])
+        try l.draw(in: ctx, pages: [page.pageNo: page])
         let px = UnsafeBufferPointer(start: ctx.data!.assumingMemoryBound(to: UInt8.self), count: ctx.bytesPerRow * h)
         // the dark pixels of the image, leaving out each row's padding
         func dark() -> Int { (0..<h).reduce(0) { n, y in n + (0..<w).filter { px[y * ctx.bytesPerRow + $0] < 128 }.count } }
         XCTAssertGreaterThan(dark(), 100)
-        // a page the map lacks draws nothing
+        // a page the map lacks is an error, and nothing is drawn
         ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-        l.draw(in: ctx, pages: [:])
+        XCTAssertThrowsError(try l.draw(in: ctx, pages: [:])) { XCTAssertEqual($0 as? QvpError, .missingPage) }
         XCTAssertEqual(dark(), 0)
     }
 
@@ -225,7 +225,7 @@ final class QvpKitTests: XCTestCase {
         XCTAssertLessThan(box!.x0, viewX)
         XCTAssertGreaterThan(box!.x1, viewX)
         XCTAssertGreaterThanOrEqual(page.layoutLineSpacingToFill(QvpLayoutSpec(viewportW: 600, viewportH: 1000)), 1)
-        XCTAssertEqual(page.grid.lines, 15)
+        XCTAssertEqual(page.grid.nLines, 15)
         let wf = page.layoutWastedFraction(QvpLayoutSpec(viewportW: 600, viewportH: 1000))
         XCTAssertTrue(wf >= 0 && wf <= 1)
         // The printed height is the flat layout's contentH, and grows with the width.
@@ -233,13 +233,13 @@ final class QvpKitTests: XCTestCase {
         XCTAssertEqual(page.layoutPrintedHeight(flat), page.layout(flat).contentH, accuracy: 0.01)
         XCTAssertGreaterThan(page.layoutPrintedHeight(QvpLayoutSpec(viewportW: 900, viewportH: 1000)),
                              page.layoutPrintedHeight(flat))
-        XCTAssertEqual(QvpLayoutSpec(viewportW: 600, viewportH: 1000).c.surah_frames, 1)
-        XCTAssertEqual(QvpLayoutSpec(viewportW: 600, viewportH: 1000, surahFrames: false).c.surah_frames, 0)
+        XCTAssertEqual(QvpLayoutSpec(viewportW: 600, viewportH: 1000).c.surah_header_frames, 1)
+        XCTAssertEqual(QvpLayoutSpec(viewportW: 600, viewportH: 1000, surahHeaderFrames: false).c.surah_header_frames, 0)
     }
 
     func testStyles() {
         // XCTest runs alphabetically over one shared page: drop what other tests left behind
-        page.clearHighlights(); page.unmask(); page.revealStop(); page.clearSelection(); _ = page.tick(1e9)
+        page.clearHighlights(); page.removeMask(); page.revealStop(); page.clearSelection(); _ = page.tick(1e9)
         page.clearStyles()
         XCTAssertTrue(page.styledPaths().isEmpty)
         let h = page.style(Selector.wordMark(0, 1), 0xef6c00ff)
@@ -298,12 +298,12 @@ final class QvpKitTests: XCTestCase {
         XCTAssertEqual(page.maskHidden().count, 49)
         XCTAssertEqual(page.maskBack(1), 1)
         XCTAssertEqual(page.maskHidden().count, 50)
-        page.unmask()
+        page.removeMask()
         XCTAssertTrue(page.maskHidden().isEmpty)
         page.layout(QvpLayoutSpec(viewportW: 690, viewportH: 1100))
         page.mask("2:255", .block)
         XCTAssertFalse(page.maskBoxesView().isEmpty)
-        page.unmask()
+        page.removeMask()
         let steps = page.revealStart(lit: 2)
         XCTAssertGreaterThan(steps, 0)
         XCTAssertEqual(page.revealStepCount(), steps)
@@ -368,7 +368,7 @@ final class QvpKitTests: XCTestCase {
         XCTAssertFalse(c.isZoomed)
         // lineTransform composes engine layout + view transform
         let w = p.words[0]
-        let t = c.lineTransform(w.lineIndex)
+        let t = try XCTUnwrap(c.lineTransform(w.lineIndex))
         let pt = CGPoint(x: CGFloat((w.x0 + w.x1) / 2), y: CGFloat((w.y0 + w.y1) / 2)).applying(t)
         // a tap at that view point resolves to the same word through the controller
         var tapped: Int? = nil
@@ -745,7 +745,7 @@ final class QvpKitTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(p.currentLayout).reflowed)
         let justified = p.hitAreasView()
         let revision = c.layoutRevision
-        c.reflowFill = .centred
+        c.reflowFill = .centered
         XCTAssertGreaterThan(c.layoutRevision, revision, "a new fill lays the page out again")
         XCTAssertNotEqual(p.hitAreasView(), justified, "and moves the words the first step placed")
     }
@@ -813,7 +813,7 @@ final class QvpKitTests: XCTestCase {
         XCTAssertEqual(view[0].x0, l.offsetX + h.x0 * l.scale, accuracy: 0.01)
         XCTAssertEqual(view[0].titleY0, l.offsetY + (h.titleY0 + l.lineDy[h.line]) * l.scale, accuracy: 0.01)
 
-        _ = p.layout(QvpLayoutSpec(viewportW: 690, viewportH: 1100, surahFrames: false))
+        _ = p.layout(QvpLayoutSpec(viewportW: 690, viewportH: 1100, surahHeaderFrames: false))
         XCTAssertEqual(p.surahHeaders(), headers, "the boxes leave a native frame out")
         XCTAssertEqual(p.surahHeadersView(), view)
     }
@@ -834,12 +834,57 @@ final class QvpKitTests: XCTestCase {
         XCTAssertTrue(p.currentLayout?.reflowed == true)
         let t = c.decorationTransform(deco)
         XCTAssertNotEqual(t, .identity)
-        let printed = CGPoint(x: CGFloat(p.decorations[deco].x0), y: CGFloat(p.decorations[deco].y0)).applying(c.lineTransform(p.decorations[deco].line))
+        // a reflowed page has no printed lines to place
+        XCTAssertNil(c.lineTransform(p.decorations[deco].line))
+        let dy = CGFloat(p.currentLayout?.lineDy[p.decorations[deco].line] ?? 0)
+        let printed = CGPoint(x: CGFloat(p.decorations[deco].x0), y: CGFloat(p.decorations[deco].y0)).applying(c.transform(QvpPlacement(dx: 0, dy: Float(dy), kx: 1, ky: 1)))
         let placed = CGPoint(x: CGFloat(p.decorations[deco].x0), y: CGFloat(p.decorations[deco].y0)).applying(t)
         XCTAssertNotEqual(printed, placed, "a reflowed page moved the decoration off its printed line")
     }
 
     /// zoomSpringsBack: a released pinch eases back to the fitted transform; without it the zoom stays.
+    /// The UIKit view turns the page by the engine's rules, the ones every other view follows.
+    @MainActor func testADragTurnsThePageByTheEnginesRules() throws {
+        #if canImport(UIKit)
+        let p = try QvpPage(bytes: try Data(contentsOf: Self.pages.appendingPathComponent("042.qvp")))
+        defer { p.close() }
+        let v = QvpPageView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        v.page = p
+        var turned: [Int] = []
+        v.onSwipe = { turned.append($0) }
+        v.turnPage(translation: CGSize(width: 30, height: 0), velocity: .zero)  // too short and too slow
+        v.turnPage(translation: CGSize(width: 60, height: 50), velocity: .zero) // not sideways enough
+        XCTAssertEqual(turned, [])
+        v.turnPage(translation: CGSize(width: 60, height: 0), velocity: .zero)
+        v.turnPage(translation: CGSize(width: -30, height: 0), velocity: CGSize(width: -600, height: 0))
+        XCTAssertEqual(turned, [1, -1])
+        #else
+        throw XCTSkip("QvpPageView is the UIKit view")
+        #endif
+    }
+
+    /// The label a screen reader reads for the page is the engine's, in the view's language.
+    @MainActor func testThePageViewIsLabelledForAScreenReader() throws {
+        #if canImport(UIKit)
+        let p = try QvpPage(bytes: try Data(contentsOf: Self.pages.appendingPathComponent("042.qvp")))
+        defer { p.close() }
+        let v = QvpPageView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        func labelled(_ view: UIView) -> [String] {
+            (view.isAccessibilityElement ? [view.accessibilityLabel ?? ""] : []) + view.subviews.flatMap(labelled)
+        }
+        XCTAssertEqual(labelled(v), [])
+        v.page = p
+        XCTAssertEqual(labelled(v), [p.pageLabel(.english)])
+        v.labelLanguage = .arabic
+        XCTAssertEqual(labelled(v), [p.pageLabel(.arabic)])
+        XCTAssertNotEqual(p.pageLabel(.arabic), p.pageLabel(.english))
+        v.page = nil
+        XCTAssertEqual(labelled(v), [])
+        #else
+        throw XCTSkip("QvpPageView is the UIKit view")
+        #endif
+    }
+
     @MainActor func testZoomSpringsBack() async throws {
         guard #available(macOS 14.0, iOS 17.0, *) else { throw XCTSkip("QvpPageCanvas needs macOS 14 / iOS 17") }
         // the easing itself: starts where the pinch left off, arrives exactly, ease-out past halfway at half time
@@ -1330,13 +1375,13 @@ final class QvpKitTests: XCTestCase {
         let modes: [String: QvpZoomMode] = ["stepped": .stepped, "continuous": .continuous, "magnify": .magnify]
         func zoom(_ o: [String: Any]) -> QvpZoom { QvpZoom(mode: modes[o["mode"] as! String]!, step: (o["step"] as! NSNumber).intValue, zoom: number(o, "zoom")) }
         let s = json["spec"] as! [String: Any], r = s["reflow"] as! [String: Any]
-        let fills: [String: QvpFill] = ["ragged": .ragged, "justified": .justified, "centred": .centred]
+        let fills: [String: QvpFill] = ["ragged": .ragged, "justified": .justified, "centered": .centered]
         let spec = QvpLayoutSpec(viewportW: number(s, "viewportW"), viewportH: number(s, "viewportH"), padTop: number(s, "padTop"), padBottom: number(s, "padBottom"),
                                  padLeft: number(s, "padLeft"), padRight: number(s, "padRight"), lineSpacing: number(s, "lineSpacing"), fillHeight: s["fillHeight"] as! Bool,
                                  gridLines: (s["gridLines"] as! NSNumber).intValue, cropLeft: number(s, "cropLeft"), cropRight: number(s, "cropRight"),
                                  maxAspectSlack: number(s, "maxAspectSlack"),
                                  reflow: QvpReflowSpec(zoom: number(r, "zoom"), fill: fills[r["fill"] as! String]!, wordGap: number(r, "wordGap"), maxStretch: number(r, "maxStretch")),
-                                 surahFrames: s["surahFrames"] as! Bool)
+                                 surahHeaderFrames: s["surahHeaderFrames"] as! Bool)
         let page = try Self.loadPage(); defer { page.close() }
         let l = page.layout(spec)
         let fit = json["fit"] as! [String: Any]
@@ -1381,7 +1426,7 @@ final class QvpKitTests: XCTestCase {
             let reflow = try XCTUnwrap(asks.reflow, "\(tag) reflows")
             close(asks.viewportW, (w["viewportW"] as! NSNumber).doubleValue, "\(tag) spec viewportW")
             close(asks.padTop, (w["padTop"] as! NSNumber).doubleValue, "\(tag) spec padTop")
-            XCTAssertEqual(asks.surahFrames, w["surahFrames"] as! Bool, "\(tag) spec surahFrames")
+            XCTAssertEqual(asks.surahHeaderFrames, w["surahHeaderFrames"] as! Bool, "\(tag) spec surahHeaderFrames")
             close(reflow.zoom, (w["reflowZoom"] as! NSNumber).doubleValue, "\(tag) spec reflow zoom")
             XCTAssertEqual(reflow.fill, fills[w["fill"] as! String]!, "\(tag) spec fill")
             close(reflow.wordGap, (w["wordGap"] as! NSNumber).doubleValue, "\(tag) spec wordGap")
@@ -1393,7 +1438,7 @@ final class QvpKitTests: XCTestCase {
         let kept = try XCTUnwrap(asks.reflow, "printed spec keeps the reflow knobs")
         close(asks.viewportW, (pw["viewportW"] as! NSNumber).doubleValue, "printed spec viewportW")
         close(asks.padTop, (pw["padTop"] as! NSNumber).doubleValue, "printed spec padTop")
-        XCTAssertEqual(asks.surahFrames, pw["surahFrames"] as! Bool, "printed spec surahFrames")
+        XCTAssertEqual(asks.surahHeaderFrames, pw["surahHeaderFrames"] as! Bool, "printed spec surahHeaderFrames")
         close(kept.zoom, (pw["reflowZoom"] as! NSNumber).doubleValue, "printed spec reflow zoom")
         XCTAssertEqual(kept.fill, fills[pw["fill"] as! String]!, "printed spec fill")
         close(kept.wordGap, (pw["wordGap"] as! NSNumber).doubleValue, "printed spec wordGap")

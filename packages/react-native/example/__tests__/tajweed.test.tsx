@@ -84,14 +84,14 @@ test('a styles rule with tajweed reaches the native view with the scheme id', as
   await ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(<QvpPageView pageUri="asset://pages/604.qvp" styles={[
       { id: 'all', tajweed: t },
-      { id: 'one', tajweed: t, classIndex: 2, color: '#fff', ms: 200, layer: LAYER.TOP },
+      { id: 'one', tajweed: t, classIndex: 2, color: '#fff', transitionMs: 200, layer: LAYER.TOP },
     ]} />);
   });
   const native = tree.root.find(n => (n.type as unknown) === 'QvpPageView');
   // no colour: each class keeps its own; a colour is normalised as every rule's is
   expect(native.props.styles).toEqual([
     { id: 'all', tajweed: 5 },
-    { id: 'one', tajweed: 5, classIndex: 2, color: '#ffffffff', ms: 200, layer: LAYER.TOP },
+    { id: 'one', tajweed: 5, classIndex: 2, color: '#ffffffff', transitionMs: 200, layer: LAYER.TOP },
   ]);
   await ReactTestRenderer.act(() => tree.unmount());
 });
@@ -146,9 +146,9 @@ test('the example colours tajweed by default, one rule a class, and the legend t
   const { root, press, pressLabel, shown, tajweedStyles } = await openApp(true);
   expect(last('loadTajweed')).toEqual(['asset://pages/dar-al-maarifa.qtd']);
   expect(tajweedStyles()).toEqual([
-    { id: 'tajweed:0', tajweed: 5, classIndex: 0, ms: 260 },
-    { id: 'tajweed:1', tajweed: 5, classIndex: 1, ms: 260 },
-    { id: 'tajweed:2', tajweed: 5, classIndex: 2, ms: 260 },
+    { id: 'tajweed:0', tajweed: 5, classIndex: 0, transitionMs: 260 },
+    { id: 'tajweed:1', tajweed: 5, classIndex: 1, transitionMs: 260 },
+    { id: 'tajweed:2', tajweed: 5, classIndex: 2, transitionMs: 260 },
   ]);
   expect(shown()).toContain('Dar al-Maarifa');
   // the first legend entry stands for classes 0 and 1: both go, and come back

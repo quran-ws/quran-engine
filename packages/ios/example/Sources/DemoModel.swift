@@ -11,7 +11,7 @@ final class DemoModel: ObservableObject {
     /// The whole mushaf: Demo/pages holds all 604 pages (see Demo/sync-pages.sh).
     static let pages = 1...604
     static let themes: [String: ThemeSpec] = [
-        "light": ThemeSpec(ink: 0x231f20ff, paper: 0xfffdf7ff, bg: 0xf6f1e7ff),
+        "light": ThemeSpec(ink: 0x231f20ff, paper: 0xffffffff, bg: 0xf6f1e7ff),
         "sepia": ThemeSpec(ink: 0x3b2a14ff, paper: 0xf3e7cfff, bg: 0xe9dcc3ff),
         "dark": ThemeSpec(ink: 0xe8e4dcff, paper: 0x1e2126ff, bg: 0x15171bff),
     ]
@@ -281,7 +281,7 @@ final class DemoModel: ObservableObject {
     }
     private func showMeta() {
         guard let p = page else { return }
-        let su = p.surahs().map { "\($0.number)\($0.latin.isEmpty ? "" : " " + $0.latin)\($0.hasBanner ? " (banner)" : "")" }.joined(separator: ", ")
+        let su = p.surahs().map { "\($0.number)\($0.latin.isEmpty ? "" : " " + $0.latin)\($0.hasSurahHeader ? " (banner)" : "")" }.joined(separator: ", ")
         let dv = p.divisions().map { "\($0.division) \($0.number) at \($0.surah):\($0.ayah)" }.joined(separator: ", ")
         var s = "surahs: \(su)"
         if !dv.isEmpty { s += "\nstarts here: \(dv)" }
@@ -359,7 +359,7 @@ final class DemoModel: ObservableObject {
     }
     func clearAll() {
         guard let p = page else { return }
-        p.clearStyles(); p.clearHighlights(); p.unmask(); p.revealStop()
+        p.clearStyles(); p.clearHighlights(); p.removeMask(); p.revealStop()
         hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; tajweed = 0; hideMarksH = 0; ayahMarksH = 0; selWordIdx = -1; selAyah = nil; letterRules = []
         tajweedHandles = []; tajweedOn = false
         markColours = false; hideMarks = false; goldAyahMarks = false; revealOn = false; playing = false
@@ -536,7 +536,7 @@ final class DemoModel: ObservableObject {
     }
     func unmaskNext() { page?.unmaskNext(1); view.setNeedsDisplay() }
     func maskBack() { page?.maskBack(1); view.setNeedsDisplay() }
-    func unmask() { page?.unmask(); view.setNeedsDisplay() }
+    func removeMask() { page?.removeMask(); view.setNeedsDisplay() }
     private func toggleReveal(_ on: Bool) {
         guard let p = page else { return }
         if on {

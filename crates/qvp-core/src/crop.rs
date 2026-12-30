@@ -113,20 +113,32 @@ impl Page {
             s.push_str("</svg>");
             return Some(s);
         };
-        // a cut path whose pieces differ in colour writes its pieces, each in its own colour;
-        // a piece fills by its source's rule
+        // a cut path whose pieces differ in colour writes its pieces, those of one colour as one
+        // outline, so that no light shows along the cut between them; a piece fills by its
+        // source's rule
         for pi in path_ids {
-            for drawn in lt.drawn_pieces(pi).unwrap_or(pi..pi + 1) {
+            let Some(pieces) = lt.drawn_pieces(pi) else {
+                let c = colors[pi as usize];
+                if c & 0xff != 0 {
+                    write_path(&mut s, pi, &d.path_cmds(pi as usize).ok()?, c);
+                }
+                continue;
+            };
+            let mut fills: Vec<(Rgba, Vec<Cmd>)> = Vec::new();
+            for drawn in pieces {
                 let c = colors[drawn as usize];
                 if c & 0xff == 0 {
                     continue;
                 }
-                if drawn >= lt.first_piece {
-                    // a piece is stored as page-space commands in the page's own quant
-                    write_path(&mut s, pi, &lt.data.pieces[(drawn - lt.first_piece) as usize].cmds, c);
-                } else {
-                    write_path(&mut s, pi, &d.path_cmds(pi as usize).ok()?, c);
+                // a piece is stored as page-space commands in the page's own quant
+                let cmds = &lt.data.pieces[(drawn - lt.first_piece) as usize].cmds;
+                match fills.iter_mut().find(|f| f.0 == c) {
+                    Some(f) => f.1.extend_from_slice(cmds),
+                    None => fills.push((c, cmds.clone())),
                 }
+            }
+            for (c, cmds) in fills {
+                write_path(&mut s, pi, &cmds, c);
             }
         }
         s.push_str("</svg>");

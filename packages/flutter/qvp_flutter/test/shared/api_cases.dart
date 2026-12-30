@@ -230,7 +230,7 @@ void apiCases(FutureOr<ApiFixture> Function() load) {
       ),
       greaterThanOrEqualTo(1),
     );
-    expect(page.grid.lines, 15);
+    expect(page.grid.nLines, 15);
     expect(
       page.layoutWastedFraction(
         const QvpLayoutSpec(viewportW: 600, viewportH: 1000),
@@ -294,7 +294,7 @@ void apiCases(FutureOr<ApiFixture> Function() load) {
     page.clearHighlights();
     final h = page.highlight(
       '2:255',
-      const QvpHighlightStyle(mode: 'both', ms: 200),
+      const QvpHighlightStyle(mode: 'both', transitionMs: 200),
     );
     expect(h, greaterThan(0));
     expect(page.tick(100), isTrue);
@@ -324,12 +324,12 @@ void apiCases(FutureOr<ApiFixture> Function() load) {
     expect(page.maskHidden().length, 49);
     expect(page.maskBack(1), 1);
     expect(page.maskHidden().length, 50);
-    page.unmask();
+    page.removeMask();
     expect(page.maskHidden(), isEmpty);
     page.mask('2:255', 'block');
     expect(page.maskBoxesView(), isNotEmpty);
-    page.unmask();
-    final steps = page.revealStart(lit: 2, ms: 0);
+    page.removeMask();
+    final steps = page.revealStart(lit: 2, transitionMs: 0);
     expect(steps, greaterThan(0));
     expect(page.revealStepCount(), steps);
     expect(page.revealPosition(), -1);

@@ -36,6 +36,13 @@ pub fn page(n: u32) -> Option<Page> {
     data(&format!("pages/{n:03}.qvp")).map(|bytes| Page::load(&bytes).unwrap())
 }
 
+/// Whether the test data is the Hafs mushaf of 1405 AH: its page drawings name it. The released
+/// data, of 1441 AH, is the default, also where the drawings are not synced.
+pub fn is_1405() -> bool {
+    let svg = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pages/001.svg");
+    std::fs::read_to_string(svg).is_ok_and(|s| s.contains("data-mushaf=\"hafs") && s.contains("-1405\""))
+}
+
 /// The directory of the release's pages, or `None` when the release is not synced.
 pub fn pages_dir() -> Option<PathBuf> {
     present("pages/001.qvp").then(|| dist_path("pages"))

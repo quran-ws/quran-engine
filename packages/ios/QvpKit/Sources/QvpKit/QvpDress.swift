@@ -3,7 +3,7 @@
 // marshals it and paints it. Mirrors `QvpOrnaments` and `QvpPage.dress` in web/qvp.js. See
 // docs/API.md, "Dress".
 //
-// The binding calls qvp_ornaments_load, qvp_ornaments_free, qvp_ornament_count,
+// The binding calls qvp_ornaments_load, qvp_ornaments_add, qvp_ornaments_free, qvp_ornament_count,
 // qvp_ornament_info, qvp_ornament_find, qvp_ornament_part, qvp_dress, qvp_undress,
 // qvp_dress_info, qvp_dress_draw_list, qvp_dress_outline and qvp_dress_labels.
 import Foundation
@@ -15,10 +15,12 @@ public enum OrnamentKind: Int, CaseIterable, Hashable {
     /// The medallion of an ayah, the band of a surah, the border of a page, the frame around the
     /// words of a margin mark, and the labels.
     case ayahMark = 0, surahHeader, pageFrame, marginFrame, lettering
+    /// The decorated frame of the two opening pages, from a file of its own: see `QvpOrnaments.add`.
+    case openingFrame
     /// The web wrapper's string for it.
-    public var name: String { ["ayah_mark", "surah_header", "page_frame", "margin_frame", "lettering"][rawValue] }
+    public var name: String { ["ayah_mark", "surah_header", "page_frame", "margin_frame", "lettering", "opening_frame"][rawValue] }
     /// The QVP_LINE_ART_* bit of this kind. A lettering has none.
-    var lineArtBit: UInt32 { self == .lettering ? 0 : 1 << UInt32(truncatingIfNeeded: rawValue) }
+    var lineArtBit: UInt32 { self == .lettering || self == .openingFrame ? 0 : 1 << UInt32(truncatingIfNeeded: rawValue) }
 }
 
 /// Where an ornament's artwork came from (QVP_LINEAGE_*).
@@ -72,9 +74,9 @@ public struct OrnamentStyle: Equatable {
 public final class QvpOrnaments {
     private var h: OpaquePointer?
     /// How many ornaments the set holds.
-    public let count: Int
+    public private(set) var count: Int = 0
     /// Every ornament, in the set's order. `list[i].index == i`.
-    public let list: [Ornament]
+    public private(set) var list: [Ornament] = []
     /// The paths built from the set so far, shared by every page that wears it.
     let paths = OrnamentPaths()
 
@@ -82,6 +84,18 @@ public final class QvpOrnaments {
     public init(bytes: Data) throws {
         h = bytes.withUnsafeBytes { qvp_ornaments_load($0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
         guard let h else { throw QvpError.badOrnaments }
+        read(h)
+    }
+    /// Add the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated
+    /// frame pages 1 and 2 wear with that style's page frame. Add before the set is worn. Throws
+    /// when the bytes are refused; `list` then stays as it was.
+    public func add(bytes: Data) throws {
+        let s = p
+        let ok = bytes.withUnsafeBytes { qvp_ornaments_add(s, $0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
+        guard ok != 0 else { throw QvpError.badOrnaments }
+        read(s)
+    }
+    private func read(_ h: OpaquePointer) {
         count = Int(qvp_ornament_count(h))
         var out: [Ornament] = []
         for i in 0..<count {
@@ -121,19 +135,16 @@ public final class QvpOrnaments {
     public func ofKind(_ kind: OrnamentKind) -> [Ornament] { list.filter { $0.kind == kind } }
     /// Every style in the set, in the set's order, with the ornament it has of each kind.
     public func styles() -> [OrnamentStyle] {
-        var out: [OrnamentStyle] = []
-        for o in list where o.kind != .lettering {
-            var k = out.firstIndex { $0.style == o.style }
-            if k == nil { out.append(OrnamentStyle(style: o.style, riwayah: o.riwayah, lineage: o.lineage)); k = out.count - 1 }
-            switch o.kind {
-            case .ayahMark: out[k!].ayahMark = o
-            case .surahHeader: out[k!].surahHeader = o
-            case .pageFrame: out[k!].pageFrame = o
-            case .marginFrame: out[k!].marginFrame = o
-            case .lettering: break
-            }
+        guard let h else { return [] }
+        func ornament(_ i: UInt32) -> Ornament? { i == QVP_NONE ? nil : list[Int(i)] }
+        return (0..<qvp_ornament_style_count(h)).compactMap { i in
+            var s = QvpOrnamentStyle()
+            guard qvp_ornament_style(h, i, &s) != 0, let lineage = OrnamentLineage(rawValue: Int(s.lineage)) else { return nil }
+            var out = OrnamentStyle(style: s.style.string, riwayah: s.riwayah.string, lineage: lineage)
+            out.ayahMark = ornament(s.ayah_mark); out.surahHeader = ornament(s.surah_header)
+            out.pageFrame = ornament(s.page_frame); out.marginFrame = ornament(s.margin_frame)
+            return out
         }
-        return out
     }
 }
 
@@ -236,6 +247,8 @@ public struct DressSpec: Equatable {
     public var labels: Set<DressLabel>
     /// The air between the text and the border, the same on all four sides, in page units.
     public var gap: Float
+    /// The air above the text and below it, in page units. 0 takes the default, and a negative value is none.
+    public var gapY: Float
     /// How far a surah band stays inside the text column on each side, in page units.
     public var bandGap: Float
     /// The medallion's size against the printed ring. 0 takes the design's own:
@@ -268,10 +281,11 @@ public struct DressSpec: Equatable {
     public init(style: String? = nil, ayahMark: OrnamentChoice? = nil, surahHeader: OrnamentChoice? = nil, pageFrame: OrnamentChoice? = nil,
                 marginFrame: OrnamentChoice? = nil, lettering: OrnamentChoice? = nil, labels: Set<DressLabel> = [],
                 gap: Float = QvpDefaults.BORDER_GAP, bandGap: Float = 0, ayahMarkScale: Float = 0, pageFrameScale: Float = 0, labelScale: Float = 0,
-                atBinding: Bool = false, lineArt: Set<OrnamentKind> = [], dark: Bool = false, colors: [OrnamentColor] = []) {
+                atBinding: Bool = false, lineArt: Set<OrnamentKind> = [], dark: Bool = false, colors: [OrnamentColor] = [],
+                gapY: Float = 0) {
         self.style = style; self.ayahMark = ayahMark; self.surahHeader = surahHeader; self.pageFrame = pageFrame
         self.marginFrame = marginFrame; self.lettering = lettering; self.labels = labels
-        self.gap = gap; self.bandGap = bandGap
+        self.gap = gap; self.gapY = gapY; self.bandGap = bandGap
         self.ayahMarkScale = ayahMarkScale; self.pageFrameScale = pageFrameScale; self.labelScale = labelScale
         self.atBinding = atBinding; self.lineArt = lineArt; self.dark = dark; self.colors = colors
     }
@@ -386,8 +400,8 @@ public struct PageLabel: Equatable {
 
 extension QvpPage {
     /// Put other ornaments on the page, up to one per kind, and labels around its text. Returns
-    /// the readout, or nil when the engine refused the spec (an index out of range, an ornament
-    /// of another kind, a band with no slot, a frame with no pieces, or nothing asked for).
+    /// the readout, or nil when the engine refused the spec (an index the set does not hold, a name
+    /// it does not have, an ornament of another kind, a band with no slot, a frame with no pieces, or nothing asked for).
     /// Replaces any previous dress. The engine lays the page out again: `currentLayout` is the
     /// new layout. A closed set is a fatal error, `QvpOrnaments is closed`.
     @discardableResult
@@ -441,25 +455,34 @@ extension QvpPage {
 extension DressSpec {
     /// The spec as the engine takes it, alive across `body`. Every style name is resolved first.
     func withC<T>(_ set: QvpOrnaments, _ body: (UnsafeMutablePointer<QvpFFI.QvpDressSpec>) -> T) -> T {
-        func index(_ choice: OrnamentChoice, _ kind: OrnamentKind) -> UInt32 {
+        // an index no set has: the engine refuses the whole dress, as it does for a wrong number
+        let wrong = QVP_NONE - 1
+        func index(_ own: OrnamentChoice?, _ kind: OrnamentKind, else whole: OrnamentChoice = .absent) -> UInt32 {
+            // a style that lacks one kind leaves that kind off; a name of its own that the set
+            // lacks is a mistake
+            if let own, case .style(let s) = own, set.find(kind, s) == nil { return wrong }
+            let choice = own ?? whole
             switch choice {
             case .ornament(let o): return UInt32(truncatingIfNeeded: o.index)
-            case .index(let i): return i < 0 ? QVP_NONE : UInt32(truncatingIfNeeded: i)
+            case .index(let i): return i < 0 ? wrong : UInt32(truncatingIfNeeded: i)
             case .style(let s): return set.find(kind, s).map { UInt32(truncatingIfNeeded: $0.index) } ?? QVP_NONE
             case .absent: return QVP_NONE
             }
         }
         // the style takes four kinds together; a lettering is chosen by itself
         let whole = style.map { OrnamentChoice.style($0) } ?? .absent
-        let ayah = index(ayahMark ?? whole, .ayahMark), header = index(surahHeader ?? whole, .surahHeader), frame = index(pageFrame ?? whole, .pageFrame)
-        let margin = index(marginFrame ?? whole, .marginFrame), letters = index(lettering ?? .absent, .lettering)
+        let known = style.map { s in set.list.contains { $0.kind != .lettering && $0.style == s } } ?? true
+        let ayah = known ? index(ayahMark, .ayahMark, else: whole) : wrong, header = index(surahHeader, .surahHeader, else: whole)
+        let frame = index(pageFrame, .pageFrame, else: whole)
+        let margin = index(marginFrame, .marginFrame, else: whole), letters = index(lettering, .lettering)
         let shown = labels.reduce(UInt32(0)) { $0 | $1.bit }, lines = lineArt.reduce(UInt32(0)) { $0 | $1.lineArtBit }
         let triples: [UInt32] = colors.flatMap { [UInt32(truncatingIfNeeded: $0.ornament), UInt32(truncatingIfNeeded: $0.part), $0.color] }
         // the triples stay alive across the call
         return triples.withUnsafeBufferPointer { tp in
             var s = QvpFFI.QvpDressSpec()
+            s.struct_size = UInt32(MemoryLayout<QvpFFI.QvpDressSpec>.stride)
             s.ayah_mark = ayah; s.surah_header = header; s.page_frame = frame; s.margin_frame = margin; s.lettering = letters; s.labels = shown
-            s.gap = gap; s.band_gap = bandGap; s.ayah_mark_scale = ayahMarkScale; s.page_frame_scale = pageFrameScale; s.label_scale = labelScale
+            s.gap = gap; s.gap_y = gapY; s.band_gap = bandGap; s.ayah_mark_scale = ayahMarkScale; s.page_frame_scale = pageFrameScale; s.label_scale = labelScale
             s.line_art = lines; s.dark = dark ? 1 : 0; s.at_binding = atBinding ? 1 : 0
             s.colors = triples.isEmpty ? nil : tp.baseAddress; s.n_colors = UInt32(truncatingIfNeeded: triples.count / 3)
             return body(&s)

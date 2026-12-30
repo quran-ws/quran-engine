@@ -150,21 +150,21 @@ object Marshal {
         else -> Division.JUZ
     }
 
-    /** {mode, ink, band, height, padX, padY, radius, seam, ms, layer} → [QvpHighlightStyle] (missing keys keep the library defaults). */
+    /** {mode, ink, band, height, padX, padY, radius, seam, transitionMs, layer} → [QvpHighlightStyle] (missing keys keep the library defaults). */
     fun highlightStyle(v: Any?): QvpHighlightStyle {
         val m = v as? Map<*, *> ?: return QvpHighlightStyle()
         val d = QvpHighlightStyle()
         val mode = when (val x = m["mode"]) { is Number -> HighlightMode.entries.getOrElse(x.toInt()) { d.mode }; is String -> named(HighlightMode.entries, x) ?: d.mode; else -> d.mode }
         val height = when (val x = m["height"]) { is Number -> BandHeight.entries.getOrElse(x.toInt()) { d.height }; is String -> named(BandHeight.entries, x) ?: d.height; else -> d.height }
         return QvpHighlightStyle(mode = mode, ink = color(m["ink"], d.ink), band = color(m["band"], d.band), height = height, padX = flt(m["padX"], d.padX), padY = flt(m["padY"], d.padY),
-            radius = flt(m["radius"], d.radius), seam = flt(m["seam"], d.seam), transitionMs = num(m["ms"] ?: m["transitionMs"]) ?: d.transitionMs, layer = num(m["layer"]) ?: d.layer)
+            radius = flt(m["radius"], d.radius), seam = flt(m["seam"], d.seam), transitionMs = num(m["transitionMs"]) ?: d.transitionMs, layer = num(m["layer"]) ?: d.layer)
     }
-    /** {ink, diacritics, dots, waqf, sifr, ayahMark, numeral, headers, marks: {name: colour}, ms} → [QvpTheme]. */
+    /** {ink, diacritics, dots, waqf, sifr, ayahMark, ayahNumber, surahHeader, marks: {name: colour}, transitionMs} → [QvpTheme]. */
     fun theme(v: Any?): QvpTheme {
         val m = v as? Map<*, *> ?: return QvpTheme()
         val marks = (m["marks"] as? Map<*, *>)?.entries?.mapNotNull { (k, c) -> colorOrNull(c)?.let { (k as String) to it } }?.toMap() ?: emptyMap()
         return QvpTheme(ink = colorOrNull(m["ink"]), diacritics = colorOrNull(m["diacritics"]), dots = colorOrNull(m["dots"]), waqf = colorOrNull(m["waqf"]), sifr = colorOrNull(m["sifr"]),
-            ayahMark = colorOrNull(m["ayahMark"]), numeral = colorOrNull(m["numeral"]), headers = colorOrNull(m["headers"]), marks = marks, transitionMs = num(m["ms"] ?: m["transitionMs"]) ?: 0)
+            ayahMark = colorOrNull(m["ayahMark"]), ayahNumber = colorOrNull(m["ayahNumber"]), surahHeader = colorOrNull(m["surahHeader"]), marks = marks, transitionMs = num(m["transitionMs"]) ?: 0)
     }
 
     // ── dress ──
@@ -202,7 +202,7 @@ object Marshal {
             marginFrame = ornamentRef(m["marginFrame"]), lettering = ornamentRef(m["lettering"]), labels = labels,
             gap = flt(m["gap"], d.gap), bandGap = flt(m["bandGap"], d.bandGap),
             ayahMarkScale = flt(m["ayahMarkScale"], d.ayahMarkScale), pageFrameScale = flt(m["pageFrameScale"], d.pageFrameScale),
-            labelScale = flt(m["labelScale"], d.labelScale), atBinding = bool(m["atBinding"], d.atBinding), lineArt = lineArt, dark = bool(m["dark"], d.dark), colors = colors)
+            labelScale = flt(m["labelScale"], d.labelScale), gapY = flt(m["gapY"], d.gapY), atBinding = bool(m["atBinding"], d.atBinding), lineArt = lineArt, dark = bool(m["dark"], d.dark), colors = colors)
     }
     /** 0xRRGGBBAA as JS reads it: unsigned. */
     private fun rgbaJs(c: Int): Long = c.toLong() and 0xffffffffL
@@ -274,12 +274,12 @@ object Marshal {
     fun ayah(a: QvpAyah): Map<String, Any?> = mapOf("index" to a.index, "surah" to a.surah, "ayah" to a.ayah, "fragment" to a.fragment, "fragments" to a.fragments, "flags" to a.flags, "rubuAlHizb" to a.rubuAlHizb, "firstWord" to a.firstWord, "nWords" to a.nWords,
         "ayahMarkDecoration" to a.ayahMarkDecoration, "bbox" to listOf(a.x0, a.y0, a.x1, a.y1))
     fun line(l: QvpLine): Map<String, Any?> = mapOf("index" to l.index, "lineNumber" to l.lineNumber, "isHeader" to l.isHeader, "firstWord" to l.firstWord, "nWords" to l.nWords, "bbox" to listOf(l.x0, l.y0, l.x1, l.y1),
-        "bandY0" to l.bandY0, "bandY1" to l.bandY1, "centre" to l.centre)
-    fun surah(s: QvpSurah): Map<String, Any?> = mapOf("number" to s.number, "ayahCount" to s.ayahCount, "hasBanner" to s.hasBanner, "hasBasmalah" to s.hasBasmalah, "place" to s.place, "bannerDecoration" to s.bannerDecoration,
+        "bandY0" to l.bandY0, "bandY1" to l.bandY1, "center" to l.center)
+    fun surah(s: QvpSurah): Map<String, Any?> = mapOf("number" to s.number, "ayahCount" to s.ayahCount, "hasSurahHeader" to s.hasSurahHeader, "hasBasmalah" to s.hasBasmalah, "place" to s.place, "surahHeaderDecoration" to s.surahHeaderDecoration,
         "arabic" to s.arabic, "latin" to s.latin, "english" to s.english)
     fun division(d: QvpDivision): Map<String, Any?> = mapOf("division" to d.division.name.lowercase(), "number" to d.number, "surah" to d.surah, "ayah" to d.ayah, "line" to d.line, "ayahIndex" to d.ayahIndex)
     fun surahHeader(h: QvpSurahHeader): Map<String, Any?> = mapOf("decoration" to h.decoration, "surah" to h.surah, "line" to h.line, "x0" to h.x0, "y0" to h.y0, "x1" to h.x1, "y1" to h.y1, "titleX0" to h.titleX0, "titleY0" to h.titleY0, "titleX1" to h.titleX1, "titleY1" to h.titleY1)
-    fun ayahMark(m: QvpAyahMark): Map<String, Any?> = mapOf("decoration" to m.decoration, "surah" to m.surah, "ayah" to m.ayah, "line" to m.line, "cx" to m.cx, "cy" to m.cy, "r" to m.r, "ornamentPath" to m.ornamentPath, "numeralPath" to m.numeralPath)
+    fun ayahMark(m: QvpAyahMark): Map<String, Any?> = mapOf("decoration" to m.decoration, "surah" to m.surah, "ayah" to m.ayah, "line" to m.line, "cx" to m.cx, "cy" to m.cy, "r" to m.r, "ornamentPath" to m.ornamentPath, "ayahNumberPath" to m.ayahNumberPath)
     fun rosette(r: QvpRosette): Map<String, Any?> = mapOf("decoration" to r.decoration, "surah" to r.surah, "ayah" to r.ayah, "juz" to r.juz, "hizb" to r.hizb, "nisf" to r.nisf, "rubuAlHizb" to r.rubuAlHizb, "rubuAlHizbInHizb" to r.rubuAlHizbInHizb)
     fun sajdah(s: QvpSajdah): Map<String, Any?> = mapOf("decoration" to s.decoration, "surah" to s.surah, "ayah" to s.ayah, "signPath" to s.signPath)
     fun match(m: QvpMatch): Map<String, Any?> = mapOf("word" to m.word, "index" to m.index, "isLooseMatch" to m.isLooseMatch, "wordKey" to m.wordKey, "text" to m.text)

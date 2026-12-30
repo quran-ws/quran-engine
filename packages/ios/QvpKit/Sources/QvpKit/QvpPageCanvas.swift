@@ -33,7 +33,7 @@ import UIKit
 @MainActor @Observable
 public final class QvpCanvasController {
     public var page: QvpPage? {
-        didSet { cache.clear(); ornaments.clear(); selectionHandle = 0; relayout(); resetView(); applyPendingCarry() }
+        didSet { cache.clear(); ornaments.clear(); bandColor = nil; told = []; relayout(); resetView(); applyPendingCarry() }
     }
     // layout knobs (viewport size comes from the canvas)
     public var padTop: CGFloat = 0 { didSet { relayout() } }
@@ -57,11 +57,11 @@ public final class QvpCanvasController {
     /// it, or the name outgrows the frame. Only a reflowed page grows a banner at all.
     public var bannerZoom: Float = 0 { didSet { guard oldValue != bannerZoom else { return }; relayout() } }
     /// Draw source-native frames around surah names on the printed page.
-    public var surahFrames = true { didSet { guard oldValue != surahFrames else { return }; relayout() } }
+    public var surahHeaderFrames = true { didSet { guard oldValue != surahHeaderFrames else { return }; relayout() } }
     /// How the rows of a reflowed page fill the width: centred (the default), justified or
     /// ragged. The printed page keeps the print's own lines, so it only matters once the
     /// reader zooms in.
-    public var reflowFill: QvpFill = .centred { didSet { guard oldValue != reflowFill else { return }; relayout() } }
+    public var reflowFill: QvpFill = .centered { didSet { guard oldValue != reflowFill else { return }; relayout() } }
     /// How far a justified row's gaps may open, as a multiple of the page's usual air between
     /// two words. A row that would need more opens that far and is centred; a negative value
     /// lifts the cap. A row of few words has few gaps, so a reader who zooms far in needs more
@@ -73,10 +73,15 @@ public final class QvpCanvasController {
     public var paperColor: UInt32?
     /// 0xRRGGBBAA band colour of the drag selection.
     public var selectionBand: UInt32 = QvpDefaults.SELECTION_BAND
+    /// The language of the label a screen reader reads for the page.
+    public var labelLanguage: QvpLanguage = .english
     public var onWordTap: ((QvpWord, QvpHit) -> Void)?
     public var onDecorationTap: ((QvpDecoration, QvpHit) -> Void)?
     public var onEmptyTap: (() -> Void)?
     public var onSelectionChanged: (([Int]) -> Void)?
+    /// The reader's zoom changed (mode, step or size), by a gesture or a call. Not for a zoom
+    /// carried to another page.
+    public var onZoomChanged: ((QvpZoom) -> Void)?
     /// Horizontal swipe while the page is not zoomed in: +1 = finger moved right, -1 = left. The host flips pages.
     public var onSwipe: ((Int) -> Void)?
     /// Double-tap, with the gap-aware hit under it (nil off the page). nil (the default)
@@ -121,6 +126,7 @@ public final class QvpCanvasController {
             pendingCarry = nil
             guard let p = page, p.isOpen else { return }
             zoom = p.zoomMode(baseSpec, zoom, zoomMode); relayout(); resetView()
+            onZoomChanged?(zoom)
         }
     }
     /// Where the reader's zoom control stands, as the engine last answered.
@@ -250,7 +256,8 @@ public final class QvpCanvasController {
     /// Creation order of the newest canvas that reported a size (see `setBounds`).
     @ObservationIgnored private var newestCanvas = 0
     @ObservationIgnored private var fitScale: CGFloat = 1
-    @ObservationIgnored private var selectionHandle = 0
+    /// The band colour the page in hand was given, or nil before the first selection on it.
+    @ObservationIgnored private var bandColor: UInt32?
     @ObservationIgnored private var selAnchor = -1
     @ObservationIgnored var selecting = false
     /// True while the reader's fingers are on the page. A host that shares ONE zoom across
@@ -364,7 +371,7 @@ public final class QvpCanvasController {
                              // zoom 0 is the printed page; the fill waits there for the pinch
                              // that reflows it, which the engine lays out inside the call
                              reflow: QvpReflowSpec(zoom: 0, fill: reflowFill, maxStretch: reflowMaxStretch),
-                             bannerZoom: bannerZoom, surahFrames: surahFrames)
+                             bannerZoom: bannerZoom, surahHeaderFrames: surahHeaderFrames)
     }
     /// The spec in force: the knobs above with the reader's zoom control folded in.
     public var layoutSpec: QvpLayoutSpec {
@@ -405,7 +412,7 @@ public final class QvpCanvasController {
                                  padLeft: base.padLeft, padRight: base.padRight,
                                  lineSpacing: base.lineSpacing, fillHeight: base.fillHeight,
                                  cropLeft: base.cropLeft, cropRight: base.cropRight, bannerZoom: base.bannerZoom,
-                                 surahFrames: base.surahFrames)
+                                 surahHeaderFrames: base.surahHeaderFrames)
         return CGFloat(p.layoutPrintedHeight(spec))
     }
     /// Recompute the engine layout for the current size / knobs.
@@ -466,14 +473,19 @@ public final class QvpCanvasController {
     /// Clear the selection band and the engine selection.
     public func clearSelection() {
         guard let p = page, p.isOpen else { return }
-        p.clearSelection(); if selectionHandle != 0 { p.removeHighlight(selectionHandle); selectionHandle = 0 }
-        onSelectionChanged?([]); invalidate()
+        p.clearSelection()
+        tellSelection([]); invalidate()
     }
-    /// Page units of `line` → view points (engine layout + pan/zoom).
-    public func lineTransform(_ line: Int) -> CGAffineTransform {
-        let l = page?.currentLayout
-        let dy = (l.flatMap { line < $0.lineDy.count ? $0.lineDy[line] : nil }) ?? 0
-        return transform(QvpPlacement(dx: 0, dy: dy, kx: 1, ky: 1))
+    /// Page units of `line` → view points (engine layout + pan/zoom). A reflowed page has rows
+    /// of words, not the printed lines: nil on one.
+    public func lineTransform(_ line: Int) -> CGAffineTransform? {
+        if page?.currentLayout?.reflowed == true { return nil }
+        return printedTransform(line)
+    }
+    private func printedTransform(_ line: Int) -> CGAffineTransform {
+        // a printed page has a placement a line: an opening page in a frame has bigger lines
+        let places = page?.layoutPlacements() ?? []
+        return transform(places.indices.contains(line) ? places[line] : .identity)
     }
     /// Page units of a decoration's own box → view points, wherever the current layout put
     /// it: on the printed page that is its line's transform; on a reflowed page a decoration
@@ -482,22 +494,9 @@ public final class QvpCanvasController {
     /// never guesses where a row landed.
     public func decorationTransform(_ index: Int) -> CGAffineTransform {
         guard let p = page, p.isOpen, p.decorations.indices.contains(index) else { return .identity }
-        let deco = p.decorations[index]
-        guard p.currentLayout?.reflowed == true else { return lineTransform(deco.line) }
-        // Read once per layout, like the draw list: both answers copy a table the size of the
-        // page's paths, and this is called from a host overlay that re-runs on every pan and
-        // zoom tick — once per surah name each time.
-        if decoGroups?.revision != layoutRevision {
-            decoGroups = (layoutRevision, p.layoutPathGroups(), p.layoutGroups())
-        }
-        guard let g = decoGroups, g.paths.indices.contains(deco.firstPath) else { return lineTransform(deco.line) }
-        let group = g.paths[deco.firstPath]
-        guard g.places.indices.contains(group) else { return lineTransform(deco.line) }
-        return transform(g.places[group])
+        guard let q = p.decorationPlacement(index) else { return printedTransform(p.decorations[index].line) }
+        return transform(q)
     }
-    /// The reflowed layout's path→group map and group placements, held for the layout that
-    /// answered them — `layoutRevision` is the count of layouts, so a stale pair cannot be read.
-    @ObservationIgnored private var decoGroups: (revision: Int, paths: [Int], places: [QvpPlacement])?
     /// Page units → view points under one placement (engine layout + pan/zoom).
     func transform(_ q: QvpPlacement, offsetY: CGFloat? = nil) -> CGAffineTransform {
         let l = page?.currentLayout
@@ -629,7 +628,9 @@ public final class QvpCanvasController {
     /// Take what a gesture produced: the page is already laid out at the new size, and the view
     /// already holds the word the fingers were on.
     private func apply(_ c: QvpZoomChange) {
+        let changed = c.zoom.step != zoom.step || c.zoom.zoom != zoom.zoom || c.zoom.mode != zoom.mode
         zoom = c.zoom
+        if changed { onZoomChanged?(zoom) }
         viewScale = CGFloat(c.view.scale); viewOx = CGFloat(c.view.offsetX); viewOy = CGFloat(c.view.offsetY)
         // The engine laid the page out inside the call rather than through `relayout()`, so the
         // revision is bumped here too — it is the count of LAYOUTS, and a host overlay keying on
@@ -723,19 +724,28 @@ public final class QvpCanvasController {
         if !selecting {
             guard let h = hitAt(pt), h.word >= 0 else { return }
             selecting = true; selAnchor = h.word
-            p.select(h.word, h.word); paintSelection()
+            bandOn(p); p.select(h.word, h.word); paintSelection()
         } else if let h = hitAt(pt, QvpHitOptions()), h.word >= 0 {
             p.select(selAnchor, h.word); paintSelection()
         }
     }
     func selectEnded() { selecting = false }
+    /// The words `onSelectionChanged` was last told of.
+    @ObservationIgnored private var told: [Int] = []
+    private func tellSelection(_ words: [Int]) {
+        guard words != told else { return }
+        told = words
+        onSelectionChanged?(words)
+    }
+    /// Give the page the view's band, which the engine then keeps on the selection.
+    private func bandOn(_ p: QvpPage) {
+        guard bandColor != selectionBand else { return }
+        p.selectionBand(QvpHighlightStyle(mode: .band, band: selectionBand, padX: QvpDefaults.SELECTION_PAD_X, layer: QvpLayer.SELECTION))
+        bandColor = selectionBand
+    }
     private func paintSelection() {
         guard let p = page, p.isOpen else { return }
-        let ws = p.selection()
-        let t = Target.words(ws)
-        if selectionHandle != 0 { p.moveHighlight(selectionHandle, t) }
-        else { selectionHandle = p.highlight(t, QvpHighlightStyle(mode: .band, band: selectionBand, padX: QvpDefaults.SELECTION_PAD_X, layer: QvpLayer.SELECTION)) }
-        onSelectionChanged?(ws); invalidate()
+        tellSelection(p.selection()); invalidate()
     }
 
     // ── frame (called from the Canvas renderer) ──
@@ -826,12 +836,18 @@ public final class QvpCanvasController {
         let t1 = now()
         if let q = drawListNow(band: band, revision: inputs.drawRevision) {
             let colors = inputs.colors
+            var cur = -1
+            let filler = QvpInkFiller { path, col, evenOdd in
+                var c = ctx
+                c.concatenate(self.transform(q, cur))
+                c.fill(Path(path), with: .color(self.color(col ?? 0)), style: FillStyle(eoFill: evenOdd))
+            }
             for d in q.draws {
                 guard let col = colors[d.path], col & 0xff != 0 else { continue }
-                var c = ctx
-                c.concatenate(transform(q, d.placement))
-                c.fill(Path(paths[d.path]), with: .color(color(col)), style: FillStyle(eoFill: p.pathEvenOdd(d.path)))
+                if d.placement != cur { filler.flush(); cur = d.placement }
+                filler.add(p, d.path, paths[d.path], col)
             }
+            filler.flush()
         }
         drawBoxes(ctx, inputs.masks)
         lastOverlayMs = (now() - t1) * 1000; lastOverlayPaths = styled.count; lastBands = bands.count
@@ -861,12 +877,14 @@ public final class QvpCanvasController {
         bc.setFillColor(QvpColor.cgColor(ink))
         bc.setAllowsAntialiasing(true); bc.setShouldAntialias(true)
         var cur = -1
+        let filler = QvpInkFiller { path, _, evenOdd in bc.addPath(path); bc.fillPath(using: evenOdd ? .evenOdd : .winding) }
         for d in draws {
             // one state per placement, not per path: the list runs in that order
             // the band is drawn under its own vertical offset: its top row is `top`
-            if d.placement != cur { if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(transform(q, d.placement, offsetY: -top)); cur = d.placement }
-            bc.addPath(paths[d.path]); bc.fillPath(using: p.pathEvenOdd(d.path) ? .evenOdd : .winding)
+            if d.placement != cur { filler.flush(); if cur >= 0 { bc.restoreGState() }; bc.saveGState(); bc.concatenate(transform(q, d.placement, offsetY: -top)); cur = d.placement }
+            filler.add(p, d.path, paths[d.path], nil)
         }
+        filler.flush()
         if cur >= 0 { bc.restoreGState() }
         return bc.makeImage()
     }
@@ -974,6 +992,9 @@ public struct QvpPageCanvas: View {
         // its onAppear or its onChange, and the page kept the layout of its old size.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { controller.setBounds($0, fromCanvas: order) }
         .contentShape(Rectangle())
+        .accessibilityElement()
+        .accessibilityLabel(Text(controller.page.flatMap { $0.isOpen ? $0.pageLabel(controller.labelLanguage) : nil } ?? ""))
+        .accessibilityAddTraits(.isImage)
         .gesture(SpatialTapGesture(count: 2).onEnded { v in controller.doubleTap(v.location) }
             .exclusively(before: SpatialTapGesture().onEnded { v in controller.tap(v.location) }))
         .gesture(MagnifyGesture()

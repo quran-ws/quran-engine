@@ -2,6 +2,10 @@
 import { buildPath } from './lite-path.mjs'
 import { bounds, clearance, median, preparePage, resizedSlices } from './lite-passage-geometry.mjs'
 
+// written by scripts/gen-defaults.py from the engine's own limits and defaults
+const MAX_SURAH = 114, MAX_AYAH = 286, MAX_WORDS = 4096
+const INK = '#231f20', MAX_STRETCH = 2
+
 const canvas_paths = new WeakMap()
 
 /** Lay out and draw a contiguous ayah range from decoded QVP pages. */
@@ -15,8 +19,8 @@ export class QvpPassage {
 
   /** Select complete ayahs; pages come from decodeGeometry(), in any order. */
   constructor(pages, { surah, from, to = from }) {
-    if (!Number.isInteger(surah) || surah < 1 || surah > 114 ||
-        !Number.isInteger(from) || from < 1 || !Number.isInteger(to) || to < from || to > 286) {
+    if (!Number.isInteger(surah) || surah < 1 || surah > MAX_SURAH ||
+        !Number.isInteger(from) || from < 1 || !Number.isInteger(to) || to < from || to > MAX_AYAH) {
       throw new RangeError('Invalid passage ayah range')
     }
     if (new Set(pages.map(page => page.number)).size !== pages.length) throw new Error('Duplicate QVP pages')
@@ -34,7 +38,7 @@ export class QvpPassage {
           words.some(({ word }, i) => word.word !== i + 1)) {
         throw new Error(`Incomplete passage ayah ${surah}:${ayah}`)
       }
-      if (this.#atoms.length + words.length > 4096) throw new RangeError('A passage may contain at most 4096 words')
+      if (this.#atoms.length + words.length > MAX_WORDS) throw new RangeError(`A passage may contain at most ${MAX_WORDS} words`)
       for (const { page, word } of words) this.#atoms.push(preparePage(page).atoms[word.index])
       this.ayahs.push({ surah, ayah, text: words.map(({ word }) => word.text).join(' ') })
     }
@@ -66,7 +70,7 @@ export class QvpPassage {
    * usual air between words (0 or less lifts the cap); what is left over is split between its
    * sides, as for a centred row.
    */
-  layout({ width, scale = 1, lineSpacing = 1, padding = 2, align = 'right', maxStretch = 2 }) {
+  layout({ width, scale = 1, lineSpacing = 1, padding = 2, align = 'right', maxStretch = MAX_STRETCH }) {
     if (!Number.isFinite(width) || width <= 0 || width > 32768 ||
         !Number.isFinite(scale) || scale <= 0 || scale > 32 ||
         !Number.isFinite(padding) || padding < 0 || 2 * padding >= width ||
@@ -188,12 +192,20 @@ export class QvpPassage {
     result.height = (ink[3] - ink[1]) * scale + 2 * padding
     result.ayahs = this.ayahs.map(ayah => ({ ...ayah,
       box: bounds(result.words.filter(word => word.surah === ayah.surah && word.ayah === ayah.ayah).map(word => word.box)) }))
+    // the engine's names for the same boxes (`QvpPassage.layout` of the full engine)
+    const edges = ([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 })
+    for (const word of result.words) {
+      const [wordX0, wordY0, wordX1, wordY1] = word.wordBox
+      Object.assign(word, edges(word.box), { wordX0, wordY0, wordX1, wordY1 })
+    }
+    for (const row of result.rows) Object.assign(row, edges(row.box))
+    for (const ayah of result.ayahs) Object.assign(ayah, edges(ayah.box))
     this.#layouts.set(result, drawings)
     return result
   }
 
   /** Draw a layout without clearing or sizing the canvas; pixelRatio is its backing ratio. */
-  draw(ctx, layout, { pixelRatio = 1, ink = '#231f20' } = {}) {
+  draw(ctx, layout, { pixelRatio = 1, ink = INK } = {}) {
     const drawings = this.#layouts.get(layout)
     if (!drawings) throw new Error('Layout belongs to another passage')
     if (!Number.isFinite(pixelRatio) || pixelRatio <= 0) throw new RangeError('Invalid pixel ratio')

@@ -13,6 +13,9 @@
 
 import { buildPath } from './lite-path.mjs'
 
+// written by scripts/gen-defaults.py from the engine's own defaults
+const INK = '#231f20', HIGHLIGHT_BAND = '#d6a3264d'
+
 const limits = {
   fileBytes: 2 * 1024 * 1024,
   paths: 20000,
@@ -382,7 +385,11 @@ export function decodeGeometry(buffer) {
     }
     ayah.box = bounds(words.slice(ayah.firstWord, ayah.firstWord + ayah.nWords))
   }
-  return { width, height, number, paths, words, lines, ayahs, decorations }
+  // The same rectangle under the engine wrappers' names.
+  for (const record of [...words, ...lines, ...ayahs, ...decorations]) {
+    if (record.box) [record.x0, record.y0, record.x1, record.y1] = record.box
+  }
+  return { width, height, number, page: number, paths, words, lines, ayahs, decorations }
 }
 
 function bounds(records) {
@@ -409,6 +416,8 @@ export class QvpLitePage {
     this.width = width
     this.height = height
     this.number = number
+    /** The page number, as the engine wrappers name it. `number` stays until 2.0. */
+    this.page = number
     this.words = words
     this.#paths = paths.map(shape => ({ path: buildPath(shape), rule: shape.rule }))
     const wordPaths = new Uint8Array(this.#paths.length)
@@ -439,7 +448,7 @@ export class QvpLitePage {
    * Draw the whole page. `highlight` lists word indices that get a `band` box under their ink;
    * `ink` and `band` are CSS colours.
    */
-  draw(ctx, { scale = 1, x = 0, y = 0, ink = '#231f20', highlight = [], band = '#bedbfa' } = {}) {
+  draw(ctx, { scale = 1, x = 0, y = 0, ink = INK, highlight = [], band = HIGHLIGHT_BAND } = {}) {
     ctx.save()
     ctx.setTransform(scale, 0, 0, scale, x, y)
     ctx.fillStyle = band
@@ -476,7 +485,7 @@ export class QvpLitePage {
     this.#drawPaths(ctx, this.#decorationPaths, options)
   }
 
-  #drawPaths(ctx, pathIndices, { scale = 1, x = 0, y = 0, ink = '#231f20' } = {}) {
+  #drawPaths(ctx, pathIndices, { scale = 1, x = 0, y = 0, ink = INK } = {}) {
     ctx.save()
     ctx.setTransform(scale, 0, 0, scale, x, y)
     ctx.fillStyle = ink

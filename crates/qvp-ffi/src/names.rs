@@ -1,9 +1,48 @@
 //! Names: the name tables the engine owns, and the engine's own version.
 
 use crate::abi::{guard, in_str, out_str, QvpStr};
+use crate::types::QvpTarget;
 use qvp_core::qvp_format::{Category, DecoKind, Family, Mark, PathKind};
 use std::ffi::c_char;
 
+/// 0 = not a colour; 1 = a colour that states its alpha; 2 = an opaque one that states none.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_color_parse(s: *const u8, len: u32, out: *mut u32) -> i32 {
+    guard(|| match qvp_core::color::parse_color(in_str(s, len)) {
+        Some((rgba, states_alpha)) => {
+            *out = rgba;
+            if states_alpha {
+                1
+            } else {
+                2
+            }
+        }
+        None => 0,
+    })
+}
+/// 0 = not a target; 1 = `out` is a target; 2 = a word key: `out` holds the surah, the ayah and
+/// the word in `a`, `b` and `c`, for `qvp_find_word`.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_target_parse(s: *const u8, len: u32, out: *mut QvpTarget) -> i32 {
+    use qvp_core::target::{parse_target, TargetKey};
+    use qvp_core::Target;
+    guard(|| {
+        let Some(key) = parse_target(in_str(s, len)) else { return 0 };
+        let word_key = matches!(key, TargetKey::Word(..));
+        let (code, a, b, c): (u8, u32, u32, u32) = match key {
+            TargetKey::Word(s, a, w) => (1, s.into(), a.into(), w.into()),
+            TargetKey::Target(t) => match t {
+                Target::Ayah(s, a) => (3, s.into(), a.into(), 0),
+                Target::AyahRange(s, a, b) => (4, s.into(), a.into(), b.into()),
+                Target::Line(l) => (5, l.into(), 0, 0),
+                Target::Surah(s) => (6, s.into(), 0, 0),
+                _ => (0, 0, 0, 0),
+            },
+        };
+        *out = QvpTarget { target: code, a, b, c, words: std::ptr::null(), n_words: 0 };
+        1 + i32::from(word_key)
+    })
+}
 #[no_mangle]
 pub unsafe extern "C" fn qvp_mark_name(mark: u8, out: *mut QvpStr) {
     guard(|| {
@@ -52,7 +91,8 @@ const PLACE_NAMES: [&str; 2] = ["makkah", "madinah"];
 /// How many ids a table has (ids run from 0; 255 is "unknown" everywhere).
 fn name_count(table: u8) -> u32 {
     match table {
-        QVP_NAMES_MARK => 36,
+        // every mark of the format but `Unknown`, which is id 255 and not a table row
+        QVP_NAMES_MARK => Mark::ALL.len() as u32 - 1,
         QVP_NAMES_KIND => 8,
         QVP_NAMES_FAMILY => 8,
         QVP_NAMES_CATEGORY => 9,
@@ -141,6 +181,14 @@ mod tests {
             assert_eq!(name(table, 200), "");
             assert_eq!(unsafe { qvp_name_id(table, b"nope".as_ptr(), 4) }, 255);
         }
+        // no mark of the format is left out of the table: a new one would be unselectable by name
+        for &mark in Mark::ALL.iter().filter(|&&m| m != Mark::Unknown) {
+            let s = mark.as_str();
+            assert_eq!(unsafe { qvp_name_id(QVP_NAMES_MARK, s.as_ptr(), s.len() as u32) }, mark as u8, "{s:?}");
+            assert_eq!(name(QVP_NAMES_MARK, mark as u8), s);
+        }
+        assert_eq!(name(QVP_NAMES_MARK, 36), "waqf_mamnu");
+        assert_eq!(qvp_mark_category(36), Category::Waqf as u8);
         assert_eq!(name(QVP_NAMES_MARK, 7), "shaddah");
         assert_eq!(name(QVP_NAMES_DECORATION, 0), "ayah-mark");
         assert_eq!(name(QVP_NAMES_DIVISION, 3), "rubu_al_hizb");

@@ -1158,7 +1158,7 @@ fn a_theme_a_highlight_and_a_mask_leave_every_path_whole() {
         p.tick(t);
         assert_eq!(draws(&p), PLAIN, "at {t} ms");
     }
-    p.unmask();
+    p.remove_mask();
     p.remove_highlight(h);
     for t in [450.0, 600.0, 900.0] {
         p.tick(t);
@@ -1895,5 +1895,65 @@ fn any_point_is_safe() {
                 }
             }
         }
+    }
+}
+
+/// The letter fixture with the lam's piece cut in two at x = 44.2, a place that falls inside a
+/// pixel at every scale: the two halves are both the lam's.
+fn three_piece_page() -> Page {
+    let mut layer = letters_layer();
+    layer.pieces[1].cmds = square(4420, 1000, 5000, 2000);
+    layer.pieces.push(PieceRec { source: 0, cmds: square(4000, 1000, 4420, 2000) });
+    let after = layer.letters[1].first_member as usize + 1;
+    layer.members.insert(
+        after,
+        qvp_format::letters::MemberRec { path: qvp_format::letters::MemberPath::Piece(2), at: 2, is_body: true },
+    );
+    layer.letters[1].n_members += 1;
+    layer.letters[2..].iter_mut().for_each(|l| l.first_member += 1);
+    let mut p = page_without_layer();
+    p.attach_letters(&layer_for(&layer, &letters_page_data())).unwrap();
+    p
+}
+
+/// The pixel of `svg`, drawn `scale` times its size, at (`x`, `y`) of its view box.
+fn pixel(svg: &str, scale: f32, x: f32, y: f32) -> [u8; 4] {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let (w, h) = (tree.size().width() * scale, tree.size().height() * scale);
+    let mut map = tiny_skia::Pixmap::new(w.ceil() as u32, h.ceil() as u32).unwrap();
+    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut map.as_mut());
+    let c = map.pixel((x * scale) as u32, (y * scale) as u32).unwrap();
+    [c.red(), c.green(), c.blue(), c.alpha()]
+}
+
+#[test]
+fn a_piece_names_the_outline_it_goes_on_from() {
+    let p = three_piece_page();
+    let goes_on: Vec<bool> = p.geometry().table.iter().map(|g| g.flags & PATH_CONTINUES != 0).collect();
+    assert_eq!(goes_on, [false, false, false, false, false, false, false, false, false, true, true]);
+}
+
+#[test]
+fn pieces_of_one_colour_fill_as_one_outline() {
+    let mut p = three_piece_page();
+    p.style(Selector::Letter(0, 1, LetterPart::All), Paint::new(RED));
+    let svg = p.crop_svg(&Target::Word(0), 0.0, false, None).unwrap();
+    assert_eq!(svg.matches("fill=\"#ff0000\"").count(), 1, "{svg}");
+    // the seam at page (44.2, 15), from the crop box's corner
+    let crop = p.crop_bounds(&Target::Word(0), 0.0, false).unwrap();
+    let (x, y) = (44.2 - crop.x0, 15.0 - crop.y0);
+    // the planted fault: the same two halves, each in a fill of its own
+    let red = svg.find("fill=\"#ff0000\"").unwrap();
+    let start = svg[..red].rfind("<path d=\"").unwrap();
+    let end = red + svg[red..].find("/>").unwrap() + 2;
+    let (element, outline) = (&svg[start..end], &svg[start + 9..]);
+    let outline = &outline[..outline.find('"').unwrap()];
+    let second = outline[1..].find('M').unwrap() + 1;
+    let halves = [&outline[..second], &outline[second..]].map(|half| element.replace(outline, half)).concat();
+    let planted = svg.replace(element, &halves);
+    for scale in [1.0, 2.0, 3.0] {
+        assert_eq!(pixel(&svg, scale, x, y), [255, 0, 0, 255], "at {scale}x");
+        assert!(pixel(&planted, scale, x, y)[3] < 255, "at {scale}x the check does not see two fills");
     }
 }

@@ -40,7 +40,7 @@ class QvpPassage private constructor(handle: Long, surah: Int, from: Int) : Auto
             require(pages.all { it.isOpen }) { "every page of a passage must be open" }
             require(surah in 1..MAX_U16 && from in 1..MAX_U16 && to in 1..MAX_U16) { "bad passage range $surah:$from-$to" }
             val handle = QvpNative.passageLoad(LongArray(pages.size) { pages[it].handle }, surah, from, to)
-            require(handle != 0L) { "qvp_passage_load failed (an ayah missing or incomplete, a page repeated, or over 4096 words)" }
+            require(handle != 0L) { "qvp_passage_load failed: ${QvpNative.lastError()}" }
             return QvpPassage(handle, surah, from)
         }
 
@@ -52,7 +52,7 @@ class QvpPassage private constructor(handle: Long, surah: Int, from: Int) : Auto
             require(pages.all { it.isOpen }) { "every page of a passage must be open" }
             require(surah in 1..MAX_U16) { "bad surah $surah" }
             val handle = QvpNative.passageLoadBasmalah(LongArray(pages.size) { pages[it].handle }, surah)
-            require(handle != 0L) { "qvp_passage_load_basmalah failed (surah 1 or 9, or no page given prints it)" }
+            require(handle != 0L) { "qvp_passage_load_basmalah failed: ${QvpNative.lastError()}" }
             return QvpPassage(handle, surah, 1)
         }
 
@@ -66,7 +66,7 @@ class QvpPassage private constructor(handle: Long, surah: Int, from: Int) : Auto
             require(pages.all { it.isOpen }) { "every page of a passage must be open" }
             require(surah in 1..MAX_U16 && ayah in 1..MAX_U16) { "bad ayah $surah:$ayah" }
             val handle = QvpNative.passageLoadAyahMark(LongArray(pages.size) { pages[it].handle }, surah, ayah)
-            require(handle != 0L) { "qvp_passage_load_ayah_mark failed (no page given prints the medallion)" }
+            require(handle != 0L) { "qvp_passage_load_ayah_mark failed: ${QvpNative.lastError()}" }
             return QvpPassage(handle, surah, ayah)
         }
     }
@@ -150,8 +150,9 @@ class QvpPassage private constructor(handle: Long, surah: Int, from: Int) : Auto
 
 /**
  * Draw the layout on [canvas] with its top-left corner at ([x], [y]), in [paint]'s colour. [pages] maps a
- * page number to the open page it was loaded from, which holds the outlines. The helper skips a
- * draw whose page is not in the map. The ellipsis after a cut is the host's to draw, at
+ * page number to the open page it was loaded from, which holds the outlines. Throws
+ * [IllegalArgumentException], with nothing drawn, when a draw's page is not in the map or is closed:
+ * an excerpt is never shown with words left out. The ellipsis after a cut is the host's to draw, at
  * [QvpPassageLayout.ellipsis]. [draws] replaces the layout's own list: pass
  * [QvpPassage.styledDrawList] with [pageColors] true to fill each path in its page's colour, so the
  * letters the pages colour show in the passage. [paint] keeps its other settings. A dressed passage's
@@ -159,6 +160,11 @@ class QvpPassage private constructor(handle: Long, surah: Int, from: Int) : Auto
  */
 fun QvpPassageLayout.draw(canvas: Canvas, pages: Map<Int, QvpPage>, paint: Paint, x: Float = 0f, y: Float = 0f,
                           draws: List<QvpPassageDraw> = this.draws, pageColors: Boolean = false) {
+    var seen = -1
+    for (d in draws) if (d.page != seen) {
+        seen = d.page
+        require(pages[seen]?.isOpen == true) { "draw: page $seen of the passage is missing or closed" }
+    }
     val m = Matrix()
     var cur = -1
     val colors = HashMap<Int, IntArray>()
@@ -178,8 +184,13 @@ fun QvpPassageLayout.draw(canvas: Canvas, pages: Map<Int, QvpPage>, paint: Paint
         }
         canvas.restore(); canvas.save(); cur = -1
     }
+    val fill = InkFiller(canvas, paint)
+    var drawn = -1
     for (d in draws) {
-        val page = pages[d.page] ?: continue
+        val page = pages.getValue(d.page)
+        // a fill ends with its page and its placement
+        if (d.page != drawn || d.placement != cur) fill.flush()
+        drawn = d.page
         if (pageColors) {
             val c = colors.getOrPut(d.page) { page.colors() }
             paint.color = if (d.path < c.size) QvpColor.argb(c[d.path]) else ink
@@ -191,8 +202,9 @@ fun QvpPassageLayout.draw(canvas: Canvas, pages: Map<Int, QvpPage>, paint: Paint
             m.postTranslate(x + scale * q.dx, y + scale * q.dy)
             canvas.restore(); canvas.save(); canvas.concat(m); cur = d.placement
         }
-        canvas.drawPath(page.path(d.path), paint)
+        fill.add(page, d.path, paint.color)
     }
+    fill.flush()
     canvas.restore()
     paint.color = ink
 }

@@ -328,7 +328,7 @@ pub fn encode(p: &PageData) -> Vec<u8> {
     u16v(&mut o, VERSION);
     u16v(&mut o, p.header.quant);
     u16v(&mut o, p.header.page);
-    u16v(&mut o, p.header.flags);
+    u16v(&mut o, p.header.blank_top);
     o.extend_from_slice(&p.header.width.to_bits().to_le_bytes());
     o.extend_from_slice(&p.header.height.to_bits().to_le_bytes());
     u16v(&mut o, p.lines.len() as u16);
@@ -339,7 +339,7 @@ pub fn encode(p: &PageData) -> Vec<u8> {
     u16v(&mut o, p.strings.len() as u16);
     u16v(&mut o, p.glyphs.len() as u16);
     u16v(&mut o, p.insts.len() as u16);
-    u16v(&mut o, 0);
+    u16v(&mut o, p.header.blank_bottom);
     for len in [t.len(), opbits.len(), zs.len(), xs.len(), ys.len(), strings.len()] {
         o.extend_from_slice(&(len as u32).to_le_bytes());
     }
@@ -378,7 +378,8 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
         version,
         quant: u16a(6),
         page: u16a(8),
-        flags: u16a(10),
+        blank_top: u16a(10),
+        blank_bottom: u16a(38),
         width: f32::from_bits(u32a(12)),
         height: f32::from_bits(u32a(16)),
     };

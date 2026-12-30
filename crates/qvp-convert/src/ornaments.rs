@@ -15,6 +15,9 @@
 //! a label set share its outlines.
 //!
 //! White is paper, not ink, so it is left open and the host's page shows through.
+use crate::border_units::{self, Names};
+use crate::fit;
+use crate::holes;
 use crate::json::Json;
 use crate::ornament_svg::{css_rgba, read_svg, Mark, Palette};
 use qvp_format::ornaments::*;
@@ -24,6 +27,11 @@ use std::path::Path;
 
 /// The pieces of a page border and of a margin frame are drawn to two decimals.
 const SLICE_QUANT: u16 = 100;
+/// The steps a traced drawing of an opening frame is read in, before it is thinned.
+const TRACE_QUANT: u16 = 1000;
+/// How far a thinned outline of an opening frame may leave its trace, in asset units, of which
+/// the frame is 100 high: 0.3 of a pixel of a print 20 cm high at 600 dpi.
+const THIN: f64 = 0.006;
 
 /// The lettering of the mushaf the pages come from. It is written first, because the engine
 /// takes the first one for labels that stand beside no border.
@@ -36,6 +44,9 @@ pub struct BuildOptions {
     pub styles: Vec<String>,
     /// Only assets whose licence status is `confirmed`.
     pub redistributable_only: bool,
+    /// The decorated frames of the two opening pages instead of everything else. They are
+    /// large, so they go into files of their own.
+    pub opening: bool,
 }
 
 #[derive(Default)]
@@ -63,7 +74,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
             b.report.warnings.push(format!("{}: unknown type {:?}", rec.s("id"), rec.s("type")));
             continue;
         };
-        if !wanted(style) {
+        if !wanted(style) || (kind == OrnamentKind::OpeningFrame) != opts.opening {
             continue;
         }
         let license = license_of(&[rec]);
@@ -74,16 +85,23 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         let palette = Palette { parts: parts_of(rec), single: None };
         let lineage = if rec.s("lineage") == "font" { Lineage::Font } else { Lineage::Scan };
         let riwayah = rec.s("riwayah").to_owned();
-        b.add(Head { kind, style, lineage, riwayah, license }, palette, |b, palette| match kind {
+        // A coloured drawing of an opening frame is worn with the frame of the style it is a
+        // colouring of, which has no page frame of its own: a host adds one drawing or the other.
+        let worn_with = match kind {
+            OrnamentKind::OpeningFrame => style.strip_suffix("-coloured").unwrap_or(style),
+            _ => style,
+        };
+        b.add(Head { kind, style: worn_with, lineage, riwayah, license }, palette, |b, palette| match kind {
             OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec), palette),
             OrnamentKind::MarginFrame => b.margin_frame(rec, palette),
+            OrnamentKind::OpeningFrame => b.opening(rec, style, palette),
             _ => b.drawing(rec, lineage, palette),
-        });
+        })?;
     }
     // The letterings the frames name, and those a style filter names itself.
     let named: Vec<String> = b.set.ornaments.iter().filter_map(|o| o.border()).map(|b| b.lettering.clone()).collect();
     let mut layouts: Vec<(&String, &Json)> =
-        cat.get("label_layouts").and_then(|l| l.obj()).into_iter().flatten().collect();
+        cat.get("label_layouts").and_then(|l| l.obj()).into_iter().flatten().filter(|_| !opts.opening).collect();
     layouts.sort_by_key(|(_, layout)| layout.s("style") != PAGE_LETTERING);
     for (key, layout) in layouts {
         let style = layout.s("style");
@@ -105,7 +123,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         let palette = Palette { parts: vec![part("ink"), part("medallion")], single: None };
         let riwayah = layout.s("riwayah").to_owned();
         let head = Head { kind: OrnamentKind::Lettering, style, lineage: Lineage::Vector, riwayah, license };
-        b.add(head, palette, |b, palette| b.lettering(layout, &sets, palette));
+        b.add(head, palette, |b, palette| b.lettering(layout, &sets, palette))?;
     }
     if b.set.ornaments.is_empty() {
         return Err(format!("{}: nothing to build", catalog_path.display()));
@@ -143,7 +161,7 @@ impl Builder<'_> {
         head: Head,
         mut palette: Palette,
         read: impl FnOnce(&mut Self, &mut Palette) -> Result<(u16, Asset, Extra), String>,
-    ) {
+    ) -> Result<(), String> {
         let mark = Mark::of(&self.set, &palette);
         let first = self.set.paths.len();
         let Head { kind, style, lineage, riwayah, license } = head;
@@ -168,9 +186,14 @@ impl Builder<'_> {
             Err(e) => {
                 mark.restore(&mut self.set, &mut palette);
                 self.labels.retain(|_, run| (run.range().end as usize) <= first);
+                // A set without one of its page frames looks whole and is not.
+                if kind == OrnamentKind::PageFrame {
+                    return Err(format!("{style}/{}: {e}", kind.as_str()));
+                }
                 self.report.warnings.push(format!("{style}/{}: {e}", kind.as_str()));
             }
         }
+        Ok(())
     }
 
     fn svg(&mut self, rel: &str, quant: u16, palette: &mut Palette) -> Result<Asset, String> {
@@ -185,6 +208,15 @@ impl Builder<'_> {
         }
         let mut asset = self.svg(rel, ORNAMENT_QUANT, palette)?;
         asset.slot = slot_of(rec).or(asset.slot);
+        // A medallion is drawn as tall as the ring of the print times one size for every scanned
+        // design, so a design much wider than the others would reach into the words beside it. Its
+        // box is made as tall as theirs would be at that width, and it is drawn that much smaller.
+        if lineage == Lineage::Scan && rec.s("type") == OrnamentKind::AyahMark.catalog_type() {
+            let [_, y, w, h] = &mut asset.view_box;
+            let tall = h.max(*w / WIDEST_MARK);
+            *y -= (tall - *h) / 2.0;
+            *h = tall;
+        }
         // The lightest fill of a scanned design is the traced paper, quantised to pure
         // white. On a dark page it would paint white slabs behind the numbers and names.
         // It is left open, like the slot; a host repaints `c1` to put a paper colour back.
@@ -207,25 +239,47 @@ impl Builder<'_> {
         let s = rec.get("slices").ok_or("no slices to put the border together from")?;
         let len = |key: &str| length(s, key);
         let first = self.set.paths.len();
-        let mut piece = |key: &str| self.piece(s, key, palette);
+        let mut read = std::collections::HashSet::new();
+        let mut piece = |key: &str| {
+            read.insert(key.to_owned());
+            self.piece(s, key, palette)
+        };
         let (axis, repeat) = (len("axis")?, len("repeat")?);
         let repeat_short = s.f("repeat_short").unwrap_or(0.0) as f32;
+        let has_run = s.get("run").is_some();
+        let names = match (s.path("run.steps"), s.get("lengths")) {
+            (Some(of), _) | (None, Some(of)) => Some(Names::of(of)?),
+            (None, None) if has_run => return Err("run has no steps".into()),
+            (None, None) => None,
+        };
+        let printed = printed_length(s, repeat, repeat_short, names.as_ref())?;
+        // a `run` has no joints and no repeating edge
+        let mut shared = |key: &str| if has_run { Ok(Outlines::default()) } else { piece(key) };
+        let (joint, edge) = (shared("joint")?, shared("edge")?);
         let mut border = Border {
             axis,
             repeat,
             repeat_short,
             inset: len("inset")?,
             outset: len("outset")?,
-            width: 2.0 * axis + printed_length(s, repeat, repeat_short)?,
+            width: 2.0 * axis + printed,
             corner: piece("corner")?,
-            joint: piece("joint")?,
-            edge: piece("edge")?,
+            joint,
+            edge,
             edge_short: if repeat_short > 0.0 { piece("edge-short")? } else { Outlines::default() },
             plaque: None,
             line_layers: line_layers(s),
             ground: 0,
             lettering: lettering.unwrap_or_default(),
+            units: None,
         };
+        // upright sides drawn apart from the top
+        let own_sides = ["axis_side", "repeat_side"].iter().any(|k| s.get(k).is_some())
+            || ["edge-side", "joint-side"].iter().any(|k| s.path("files").is_some_and(|f| f.get(k).is_some()));
+        if names.is_some() || own_sides {
+            let none = Names(Vec::new());
+            border.units = Some(units(s, names.as_ref().unwrap_or(&none), f64::from(axis), &mut piece)?);
+        }
         if let Some(p) = s.get("plaque") {
             let len = |key: &str| p.f(key).map(|v| v as f32).ok_or_else(|| format!("slices.plaque has no {key}"));
             let text: Vec<f32> = p.get("text").map(|t| t.arr()).unwrap_or(&[]).iter().filter_map(float).collect();
@@ -239,6 +293,22 @@ impl Builder<'_> {
                 start: piece("plaque")?,
                 bar: piece("plaque-bar")?,
             });
+        }
+        // what the assets say of a frame and nothing reads would be drawn wrong without a sign
+        for key in s.get("files").and_then(Json::obj).into_iter().flatten().map(|f| f.0.as_str()) {
+            if !read.contains(key) {
+                return Err(format!("slices.files.{key} is not read"));
+            }
+        }
+        check_keys(s)?;
+        if let Some(holes) = s.path("holes.line") {
+            let holes: Vec<u16> = holes.arr().iter().filter_map(whole).collect();
+            let mut pieces = vec![&mut border.corner, &mut border.joint, &mut border.edge, &mut border.edge_short];
+            if holes.iter().any(|h| border.line_layers.contains(h)) || border.plaque.is_some() || border.units.is_some()
+            {
+                return Err("slices.holes on a frame of this kind is not read".into());
+            }
+            cut_holes(&mut self.set, &mut pieces, &holes, &mut border.line_layers, &palette.parts)?;
         }
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         border.ground = ground_of(&self.set, &border, &palette.parts);
@@ -262,6 +332,47 @@ impl Builder<'_> {
         };
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         Ok((SLICE_QUANT, printed_asset(rec), Extra::MarginFrame(Box::new(frame))))
+    }
+
+    /// The frame of the two opening pages: the drawing of each, the windows each leaves for
+    /// the text and the surah name, and where the print puts its own pages in it.
+    fn opening(&mut self, rec: &Json, style: &str, palette: &mut Palette) -> Result<(u16, Asset, Extra), String> {
+        let variant = |key: &str| {
+            let rel = rec.s(&format!("variants.{key}"));
+            (!rel.is_empty()).then(|| rel.to_owned()).ok_or_else(|| format!("no {key} variant in the catalogue"))
+        };
+        let (first, second) = (variant("color")?, variant("color-2")?);
+        // Read finer than they are kept, then thinned: these drawings are traces, a few print
+        // pixels a step, and by far the largest.
+        let mut traced = OrnamentSet::default();
+        let mut read =
+            |rel: &str| read_svg(self.dir, rel, TRACE_QUANT, &mut traced, palette, &mut self.report.warnings);
+        let (mut asset, other) = (read(&first)?, read(&second)?);
+        if other.view_box != asset.view_box {
+            return Err("the drawings of the two pages have different view boxes".into());
+        }
+        asset.slot = None;
+        let (one, two) = thin(&mut self.set, &traced, asset.outlines, other.outlines, asset.view_box)?;
+        asset.outlines = one;
+        let mut opening = Opening { second: two, ..Opening::default() };
+        for page in 1..=2usize {
+            for (role, into) in [("text-area", &mut opening.text), ("surah-name", &mut opening.name)] {
+                let slot = rec
+                    .get("slots")
+                    .map(|s| s.arr())
+                    .unwrap_or(&[])
+                    .iter()
+                    .find(|s| s.s("role") == role && s.f("page") == Some(page as f64));
+                let slot = slot.ok_or_else(|| format!("no {role} slot for page {page}"))?;
+                let len = |key: &str| slot.f(key).map(|v| v as f32).ok_or_else(|| format!("a slot has no {key}"));
+                into[page - 1] = [len("x")?, len("y")?, len("w")?, len("h")?];
+            }
+        }
+        opening.prints = print_places(style)?;
+        for p in palette.parts.iter_mut().filter(|p| p.color == WHITE) {
+            p.color = 0;
+        }
+        Ok((SLICE_QUANT, asset, Extra::Opening(Box::new(opening))))
     }
 
     /// One piece of a border or of a margin frame.
@@ -405,6 +516,33 @@ const WHITE: u32 = 0xffffffff;
 /// out of a colour, as the petals of the Warsh border are, and stays white: it becomes the
 /// part `white`. A tint that is almost white covers the paper with a little ink, so it
 /// becomes that ink with the same share of paper showing through.
+/// Where the print of a style's own mushaf puts the words of its opening pages, measured by
+/// laying our pages on scans of the print. A style that was not measured has none, and its
+/// pages are fitted into the frame's windows.
+const PRINT_PLACES: &str = include_str!("opening_print.json");
+
+fn print_places(style: &str) -> Result<Vec<PrintPlace>, String> {
+    let all = Json::parse(PRINT_PLACES.as_bytes()).map_err(|e| format!("opening_print.json: {e}"))?;
+    all.get(style)
+        .map(|s| s.arr())
+        .unwrap_or(&[])
+        .iter()
+        .map(|p| {
+            let floats = |key: &str| -> Vec<f32> {
+                p.get(key).map(|v| v.arr()).unwrap_or(&[]).iter().filter_map(float).collect()
+            };
+            let bad = || format!("opening_print.json: a place of {style} is incomplete");
+            Ok(PrintPlace {
+                page: p.f("page").ok_or_else(bad)? as u8,
+                source: floats("source").try_into().map_err(|_| bad())?,
+                text: floats("text").try_into().map_err(|_| bad())?,
+                name: floats("name").try_into().map_err(|_| bad())?,
+                rows: floats("rows"),
+            })
+        })
+        .collect()
+}
+
 fn open_the_paper(paths: &mut [OrnamentPath], parts: &mut Vec<Part>) {
     let lowest = paths.iter().map(|p| p.layer).min().unwrap_or(0);
     let is_white = |parts: &[Part], p: u16| parts[p as usize].color == WHITE;
@@ -448,7 +586,8 @@ const COLOURED: u32 = 48;
 /// colours. A border in greys has the first part, which is not painted.
 fn ground_of(set: &OrnamentSet, b: &Border, parts: &[Part]) -> u16 {
     let mut covered = vec![0.0; parts.len()];
-    for i in b.edge.range() {
+    let own = b.units.iter().flat_map(|u| u.units.iter().map(|u| u.outlines));
+    for i in std::iter::once(b.edge).chain(own).flat_map(|r| r.range()) {
         let p = &set.paths[i as usize];
         let color = parts[p.part as usize].color;
         let rgb = [color >> 24, color >> 16 & 0xff, color >> 8 & 0xff];
@@ -515,6 +654,209 @@ fn parts_of(rec: &Json) -> Vec<Part> {
     palette.iter().map(part).collect()
 }
 
+/// The most a scanned medallion is wide, against the height it is drawn by. The widest of the
+/// designs but the green print's is 0.874; that one, with its two side leaves, is 1.06.
+const WIDEST_MARK: f32 = 0.875;
+
+/// The keys of `slices` that a frame is put together from.
+const SLICES: [&str; 14] = [
+    "files",
+    "axis",
+    "repeat",
+    "repeat_short",
+    "axis_side",
+    "repeat_side",
+    "inset",
+    "outset",
+    "printed",
+    "plaque",
+    "run",
+    "lengths",
+    "solid",
+    "holes",
+];
+/// Keys that say how the pieces were cut and how the finished files were drawn, and nothing of how
+/// a border is put together: the drawing units of the finished files, the reach of a joint, and how
+/// much higher than the pieces the finished files of a print are drawn. `grey` are the greys of a
+/// drawing the engine does not make; its line art is one ink.
+const RECORDS: [&str; 5] = ["scale", "cut", "stretch", "grey", "one_outline"];
+/// The keys inside `run` and `plaque`.
+const RUN: [&str; 11] =
+    ["top", "side", "bottom", "steps", "axis_side", "spare", "after", "drop", "even", "text", "over"];
+const PLAQUE: [&str; 6] = ["end", "least", "name", "number", "text", "outset"];
+
+/// Every key of `slices` is one that is read here, or a record.
+fn check_keys(s: &Json) -> Result<(), String> {
+    let of = |object: Option<&Json>, known: &[&str], name: &str| {
+        let unknown = object.and_then(Json::obj).into_iter().flatten().find(|(k, _)| !known.contains(&k.as_str()));
+        unknown.map_or(Ok(()), |(k, _)| Err(format!("{name}.{k} is not read")))
+    };
+    of(Some(s), &[&SLICES[..], &RECORDS[..]].concat(), "slices")?;
+    of(s.get("run"), &RUN, "slices.run")?;
+    of(s.get("plaque"), &PLAQUE, "slices.plaque")
+}
+
+/// Give every piece a second silhouette with its holes cut out, under all its layers, and let line
+/// art keep that one. The drawing in colour is as it was: the fields lie on the whole silhouette.
+fn cut_holes(
+    set: &mut OrnamentSet,
+    pieces: &mut [&mut Outlines],
+    holes: &[u16],
+    line_layers: &mut [u16],
+    parts: &[Part],
+) -> Result<(), String> {
+    const UNDER: u16 = 0;
+    let silhouette = |p: &OrnamentPath, layers: &[u16]| {
+        p.flags & (OPF_STROKE | OPF_GRADIENT) == 0
+            && layers.contains(&p.layer)
+            && parts.get(p.part as usize).is_some_and(|part| part.name == "line")
+    };
+    let mut moved = Vec::new();
+    for run in pieces.iter_mut() {
+        if run.is_empty() {
+            continue;
+        }
+        let paths = &set.paths[run.first as usize..(run.first + run.count) as usize];
+        if paths.iter().any(|p| p.layer == UNDER) {
+            return Err("a piece with holes has no layer free under its silhouette".into());
+        }
+        let cmds = |i: u32| set.path_cmds(i as usize).map_err(|e| e.to_string());
+        let cut: Vec<Vec<Cmd>> = run
+            .range()
+            .filter(|&i| holes.contains(&set.paths[i as usize].layer))
+            .map(cmds)
+            .collect::<Result<_, _>>()?;
+        // the piece again, as one run with the new silhouettes
+        let mut again = Vec::new();
+        for i in run.range() {
+            let p = &set.paths[i as usize];
+            let paint = PathPaint {
+                part: p.part,
+                layer: p.layer,
+                flags: p.flags,
+                stroke_width: p.stroke_width,
+                gradient: p.gradient,
+            };
+            again.push((paint, cmds(i)?));
+            if silhouette(p, line_layers) {
+                moved.push(p.layer);
+                again.push((PathPaint { layer: UNDER, ..paint }, holes::holed(&cmds(i)?, &cut)));
+            }
+        }
+        let first = set.paths.len() as u32;
+        for (paint, cmds) in again {
+            set.push_path(paint, &cmds);
+        }
+        **run = Outlines { first, count: set.paths.len() as u32 - first };
+    }
+    for layer in line_layers.iter_mut().filter(|l| moved.contains(l)) {
+        *layer = UNDER;
+    }
+    Ok(())
+}
+
+/// The pieces of a page frame that have a length of their own, and the sides made of them.
+fn units(
+    s: &Json,
+    names: &Names,
+    axis: f64,
+    piece: &mut impl FnMut(&str) -> Result<Outlines, String>,
+) -> Result<Units, String> {
+    let has_file = |key: &str| s.path("files").is_some_and(|f| f.get(key).is_some());
+    let mut units = Vec::new();
+    for (name, length) in &names.0 {
+        let outlines = piece(name)?;
+        let mut beside = |prefix: &str| -> Result<Option<Outlines>, String> {
+            let key = format!("{prefix}-{name}");
+            has_file(&key).then(|| piece(&key)).transpose()
+        };
+        let (joint, end, bar) = (beside("joint")?, beside("plaque")?, beside("plaque-bar")?);
+        let text = s.path("run.text").and_then(|t| t.get(name)).map(|t| {
+            let v: Vec<f32> = t.arr().iter().filter_map(float).collect();
+            <[f32; 4]>::try_from(v).map_err(|_| format!("run.text.{name} is not four numbers"))
+        });
+        let out = s.path("run.over").and_then(|o| o.get(name)).and_then(float).unwrap_or(0.0);
+        units.push(Unit { outlines, length: *length, out, joint, end, bar, text: text.transpose()? });
+    }
+    let mut made = Units { units, ..Units::default() };
+    let number = |key: &str| s.f(key).unwrap_or(0.0) as f32;
+    made.axis_side = number("axis_side");
+    made.repeat_side = number("repeat_side");
+    for (key, side) in [("edge-side", &mut made.edge_side), ("joint-side", &mut made.joint_side)] {
+        if has_file(key) {
+            *side = piece(key)?;
+        }
+    }
+    if let Some(run) = s.get("run") {
+        made.rail = piece("rail")?;
+        made.axis_side = run.f("axis_side").ok_or("run has no axis_side")? as f32;
+        (made.rows, made.sides) = border_units::run_sides(s, names, axis)?;
+    } else if !names.0.is_empty() {
+        let row = |half: &str| -> Result<Vec<Step>, String> {
+            let links = s.path("printed").and_then(|p| p.get(half)).map(Json::arr).unwrap_or(&[]);
+            links.iter().map(|l| border_units::printed_step(l, names)).collect()
+        };
+        made.rows = vec![Row { top: row("top")?, bottom: row("bottom")? }];
+    }
+    Ok(made)
+}
+
+/// Move the two drawings of an opening frame from `traced` to `set` with fewer points. An
+/// outline of the second page that is one of the first in a mirror is kept as that.
+fn thin(
+    set: &mut OrnamentSet,
+    traced: &OrnamentSet,
+    first: Outlines,
+    second: Outlines,
+    view_box: [f32; 4],
+) -> Result<(Outlines, Outlines), String> {
+    let (fine, quant) = (f64::from(TRACE_QUANT), f64::from(SLICE_QUANT));
+    let axis = f64::from(view_box[0]) * 2.0 + f64::from(view_box[2]);
+    let gradients = set.gradients.len() as u32;
+    set.gradients.extend(traced.gradients.iter().cloned());
+    let paint = |p: &OrnamentPath| PathPaint {
+        part: p.part,
+        layer: p.layer,
+        flags: p.flags,
+        stroke_width: (f64::from(p.stroke_width) * quant / fine).round() as i32,
+        gradient: if p.flags & OPF_GRADIENT != 0 { p.gradient + gradients } else { p.gradient },
+    };
+    let cmds = |i: u32| traced.path_cmds(i as usize).map_err(|e| e.to_string());
+    let start = set.paths.len() as u32;
+    let middle = start + first.count;
+    let firsts: Vec<_> = first.range().map(cmds).collect::<Result<_, _>>()?;
+    let seconds: Vec<_> = second.range().map(cmds).collect::<Result<Vec<_>, _>>()?;
+    let push = |set: &mut OrnamentSet, shape: &dyn Fn(&[Cmd]) -> Vec<Cmd>| {
+        for (i, a) in first.range().zip(&firsts) {
+            set.push_path(paint(&traced.paths[i as usize]), &shape(a));
+        }
+        for (n, (i, b)) in second.range().zip(&seconds).enumerate() {
+            let how = paint(&traced.paths[i as usize]);
+            // the outlines of the two drawings stand in the same order
+            match firsts.get(n).filter(|a| fit::is_mirror(a, b, fine, axis)) {
+                Some(_) => {
+                    set.push_mirrored(how, start + n as u32, (axis * quant).round() as i32);
+                }
+                None => {
+                    set.push_path(how, &shape(b));
+                }
+            }
+        }
+    };
+    // Curves do not pay on a drawing that is mostly dots: there the points are kept as traced.
+    let mut traced_points = OrnamentSet::default();
+    push(&mut traced_points, &|c| fit::rounded(c, quant / fine));
+    let (paths, ops) = (set.paths.len(), set.ops.len());
+    push(set, &|c| fit::fit(c, fine, quant, THIN));
+    if (set.ops.len() - ops) * 10 > traced_points.ops.len() * 9 {
+        set.paths.truncate(paths);
+        set.ops.truncate(ops);
+        push(set, &|c| fit::rounded(c, quant / fine));
+    }
+    let end = set.paths.len() as u32;
+    Ok((Outlines { first: start, count: middle - start }, Outlines { first: middle, count: end - middle }))
+}
+
 /// A length of `slices`, in units of the design.
 fn length(slices: &Json, key: &str) -> Result<f32, String> {
     slices.f(key).map(|v| v as f32).ok_or_else(|| format!("slices has no {key}"))
@@ -567,7 +909,7 @@ fn label_sets<'a>(cat: &'a Json, layout: &'a Json) -> Vec<(&'a str, &'a Json)> {
 
 /// The length of the printed top side between its two corners: a count of plain edges, or a
 /// list of edges and plaques.
-fn printed_length(slices: &Json, repeat: f32, repeat_short: f32) -> Result<f32, String> {
+fn printed_length(slices: &Json, repeat: f32, repeat_short: f32, names: Option<&Names>) -> Result<f32, String> {
     let top = slices.path("printed.top").ok_or("slices has no printed.top")?;
     if let Some(count) = top.num() {
         return Ok(count as f32 * repeat);
@@ -575,7 +917,8 @@ fn printed_length(slices: &Json, repeat: f32, repeat_short: f32) -> Result<f32, 
     let link = |l: &Json| match l.str() {
         Some("edge") => Some(repeat),
         Some("edge-short") => Some(repeat_short),
-        _ => l.f("plaque").map(|v| v as f32),
+        Some(name) => names.and_then(|n| n.0.iter().find(|u| u.0 == name)).map(|u| u.1),
+        None => l.f("plaque").map(|v| v as f32),
     };
     let links: Option<Vec<f32>> = top.arr().iter().map(link).collect();
     links.filter(|l| !l.is_empty()).map(|l| l.iter().sum()).ok_or_else(|| "slices.printed.top is not read".into())
@@ -663,6 +1006,12 @@ pub fn describe(set: &OrnamentSet) -> String {
                 format!("{n} outlines, {} wide with {} for words", f.width, 2.0 * f.text[0])
             }
             Extra::Lettering(l) => format!("{} labels, {} margin marks", l.labels.len(), l.marks.len()),
+            Extra::Opening(f) => format!(
+                "{} and {} outlines for pages 1 and 2, {} places measured on print",
+                o.asset.outlines.count,
+                f.second.count,
+                f.prints.len()
+            ),
         };
         s.push_str(&format!(
             "{} {}: {} parts, {made_of}, {} {}, redistributable: {}\n",
@@ -940,6 +1289,14 @@ mod tests {
         let mut c = Catalogue::new();
         let mut files = vec![];
         for name in ["corner", "joint", "edge", "edge-short", "plaque", "plaque-bar"] {
+            let needed = match name {
+                "edge-short" => slices.contains("repeat_short"),
+                "plaque" | "plaque-bar" => slices.contains(r##""plaque":{"##),
+                _ => true,
+            };
+            if !needed && !drawn.contains(&name) {
+                continue;
+            }
             if drawn.contains(&name) {
                 c.svg(&format!("{name}.svg"), 40.0, 10.0, if name == "edge" { EDGE } else { DOT });
             }
@@ -1024,29 +1381,26 @@ mod tests {
         }
     }
 
-    /// A border is never stretched, so one that lacks a piece is no border.
+    /// A border is never stretched, so one that lacks a piece is no border, and a set without one
+    /// of its page frames is not built.
     #[test]
-    fn a_page_frame_that_lacks_a_piece_is_left_out_whole() {
+    fn a_page_frame_that_cannot_be_read_stops_the_build() {
+        // the later list of files is the one read
+        let unread = format!(
+            r##"{PLAIN},"files":{{"corner":"corner.svg","joint":"joint.svg","edge":"edge.svg","crest":"edge.svg"}}"##
+        );
         for (slices, drawn, says) in [
             (PLAIN, vec!["corner", "joint"], "edge.svg"),
             (PLAQUED, vec!["corner", "joint", "edge", "edge-short", "plaque"], "plaque-bar.svg"),
             (r##""axis":20,"repeat":40,"inset":9,"printed":{"top":4}"##, vec!["corner", "joint", "edge"], "no outset"),
             (r##""axis":20,"repeat":40,"inset":9,"outset":2,"printed":{"side":4}"##, vec!["corner"], "no printed.top"),
+            (unread.as_str(), vec!["corner", "joint", "edge"], "slices.files.crest is not read"),
         ] {
             let mut c = border(slices, &drawn);
             c.svg("band.svg", 9.0, 9.0, DOT);
             c.asset("surah-headers", r##""variants":{"color":"band.svg"},"palette":[]"##);
-            let (set, report) = c.build();
-            assert_eq!(set.ornaments.iter().map(|o| o.kind).collect::<Vec<_>>(), [OrnamentKind::SurahHeader]);
-            assert_eq!(set.paths.len(), 1, "the pieces that were read are gone");
-            assert_eq!(set.ops.len(), set.paths[0].op_len as usize);
-            assert_eq!(set.ornaments[0].asset.outlines.first, 0);
-            assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
-            assert!(
-                report.warnings[0].starts_with("t/page_frame: ") && report.warnings[0].contains(says),
-                "{:?}",
-                report.warnings
-            );
+            let e = c.build_with(&BuildOptions::default()).err().expect(says);
+            assert!(e.starts_with("t/page_frame: ") && e.contains(says), "{e}");
         }
         // a frame that was never cut into pieces
         let mut c = Catalogue::new();

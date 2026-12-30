@@ -145,6 +145,9 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
     @ReactMethod fun reciteMap(tag: Int, s: Int, a: Int, n: Int, promise: Promise) = readPage(tag, promise) { _, p -> p.reciteMap(s, a, n)?.toList() }
     @ReactMethod fun wordLabel(tag: Int, i: Int, promise: Promise) = readPage(tag, promise) { _, p -> p.wordLabel(i) }
     @ReactMethod fun ayahLabel(tag: Int, i: Int, promise: Promise) = readPage(tag, promise) { _, p -> p.ayahLabel(i) }
+    @ReactMethod fun pageLabel(tag: Int, language: String, promise: Promise) = readPage(tag, promise) { _, p -> p.pageLabel(if (language == "ar") QvpLanguage.ARABIC else QvpLanguage.ENGLISH) }
+    @ReactMethod fun decorationPlacement(tag: Int, i: Int, promise: Promise) = withPage(tag, promise) { _, p ->
+        p.decorationPlacement(i)?.let { mapOf("dx" to it.dx, "dy" to it.dy, "kx" to it.kx, "ky" to it.ky) } }
 
     // ── text & search ──
     @ReactMethod fun text(tag: Int, target: Dynamic, opts: ReadableMap?, promise: Promise) { val t = plain(target); val o = opt(opts)
@@ -178,7 +181,7 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
     @ReactMethod fun layoutWastedFraction(tag: Int, promise: Promise) = withPage(tag, promise) { v, p -> p.layoutWastedFraction(v.inner.layoutSpec()) }
     /** The page's height at the printed pitch for the spec this view lays out with. */
     @ReactMethod fun layoutPrintedHeight(tag: Int, promise: Promise) = withPage(tag, promise) { v, p -> p.layoutPrintedHeight(v.inner.layoutSpec()) }
-    @ReactMethod fun grid(tag: Int, promise: Promise) = readPage(tag, promise) { _, p -> mapOf("lines" to p.grid.lines, "lineSpacing" to p.grid.lineSpacing) }
+    @ReactMethod fun grid(tag: Int, promise: Promise) = readPage(tag, promise) { _, p -> mapOf("nLines" to p.grid.nLines, "lineSpacing" to p.grid.lineSpacing) }
     @ReactMethod fun stats(tag: Int, promise: Promise) = ui(promise) { view(tag)?.stats() }
     @ReactMethod fun invalidate(tag: Int, promise: Promise) = ui(promise) { view(tag)?.inner?.invalidate(); null }
 
@@ -236,17 +239,22 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
 
     // ── dress ──
     // An ornament set is held here by id, like an atlas. The C calls behind each method:
-    // qvp_ornaments_load, qvp_ornaments_free, qvp_ornament_count, qvp_ornament_info and
+    // qvp_ornaments_load, qvp_ornaments_add, qvp_ornaments_free, qvp_ornament_count, qvp_ornament_info and
     // qvp_ornament_part (one ornament and its parts), qvp_ornament_find, then on the page
     // qvp_dress, qvp_undress, qvp_dress_info and qvp_dress_labels. The page view paints the
     // ornament layer, so no draw list and no outline reaches JavaScript.
     private fun withOrnaments(id: Int, promise: Promise, block: (QvpOrnaments) -> Any?) { ui(promise) { block(QvpOrnamentSets.get(id) ?: throw IllegalStateException("no ornament set $id")) } }
     @ReactMethod fun loadOrnaments(uri: String, promise: Promise) = ui(promise) { QvpOrnamentSets.add(QvpOrnaments(QvpRnBytes.read(ctx, uri))) }
+    @ReactMethod fun addOrnaments(id: Int, uri: String, promise: Promise) = withOrnaments(id, promise) { it.add(QvpRnBytes.read(ctx, uri)); null }
     @ReactMethod fun freeOrnaments(id: Int, promise: Promise) = ui(promise) { QvpOrnamentSets.free(id); null }
     @ReactMethod fun ornamentCount(id: Int, promise: Promise) = withOrnaments(id, promise) { it.count }
     @ReactMethod fun ornamentInfo(id: Int, index: Int, promise: Promise) = withOrnaments(id, promise) { it.list.getOrNull(index)?.let { o -> Marshal.ornament(o) } }
     @ReactMethod fun ornamentPart(id: Int, index: Int, part: Int, promise: Promise) = withOrnaments(id, promise) { it.list.getOrNull(index)?.parts?.getOrNull(part)?.let { q -> Marshal.ornamentPart(q) } }
     @ReactMethod fun ornamentList(id: Int, promise: Promise) = withOrnaments(id, promise) { it.list.map { o -> Marshal.ornament(o) } }
+    /** Each ornament of a style as its index, or null for a kind the style lacks. */
+    @ReactMethod fun ornamentStyles(id: Int, promise: Promise) = withOrnaments(id, promise) { set -> set.styles().map {
+        mapOf("style" to it.style, "riwayah" to it.riwayah, "lineage" to it.lineage.name.lowercase(), "ayahMark" to it.ayahMark?.index,
+            "surahHeader" to it.surahHeader?.index, "pageFrame" to it.pageFrame?.index, "marginFrame" to it.marginFrame?.index) } }
     @ReactMethod fun ornamentFind(id: Int, kind: String, style: String, promise: Promise) = withOrnaments(id, promise) { set ->
         Marshal.ornamentKind(kind)?.let { k -> set.find(k, style)?.index } ?: -1 }
     /** Dress the page behind a view. The `dress` prop does the same declaratively; this call lasts until the next page. */
@@ -271,6 +279,12 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
     @ReactMethod fun freeTajweed(id: Int, promise: Promise) = ui(promise) { QvpTajweedSchemes.free(id); null }
     @ReactMethod fun tajweedHeader(id: Int, promise: Promise) = withTajweed(id, promise) { it.headerJson }
     @ReactMethod fun tajweedClassCount(id: Int, promise: Promise) = withTajweed(id, promise) { it.classCount }
+    /** The classes and the legend as the engine reads them, colours as unsigned 0xRRGGBBAA. */
+    @ReactMethod fun tajweedInfo(id: Int, promise: Promise) = withTajweed(id, promise) { t ->
+        fun rgba(c: Int) = (c.toLong() and 0xffffffffL).toDouble()
+        mapOf("classes" to t.classes.map { mapOf("index" to it.index, "id" to it.id, "label" to it.label, "color" to rgba(it.color), "priority" to it.priority) },
+            "legend" to t.legend.map { mapOf("label" to it.label, "color" to rgba(it.color), "classes" to it.classes) })
+    }
     /** 0xRRGGBBAA as an unsigned number, as iOS sends it. */
     @ReactMethod fun tajweedClassColor(id: Int, index: Int, promise: Promise) = withTajweed(id, promise) { (it.classColor(index).toLong() and 0xffffffffL).toDouble() }
     /** In order with the letter calls: the classes read the letter layer. */

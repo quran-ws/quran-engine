@@ -65,7 +65,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     internal val handle: Long get() = h
     /** False once [close] has been called. Every call into the engine needs an open page. */
     val isOpen: Boolean get() = nativeHandle.isOpen
-    init { require(isOpen) { "qvp_page_load failed (not a QVP1 file?)" } }
+    init { require(isOpen) { "qvp_page_load failed: ${QvpNative.lastError()}" } }
 
     val isClosed: Boolean get() = !isOpen
 
@@ -120,7 +120,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
      * The engine places each ornament from a measurement and hides only the printed ring and the
      * native band. A border and labels are part of the page: the engine lays it out again with them
      * inside its padding, and [currentLayout] is the new layout. Returns the readout, or null when
-     * the engine refused the spec (an index out of range, an ornament of another kind, a band with
+     * the engine refused the spec (an index the set does not hold, a name it does not have, an ornament of another kind, a band with
      * no slot, a border with no pieces, or nothing asked for). Replaces any previous dress.
      */
     fun dress(set: QvpOrnaments, spec: QvpDressSpec = QvpDressSpec()): QvpDressInfo? {
@@ -164,6 +164,8 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun pathMark(i: Int) = (pathFlags(i) shr 8) and 0xff
     fun pathFamily(i: Int) = (pathFlags(i) shr 16) and 0xff
     fun pathEvenOdd(i: Int) = ((pathFlags(i) ushr 24) and 1) == 1
+    /** Whether path [i] is a letter piece cut from the same outline as the path before it. */
+    fun pathContinues(i: Int) = ((pathFlags(i) ushr 24) and 4) == 4
     fun pathWord(i: Int) = table[i * 8 + 5]
     fun pathLine(i: Int) = table[i * 8 + 6]
     fun pathCategory(i: Int) = table[i * 8 + 7] and 0xff
@@ -459,7 +461,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun setDefaultColor(rgba: Int) { defaultInk = rgba; QvpNative.styleDefaultColor(h, rgba); touch() }
     fun theme(t: QvpTheme): Int {
         val z = { c: Int? -> c ?: 0 }
-        val base = intArrayOf(z(t.ink), z(t.diacritics), z(t.dots), z(t.waqf), z(t.sifr), z(t.ayahMark), z(t.numeral), z(t.headers), t.transitionMs)
+        val base = intArrayOf(z(t.ink), z(t.diacritics), z(t.dots), z(t.waqf), z(t.sifr), z(t.ayahMark), z(t.ayahNumber), z(t.surahHeader), t.transitionMs)
         val marks = t.marks.flatMap { (m, c) -> listOf(markId(m), c) }.toIntArray()
         return QvpNative.theme(h, base + marks).also { touch() }
     }
@@ -500,6 +502,17 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     // ── selection ──
     fun select(anchor: Int, focus: Int = anchor) = QvpNative.select(h, anchor, focus).also { touch() }
     fun clearSelection() = QvpNative.select(h, -1, -1).also { touch() }
+    /** The band that follows the selection from now on, or null for none. The engine draws it,
+     * moves it and takes it away as the selection changes. */
+    fun selectionBand(style: QvpHighlightStyle?) = QvpNative.selectionBand(h, style?.ints(), style?.floats()).also { touch() }
+    /** What a page view says of itself to a screen reader. */
+    fun pageLabel(language: QvpLanguage = QvpLanguage.ENGLISH): String = QvpNative.pageLabel(h, language.id)
+    /** Where the current layout put decoration [index], like one placement of the layout: on a
+     * printed page its line's shift, on a reflowed one the place its own group landed. Null with
+     * no layout, no such decoration, or one a
+     * reflow leaves out. */
+    fun decorationPlacement(index: Int): QvpPlacement? =
+        QvpNative.decorationPlacement(h, index)?.let { QvpPlacement(it[0], it[1], it[2], it[3]) }
     fun selection(): IntArray = QvpNative.selection(h)
     fun selectionText(form: Form = Form.RASM_UTHMANI, includeCitation: Boolean = false) = QvpNative.selectionText(h, form.id, includeCitation)
 
@@ -507,13 +520,15 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun mask(t: Target, mode: MaskMode = MaskMode.HIDE) = QvpNative.mask(h, t.arr, mode.id).also { touch() }
     fun maskFrom(wordIndex: Int, mode: MaskMode = MaskMode.HIDE) = QvpNative.maskFrom(h, wordIndex, mode.id).also { touch() }
     fun maskOptions(blockColor: Int = QvpDefaults.MASK_BLOCK, padX: Float = QvpDefaults.MASK_PAD, padY: Float = QvpDefaults.MASK_PAD, radius: Float = QvpDefaults.MASK_RADIUS, reverse: Boolean = false) = QvpNative.maskOptions(h, blockColor, padX, padY, radius, reverse).also { touch() }
+    /** Fade `HIDE` words in and out over [ms] on the engine clock; 0 = instant. [unmask] resets it. */
+    fun maskTransition(transitionMs: Int) = QvpNative.maskTransition(h, transitionMs.coerceAtLeast(0)).also { touch() }
     fun unmaskNext(n: Int = 1) = QvpNative.unmaskNext(h, n).also { touch() }
     fun maskBack(n: Int = 1) = QvpNative.maskBack(h, n).also { touch() }
     fun unmaskWord(wordIndex: Int) = QvpNative.unmaskWord(h, wordIndex).also { touch() }
     fun maskWord(wordIndex: Int) = QvpNative.maskWord(h, wordIndex).also { touch() }
     fun unmaskAll() = QvpNative.unmaskAll(h).also { touch() }
     fun maskAll() = QvpNative.maskAll(h).also { touch() }
-    fun unmask() = QvpNative.unmask(h).also { touch() }
+    fun removeMask() = QvpNative.removeMask(h).also { touch() }
     fun maskHidden(): IntArray = QvpNative.maskHidden(h)
     fun maskWords(): IntArray = QvpNative.maskWords(h)
     fun maskBoxesView(): List<QvpBox> = boxes(QvpNative.maskBoxesView(h))
@@ -542,7 +557,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
 class QvpAtlas(bytes: ByteArray) : AutoCloseable {
     private val nativeHandle = NativeHandle("QvpAtlas", QvpNative.atlasLoad(bytes), QvpNative::atlasFree)
     private val h: Long get() = nativeHandle.get()
-    init { require(nativeHandle.isOpen) { "qvp_atlas_load failed" } }
+    init { require(nativeHandle.isOpen) { "qvp_atlas_load failed: ${QvpNative.lastError()}" } }
     val isClosed: Boolean get() = !nativeHandle.isOpen
     private fun surah(v: Array<String>?) = v?.let { QvpAtlasSurah(it[0].toInt(), it[1].toInt(), it[2].toInt(), QvpEngine.placeName(it[3].toIntOrNull() ?: 255), it[4], it[5], it[6]) }
     fun pageOf(surah: Int, ayah: Int): Int? = QvpNative.atlasPageOf(h, surah, ayah).let { if (it < 0) null else it }

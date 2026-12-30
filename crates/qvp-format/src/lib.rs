@@ -200,6 +200,7 @@ marks! {
     Tashil = 33 => "tashil",
     Ishmam = 34 => "ishmam",
     Imalah = 35 => "imalah",
+    WaqfMamnu = 36 => "waqf_mamnu",
     Unknown = 255 => "unknown",
 }
 
@@ -304,7 +305,11 @@ pub struct Header {
     pub version: u16,
     pub quant: u16,
     pub page: u16,
-    pub flags: u16,
+    /// The blank of the page box above the first printed row of this mushaf, in quant units:
+    /// no page of the mushaf draws there (pages 1 and 2 apart). 0 when the file does not say.
+    pub blank_top: u16,
+    /// The same below the last row.
+    pub blank_bottom: u16,
     pub width: f32,
     pub height: f32,
 }
@@ -576,7 +581,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::BadMagic => write!(f, "not a QVP file"),
+            Error::BadMagic => write!(f, "not this kind of file"),
             Error::Bounds(w) => write!(f, "index out of range at {w}"),
             Error::BadVersion(v) => write!(f, "unsupported QVP version {v}"),
             Error::Truncated(w) => write!(f, "truncated at {w}"),
@@ -807,9 +812,12 @@ impl Mark {
             Dot | TwoDots | ThreeDots => Category::LetterDot,
             Hamzah | HamzatAlWasl | OmittedAlif | Maddah | SmallWaw | SmallYaa | SmallNoon => Category::Orthographic,
             RoundedZero | RectangularZero | SmallMeem => Category::Dabt,
-            WaqfJaizMustawiAlTarafayn | WaqfJaizWaslAwla | WaqfJaizWaqfAwla | WaqfLazim | WaqfAlMuanaqah => {
-                Category::Waqf
-            }
+            WaqfJaizMustawiAlTarafayn
+            | WaqfJaizWaslAwla
+            | WaqfJaizWaqfAwla
+            | WaqfLazim
+            | WaqfAlMuanaqah
+            | WaqfMamnu => Category::Waqf,
             Saktah | SeenAlQiraah | Imalah | Ishmam | Tashil => Category::ReadingSign,
             SajdahMark | SajdahLine | Sajdah | Hizb => Category::Standalone,
             None | Unknown => Category::None,
@@ -889,7 +897,15 @@ mod tests {
         let cmds = [Cmd::MoveTo(500, 600), Cmd::LineTo(700, 800), Cmd::Close];
         let bb = encode_cmds(&cmds, 500, 600, &mut ops);
         let p = PageData {
-            header: Header { version: VERSION, quant: 100, page: 7, flags: 0, width: 345.0, height: 550.0 },
+            header: Header {
+                version: VERSION,
+                quant: 100,
+                page: 7,
+                blank_top: 0,
+                blank_bottom: 0,
+                width: 345.0,
+                height: 550.0,
+            },
             lines: vec![LineRec { line_number: 1, first_word: 0, n_words: 1, bbox: bb }],
             ayahs: vec![AyahRec {
                 surah: 2,

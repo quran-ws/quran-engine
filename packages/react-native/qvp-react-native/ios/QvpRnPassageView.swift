@@ -148,7 +148,7 @@ final class QvpRnPassageView: UIView {
         guard let p = passage, bounds.width > 0 else { return }
         // points per page unit: the host's scale, or the points it wants one printed line to take
         let s = lineHeight > 0 && p.lineSpacing > 0 ? Float(lineHeight) / p.lineSpacing : Float(scale)
-        let a: QvpPassageAlign = align == "center" || align == "centre" ? .center : align == "justified" ? .justified : .right
+        let a: QvpPassageAlign = align == "center" ? .center : align == "justified" ? .justified : .right
         let rows = max(maxRows, 0)
         // The view draws the ellipsis after a cut, so it knows how wide one is: three dots as
         // tall as a row, unless the host reserved a width of its own.
@@ -173,7 +173,9 @@ final class QvpRnPassageView: UIView {
         let inkColor = QvpColor.cgColor(QvpRnMarshal.color(ink, QvpDefaults.INK))
         ctx.setFillColor(inkColor)
         // the layout is in points, and so is the context
-        l.draw(in: ctx, pages: pagesByNumber)
+        do { try l.draw(in: ctx, pages: pagesByNumber) } catch {
+            emit(onError, ["message": "a page of the passage is missing or closed"]); return
+        }
         // The engine leaves the ellipsis to the host: three dots in the ink, as tall as the row
         // the cut left room on.
         if let e = l.ellipsis {

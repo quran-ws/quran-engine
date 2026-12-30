@@ -41,8 +41,8 @@ fn decorations_follow_their_line() {
     ];
     d.ayahs[0].ayah_mark_decoration = 1;
     let mut p = Page::load(&encode(&d)).unwrap();
-    assert_eq!(p.line_centre(0), 15.0);
-    assert_eq!(p.line_centre(1), 55.0);
+    assert_eq!(p.line_center(0), 15.0);
+    assert_eq!(p.line_center(1), 55.0);
     assert_eq!(p.geometry().table[sajdah as usize].line, 0);
     assert_eq!(p.geometry().table[sajdah_line as usize].line, 1);
     assert_eq!(p.geometry().table[mark as usize].line, 0);

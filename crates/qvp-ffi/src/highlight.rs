@@ -12,7 +12,12 @@ pub unsafe extern "C" fn qvp_highlight_add(
     style: *const QvpHighlightStyle,
 ) -> u32 {
     guard(|| {
-        let st = if style.is_null() { HighlightStyle::default() } else { hstyle(style) };
+        let st = if style.is_null() {
+            HighlightStyle::default()
+        } else {
+            let Some(st) = hstyle(style) else { return 0 };
+            st
+        };
         (*page).highlight(&target(t), st)
     })
 }
@@ -22,7 +27,7 @@ pub unsafe extern "C" fn qvp_highlight_move(page: *mut Page, handle: u32, t: *co
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_highlight_restyle(page: *mut Page, handle: u32, style: *const QvpHighlightStyle) -> u8 {
-    guard(|| (*page).restyle_highlight(handle, hstyle(style)) as u8)
+    guard(|| hstyle(style).map_or(0, |s| (*page).restyle_highlight(handle, s) as u8))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_highlight_remove(page: *mut Page, handle: u32) -> u8 {
@@ -108,9 +113,23 @@ pub unsafe extern "C" fn qvp_word_bands_view(
 #[no_mangle]
 pub unsafe extern "C" fn qvp_select(page: *mut Page, anchor: u32, focus: u32) {
     guard(|| {
-        let p = &mut *page;
-        p.selection_mut().anchor = (anchor != NONE).then_some(anchor);
-        p.selection_mut().focus = (focus != NONE).then_some(focus);
+        (*page).select((anchor != NONE).then_some(anchor), (focus != NONE).then_some(focus));
+    })
+}
+/// The band that follows the selection: from this call on, `qvp_select` draws it, moves it and
+/// takes it away. NULL takes the band off. 0 for a style with no size, and nothing changes.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_selection_band(page: *mut Page, style: *const QvpHighlightStyle) -> u8 {
+    guard(|| {
+        let style = match style.is_null() {
+            true => None,
+            false => match hstyle(style) {
+                Some(s) => Some(s),
+                None => return 0,
+            },
+        };
+        (*page).set_selection_band(style);
+        1
     })
 }
 #[no_mangle]
@@ -172,9 +191,9 @@ pub unsafe extern "C" fn qvp_mask_options(
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_mask_transition(page: *mut Page, ms: u32) {
+pub unsafe extern "C" fn qvp_mask_transition(page: *mut Page, transition_ms: u32) {
     guard(|| {
-        (*page).set_mask_transition(ms);
+        (*page).set_mask_transition(transition_ms);
     })
 }
 #[no_mangle]
@@ -206,9 +225,9 @@ pub unsafe extern "C" fn qvp_mask_all(page: *mut Page) {
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_unmask(page: *mut Page) {
+pub unsafe extern "C" fn qvp_mask_remove(page: *mut Page) {
     guard(|| {
-        (*page).unmask();
+        (*page).remove_mask();
     })
 }
 #[no_mangle]

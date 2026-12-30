@@ -135,7 +135,7 @@ fn main() {
     println!("colors() after settling: {:?} per call", t.elapsed() / 100_000);
     println!(
         "surahs: {:?}",
-        page.surahs().iter().map(|s| (s.number, s.latin.clone(), s.has_banner)).collect::<Vec<_>>()
+        page.surahs().iter().map(|s| (s.number, s.latin.clone(), s.has_surah_header)).collect::<Vec<_>>()
     );
     println!("divisions: {:?}", page.divisions().iter().map(|d| (d.kind, d.n, d.surah, d.ayah)).collect::<Vec<_>>());
     println!("ayah_marks: {}", page.ayah_marks().len());

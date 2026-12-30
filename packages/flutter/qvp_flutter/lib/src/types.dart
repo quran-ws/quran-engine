@@ -101,9 +101,9 @@ abstract final class QvpForm {
     'search': 4,
   };
 
-  /// The form code of [f]: an int passes through, a name resolves through [byName], and an
-  /// unknown name is [rasmUthmani].
-  static int of(Object f) => f is int ? f : (byName[f as String] ?? 0);
+  /// The form code of [f]: a code, or a name in [byName]. Throws an [ArgumentError] for
+  /// anything else.
+  static int of(Object f) => qvpCode('form', byName, f);
 }
 
 /// `QVP_LAYER_*` — style layers (higher wins).
@@ -144,7 +144,8 @@ abstract final class QvpDefaults {
       maskRadius = 0.8,
       cropPad = 2,
       ayahMarkScaleScan = 1.5,
-      borderGap = 12;
+      borderGap = 12,
+      borderGapY = 1;
 
   /// The lines of a mushaf page's grid, and how many steps a reveal lights at once.
   static const int gridLines = 15, revealLit = 1;
@@ -198,11 +199,14 @@ abstract final class QvpNames {
   /// Every name of [table], at the index of its id. Empty until a [QvpEngine] has opened.
   static List<String> of(int table) => _tables[table] ?? const [];
 
-  /// A name's id in a table; 255 when the table has no such name.
+  /// A name's id in a table; 'unknown' is 255. Throws an [ArgumentError] for
+  /// a name the table does not have.
   static int idOf(int table, Object v) {
     if (v is int) return v;
     final i = of(table).indexOf(v as String);
-    return i < 0 ? 255 : i;
+    if (i >= 0) return i;
+    if (v == 'unknown') return 255;
+    throw ArgumentError('the engine has no name \'$v\'');
   }
 }
 
@@ -229,7 +233,8 @@ abstract final class QvpMark {
   /// Every mark name, at the index of its id.
   static List<String> get names => QvpNames.of(QvpNames.mark);
 
-  /// Mark id from a name or an id; unknown names → 255.
+  /// Mark id from a name or an id. 'unknown' is 255; a name the engine does not have throws an
+  /// [ArgumentError].
   static int id(Object m) {
     if (m is int) return m;
     final i = QvpNames.idOf(QvpNames.mark, m);
@@ -250,20 +255,44 @@ abstract final class QvpOp {
 int _alpha8(double alpha) =>
     ((alpha.isNaN ? 0.0 : alpha.clamp(0.0, 1.0)) * 255).round();
 
-/// 0xRRGGBBAA from an int (passed through), a `#rgb` / `#rrggbb` / `#rrggbbaa` string, or a Flutter [Color].
-/// [alpha] (0..1) replaces the alpha of 6-digit strings and Colors.
+/// An option of [byName] given by its code or its name; anything else throws an
+/// [ArgumentError].
+int qvpCode(String what, Map<String, int> byName, Object v) {
+  if (v is int && byName.containsValue(v)) return v;
+  final code = byName[v];
+  if (code != null) return code;
+  throw ArgumentError('$what: \'$v\' is not one of ${byName.keys.join(', ')}');
+}
+
+/// The engine's readers of colour and target strings. A [QvpEngine] sets them when it opens.
+abstract final class QvpParsers {
+  /// `qvp_color_parse`: null for a string that is no colour.
+  static ({int rgba, bool statesAlpha})? Function(String text)? color;
+
+  /// `qvp_target_parse`: null for a string that names no target.
+  static QvpTarget? Function(String text)? target;
+
+  static F _open<F>(F? f) =>
+      f ??
+      (throw StateError(
+        'open a QvpEngine first: it reads colours and targets',
+      ));
+}
+
+/// 0xRRGGBBAA from an int (passed through), a `#rgb` / `#rgba` / `#rrggbb` / `#rrggbbaa`
+/// string, or a Flutter [Color]. [alpha] (0..1) applies to strings without alpha and replaces
+/// that of Colors. Throws an [ArgumentError] for anything else. The engine reads the string.
 int rgba(Object c, [double? alpha]) {
   if (c is int) return c & 0xffffffff;
   if (c is Color) return QvpColor.fromColor(c, alpha);
-  var h = (c as String).trim();
-  if (h.startsWith('#')) h = h.substring(1);
-  if (h.length == 3 || h.length == 4) h = h.split('').map((x) => x + x).join();
-  if (h.length == 6) {
-    h += alpha != null
-        ? _alpha8(alpha).toRadixString(16).padLeft(2, '0')
-        : 'ff';
+  final read = c is String ? QvpParsers._open(QvpParsers.color)(c) : null;
+  if (read == null) {
+    throw ArgumentError(
+      'bad colour \'$c\': #rgb, #rgba, #rrggbb, #rrggbbaa, 0xRRGGBBAA or a Color',
+    );
   }
-  return int.parse(h, radix: 16) & 0xffffffff;
+  if (read.statesAlpha || alpha == null) return read.rgba;
+  return QvpColor.withAlpha(read.rgba, alpha);
 }
 
 /// 0xRRGGBBAA ↔ Flutter [Color].
@@ -436,38 +465,10 @@ final class QvpTarget {
   final List<int>? wordKey;
 
   /// Parses the string form: 'page', '2:255', '2:255:3', '2:255-257', 'line:7' or 'surah:2'.
-  /// Throws an [ArgumentError] for anything else.
-  static QvpTarget parse(String s) {
-    if (s == 'page') return T.page();
-    RegExpMatch? m;
-    if ((m = RegExp(r'^line:(\d+)$').firstMatch(s)) != null) {
-      return T.line(int.parse(m!.group(1)!));
-    }
-    if ((m = RegExp(r'^surah:(\d+)$').firstMatch(s)) != null) {
-      return T.surah(int.parse(m!.group(1)!));
-    }
-    if ((m = RegExp(r'^(\d+):(\d+)-(\d+)$').firstMatch(s)) != null) {
-      return T.ayahRange(
-        int.parse(m!.group(1)!),
-        int.parse(m.group(2)!),
-        int.parse(m.group(3)!),
-      );
-    }
-    if ((m = RegExp(r'^(\d+):(\d+):(\d+)$').firstMatch(s)) != null) {
-      return QvpTarget(
-        1,
-        wordKey: [
-          int.parse(m!.group(1)!),
-          int.parse(m.group(2)!),
-          int.parse(m.group(3)!),
-        ],
-      );
-    }
-    if ((m = RegExp(r'^(\d+):(\d+)$').firstMatch(s)) != null) {
-      return T.ayah(int.parse(m!.group(1)!), int.parse(m.group(2)!));
-    }
-    throw ArgumentError('bad target $s');
-  }
+  /// Throws an [ArgumentError] for anything else. The engine reads the string.
+  static QvpTarget parse(String s) =>
+      QvpParsers._open(QvpParsers.target)(s) ??
+      (throw ArgumentError('bad target $s'));
 
   /// Coerces a String / QvpTarget / `List<int>` to a target.
   static QvpTarget of(Object t) {
@@ -670,7 +671,7 @@ final class QvpLineInfo {
     required this.y1,
     required this.bandY0,
     required this.bandY1,
-    required this.centre,
+    required this.center,
   });
 
   /// [index] is the line's position in [QvpPage.lines], and [lineNumber] its printed number,
@@ -682,7 +683,7 @@ final class QvpLineInfo {
 
   /// The line's ink box (left, top, right, bottom), its line-spacing band from [bandY0] to
   /// [bandY1], and the y of its body's centre.
-  final double x0, y0, x1, y1, bandY0, bandY1, centre;
+  final double x0, y0, x1, y1, bandY0, bandY1, center;
 }
 
 /// One decoration of a page ([QvpPage.decorations]): an ayah mark, a surah name, the
@@ -1015,7 +1016,7 @@ final class QvpReflowSpec {
   /// The defaults are the engine's: centred rows, fitted breaks, uniform gaps, at a zoom of 1.
   const QvpReflowSpec({
     this.zoom = 1,
-    this.fill = 'centred',
+    this.fill = 'centered',
     this.breaks = 'fitted',
     this.gaps = 'uniform',
     this.wordGap = 1,
@@ -1027,7 +1028,7 @@ final class QvpReflowSpec {
   /// does. The largest this page can reach is [QvpPage.reflowMaxZoom].
   final double zoom;
 
-  /// `ragged` | `justified` | `centred`; `greedy` | `even` | `fitted` | `printed`; `printed` | `uniform`.
+  /// `ragged` | `justified` | `centered`; `greedy` | `even` | `fitted` | `printed`; `printed` | `uniform`.
   final String fill, breaks, gaps;
 
   /// [wordGap] multiplies every gap between words; 0 is 1. [maxStretch] caps how far a justified
@@ -1036,27 +1037,25 @@ final class QvpReflowSpec {
   /// it, 0 to 1; a negative value is the engine default.
   final double wordGap, maxStretch, relax;
 
-  /// [fill] as the engine's code: 0 ragged, 1 justified, 2 centred (either spelling), and 255,
-  /// the engine default, for any other name.
-  int get fillCode => switch (fill) {
-    'ragged' => 0,
-    'justified' => 1,
-    'centred' || 'centered' => 2,
-    _ => 255,
-  };
+  /// [fill] as the engine's code: 0 ragged, 1 justified, 2 centred. Any other name throws.
+  int get fillCode => qvpCode('reflow fill', const {
+    'ragged': 0,
+    'justified': 1,
+    'centered': 2,
+  }, fill);
 
-  /// [breaks] as the engine's code: 0 greedy, 1 even, 2 fitted, 3 printed, and 255, the engine
-  /// default, for any other name.
-  int get breaksCode => switch (breaks) {
-    'greedy' => 0,
-    'even' => 1,
-    'fitted' => 2,
-    'printed' => 3,
-    _ => 255,
-  };
+  /// [breaks] as the engine's code: 0 greedy, 1 even, 2 fitted, 3 printed. Any other name
+  /// throws.
+  int get breaksCode => qvpCode('reflow breaks', const {
+    'greedy': 0,
+    'even': 1,
+    'fitted': 2,
+    'printed': 3,
+  }, breaks);
 
-  /// [gaps] as the engine's code: 0 printed, 1 for anything else, the page's median gap.
-  int get gapsCode => gaps == 'printed' ? 0 : 1;
+  /// [gaps] as the engine's code: 0 printed, 1 uniform (the page's median gap).
+  int get gapsCode =>
+      qvpCode('reflow gaps', const {'printed': 0, 'uniform': 1}, gaps);
 
   /// This spec with the given fields changed.
   QvpReflowSpec copyWith({
@@ -1252,7 +1251,7 @@ final class QvpLayoutSpec {
     this.maxAspectSlack = 0,
     this.reflow,
     this.bannerZoom = 0,
-    this.surahFrames = true,
+    this.surahHeaderFrames = true,
   });
 
   /// The viewport size and the padding inside it, in viewport px. [lineSpacing] multiplies the
@@ -1292,7 +1291,7 @@ final class QvpLayoutSpec {
   final double bannerZoom;
 
   /// Draw source-native frames around surah names on the printed page. Reflow stays frameless.
-  final bool surahFrames;
+  final bool surahHeaderFrames;
 
   /// The reflow zoom the engine reads: [QvpReflowSpec.zoom], or 0 without [reflow].
   double get reflowZoomValue => reflow?.zoom ?? 0;
@@ -1331,7 +1330,7 @@ final class QvpLayoutSpec {
     double? maxAspectSlack,
     QvpReflowSpec? reflow,
     double? bannerZoom,
-    bool? surahFrames,
+    bool? surahHeaderFrames,
   }) => QvpLayoutSpec(
     viewportW: viewportW ?? this.viewportW,
     viewportH: viewportH ?? this.viewportH,
@@ -1347,7 +1346,7 @@ final class QvpLayoutSpec {
     maxAspectSlack: maxAspectSlack ?? this.maxAspectSlack,
     reflow: reflow ?? this.reflow,
     bannerZoom: bannerZoom ?? this.bannerZoom,
-    surahFrames: surahFrames ?? this.surahFrames,
+    surahHeaderFrames: surahHeaderFrames ?? this.surahHeaderFrames,
   );
 
   @override
@@ -1367,7 +1366,7 @@ final class QvpLayoutSpec {
       other.maxAspectSlack == maxAspectSlack &&
       other.reflow == reflow &&
       other.bannerZoom == bannerZoom &&
-      other.surahFrames == surahFrames;
+      other.surahHeaderFrames == surahHeaderFrames;
 
   @override
   int get hashCode => Object.hash(
@@ -1385,11 +1384,13 @@ final class QvpLayoutSpec {
     maxAspectSlack,
     reflow,
     bannerZoom,
-    surahFrames,
+    surahHeaderFrames,
   );
 }
 
-/// Output of [QvpPage.layout]. Page → viewport: `viewX = offsetX + x*scale`, `viewY = offsetY + (y + lineDy[line])*scale`.
+/// Output of [QvpPage.layout]. Page → viewport: `viewX = offsetX + x*scale`, `viewY = offsetY + (y + lineDy[line])*scale`,
+/// except on an opening page in a page frame, whose lines are bigger too: there
+/// `QvpPage.layoutPlacements()[line]` maps a line.
 @immutable
 final class QvpLayout {
   /// The backend fills one from `qvp_layout` or `qvp_layout_current`.
@@ -1451,7 +1452,7 @@ final class QvpHighlightStyle {
     this.padY = 0,
     this.radius = 0,
     this.seam = QvpDefaults.highlightSeam,
-    this.ms = 0,
+    this.transitionMs = 0,
     this.layer = QvpLayer.highlight,
   });
 
@@ -1470,17 +1471,15 @@ final class QvpHighlightStyle {
   final double padX, padY, radius, seam;
 
   /// The fade in milliseconds, and the style layer the ink colour goes on (see [QvpLayer]).
-  final int ms, layer;
+  final int transitionMs, layer;
 
-  /// [mode] as the engine's code: 0 ink, 1 band, 2 both. Any other name is band.
-  int get modeCode => switch (mode) {
-    'ink' => 0,
-    'both' => 2,
-    _ => 1,
-  };
+  /// [mode] as the engine's code: 0 ink, 1 band, 2 both. Any other name throws.
+  int get modeCode =>
+      qvpCode('highlight mode', const {'ink': 0, 'band': 1, 'both': 2}, mode);
 
   /// [height] as the engine's code: 0 line spacing, 1 ink.
-  int get heightCode => height == 'ink' ? 1 : 0;
+  int get heightCode =>
+      qvpCode('band height', const {'lineSpacing': 0, 'ink': 1}, height);
 
   /// [ink] as 0xRRGGBBAA.
   int get inkRgba => rgba(ink);
@@ -1500,23 +1499,30 @@ final class QvpTheme {
     this.waqf,
     this.sifr,
     this.ayahMark,
-    this.numeral,
-    this.headers,
+    this.ayahNumber,
+    this.surahHeader,
     this.marks = const {},
-    this.ms = 0,
+    this.transitionMs = 0,
   });
 
   /// The colours, each anything [rgba] takes. [ink] colours the page. [diacritics] colours
   /// harakah, tanwin and maddah. [dots] colours letter dots, [waqf] waqf signs and [sifr] the
-  /// sifr family. [ayahMark] colours the ring of an ayah mark and [numeral] its number.
-  /// [headers] colours the ink of a surah header.
-  final Object? ink, diacritics, dots, waqf, sifr, ayahMark, numeral, headers;
+  /// sifr family. [ayahMark] colours the ring of an ayah mark and [ayahNumber] its number.
+  /// [surahHeader] colours the ink of a surah header.
+  final Object? ink,
+      diacritics,
+      dots,
+      waqf,
+      sifr,
+      ayahMark,
+      ayahNumber,
+      surahHeader;
 
   /// A colour for each mark named, keyed by mark id or name.
   final Map<Object, Object> marks;
 
   /// The fade in milliseconds.
-  final int ms;
+  final int transitionMs;
 }
 
 /// One surah on a page ([QvpPage.surahs]): a surah with words here, or one whose name banner
@@ -1527,10 +1533,10 @@ final class QvpSurah {
   const QvpSurah({
     required this.number,
     required this.ayahCount,
-    required this.hasBanner,
+    required this.hasSurahHeader,
     required this.hasBasmalah,
     required this.place,
-    required this.bannerDecoration,
+    required this.surahHeaderDecoration,
     required this.arabic,
     required this.latin,
     required this.english,
@@ -1538,13 +1544,13 @@ final class QvpSurah {
 
   /// The surah's number, from 1. [ayahCount] is how many ayahs it has in all, but only when
   /// its name banner or basmalah is on this page; a surah that continues from an earlier page
-  /// has 0. [bannerDecoration] is the index in [QvpPage.decorations] of its name banner, or
+  /// has 0. [surahHeaderDecoration] is the index in [QvpPage.decorations] of its name banner, or
   /// [qvpNone] when the banner is on another page.
-  final int number, ayahCount, bannerDecoration;
+  final int number, ayahCount, surahHeaderDecoration;
 
   /// Whether this page prints the surah's name banner, and whether it prints the basmalah,
   /// which sits below the name and above the surah's first ayah.
-  final bool hasBanner, hasBasmalah;
+  final bool hasSurahHeader, hasBasmalah;
 
   /// 'makkah' | 'madinah' | '', and the names in Arabic, Latin letters and English. Like
   /// [ayahCount], they come from the name banner or the basmalah on this page: a surah that
@@ -1617,13 +1623,13 @@ final class QvpAyahMark {
     required this.cy,
     required this.r,
     required this.ornamentPath,
-    required this.numeralPath,
+    required this.ayahNumberPath,
   });
 
   /// Its index in [QvpPage.decorations], the ayah it closes, and the line index it is laid out
-  /// with. [ornamentPath] is the first path of its ring and [numeralPath] the path of its
+  /// with. [ornamentPath] is the first path of its ring and [ayahNumberPath] the path of its
   /// number; each is [qvpNone] when the medallion has none. Restyle or hide them by these.
-  final int decoration, surah, ayah, line, ornamentPath, numeralPath;
+  final int decoration, surah, ayah, line, ornamentPath, ayahNumberPath;
 
   /// The medallion's centre and radius.
   final double cx, cy, r;
@@ -1778,6 +1784,10 @@ enum QvpOrnamentKind {
 
   /// The drawn surah names, juz names, page numbers and margin marks that the labels use.
   lettering,
+
+  /// The decorated frame of the two opening pages, from a file of its own: see
+  /// `QvpOrnaments.add`.
+  openingFrame,
 }
 
 /// Where an ornament's artwork came from. The order is `QVP_LINEAGE_*`.
@@ -1913,7 +1923,7 @@ final class QvpOrnamentStyle {
     QvpOrnamentKind.surahHeader => surahHeader,
     QvpOrnamentKind.pageFrame => pageFrame,
     QvpOrnamentKind.marginFrame => marginFrame,
-    QvpOrnamentKind.lettering => null,
+    QvpOrnamentKind.lettering || QvpOrnamentKind.openingFrame => null,
   };
 
   /// True when the style has all four kinds.
@@ -1960,6 +1970,7 @@ final class QvpDressSpec {
     this.lettering,
     this.labels = const {},
     this.gap = QvpDefaults.borderGap,
+    this.gapY = 0,
     this.bandGap = 0,
     this.ayahMarkScale = 0,
     this.pageFrameScale = 0,
@@ -1970,7 +1981,8 @@ final class QvpDressSpec {
     this.colors = const [],
   });
 
-  /// A mushaf whose four ornaments are taken together.
+  /// A mushaf whose four ornaments are taken together. A style that lacks one of them leaves
+  /// that one off.
   final String? style;
 
   /// A [QvpOrnament], its index or a style name. Null takes [style].
@@ -1988,8 +2000,11 @@ final class QvpDressSpec {
   /// The labels to show. `QvpDressLabel.values.toSet()` is all of them.
   final Set<QvpDressLabel> labels;
 
-  /// The free space between the text and the border.
+  /// The free space between the text and the border beside it.
   final double gap;
+
+  /// The same above the text and below it. 0 takes the default, and a negative value is none.
+  final double gapY;
 
   /// How far a band stays inside the text's column, on each side.
   final double bandGap;
@@ -2038,6 +2053,7 @@ final class QvpDressSpec {
     Object? lettering = _keep,
     Set<QvpDressLabel>? labels,
     double? gap,
+    double? gapY,
     double? bandGap,
     double? ayahMarkScale,
     double? pageFrameScale,
@@ -2055,6 +2071,7 @@ final class QvpDressSpec {
     lettering: identical(lettering, _keep) ? this.lettering : lettering,
     labels: labels ?? this.labels,
     gap: gap ?? this.gap,
+    gapY: gapY ?? this.gapY,
     bandGap: bandGap ?? this.bandGap,
     ayahMarkScale: ayahMarkScale ?? this.ayahMarkScale,
     pageFrameScale: pageFrameScale ?? this.pageFrameScale,
@@ -2068,7 +2085,10 @@ final class QvpDressSpec {
   /// [lineArt] as the engine's `QVP_LINE_ART_*` bits.
   int get lineArtBits => lineArt.fold(
     0,
-    (acc, k) => k == QvpOrnamentKind.lettering ? acc : acc | (1 << k.index),
+    (acc, k) =>
+        k == QvpOrnamentKind.lettering || k == QvpOrnamentKind.openingFrame
+        ? acc
+        : acc | (1 << k.index),
   );
 
   /// [labels] as the engine's `QVP_LABELS_*` bits.
@@ -2612,4 +2632,13 @@ void decodeQvpPath(
         path.close();
     }
   }
+}
+
+/// The language of a text the engine writes for a reader.
+enum QvpLanguage {
+  /// English.
+  english,
+
+  /// Arabic.
+  arabic,
 }

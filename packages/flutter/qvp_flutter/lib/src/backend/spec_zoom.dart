@@ -28,6 +28,6 @@ QvpLayoutSpec withReflowZoom(QvpLayoutSpec spec, double zoom) {
     maxAspectSlack: spec.maxAspectSlack,
     reflow: reflow,
     bannerZoom: spec.bannerZoom,
-    surahFrames: spec.surahFrames,
+    surahHeaderFrames: spec.surahHeaderFrames,
   );
 }

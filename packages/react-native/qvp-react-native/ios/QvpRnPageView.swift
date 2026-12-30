@@ -197,7 +197,7 @@ final class QvpRnPageView: UIView {
         }
     }
     @objc var fillHeight = false { didSet { inner.fillHeight = fillHeight; layoutDirty = true; changed() } }
-    @objc var surahFrames = true { didSet { inner.surahFrames = surahFrames; layoutDirty = true; changed() } }
+    @objc var surahHeaderFrames = true { didSet { inner.surahHeaderFrames = surahHeaderFrames; layoutDirty = true; changed() } }
     @objc var paperColor: String? {
         didSet {
             let s = paperColor?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -208,6 +208,9 @@ final class QvpRnPageView: UIView {
     @objc var defaultInk: String? { didSet { changed() } }
     @objc var selectionBand: String? {
         didSet { if let s = selectionBand, !s.trimmingCharacters(in: .whitespaces).isEmpty { inner.selectionBand = QvpRnMarshal.color(s, inner.selectionBand) } }
+    }
+    @objc var labelLanguage: String? {
+        didSet { inner.labelLanguage = labelLanguage == "ar" ? .arabic : .english }
     }
     @objc var selectionEnabled = true { didSet { inner.selectionEnabled = selectionEnabled } }
     @objc var zoomEnabled = true { didSet { inner.zoomEnabled = zoomEnabled } }
@@ -396,11 +399,11 @@ final class QvpRnPageView: UIView {
             // A tajweed rule with no colour has each class's own, which a recolour cannot give back: it is added again.
             if let o = old[id], !hide, !tajweed, QvpRnMarshal.some(o.entry["tajweed"]) == nil, same(o.entry["selector"], e["selector"]),
                same(o.entry["letters"], e["letters"]), same(o.entry["target"], e["target"]), same(o.entry["layer"], e["layer"]), same(o.entry["hide"], e["hide"]) {
-                p.recolorStyle(o.handle, QvpRnMarshal.color(e["color"], 0), transitionMs: QvpRnMarshal.num(e["ms"]) ?? 0)
+                p.recolorStyle(o.handle, QvpRnMarshal.color(e["color"], 0), transitionMs: QvpRnMarshal.num(e["transitionMs"]) ?? 0)
                 next.append((id, Rule(handle: o.handle, entry: e))); continue
             }
             if let o = old[id] { p.removeStyle(o.handle); old[id] = nil }
-            let ms = QvpRnMarshal.num(e["ms"]) ?? 0
+            let ms = QvpRnMarshal.num(e["transitionMs"]) ?? 0
             let layer = QvpRnMarshal.num(e["layer"]) ?? (tajweed ? QvpLayer.THEME : QvpLayer.BASE)
             let color = QvpRnMarshal.color(e["color"], 0)
             var h = 0
@@ -438,11 +441,12 @@ final class QvpRnPageView: UIView {
     private func applyMask(_ p: QvpPage) {
         if same(maskProp, appliedMask) { return }
         appliedMask = maskProp
-        p.unmask()
+        p.removeMask()
         guard let m = maskProp else { return }
         p.maskOptions(blockColor: QvpRnMarshal.color(m["blockColor"], QvpDefaults.MASK_BLOCK), padX: QvpRnMarshal.flt(m["padX"], QvpDefaults.MASK_PAD),
                       padY: QvpRnMarshal.flt(m["padY"], QvpDefaults.MASK_PAD), radius: QvpRnMarshal.flt(m["radius"], QvpDefaults.MASK_RADIUS),
                       reverse: QvpRnMarshal.isTrue(m["reverse"]))
+        p.maskTransition(QvpRnMarshal.num(m["transitionMs"]) ?? 0)
         if let from = QvpRnMarshal.num(m["from"]) { p.maskFrom(from, QvpRnMarshal.maskMode(m["mode"])) }
         else { p.mask(QvpRnMarshal.target(m["target"], p), QvpRnMarshal.maskMode(m["mode"])) }
     }
@@ -456,7 +460,7 @@ final class QvpRnPageView: UIView {
             guard let cfg else { p.revealStop(); revealStepCount = 0; emit(onRevealChanged, ["steps": 0, "at": nil]); return }
             revealStepCount = p.revealStart(lit: QvpRnMarshal.num(cfg["lit"]) ?? QvpDefaults.REVEAL_LIT, byAyah: QvpRnMarshal.isTrue(cfg["byAyah"]),
                                             grey: QvpRnMarshal.color(cfg["grey"], QvpDefaults.REVEAL_GREY), ink: QvpRnMarshal.color(cfg["ink"], appliedInk ?? QvpDefaults.INK),
-                                            ayahMarks: !QvpRnMarshal.isFalse(cfg["ayahMarks"]), transitionMs: QvpRnMarshal.num(cfg["ms"]) ?? 0)
+                                            ayahMarks: !QvpRnMarshal.isFalse(cfg["ayahMarks"]), transitionMs: QvpRnMarshal.num(cfg["transitionMs"]) ?? 0)
             emit(onRevealChanged, ["steps": revealStepCount, "at": -1])
         }
         guard let r else { return }

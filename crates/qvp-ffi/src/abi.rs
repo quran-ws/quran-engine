@@ -58,12 +58,81 @@ impl<T> FfiDefault for *const T {
     }
 }
 
+/// An option struct that a caller fills. Its first field, `struct_size`, is the `sizeof` of the
+/// struct in the header the caller was built with, so a later engine can add a field at the end
+/// and still serve that caller.
+///
+/// Every field of a struct that implements this is a number or a pointer, so all-zero bytes are
+/// a valid value. A field added after 1.0 goes after the last field the struct has at 1.0, its
+/// padding included, and its zero means "as before".
+///
+/// # Safety
+/// An implementor is `repr(C)`, starts with a `u32` and is valid as all-zero bytes.
+pub(crate) unsafe trait Spec: Sized {
+    /// The size of the struct at 1.0: no caller has a smaller one. It never changes.
+    const MIN: usize;
+}
+
+/// The caller's struct as this engine knows it: the bytes the caller has, and zero in every
+/// field added since its header. Bytes past the fields this engine knows are not read. `None`
+/// for a null pointer or a `struct_size` below [`Spec::MIN`].
+///
+/// # Safety
+/// `p` is null or points to `struct_size` readable bytes, aligned for `T`.
+pub(crate) unsafe fn read_spec<T: Spec>(p: *const T) -> Option<T> {
+    if p.is_null() {
+        return None;
+    }
+    let size = p.cast::<u32>().read() as usize;
+    if size < T::MIN {
+        return None;
+    }
+    let mut out = std::mem::MaybeUninit::<T>::zeroed();
+    std::ptr::copy_nonoverlapping(p.cast::<u8>(), out.as_mut_ptr().cast::<u8>(), size.min(std::mem::size_of::<T>()));
+    Some(out.assume_init())
+}
+
 thread_local! {
     pub(crate) static STR_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     pub(crate) static LAYOUT_BUF: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
     /// The boxes a per-frame getter builds before it copies them out: kept, so a frame
     /// allocates nothing.
     pub(crate) static BOX_BUF: RefCell<Vec<qvp_core::ViewBox>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// Why the last load on this thread failed; empty when it did not.
+    static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// The handle of what a load answered, or null with the reason kept for `qvp_last_error`.
+pub(crate) fn loaded<T, E: std::fmt::Display>(result: Result<T, E>) -> *mut T {
+    match result {
+        Ok(v) => Box::into_raw(Box::new(v)),
+        Err(e) => {
+            failed(&e.to_string());
+            std::ptr::null_mut()
+        }
+    }
+}
+pub(crate) fn failed(why: &str) {
+    LAST_ERROR.with(|e| why.clone_into(&mut e.borrow_mut()));
+}
+/// Every load starts here, so an older reason does not stand for this one.
+pub(crate) fn loading() {
+    failed("");
+}
+
+/// Why the last load on this thread failed, in English, or an empty string when it did not
+/// fail. The loads are those of a page, an atlas, ornaments, a tajweed scheme, a passage and a
+/// letter layer.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_last_error(out: *mut QvpStr) {
+    guard(|| {
+        if !out.is_null() {
+            LAST_ERROR.with(|e| out_str(out, &e.borrow()));
+        }
+    })
 }
 
 #[repr(C)]
@@ -138,5 +207,61 @@ mod tests {
         assert_eq!((signed, unsigned), (-1, 0));
         assert!(pointer.is_null());
         assert_eq!(guard(|| 7u32), 7);
+    }
+}
+
+#[cfg(test)]
+mod spec_tests {
+    use super::*;
+
+    /// A struct as a caller built against today's header has it.
+    #[repr(C)]
+    struct Old {
+        struct_size: u32,
+        width: f32,
+        flag: u8,
+        _pad: [u8; 3],
+    }
+
+    /// The same struct in a later engine, with a field added at the end.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct New {
+        struct_size: u32,
+        width: f32,
+        flag: u8,
+        _pad: [u8; 3],
+        added: u32,
+    }
+    unsafe impl Spec for New {
+        const MIN: usize = std::mem::size_of::<Old>();
+    }
+
+    #[test]
+    fn an_older_caller_works_with_a_longer_struct() {
+        // the caller's struct, with memory after it that is not its own
+        #[repr(C)]
+        struct Memory {
+            spec: Old,
+            after: u32,
+        }
+        let m = Memory {
+            spec: Old { struct_size: std::mem::size_of::<Old>() as u32, width: 7.0, flag: 1, _pad: [0; 3] },
+            after: 0xdead_beef,
+        };
+        let got = unsafe { read_spec((&raw const m).cast::<New>()) }.expect("an old struct is served");
+        assert_eq!((got.width, got.flag, got.added), (7.0, 1, 0));
+    }
+
+    #[test]
+    fn a_newer_caller_and_a_short_one() {
+        let longer = [New { struct_size: 64, width: 2.0, flag: 0, _pad: [0; 3], added: 5 }; 4];
+        let got = unsafe { read_spec(longer.as_ptr()) }.unwrap();
+        assert_eq!((got.width, got.added), (2.0, 5));
+        for short in [0, 4, std::mem::size_of::<Old>() as u32 - 1] {
+            let spec = New { struct_size: short, width: 2.0, flag: 0, _pad: [0; 3], added: 0 };
+            assert!(unsafe { read_spec(&spec) }.is_none(), "{short}");
+        }
+        assert!(unsafe { read_spec::<New>(std::ptr::null()) }.is_none());
     }
 }

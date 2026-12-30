@@ -15,7 +15,6 @@ class LetterFixture {
     required this.engine,
     required this.scenario,
     required this.hex,
-    required this.maskTransition,
   });
 
   final QvpEngine engine;
@@ -25,10 +24,6 @@ class LetterFixture {
 
   /// Every `conformance/*.hex` file the scenario names, by file name, as text.
   final Map<String, String> hex;
-
-  /// `qvp_mask_transition`, a declared gap of this wrapper (docs/API-PARITY.md): each
-  /// runner calls the engine under its backend directly.
-  final void Function(QvpPage page, int ms) maskTransition;
 }
 
 /// The file names of the hex fixtures letters.json names, for a runner to read.
@@ -472,7 +467,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
             final h = p.style(
               selector(st['selector'] as Map<String, dynamic>),
               st['rgba'] as int,
-              ms: st['ms'] as int,
+              transitionMs: st['ms'] as int,
             );
             handles[st['as'] as String] = h;
             expect(h != 0, st['handle'], reason: what);
@@ -480,7 +475,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
             final h = p.styleLetters(
               query(st['query'] as Map<String, dynamic>),
               st['rgba'] as int,
-              ms: st['ms'] as int,
+              transitionMs: st['ms'] as int,
             );
             handles[st['as'] as String] = h;
             expect(h != 0, st['handle'], reason: what);
@@ -495,7 +490,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
               QvpTheme(
                 ink: st['ink'] as int,
                 dots: st['dots'] as int,
-                ms: st['ms'] as int,
+                transitionMs: st['ms'] as int,
               ),
             );
           case 'highlight':
@@ -504,7 +499,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
               QvpHighlightStyle(
                 mode: 'ink',
                 ink: st['ink'] as int,
-                ms: st['ms'] as int,
+                transitionMs: st['ms'] as int,
               ),
             );
           case 'removeHighlight':
@@ -514,11 +509,11 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
               reason: what,
             );
           case 'maskTransition':
-            fx.maskTransition(p, st['ms'] as int);
+            p.maskTransition(st['ms'] as int);
           case 'mask':
             p.mask(T.word(st['word'] as int), 'hide');
-          case 'unmask':
-            p.unmask();
+          case 'removeMask':
+            p.removeMask();
           case 'hasLetters':
             expect(p.hasLetters(), value(), reason: what);
           case 'nPaths':

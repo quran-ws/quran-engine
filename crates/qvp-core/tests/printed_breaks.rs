@@ -48,7 +48,7 @@ fn printed_rows_keep_their_words_and_fit_at_max_zoom() {
             }
         }
         for gaps in [GapMode::Printed, GapMode::Uniform] {
-            for fill in [Fill::Centred, Fill::Justified, Fill::Ragged] {
+            for fill in [Fill::Centered, Fill::Justified, Fill::Ragged] {
                 let reflow = ReflowSpec { breaks: Breaks::Printed, gaps, fill, relax: 0.0, ..Default::default() };
                 let cap = page.reflow_max_zoom(&reflow);
                 assert!(cap > 1.2, "page {n}: ink should grow clearly, got {cap}");
@@ -60,7 +60,7 @@ fn printed_rows_keep_their_words_and_fit_at_max_zoom() {
                     assert!(!flow.as_printed);
                     assert_eq!(flow.row_words, expected, "page {n}, {gaps:?}, {fill:?}, zoom {zoom}");
                     let mut widest = 0.0f32;
-                    for (row, words) in flow.row_words.iter().enumerate().filter(|(_, ws)| !ws.is_empty()) {
+                    for words in flow.row_words.iter().filter(|ws| !ws.is_empty()) {
                         let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
                         for &wi in words {
                             let b = page.word_bounds_view(wi);
@@ -70,7 +70,12 @@ fn printed_rows_keep_their_words_and_fit_at_max_zoom() {
                         // A medallion can extend past the last word of its row.
                         let q = page.quant();
                         for (di, deco) in page.data().decorations.iter().enumerate() {
-                            if deco.kind == qvp_core::qvp_format::DecoKind::AyahMark && deco.line as usize == row {
+                            // a medallion names no line: it stands with the last word of its ayah on the page
+                            let last =
+                                page.data().words.iter().rposition(|w| (w.surah, w.ayah) == (deco.surah, deco.ayah));
+                            if deco.kind == qvp_core::qvp_format::DecoKind::AyahMark
+                                && last.is_some_and(|w| words.contains(&(w as u32)))
+                            {
                                 let p = flow.deco_place[di];
                                 left =
                                     left.min(layout.offset_x + p.apply(deco.bbox.x0 as f32 / q, 0.0).0 * layout.scale);

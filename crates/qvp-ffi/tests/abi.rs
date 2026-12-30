@@ -7,6 +7,12 @@ fn page_bytes(n: &str) -> Option<Vec<u8>> {
     std::fs::read(p).ok()
 }
 
+/// Whether the test data is the Hafs mushaf of 1405 AH: its page drawings name it.
+fn is_1405() -> bool {
+    let svg = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pages/001.svg");
+    std::fs::read_to_string(svg).is_ok_and(|s| s.contains("data-mushaf=\"hafs") && s.contains("-1405\""))
+}
+
 fn s(q: &QvpStr) -> String {
     unsafe { String::from_utf8_lossy(std::slice::from_raw_parts(q.ptr, q.len as usize)).into_owned() }
 }
@@ -25,7 +31,9 @@ fn abi_end_to_end() {
         assert!(!page.is_null());
         let mut info = std::mem::zeroed::<QvpPageInfo>();
         qvp_page_info(page, &mut info);
-        assert_eq!((info.n_words, info.n_paths, info.n_lines), (150, 1162, 15));
+        // the same page of each mushaf: the two drawings differ by one path
+        let paths = if is_1405() { 1161 } else { 1162 };
+        assert_eq!((info.n_words, info.n_paths, info.n_lines), (150, paths, 15));
         // word + forms
         let mut w = std::mem::zeroed::<QvpWordInfo>();
         assert_eq!(qvp_word_info(page, 0, &mut w), 1);
@@ -49,6 +57,7 @@ fn abi_end_to_end() {
         assert_eq!(hx.word, 0);
         // layout + view hit
         let spec = QvpLayoutSpec {
+            struct_size: std::mem::size_of::<QvpLayoutSpec>() as u32,
             viewport_w: 690.0,
             viewport_h: 1100.0,
             pad_top: 20.0,
@@ -69,7 +78,8 @@ fn abi_end_to_end() {
             reflow_max_stretch: 0.0,
             reflow_relax: -1.0,
             banner_zoom: 0.0,
-            surah_frames: 1,
+            surah_header_frames: 1,
+            _pad: [0; 3],
         };
         let mut lay = std::mem::zeroed::<QvpLayout>();
         qvp_layout(page, &spec, &mut lay);
@@ -144,6 +154,7 @@ fn abi_end_to_end() {
         assert_eq!(n, 1);
         assert_eq!(qvp_style_remove(page, hd), 1);
         let st = QvpHighlightStyle {
+            struct_size: std::mem::size_of::<QvpHighlightStyle>() as u32,
             mode: 2,
             height: 0,
             ink: 0x00aa00ff,
@@ -175,14 +186,14 @@ fn abi_end_to_end() {
             cy: 0.0,
             r: 0.0,
             ornament_path: 0,
-            numeral_path: 0,
+            ayah_number_path: 0,
         }; 32];
         assert_eq!(qvp_ayah_marks(page, mk.as_mut_ptr(), 32), 6);
         // mask/reveal
         qvp_mask(page, &tg, 0);
         assert!(qvp_mask_hidden(page, std::ptr::null_mut(), 0) > 0);
         assert_eq!(qvp_unmask_next(page, 1), 1);
-        qvp_unmask(page);
+        qvp_mask_remove(page);
         // crop svg
         let mut svg = QvpStr { ptr: std::ptr::null(), len: 0 };
         assert_eq!(qvp_crop_svg(page, &tg, 2.0, 1, 0xffffffff, &mut svg), 1);
@@ -246,6 +257,7 @@ fn a_truncated_page_loads_as_null() {
 /// The spec a phone in portrait asks for, at a reflow zoom (1 is the printed page).
 fn phone_spec(reflow_zoom: f32) -> QvpLayoutSpec {
     QvpLayoutSpec {
+        struct_size: std::mem::size_of::<QvpLayoutSpec>() as u32,
         viewport_w: 390.0,
         viewport_h: 844.0,
         pad_top: 20.0,
@@ -266,7 +278,8 @@ fn phone_spec(reflow_zoom: f32) -> QvpLayoutSpec {
         reflow_max_stretch: 0.0,
         reflow_relax: -1.0,
         banner_zoom: 0.0,
-        surah_frames: 1,
+        surah_header_frames: 1,
+        _pad: [0; 3],
     }
 }
 
@@ -377,8 +390,20 @@ fn a_negative_gap_bias_is_the_default() {
             assert_eq!(qvp_hit_test(page, x, y, opt, &mut h), 1);
             h.word
         };
-        let default = QvpHitOptions { max_distance: 0.0, gap_bias: -1.0, prefer_exact: 1 };
-        let none = QvpHitOptions { max_distance: 0.0, gap_bias: 0.0, prefer_exact: 1 };
+        let default = QvpHitOptions {
+            struct_size: std::mem::size_of::<QvpHitOptions>() as u32,
+            max_distance: 0.0,
+            gap_bias: -1.0,
+            prefer_exact: 1,
+            _pad: [0; 3],
+        };
+        let none = QvpHitOptions {
+            struct_size: std::mem::size_of::<QvpHitOptions>() as u32,
+            max_distance: 0.0,
+            gap_bias: 0.0,
+            prefer_exact: 1,
+            _pad: [0; 3],
+        };
         let mut moved = 0;
         for i in 0..=400 {
             let x = line.x0 + (line.x1 - line.x0) * i as f32 / 400.0;
@@ -435,6 +460,7 @@ fn passage_end_to_end() {
         assert!(qvp_passage_line_spacing(passage) > 30.0);
 
         let mut spec = QvpPassageSpec {
+            struct_size: std::mem::size_of::<QvpPassageSpec>() as u32,
             width: 366.0,
             scale: 0.9,
             line_spacing: 1.0,
@@ -447,11 +473,10 @@ fn passage_end_to_end() {
             ellipsis_width: 0.0,
             max_stretch: 0.0, // the default
         };
-        // The spec grew by its last field, the justified gaps' cap. `omit_ayah_marks` took a
-        // padding byte, so no field moved.
-        assert_eq!(std::mem::size_of::<QvpPassageSpec>(), 32);
-        assert_eq!(std::mem::offset_of!(QvpPassageSpec, omit_ayah_marks), 18);
-        assert_eq!(std::mem::offset_of!(QvpPassageSpec, max_rows), 20);
+        // `struct_size` comes first; after it the fields keep their order.
+        assert_eq!(std::mem::size_of::<QvpPassageSpec>(), 36);
+        assert_eq!(std::mem::offset_of!(QvpPassageSpec, omit_ayah_marks), 22);
+        assert_eq!(std::mem::offset_of!(QvpPassageSpec, max_rows), 24);
         let mut layout = QvpPassageLayout::default();
         assert_eq!(qvp_passage_layout(passage, &spec, &mut layout), 1);
         assert!(layout.n_rows > 1 && layout.n_words > 40 && layout.is_truncated == 0);
@@ -569,6 +594,7 @@ fn basmalah_end_to_end() {
         assert_eq!(qvp_passage_ayah_count(basmalah), 0);
         assert!(qvp_passage_line_spacing(basmalah) > 0.0);
         let spec = QvpPassageSpec {
+            struct_size: std::mem::size_of::<QvpPassageSpec>() as u32,
             width: 366.0,
             scale: 0.9,
             line_spacing: 1.0,
@@ -603,7 +629,7 @@ fn taxonomy_names_are_the_pipeline_vocabulary() {
         s(&o)
     }
     unsafe {
-        let marks: Vec<String> = (0u8..=35).map(|i| name(qvp_mark_name, i)).collect();
+        let marks: Vec<String> = (0u8..=36).map(|i| name(qvp_mark_name, i)).collect();
         assert_eq!(
             marks,
             [
@@ -643,6 +669,7 @@ fn taxonomy_names_are_the_pipeline_vocabulary() {
                 "tashil",
                 "ishmam",
                 "imalah",
+                "waqf_mamnu",
             ]
         );
         assert_eq!(name(qvp_mark_name, 255), "unknown");
@@ -695,6 +722,7 @@ fn ornament_bytes() -> Vec<u8> {
 /// Everything of the test set, with every label.
 fn dress_spec(colors: &[u32]) -> QvpDressSpec {
     QvpDressSpec {
+        struct_size: std::mem::size_of::<QvpDressSpec>() as u32,
         ayah_mark: AYAH_MARK,
         surah_header: SURAH_HEADER,
         page_frame: PAGE_FRAME,
@@ -712,6 +740,7 @@ fn dress_spec(colors: &[u32]) -> QvpDressSpec {
         _pad: [0; 2],
         colors: colors.as_ptr(),
         n_colors: colors.len() as u32 / 3,
+        gap_y: 0.0,
     }
 }
 
@@ -1045,6 +1074,7 @@ fn passage_dress_over_the_abi() {
         let passage = qvp_passage_load(pages.as_ptr(), 1, 2, 255, 255);
         assert!(!passage.is_null());
         let spec = QvpPassageSpec {
+            struct_size: std::mem::size_of::<QvpPassageSpec>() as u32,
             width: 0.0,
             scale: 0.9,
             line_spacing: 1.0,
@@ -1212,7 +1242,15 @@ fn letters_page_data() -> PageData {
         bbox,
     };
     PageData {
-        header: Header { version: VERSION, quant: 100, page: 1, flags: 0, width: 100.0, height: 100.0 },
+        header: Header {
+            version: VERSION,
+            quant: 100,
+            page: 1,
+            blank_top: 0,
+            blank_bottom: 0,
+            width: 100.0,
+            height: 100.0,
+        },
         lines: vec![
             LineRec { line_number: 1, first_word: 0, n_words: 2, bbox: l1 },
             LineRec { line_number: 2, first_word: 2, n_words: 1, bbox: w2 },
@@ -1288,6 +1326,7 @@ unsafe fn letters_page() -> (*mut qvp_core::Page, Vec<u8>) {
 /// The fixture's page as printed: 200 × 200 px for a 100 × 100 page.
 fn letters_spec() -> QvpLayoutSpec {
     QvpLayoutSpec {
+        struct_size: std::mem::size_of::<QvpLayoutSpec>() as u32,
         viewport_w: 200.0,
         viewport_h: 200.0,
         pad_top: 0.0,
@@ -1308,7 +1347,8 @@ fn letters_spec() -> QvpLayoutSpec {
         reflow_max_stretch: 0.0,
         reflow_relax: -1.0,
         banner_zoom: 0.0,
-        surah_frames: 1,
+        surah_header_frames: 1,
+        _pad: [0; 3],
     }
 }
 
@@ -1610,7 +1650,13 @@ fn letters_over_the_abi() {
         assert_eq!(qvp_hit_test_letter(p, 21.0, 55.0, std::ptr::null(), &mut hit), 1);
         assert_eq!((hit.word, hit.letter, hit.path, hit.is_exact, hit.mark, hit.is_body), (2, 0, 6, 0, 0, 0));
         assert!((hit.distance - 1.0).abs() < 1e-5, "{}", hit.distance);
-        let tight = QvpHitOptions { max_distance: 0.5, gap_bias: -1.0, prefer_exact: 1 };
+        let tight = QvpHitOptions {
+            struct_size: std::mem::size_of::<QvpHitOptions>() as u32,
+            max_distance: 0.5,
+            gap_bias: -1.0,
+            prefer_exact: 1,
+            _pad: [0; 3],
+        };
         assert_eq!(qvp_hit_test_letter(p, 80.0, 90.0, &tight, &mut hit), 0, "too far from every word");
         assert_eq!(qvp_hit_test_letter(p, 15.0, 5.0, std::ptr::null(), std::ptr::null_mut()), 1);
 
@@ -1749,7 +1795,7 @@ fn a_mark_id_with_no_name_is_the_unknown_mark() {
             qvp_style_remove(p, h);
             got
         };
-        for id in [36, 200, 254, 255] {
+        for id in [37, 200, 254, 255] {
             assert_eq!(reds(p, QvpSelector { selector: SEL_LETTER_MARK_NAMED, a: 0, b: 0, c: id }), [2], "id {id}");
             assert_eq!(reds(p, QvpSelector { selector: 10, a: id, b: 0, c: 0 }), [2], "QVP_SELECTOR_MARK {id}");
             let q = QvpLetterQuery { scope: page_target(), text: 0, mark: id as u8, part: 0, _pad: [0; 2] };
@@ -1807,5 +1853,64 @@ fn a_page_with_no_layer_keeps_its_fade() {
         }
         assert_eq!(draw_pairs(p), PLAIN);
         qvp_page_free(p);
+    }
+}
+
+/// Every option struct says its size. A struct longer than the engine knows is served as far as
+/// the engine knows it, and one shorter than the struct at 1.0 is refused and changes nothing.
+#[test]
+fn an_option_struct_says_its_size() {
+    unsafe {
+        // the sizes at 1.0 on a 64-bit target: a change here breaks every caller built before it
+        assert_eq!(std::mem::size_of::<QvpLayoutSpec>(), 80);
+        assert_eq!(std::mem::size_of::<QvpHitOptions>(), 16);
+        assert_eq!(std::mem::size_of::<QvpHighlightStyle>(), 40);
+        #[cfg(target_pointer_width = "64")]
+        {
+            assert_eq!(std::mem::size_of::<QvpTheme>(), 56);
+            assert_eq!(std::mem::size_of::<QvpDressSpec>(), 72);
+        }
+
+        let bytes = encode(&letters_page_data());
+        let page = qvp_page_load(bytes.as_ptr(), bytes.len());
+        assert!(!page.is_null());
+
+        // a caller with a newer header: the fields this engine knows, then one it does not
+        #[repr(C)]
+        struct Newer {
+            spec: QvpLayoutSpec,
+            added: [u32; 4],
+        }
+        let mut newer = Newer { spec: letters_spec(), added: [7; 4] };
+        newer.spec.struct_size = std::mem::size_of::<Newer>() as u32;
+        let (mut plain, mut long) = (std::mem::zeroed::<QvpLayout>(), std::mem::zeroed::<QvpLayout>());
+        qvp_layout(page, &letters_spec(), &mut plain);
+        qvp_layout(page, &newer.spec, &mut long);
+        assert!(long.scale > 0.0);
+        assert_eq!((long.scale, long.content_h, long.n_lines), (plain.scale, plain.content_h, plain.n_lines));
+
+        // the control's spec comes back with the `struct_size` of the struct it is written into
+        let mut out: Newer = std::mem::zeroed();
+        out.spec.struct_size = std::mem::size_of::<Newer>() as u32;
+        qvp_zoom_spec(page, &newer.spec, &std::mem::zeroed::<QvpZoom>(), &mut out.spec);
+        assert_eq!(out.spec.struct_size, std::mem::size_of::<Newer>() as u32);
+        assert_eq!((out.spec.viewport_w, out.added), (200.0, [7; 4]));
+
+        // a struct that is too short is refused: no layout, no hit, no highlight, no theme
+        let short = QvpLayoutSpec { struct_size: std::mem::size_of::<QvpLayoutSpec>() as u32 - 1, ..letters_spec() };
+        let mut refused = std::mem::zeroed::<QvpLayout>();
+        refused.scale = 9.0;
+        qvp_layout(page, &short, &mut refused);
+        assert_eq!((refused.scale, refused.n_lines), (0.0, 0));
+        assert_eq!(qvp_reflow_max_zoom(page, &short), 0.0);
+        let opt = QvpHitOptions { struct_size: 0, max_distance: 0.0, gap_bias: -1.0, prefer_exact: 0, _pad: [0; 3] };
+        let mut hit = std::mem::zeroed::<QvpHit>();
+        assert_eq!(qvp_hit_test(page, 15.0, 15.0, std::ptr::null(), &mut hit), 1);
+        assert_eq!(qvp_hit_test(page, 15.0, 15.0, &opt, &mut hit), 0);
+        let style = std::mem::zeroed::<QvpHighlightStyle>();
+        assert_eq!(qvp_highlight_add(page, &page_target(), &style), 0);
+        let theme = std::mem::zeroed::<QvpTheme>();
+        assert_eq!(qvp_theme(page, &theme), 0);
+        qvp_page_free(page);
     }
 }

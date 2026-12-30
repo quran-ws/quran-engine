@@ -5,11 +5,13 @@
 #![forbid(unsafe_code)]
 
 mod border;
+pub mod color;
 pub mod crop;
 pub mod defaults;
 pub mod dress;
 pub mod highlight;
 pub mod hit;
+mod json;
 pub mod labels;
 pub mod layout;
 pub mod letters;
@@ -17,6 +19,7 @@ mod load;
 mod margin_frame;
 pub mod memorize;
 pub mod meta;
+mod opening;
 pub mod ornaments;
 pub mod passage;
 pub mod reflow;
@@ -30,6 +33,12 @@ pub mod text;
 pub mod view;
 pub mod zoom;
 mod zoom_table;
+mod zoom_table_1405;
+
+// The first path of every outline traced on this thread, for the tests that hold a trace to
+// once a page.
+#[cfg(test)]
+thread_local!(pub(crate) static TRACED: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) });
 
 pub use crop::CropBounds;
 pub use dress::{
@@ -60,7 +69,7 @@ pub use selection::Selection;
 pub use style::{
     Handle, Paint, Selector, StyleEngine, Theme, LAYER_BASE, LAYER_HIGHLIGHT, LAYER_SELECTION, LAYER_THEME, LAYER_TOP,
 };
-pub use tajweed::Tajweed;
+pub use tajweed::{Tajweed, TajweedClass, TajweedInfo, TajweedLegendEntry};
 pub use target::Target;
 pub use text::{
     fold, is_mark, loose_key, normalize_query, parse_words_sidecar, search_key, search_variants, strip_marks, Form,
@@ -86,7 +95,7 @@ pub struct PathGeom {
     pub op_count: u32,
     pub pt_start: u32,
     pub pt_count: u32,
-    /// kind | mark<<8 | family<<16 | (evenodd?1:0)<<24 | (instance?2:0)<<24
+    /// kind | mark<<8 | family<<16 | (evenodd?1:0)<<24 | (instance?2:0)<<24 | [`PATH_CONTINUES`]
     pub flags: u32,
     /// Owning word index, or NONE for decoration paths.
     pub word: u32,
@@ -95,6 +104,11 @@ pub struct PathGeom {
     /// category | nth_in_word<<8 | nth_mark<<16
     pub extra: u32,
 }
+
+/// Bit of [`PathGeom::flags`]: the path is a letter piece cut from the same outline as the path
+/// before it in the table. A renderer fills such neighbours that have one colour in one call, so
+/// that no light shows along the cut between them.
+pub const PATH_CONTINUES: u32 = 4 << 24;
 
 /// Flattened page geometry in page units (f32), ready for any canvas.
 #[derive(Debug, Default)]
@@ -161,6 +175,8 @@ pub struct Page {
     pub(crate) reveal: Option<Reveal>,
     pub(crate) highlights: Vec<highlight::Highlight>,
     pub(crate) selection: Selection,
+    /// The style of the band that follows the selection, and its highlight (0 = none).
+    pub(crate) selection_band: (Option<highlight::HighlightStyle>, u32),
     pub(crate) dress: Option<dress::Dress>,
     /// Counts up across every rebuild of the ornament layer of this page, so a host's
     /// raster cache of that layer knows when it went stale.
@@ -224,6 +240,7 @@ impl Page {
             reveal: None,
             highlights: vec![],
             selection: Selection::default(),
+            selection_band: (None, 0),
             dress: None,
             dress_revision: 0,
             clock_ms: 0.0,
@@ -305,6 +322,8 @@ impl Page {
     // control points are far apart, so a band between two of them would read as empty and
     // two words would be measured against ink that is not facing them.
     fn trace(&self, first_path: u32, n_paths: u32, base: f32, body_only: bool) -> Vec<(i16, f32, f32)> {
+        #[cfg(test)]
+        TRACED.with(|t| t.borrow_mut().push(first_path));
         let (data, geom) = (&self.data, &self.geom);
         let band = self.line_spacing / defaults::SLICES_PER_LINE as f32;
         let mut rows: std::collections::BTreeMap<i16, (f32, f32)> = std::collections::BTreeMap::new();
@@ -592,7 +611,7 @@ impl Page {
             return None;
         }
         for (li, line) in self.data.lines.iter().enumerate() {
-            let py = y - l.line_dy[li];
+            let (x, py) = l.line_placement(li).invert(x, y);
             let (y0, y1) = (line.bbox.y0 as f32 / q, line.bbox.y1 as f32 / q);
             if py < y0 - 0.5 || py > y1 + 0.5 {
                 continue;
@@ -603,7 +622,7 @@ impl Page {
         }
         for (di, d) in self.data.decorations.iter().enumerate() {
             let li = self.geom.table[d.first_path as usize].line as usize;
-            let py = y - l.line_dy[li];
+            let (x, py) = l.line_placement(li).invert(x, y);
             if let Some(hit) = self.exact_decoration_hit(di, x, py, &l.omitted_paths) {
                 return Some(hit);
             }

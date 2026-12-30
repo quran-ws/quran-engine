@@ -10,12 +10,12 @@ fn mask_reveal_and_crop() {
     assert_eq!(p.unmask_next(1), 1);
     assert_ne!(p.color_of(0) & 0xff, 0);
     assert_eq!(p.color_of(1) & 0xff, 0);
-    p.unmask();
+    p.remove_mask();
     assert_eq!(p.color_of(1), DEFAULT_INK);
     p.mask(&Target::Word(2), MaskMode::Block);
     assert_eq!(p.color_of(4), DEFAULT_INK, "block mode keeps ink; host draws the box");
     assert_eq!(p.mask_boxes_view().len(), 1);
-    p.unmask();
+    p.remove_mask();
     // reveal: grey page, window of 1 at step 0
     let steps = p.reveal_start(1, false, 0xc9c4b8ff, 0x000000ff, true, 0);
     assert_eq!(steps, 3);

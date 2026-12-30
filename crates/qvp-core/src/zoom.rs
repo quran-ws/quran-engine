@@ -212,7 +212,8 @@ impl Page {
             ZoomMode::Continuous => {
                 let q = defaults::ZOOM_QUANTUM.max(1e-4);
                 let cap = self.reflow_max_zoom(&spec.reflow.unwrap_or_default()).max(1.0);
-                let want = ((self.zoom_of(spec, zoom) * factor).clamp(1.0, cap) / q).round() * q;
+                // rounding to the quantum must not carry the size past the cap
+                let want = (((self.zoom_of(spec, zoom) * factor).clamp(1.0, cap) / q).round() * q).min(cap);
                 self.commit(spec, zoom, Zoom { zoom: want, ..zoom }, view, focal)
             }
             ZoomMode::Stepped => {

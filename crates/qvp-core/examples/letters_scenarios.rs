@@ -920,8 +920,8 @@ fn run_step(h: &mut Host<'_>, step: &Step) -> J {
             call("mask", vec![("word", num(word))])
         }
         Unmask => {
-            h.p.unmask();
-            call("unmask", vec![])
+            h.p.remove_mask();
+            call("removeMask", vec![])
         }
         HasLetters => {
             cover("qvp_has_letters");
@@ -1091,7 +1091,7 @@ fn main() {
         ("a named mark: fathah (1)", "letters", false, sel(sel_n, 0, 0, 1)),
         ("a named mark the letter does not have: kasrah (2)", "letters", false, sel(sel_n, 0, 0, 2)),
         ("mark id 0 selects nothing", "letters", false, sel(sel_n, 0, 0, 0)),
-        ("an unnamed mark id (36) acts as unknown (255)", "letters", false, sel(sel_n, 0, 0, 36)),
+        ("an unnamed mark id (37) acts as unknown (255)", "letters", false, sel(sel_n, 0, 0, 37)),
         ("an unnamed mark id (254) acts as unknown (255)", "letters", false, sel(sel_n, 0, 0, 254)),
         ("unknown (255): the fixture has no such mark", "letters", false, sel(sel_n, 0, 0, 255)),
         ("a named mark that is a mark member: omitted_alif (12)", "letters", false, sel(sel_n, 2, 0, 12)),

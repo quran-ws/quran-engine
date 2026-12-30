@@ -215,6 +215,9 @@ class QvpPage extends ChangeNotifier {
   /// True when path [i] fills with the even-odd rule, false for nonzero.
   bool pathEvenOdd(int i) => ((pathFlags(i) >> 24) & 1) == 1;
 
+  /// Whether path [i] is a letter piece cut from the same outline as the path before it.
+  bool pathContinues(int i) => ((pathFlags(i) >> 24) & 4) == 4;
+
   /// True when path [i] draws a glyph outline that the page stores once and places again.
   bool pathGlyphInstance(int i) => ((pathFlags(i) >> 24) & 2) == 2;
 
@@ -302,6 +305,24 @@ class QvpPage extends ChangeNotifier {
 
   /// Accessibility label of word [i].
   String wordLabel(int i) => _backend.wordLabel(handle, i);
+
+  /// What a page view says of itself to a screen reader.
+  String pageLabel([QvpLanguage language = QvpLanguage.english]) =>
+      _backend.pageLabel(handle, language.index);
+
+  /// Where the current layout put decoration [index], like one placement of the layout: on a
+  /// printed page its line's shift, on a reflowed one the place its own group landed. Null with
+  /// no layout, no such decoration, or one a
+  /// reflow leaves out.
+  QvpPlacement? decorationPlacement(int index) =>
+      _backend.decorationPlacement(handle, index);
+
+  /// The band that follows the selection from now on, or null for none. The engine draws it,
+  /// moves it and takes it away as the selection changes.
+  void selectionBand(QvpHighlightStyle? style) {
+    _backend.selectionBand(handle, style);
+    _touch();
+  }
 
   /// Accessibility label of ayah record [ayahIndex].
   String ayahLabel(int ayahIndex) => _backend.ayahLabel(handle, ayahIndex);
@@ -439,14 +460,14 @@ class QvpPage extends ChangeNotifier {
   int styleLetters(
     QvpLetterQuery query,
     Object color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = QvpLayer.base,
   }) {
     final h = _backend.styleLetters(
       handle,
       query,
       rgba(color),
-      ms: ms,
+      transitionMs: transitionMs,
       layer: layer,
     );
     _touch();
@@ -463,7 +484,7 @@ class QvpPage extends ChangeNotifier {
     QvpTajweed tajweed, {
     int? classIndex,
     Object? color,
-    int ms = 0,
+    int transitionMs = 0,
     int layer = QvpLayer.theme,
   }) {
     final h = _backend.styleTajweed(
@@ -471,7 +492,7 @@ class QvpPage extends ChangeNotifier {
       tajweed.handle,
       classIndex: classIndex,
       color: color == null ? 0 : rgba(color),
-      ms: ms,
+      transitionMs: transitionMs,
       layer: layer,
     );
     _touch();
@@ -673,14 +694,14 @@ class QvpPage extends ChangeNotifier {
   }
 
   /// The row a word landed on when the page reflowed, or null when it did not.
-  int? layoutWordRow(int word) => _backend.layoutWordRow(handle, word);
+  int? wordRow(int word) => _backend.layoutWordRow(handle, word);
 
   /// The words of one reflowed row, in drawing order.
-  Uint32List layoutRowWords(int row) => _backend.layoutRowWords(handle, row);
+  Uint32List rowWords(int row) => _backend.layoutRowWords(handle, row);
 
   /// The grid the page is designed on: the mushaf's line count (15, or more when this page has
   /// more) and the printed line spacing in page units.
-  ({int lines, double lineSpacing}) get grid => _backend.pageGrid(handle);
+  ({int nLines, double lineSpacing}) get grid => _backend.pageGrid(handle);
 
   /// The share of the padded viewport of [spec] left empty when the page is fitted to width.
   double layoutWastedFraction(QvpLayoutSpec spec) =>
@@ -762,27 +783,33 @@ class QvpPage extends ChangeNotifier {
   int style(
     QvpSelector sel,
     Object color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = QvpLayer.base,
   }) {
-    final h = _backend.style(handle, sel, rgba(color), ms: ms, layer: layer);
+    final h = _backend.style(
+      handle,
+      sel,
+      rgba(color),
+      transitionMs: transitionMs,
+      layer: layer,
+    );
     _touch();
     return h;
   }
 
   /// Adds a colour rule for every word of [target] on [layer] and returns its handle. [color]
-  /// is anything [rgba] takes, and [ms] is the fade in milliseconds.
+  /// is anything [rgba] takes, and [transitionMs] is the fade in milliseconds.
   int styleTarget(
     Object target,
     Object color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = QvpLayer.base,
   }) {
     final h = _backend.styleTarget(
       handle,
       QvpTarget.of(target),
       rgba(color),
-      ms: ms,
+      transitionMs: transitionMs,
       layer: layer,
     );
     _touch();
@@ -796,10 +823,15 @@ class QvpPage extends ChangeNotifier {
     return n;
   }
 
-  /// Changes the colour of rule [styleHandle] in place, fading over [ms] milliseconds. Returns
+  /// Changes the colour of rule [styleHandle] in place, fading over [transitionMs] milliseconds. Returns
   /// how many rules changed: 0 for an unknown handle.
-  int recolorStyle(int styleHandle, Object color, [int ms = 0]) {
-    final n = _backend.recolorStyle(handle, styleHandle, rgba(color), ms);
+  int recolorStyle(int styleHandle, Object color, [int transitionMs = 0]) {
+    final n = _backend.recolorStyle(
+      handle,
+      styleHandle,
+      rgba(color),
+      transitionMs,
+    );
     _touch();
     return n;
   }
@@ -918,6 +950,9 @@ class QvpPage extends ChangeNotifier {
   /// Animated band boxes in layout viewport px; draw each id as one nonzero path behind the ink.
   List<QvpBox> highlightBoxesView() => _backend.highlightBoxesView(handle);
 
+  static bool _inkHeight(String height) =>
+      qvpCode('band height', const {'lineSpacing': 0, 'ink': 1}, height) == 1;
+
   /// Static band boxes for a word list (no highlight state involved).
   List<QvpBox> wordBands(
     List<int> ws, {
@@ -928,7 +963,7 @@ class QvpPage extends ChangeNotifier {
     handle,
     ws,
     view: false,
-    inkHeight: height == 'ink',
+    inkHeight: _inkHeight(height),
     padX: padX,
     padY: padY,
   );
@@ -945,7 +980,7 @@ class QvpPage extends ChangeNotifier {
     handle,
     ws,
     view: true,
-    inkHeight: height == 'ink',
+    inkHeight: _inkHeight(height),
     padX: padX,
     padY: padY,
   );
@@ -975,7 +1010,7 @@ class QvpPage extends ChangeNotifier {
   // ── Masks & memorisation ──
 
   static int _maskMode(String m) =>
-      const {'hide': 0, 'block': 1, 'blur': 2}[m] ?? 0;
+      qvpCode('mask mode', const {'hide': 0, 'block': 1, 'blur': 2}, m);
 
   /// Masks a target. [mode]: 'hide' | 'block' | 'blur'.
   void mask(Object target, [String mode = 'hide']) {
@@ -999,6 +1034,13 @@ class QvpPage extends ChangeNotifier {
     bool reverse = false,
   }) {
     _backend.maskOptions(handle, rgba(blockColor), padX, padY, radius, reverse);
+    _touch();
+  }
+
+  /// Fades `hide` words in and out over [transitionMs] on the engine clock; 0 is instant. [unmask]
+  /// resets it.
+  void maskTransition(int transitionMs) {
+    _backend.maskTransition(handle, transitionMs < 0 ? 0 : transitionMs);
     _touch();
   }
 
@@ -1046,8 +1088,8 @@ class QvpPage extends ChangeNotifier {
   }
 
   /// Removes the mask, so every word shows, and resets [maskOptions].
-  void unmask() {
-    _backend.unmask(handle);
+  void removeMask() {
+    _backend.removeMask(handle);
     _touch();
   }
 
@@ -1069,7 +1111,7 @@ class QvpPage extends ChangeNotifier {
     Object grey = QvpDefaults.revealGrey,
     Object ink = QvpDefaults.ink,
     bool ayahMarks = true,
-    int ms = 0,
+    int transitionMs = 0,
   }) {
     final n = _backend.revealStart(
       handle,
@@ -1078,7 +1120,7 @@ class QvpPage extends ChangeNotifier {
       grey: rgba(grey),
       ink: rgba(ink),
       ayahMarks: ayahMarks,
-      ms: ms,
+      transitionMs: transitionMs,
     );
     _touch();
     return n;
@@ -1122,8 +1164,8 @@ class QvpPage extends ChangeNotifier {
   /// Puts another mushaf's ornaments on the page, up to one of each kind, and the labels round
   /// its text, and returns the readout. The border and the labels are part of the page: it is
   /// laid out again with them inside its content, so [currentLayout] changes. Returns null when
-  /// the engine refuses the spec: an index out of range, an ornament of another kind, or
-  /// nothing asked for. Replaces any previous dress. The printed rings and bands under the new
+  /// the engine refuses the spec: an index the set does not hold, a name it does not have, an
+  /// ornament of another kind, or nothing asked for. Replaces any previous dress. The printed rings and bands under the new
   /// ornaments are hidden.
   QvpDressInfo? dress(
     QvpOrnaments set, [

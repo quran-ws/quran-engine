@@ -6,10 +6,30 @@
 import 'dart:typed_data';
 
 import '../ornament_paint.dart';
+import '../tajweed.dart';
 import '../types.dart';
 
 export 'qvp_backend_native.dart'
     if (dart.library.js_interop) 'qvp_backend_web.dart';
+
+/// One style as the engine lists it: `ornaments` holds the index of its medallion, band, page
+/// frame and margin frame, `qvpNone` for a kind it lacks.
+typedef QvpStyleData = ({
+  String style,
+  String riwayah,
+  int lineage,
+  List<int> ornaments,
+});
+
+/// A tajweed scheme as the engine reads it.
+typedef QvpTajweedData = ({
+  String scheme,
+  String riwayah,
+  Map<String, String> name,
+  Map<String, String> shortName,
+  List<QvpTajweedClass> classes,
+  List<QvpTajweedLegendEntry> legend,
+});
 
 /// Opaque handle representing a loaded page in backend memory.
 abstract interface class PageHandle {}
@@ -100,6 +120,8 @@ abstract interface class QvpBackend {
   String categoryName(int c);
   int markCategory(int m);
   int markFromName(String s);
+  ({int rgba, bool statesAlpha})? parseColor(String text);
+  QvpTarget? parseTarget(String text);
   String arabic(int op, String s);
   QvpView viewZoomAbout(
     QvpView view,
@@ -181,7 +203,7 @@ abstract interface class QvpBackend {
     PageHandle handle,
     QvpLetterQuery query,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   });
   QvpLetterHit? hitTestLetter(
@@ -260,7 +282,7 @@ abstract interface class QvpBackend {
   QvpLayout? readLayout(PageHandle handle);
   int? layoutWordRow(PageHandle handle, int word);
   Uint32List layoutRowWords(PageHandle handle, int row);
-  ({int lines, double lineSpacing}) pageGrid(PageHandle handle);
+  ({int nLines, double lineSpacing}) pageGrid(PageHandle handle);
   double layoutWastedFraction(PageHandle handle, QvpLayoutSpec spec);
   double layoutPrintedHeight(PageHandle handle, QvpLayoutSpec spec);
   double layoutLineSpacingToFill(
@@ -303,18 +325,23 @@ abstract interface class QvpBackend {
     PageHandle handle,
     QvpSelector sel,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   });
   int styleTarget(
     PageHandle handle,
     QvpTarget target,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   });
   int removeStyle(PageHandle handle, int styleHandle);
-  int recolorStyle(PageHandle handle, int styleHandle, int color, int ms);
+  int recolorStyle(
+    PageHandle handle,
+    int styleHandle,
+    int color,
+    int transitionMs,
+  );
   int hide(PageHandle handle, QvpSelector sel);
   void clearStyles(PageHandle handle);
   void clearLayer(PageHandle handle, int layer);
@@ -351,6 +378,11 @@ abstract interface class QvpBackend {
   });
 
   // ── Selection ──
+  void selectionBand(PageHandle handle, QvpHighlightStyle? style);
+  String pageLabel(PageHandle handle, int language);
+  QvpPlacement? decorationPlacement(PageHandle handle, int decoration);
+  List<QvpStyleData> ornamentStyles(OrnamentsHandle handle);
+  QvpTajweedData tajweedInfo(TajweedHandle handle);
   void select(PageHandle handle, int anchor, int focus);
   List<int> selection(PageHandle handle);
   String selectionText(PageHandle handle, int form, bool includeCitation);
@@ -366,13 +398,14 @@ abstract interface class QvpBackend {
     double radius,
     bool reverse,
   );
+  void maskTransition(PageHandle handle, int transitionMs);
   int unmaskNext(PageHandle handle, int n);
   int maskBack(PageHandle handle, int n);
   bool unmaskWord(PageHandle handle, int wordIndex);
   bool maskWord(PageHandle handle, int wordIndex);
   void unmaskAll(PageHandle handle);
   void maskAll(PageHandle handle);
-  void unmask(PageHandle handle);
+  void removeMask(PageHandle handle);
   List<int> maskHidden(PageHandle handle);
   List<int> maskWords(PageHandle handle);
   List<QvpBox> maskBoxesView(PageHandle handle);
@@ -385,7 +418,7 @@ abstract interface class QvpBackend {
     required int grey,
     required int ink,
     required bool ayahMarks,
-    required int ms,
+    required int transitionMs,
   });
   bool revealGoto(PageHandle handle, int at);
   int? revealPosition(PageHandle handle);
@@ -465,6 +498,7 @@ abstract interface class QvpBackend {
 
   // ── Ornaments ──
   (OrnamentsHandle, List<QvpOrnament>) ornamentsLoad(Uint8List bytes);
+  List<QvpOrnament> ornamentsAdd(OrnamentsHandle handle, Uint8List bytes);
   void ornamentsFree(OrnamentsHandle handle);
   int ornamentFind(OrnamentsHandle handle, int kind, String style);
 
@@ -480,7 +514,7 @@ abstract interface class QvpBackend {
     TajweedHandle tajweed, {
     int? classIndex,
     int color = 0,
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   });
 }

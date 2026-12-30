@@ -50,6 +50,8 @@ class QvpEngine {
 
   /// Wraps a specific [backend] implementation.
   QvpEngine.fromBackend(this.backend) {
+    QvpParsers.color = backend.parseColor;
+    QvpParsers.target = backend.parseTarget;
     _initNames();
   }
 

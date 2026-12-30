@@ -14,7 +14,7 @@ import {
 const PAGES = [...Array.from({ length: 21 }, (_, i) => i + 1), 440, 441, 442, 443, 444, 445, 582, 604];
 const pad3 = (n: number) => String(n).padStart(3, '0');
 const THEMES = {
-  light: { ink: '#231f20', paper: '#fffdf7', bg: '#f6f1e7', fg: '#1b1b1b', panel: '#fffdf7', line: '#d9d4c8' },
+  light: { ink: '#231f20', paper: '#ffffff', bg: '#f6f1e7', fg: '#1b1b1b', panel: '#fffdf7', line: '#d9d4c8' },
   sepia: { ink: '#3b2a14', paper: '#f3e7cf', bg: '#e9dcc3', fg: '#2b1d0c', panel: '#f3e7cf', line: '#cdbe9f' },
   dark: { ink: '#e8e4dc', paper: '#1e2126', bg: '#15171b', fg: '#e8e4dc', panel: '#1e2126', line: '#3a3f47' },
 } as const;
@@ -205,7 +205,7 @@ function Demo() {
     } else if (!everyMatch) {
       rule = { selector: Sel.letter(hit.word, hit.letter, LETTER_PART.MARKS) };
     }
-    if (rule) { const r = rule; setLetterRules(prev => [...prev, { id: `letter:${++letterRuleNo.current}`, ...r, color: letterColor, ms: 200, layer: LAYER.TOP }]); }
+    if (rule) { const r = rule; setLetterRules(prev => [...prev, { id: `letter:${++letterRuleNo.current}`, ...r, color: letterColor, transitionMs: 200, layer: LAYER.TOP }]); }
   };
   // ── tajweed: the engine finds the letter and its class; the example shows the class's label ──
   const tajweedTap = async () => {
@@ -222,7 +222,7 @@ function Demo() {
   const onPageLoad = useCallback(async (e: PageInfo) => {
     setInfo(e); setSelWord(null); setSelAyah(null); setAyahInfo(null); setSelection(null); setPathOn(new Map()); setRevealOn(false); setRevealAt(-1); setMask(null);
     const [surahs, divisions, keys] = await Promise.all([qvp.surahs(), qvp.divisions(), qvp.ayahKeys()]);
-    let t = 'surahs: ' + surahs.map(s => `${s.number}${s.latin ? ' ' + s.latin : ''}${s.hasBanner ? ' (banner)' : ''}`).join(', ');
+    let t = 'surahs: ' + surahs.map(s => `${s.number}${s.latin ? ' ' + s.latin : ''}${s.hasSurahHeader ? ' (banner)' : ''}`).join(', ');
     if (divisions.length) t += '\nstarts here: ' + divisions.map(d => `${d.division} ${d.number} at ${d.surah}:${d.ayah}`).join(', ');
     if (atlas && keys.length) { const j = await atlas.juzOf(keys[0].surah, keys[0].ayah); if (j) { const pr = await atlas.pagesOfJuz(j); t += `\njuz ${j} · pages ${pr ? pr.join('–') : ''}`; } }
     t += '\nayahs: ' + keys.map(k => k.ayahKey).join(' ');
@@ -261,28 +261,28 @@ function Demo() {
   // ── declarative engine state ──
   const highlights = useMemo<Highlight[]>(() => {
     const out: Highlight[] = [];
-    if (selWord) out.push({ id: 'sel', target: T.word(selWord.index), style: { mode: hlMode, ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, ms: hlMs, layer: LAYER.SELECTION } });
-    if (selAyah) out.push({ id: 'ayah', target: T.ayah(selAyah[0], selAyah[1]), style: { mode: hlMode, ink: '#0a7d32', band: rgba('#0a7d32', 0.14), radius: 1.5, ms: hlMs, layer: LAYER.SELECTION } });
-    if (matches.length) out.push({ id: 'search', target: T.words(matches.map(m => m.word)), style: { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink', padY: 1, radius: 1, ms: hlMs } });
-    if (playing) out.push({ id: 'play', target: T.word(playIdx), style: { mode: hlMode, ink: '#d81b60', band: rgba('#d81b60', 0.14), radius: 1.5, ms: hlMs } });
+    if (selWord) out.push({ id: 'sel', target: T.word(selWord.index), style: { mode: hlMode, ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, transitionMs: hlMs, layer: LAYER.SELECTION } });
+    if (selAyah) out.push({ id: 'ayah', target: T.ayah(selAyah[0], selAyah[1]), style: { mode: hlMode, ink: '#0a7d32', band: rgba('#0a7d32', 0.14), radius: 1.5, transitionMs: hlMs, layer: LAYER.SELECTION } });
+    if (matches.length) out.push({ id: 'search', target: T.words(matches.map(m => m.word)), style: { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink', padY: 1, radius: 1, transitionMs: hlMs } });
+    if (playing) out.push({ id: 'play', target: T.word(playIdx), style: { mode: hlMode, ink: '#d81b60', band: rgba('#d81b60', 0.14), radius: 1.5, transitionMs: hlMs } });
     return out;
   }, [selWord, selAyah, matches, playing, playIdx, hlMode, hlMs]);
   const styles = useMemo<StyleRule[]>(() => {
     const out: StyleRule[] = [];
     if (hideMarks) out.push({ id: 'hide-marks', selector: Sel.kind(KIND.MARK), hide: true });
-    if (gold) out.push({ id: 'ayahMarks', selector: Sel.decoration(DECORATION.AYAH_MARK), color: '#b8860b', ms: 300, layer: LAYER.THEME + 1 });
-    for (const [i, selector] of pathOn) out.push({ id: `path:${i}`, selector, color: '#ef6c00', ms: 200, layer: LAYER.TOP });
+    if (gold) out.push({ id: 'ayahMarks', selector: Sel.decoration(DECORATION.AYAH_MARK), color: '#b8860b', transitionMs: 300, layer: LAYER.THEME + 1 });
+    for (const [i, selector] of pathOn) out.push({ id: `path:${i}`, selector, color: '#ef6c00', transitionMs: 200, layer: LAYER.TOP });
     // one rule a class, for each legend entry the reader left on
     if (tajweed && tajweedOn) {
       tajweed.legend.forEach((entry, i) => {
-        if (!legendOff.has(i)) for (const c of entry.classes) out.push({ id: `tajweed:${c}`, tajweed, classIndex: c, ms: 260 });
+        if (!legendOff.has(i)) for (const c of entry.classes) out.push({ id: `tajweed:${c}`, tajweed, classIndex: c, transitionMs: 260 });
       });
     }
     out.push(...letterRules);
     return out;
   }, [hideMarks, gold, pathOn, letterRules, tajweed, tajweedOn, legendOff]);
-  const markTheme = useMemo<Theme | null>(() => (markColors ? { diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', sifr: '#ef6c00', ms: 200 } : null), [markColors]);
-  const reveal = useMemo<Reveal | null>(() => (revealOn ? { lit: 2, grey: theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: th.ink, ms: 150, at: revealPosition } : null), [revealOn, revealPosition, theme, th.ink]);
+  const markTheme = useMemo<Theme | null>(() => (markColors ? { diacritics: '#1a73e8', dots: '#c62828', waqf: '#0a7d32', sifr: '#ef6c00', transitionMs: 200 } : null), [markColors]);
+  const reveal = useMemo<Reveal | null>(() => (revealOn ? { lit: 2, grey: theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: th.ink, transitionMs: 150, at: revealPosition } : null), [revealOn, revealPosition, theme, th.ink]);
   // the margin frame counts when the page shows the marks it goes around
   const chosen = DRESS_KINDS.map(([kind, key]) => (dressPick[key] === null || !ornaments || (kind === 'margin_frame' && !dressLabels.includes('margin_mark')) ? null : ornaments.list[dressPick[key]!]));
   const isPrinted = chosen.every(o => o === null);

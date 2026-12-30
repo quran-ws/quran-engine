@@ -1,0 +1,25 @@
+# What the engine answers for the things 1.0 moved into the core. Every wrapper reads this file.
+# Tab-separated: the check, then its values. Fixtures are the .hex files in this folder.
+# A page label: language, text (page fixture qvp1-letters.hex).
+label	en	Mushaf page 1
+label	ar	صفحة المصحف 1
+# The selection band: anchor, focus, the words under the band after select (- clears).
+select	0	0	0
+select	0	2	0,1,2
+select	2	1	1,2
+select	-	-	-
+select	1	1	1
+# One style of qvo2-dress.hex: style, riwayah, lineage, then ayah mark, surah header, page frame, margin frame.
+style	test	Hafs 'an 'Asim	scan	0	1	2	5
+style	test-plaques	Hafs 'an 'Asim	scan	-	-	3	-
+# The scheme qtd1.hex: its id, riwayah and names; each class (index, id, color, priority, ar, en);
+# each legend entry (color, classes, ar, en). - is a text the scheme lacks.
+scheme	test	hafs	اختبار	Test	T
+class	0	a	2e7d32ff	3	أ	A
+class	1	b	1565c0ff	0	-	B
+legend	112233ff	0,1	مفتاح	Key
+# A load that fails: what is loaded, the bytes in hex, the engine's reason.
+error	page	01020304	not this kind of file
+error	atlas	01020304	not this kind of file
+error	ornaments	01020304	not this kind of file
+error	tajweed	01020304	not this kind of file

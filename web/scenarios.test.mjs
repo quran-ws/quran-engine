@@ -184,7 +184,7 @@ for (const c of zoomed.pinches) {
   // the spec the control asks for comes back whole: the zoom in force and the host's knobs
   const asks = page.zoomSpec(zspec, got.zoom)
   about(asks.viewportW, c.spec.viewportW, `${tag} spec viewportW`); about(asks.padTop, c.spec.padTop, `${tag} spec padTop`)
-  assert.equal(asks.surahFrames, c.spec.surahFrames, `${tag} spec surahFrames`)
+  assert.equal(asks.surahHeaderFrames, c.spec.surahHeaderFrames, `${tag} spec surahHeaderFrames`)
   about(asks.reflow.zoom, c.spec.reflowZoom, `${tag} spec reflow zoom`)
   assert.equal(asks.reflow.fill, c.spec.fill, `${tag} spec fill`)
   about(asks.reflow.wordGap, c.spec.wordGap, `${tag} spec wordGap`); about(asks.reflow.maxStretch, c.spec.maxStretch, `${tag} spec maxStretch`)
@@ -196,7 +196,7 @@ for (const c of zoomed.pinches) {
   const asks = page.zoomSpec(zspec, zoomed.printedSpec.zoom)
   assert.ok(asks.reflow, 'printed spec keeps the reflow knobs')
   about(asks.viewportW, want.viewportW, 'printed spec viewportW'); about(asks.padTop, want.padTop, 'printed spec padTop')
-  assert.equal(asks.surahFrames, want.surahFrames, 'printed spec surahFrames')
+  assert.equal(asks.surahHeaderFrames, want.surahHeaderFrames, 'printed spec surahHeaderFrames')
   about(asks.reflow.zoom, want.reflowZoom, 'printed spec reflow zoom')
   assert.equal(asks.reflow.fill, want.fill, 'printed spec fill')
   about(asks.reflow.wordGap, want.wordGap, 'printed spec wordGap'); about(asks.reflow.maxStretch, want.maxStretch, 'printed spec maxStretch')

@@ -34,13 +34,17 @@ pub const REVEAL_LIT: u32 = 1;
 pub const REVEAL_GREY: Rgba = 0xc9c4b8ff;
 /// Padding (page units) around a crop.
 pub const CROP_PAD: f32 = 2.0;
-/// Air between the text and the border of a dressed page, in page units, when the host names
-/// none. It is the air the border's own mushaf has above its text, on all four sides.
+/// Air beside the text of a dressed page, between it and the border, in page units, when the
+/// host names none.
 pub const BORDER_GAP: f32 = 12.0;
+/// The same above and below the text. The print sets its border close: under a tenth of the line
+/// spacing over the highest mark of the mushaf.
+pub const BORDER_GAP_Y: f32 = 1.0;
 /// The width of the text column against the width of the page. Every full line of this mushaf
 /// is set to it, so a border and a surah band stand the same on every page.
 pub(crate) const COLUMN: f32 = 0.9435;
-/// The blank printed above the first line of a page and below its last, against its height.
+/// The blank left out above the first line and below the last of a page that states no blank
+/// of its mushaf, against its height.
 pub(crate) const HEAD_MARGIN: f32 = 0.01364;
 /// The outer width of the border this mushaf is printed with, against the width of the page.
 /// Labels take their printed size from it.

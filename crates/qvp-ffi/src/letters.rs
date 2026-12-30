@@ -4,7 +4,7 @@
 //!
 //! Every call takes a NULL page as a page with no layer, and every out-pointer may be NULL.
 
-use crate::abi::{fill_with, guard};
+use crate::abi::{failed, fill_with, guard, loading};
 use crate::convert::letter_query;
 use crate::types::*;
 use qvp_core::*;
@@ -16,15 +16,20 @@ use qvp_core::*;
 /// before changes.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_attach_letters(page: *mut Page, bytes: *const u8, len: u32) -> i32 {
+    loading();
     guard(|| {
         // the size check comes before the slice is formed: a slice may not reach isize::MAX
         // bytes, which a u32 length can on wasm32
         if page.is_null() || bytes.is_null() || len as usize > defaults::MAX_LETTER_LAYER_BYTES {
+            failed("no page, no bytes, or a layer too large");
             return -1;
         }
         match (*page).attach_letters(std::slice::from_raw_parts(bytes, len as usize)) {
             Ok(()) => 0,
-            Err(_) => -1,
+            Err(e) => {
+                failed(&e.to_string());
+                -1
+            }
         }
     })
 }

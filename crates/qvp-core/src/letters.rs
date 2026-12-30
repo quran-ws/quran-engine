@@ -169,11 +169,11 @@ struct InkHit {
     word: u32,
 }
 
-/// Where a letter hit looks for ink: a printed page, with the layout's shift of each line or
+/// Where a letter hit looks for ink: a printed page, with the layout's placement of each line,
 /// none in page units, or a reflowed one.
 #[derive(Clone, Copy)]
 enum Frame<'a> {
-    Printed(Option<&'a [f32]>),
+    Printed(&'a [crate::Placement]),
     Reflowed(&'a crate::Reflowed),
 }
 
@@ -692,7 +692,7 @@ impl Page {
     /// letters of one word.
     pub fn hit_test_letter(&self, x: f32, y: f32, opt: &HitOptions) -> Option<LetterHit> {
         self.letters.as_deref()?;
-        if let Some(hit) = self.letter_on_ink(Frame::Printed(None), x, y) {
+        if let Some(hit) = self.letter_on_ink(Frame::Printed(&[]), x, y) {
             return Some(hit);
         }
         let h = self.hit_test(x, y, opt)?;
@@ -710,7 +710,7 @@ impl Page {
         let (x, y) = ((view_x - l.offset_x) / l.scale, (view_y - l.offset_y) / l.scale);
         let frame = match &l.reflow {
             Some(flow) => Frame::Reflowed(flow),
-            None => Frame::Printed(Some(&l.line_dy)),
+            None => Frame::Printed(&l.groups),
         };
         if let Some(hit) = self.letter_on_ink(frame, x, y) {
             return Some(hit);
@@ -739,16 +739,16 @@ impl Page {
     }
 
     /// Call `f` with each word whose ink can hold a point, and the point in that word's page
-    /// units. Printed: the words of every line whose ink box holds the point, `line_dy` the
-    /// layout's shift of each line. Reflowed: the words of the row whose band holds the point
+    /// units. Printed: the words of every line whose ink box holds the point, `lines` the
+    /// layout's placement of each line. Reflowed: the words of the row whose band holds the point
     /// and of the rows next to it, each through its own placement. Ink can reach past its
     /// row's band, never past the next row.
     fn each_word_near(&self, lt: &Letters, frame: Frame<'_>, x: f32, y: f32, mut f: impl FnMut(u32, f32, f32)) {
         match frame {
-            Frame::Printed(line_dy) => {
+            Frame::Printed(lines) => {
                 let q = self.quant();
                 for (li, words) in self.line_words.iter().enumerate() {
-                    let py = y - line_dy.and_then(|d| d.get(li)).copied().unwrap_or(0.0);
+                    let (x, py) = lines.get(li).map_or((x, y), |p| p.invert(x, y));
                     let (qx, qy) = ((x * q).round() as i32, (py * q).round() as i32);
                     if lt.line_box.get(li).is_some_and(|b| b.contains(qx, qy)) {
                         words.iter().for_each(|&(_, w)| f(w, x, py));
@@ -1108,7 +1108,8 @@ impl Page {
                 pt_count: pts.len() as u32 - pt_start,
                 // a piece is the page's own geometry, never a glyph instance: the glyph bit
                 // of `flatten` is cleared
-                flags: s.flags & !(2 << 24),
+                flags: (s.flags & !(2 << 24))
+                    | if i > 0 && data.pieces[i - 1].source == piece.source { crate::PATH_CONTINUES } else { 0 },
                 ..s
             });
             let pi = n + i as u32;

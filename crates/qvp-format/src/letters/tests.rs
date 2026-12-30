@@ -68,7 +68,15 @@ fn sample_page() -> PageData {
     }
     let word = |first_path, n_paths| WordRec { first_path, n_paths, ..WordRec::default() };
     PageData {
-        header: Header { version: VERSION, quant: 100, page: 7, flags: 0, width: 345.0, height: 550.0 },
+        header: Header {
+            version: VERSION,
+            quant: 100,
+            page: 7,
+            blank_top: 0,
+            blank_bottom: 0,
+            width: 345.0,
+            height: 550.0,
+        },
         lines: vec![],
         ayahs: vec![],
         words: vec![word(0, 3), word(3, 3)],

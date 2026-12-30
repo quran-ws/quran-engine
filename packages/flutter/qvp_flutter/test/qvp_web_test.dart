@@ -25,7 +25,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
 // WebPageHandle: the replay reaches one wasm export qvp.js leaves out
-import 'package:qvp_flutter/src/backend/qvp_backend_web.dart';
 
 import 'shared/api_cases.dart';
 import 'shared/dress_cases.dart';
@@ -148,15 +147,6 @@ void main() {
       engine: engine,
       scenario: scenario,
       hex: {for (final f in letterHexFiles(scenario)) f: utf8.decode(need(f))},
-      // qvp.js leaves qvp_mask_transition out (a declared gap): call the wasm export
-      maskTransition: (p, ms) {
-        final js = (p.handle as WebPageHandle).js;
-        ((js['e'] as JSObject)['ex'] as JSObject).callMethod(
-          'qvp_mask_transition'.toJS,
-          js['h'],
-          ms.toJS,
-        );
-      },
     );
   });
 }

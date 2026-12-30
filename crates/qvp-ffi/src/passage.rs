@@ -1,6 +1,6 @@
 //! Passage: a range of complete ayahs laid out on rows of a given width.
 
-use crate::abi::{fill_with, guard, out_str, QvpStr};
+use crate::abi::{failed, fill_with, guard, loaded, loading, out_str, read_spec, QvpStr};
 use crate::convert::placement;
 use crate::dress::{draws, dress_spec, outline, Ornaments, QvpDressDraws, QvpDressSpec, QvpOutline};
 use crate::layout::refreshed;
@@ -9,6 +9,8 @@ use qvp_core::*;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct QvpPassageSpec {
+    /// `sizeof(QvpPassageSpec)` as the caller was built
+    pub struct_size: u32,
     pub width: f32,
     pub scale: f32,
     pub line_spacing: f32,
@@ -84,45 +86,72 @@ pub struct QvpPassageAyah {
 pub unsafe extern "C" fn qvp_passage_load(
     pages: *const *const Page,
     n_pages: u32,
-    surah: u16,
-    from: u16,
-    to: u16,
+    surah: u32,
+    from: u32,
+    to: u32,
 ) -> *mut Passage {
+    loading();
+    let Ok(surah) = u16::try_from(surah) else {
+        failed("invalid passage ayah range");
+        return std::ptr::null_mut();
+    };
+    let Ok(from) = u16::try_from(from) else {
+        failed("invalid passage ayah range");
+        return std::ptr::null_mut();
+    };
+    let Ok(to) = u16::try_from(to) else {
+        failed("invalid passage ayah range");
+        return std::ptr::null_mut();
+    };
     guard(|| {
-        let Some(refs) = passage_pages(pages, n_pages) else { return std::ptr::null_mut() };
-        match Passage::load(&refs, surah, from, to) {
-            Ok(passage) => Box::into_raw(Box::new(passage)),
-            Err(_) => std::ptr::null_mut(),
-        }
+        let Some(refs) = passage_pages(pages, n_pages) else {
+            failed("no pages, or a null page");
+            return std::ptr::null_mut();
+        };
+        loaded(Passage::load(&refs, surah, from, to))
     })
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_passage_load_basmalah(
     pages: *const *const Page,
     n_pages: u32,
-    surah: u16,
+    surah: u32,
 ) -> *mut Passage {
+    loading();
+    let Ok(surah) = u16::try_from(surah) else {
+        failed("invalid passage ayah range");
+        return std::ptr::null_mut();
+    };
     guard(|| {
-        let Some(refs) = passage_pages(pages, n_pages) else { return std::ptr::null_mut() };
-        match Passage::load_basmalah(&refs, surah) {
-            Ok(passage) => Box::into_raw(Box::new(passage)),
-            Err(_) => std::ptr::null_mut(),
-        }
+        let Some(refs) = passage_pages(pages, n_pages) else {
+            failed("no pages, or a null page");
+            return std::ptr::null_mut();
+        };
+        loaded(Passage::load_basmalah(&refs, surah))
     })
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_passage_load_ayah_mark(
     pages: *const *const Page,
     n_pages: u32,
-    surah: u16,
-    ayah: u16,
+    surah: u32,
+    ayah: u32,
 ) -> *mut Passage {
+    loading();
+    let Ok(surah) = u16::try_from(surah) else {
+        failed("invalid passage ayah range");
+        return std::ptr::null_mut();
+    };
+    let Ok(ayah) = u16::try_from(ayah) else {
+        failed("invalid passage ayah range");
+        return std::ptr::null_mut();
+    };
     guard(|| {
-        let Some(refs) = passage_pages(pages, n_pages) else { return std::ptr::null_mut() };
-        match Passage::load_ayah_mark(&refs, surah, ayah) {
-            Ok(passage) => Box::into_raw(Box::new(passage)),
-            Err(_) => std::ptr::null_mut(),
-        }
+        let Some(refs) = passage_pages(pages, n_pages) else {
+            failed("no pages, or a null page");
+            return std::ptr::null_mut();
+        };
+        loaded(Passage::load_ayah_mark(&refs, surah, ayah))
     })
 }
 /// The pages a passage loads from; `None` when the list is empty or holds a null page.
@@ -163,6 +192,32 @@ pub unsafe extern "C" fn qvp_passage_ayah_text(passage: *const Passage, index: u
 pub unsafe extern "C" fn qvp_passage_line_spacing(passage: *const Passage) -> f32 {
     guard(|| (*passage).line_spacing())
 }
+/// The engine's spec from the C one. `None` for a null pointer, a `struct_size` too small or an
+/// alignment no code names.
+pub(crate) unsafe fn passage_spec(spec: *const QvpPassageSpec) -> Option<PassageSpec> {
+    let s = read_spec(spec)?;
+    let align = match s.align {
+        0 => Align::Right,
+        1 => Align::Center,
+        2 => Align::Justified,
+        _ => return None,
+    };
+    Some(PassageSpec {
+        width: s.width,
+        scale: s.scale,
+        line_spacing: s.line_spacing,
+        padding: s.padding,
+        align,
+        max_rows: s.max_rows,
+        keep_ayah_mark: s.keep_ayah_mark != 0,
+        omit_ayah_marks: s.omit_ayah_marks != 0,
+        ellipsis_width: s.ellipsis_width,
+        // 0 is the default, as for the page's reflow; a negative value reaches the core as it
+        // is, which reads any value at or below 0 as no cap.
+        max_stretch: if s.max_stretch == 0.0 { qvp_core::defaults::REFLOW_MAX_STRETCH } else { s.max_stretch },
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn qvp_passage_layout(
     passage: *mut Passage,
@@ -170,27 +225,7 @@ pub unsafe extern "C" fn qvp_passage_layout(
     out: *mut QvpPassageLayout,
 ) -> i32 {
     guard(|| {
-        let s = &*spec;
-        let align = match s.align {
-            0 => Align::Right,
-            1 => Align::Center,
-            2 => Align::Justified,
-            _ => return 0,
-        };
-        let spec = PassageSpec {
-            width: s.width,
-            scale: s.scale,
-            line_spacing: s.line_spacing,
-            padding: s.padding,
-            align,
-            max_rows: s.max_rows,
-            keep_ayah_mark: s.keep_ayah_mark != 0,
-            omit_ayah_marks: s.omit_ayah_marks != 0,
-            ellipsis_width: s.ellipsis_width,
-            // 0 is the default, as for the page's reflow; a negative value reaches the core as it
-            // is, which reads any value at or below 0 as no cap.
-            max_stretch: if s.max_stretch == 0.0 { qvp_core::defaults::REFLOW_MAX_STRETCH } else { s.max_stretch },
-        };
+        let Some(spec) = passage_spec(spec) else { return 0 };
         let Some(l) = (*passage).layout(&spec) else { return 0 };
         if !out.is_null() {
             let [ellipsis_x0, ellipsis_y0, ellipsis_x1, ellipsis_y1] = l.ellipsis.unwrap_or_default();
@@ -321,7 +356,7 @@ pub unsafe extern "C" fn qvp_passage_dress(
         if passage.is_null() {
             return 0;
         }
-        let spec = if set.is_null() || spec.is_null() { None } else { dress_spec(&*spec) };
+        let spec = if set.is_null() { None } else { read_spec(spec).and_then(|s| dress_spec(&s)) };
         match spec {
             Some(spec) => (*passage).dress(&*set, &spec) as i32,
             None => {

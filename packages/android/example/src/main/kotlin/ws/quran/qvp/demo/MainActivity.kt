@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var letterInfo: TextView
     /** Where the last finger went down, in view px: the letter hit test reads this point. */
     private var tapX = 0f; private var tapY = 0f
-    private val themes = mapOf("light" to Triple(0x231f20ff.toInt(), 0xFFFFFDF7.toInt(), 0xFFF6F1E7.toInt()), "sepia" to Triple(0x3b2a14ff.toInt(), 0xFFF3E7CF.toInt(), 0xFFE9DCC3.toInt()), "dark" to Triple(0xe8e4dcff.toInt(), 0xFF1E2126.toInt(), 0xFF15171B.toInt()))
+    private val themes = mapOf("light" to Triple(0x231f20ff.toInt(), 0xFFFFFFFF.toInt(), 0xFFF6F1E7.toInt()), "sepia" to Triple(0x3b2a14ff.toInt(), 0xFFF3E7CF.toInt(), 0xFFE9DCC3.toInt()), "dark" to Triple(0xe8e4dcff.toInt(), 0xFF1E2126.toInt(), 0xFF15171B.toInt()))
     private val d get() = resources.displayMetrics.density
     private enum class LetterTarget { WORD, LETTER, MARK }
     private companion object {
@@ -314,7 +314,7 @@ class MainActivity : AppCompatActivity() {
             textButton("Mask ayah") { page?.let { p -> val t = selAyah?.let { Target.ayah(it.first, it.second) } ?: (if (selWordIdx >= 0) p.words[selWordIdx].let { Target.ayah(it.surah, it.ayah) } else Target.page()); p.maskOptions(blockColor = QvpColor.rgba(themes[theme]!!.third)); p.mask(t, if (maskBlock) MaskMode.BLOCK else MaskMode.HIDE); view.invalidate() } },
             textButton("Reveal") { page?.unmaskNext(1); view.invalidate() },
             textButton("Hide back") { page?.maskBack(1); view.invalidate() },
-            textButton("Unmask") { page?.unmask(); view.invalidate() })) })
+            textButton("Unmask") { page?.removeMask(); view.invalidate() })) })
         val rrow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         rrow.addView(toggleButton("Greyed page") { on -> page?.let { p -> revealOn = on; if (on) { val n = p.revealStart(lit = 2, grey = if (theme == "dark") 0x4a4f57ff.toInt() else 0xc9c4b8ff.toInt(), ink = themes[theme]!!.first, transitionMs = 150); revealSeek.valueTo = (n - 1).toFloat().coerceAtLeast(1f); revealSeek.value = 0f; revealSeek.isEnabled = true; p.revealGoto(-1) } else { p.revealStop(); revealSeek.isEnabled = false }; view.invalidate() } })
         revealSeek = Slider(this).apply { isEnabled = false; valueFrom = 0f; valueTo = 1f; stepSize = 1f
@@ -1009,7 +1009,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun showMeta() {
         val p = page ?: return
-        val su = p.surahs().joinToString(", ") { "${it.number}${if (it.latin.isNotEmpty()) " " + it.latin else ""}${if (it.hasBanner) " (banner)" else ""}" }
+        val su = p.surahs().joinToString(", ") { "${it.number}${if (it.latin.isNotEmpty()) " " + it.latin else ""}${if (it.hasSurahHeader) " (banner)" else ""}" }
         val dv = p.divisions().joinToString(", ") { "${it.division.name.lowercase()} ${it.number} at ${it.surah}:${it.ayah}" }
         val j = atlas?.juzOf(p.words[0].surah, p.words[0].ayah)
         meta.text = "surahs: $su" + (if (dv.isNotEmpty()) "\nstarts here: $dv" else "") + (if (j != null) "\njuz $j · pages ${atlas!!.pagesOfJuz(j)}" else "") + "\nayahs: " + p.ayahKeys().joinToString(" ") { "${it.first}:${it.second}" }
@@ -1086,7 +1086,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun clearAll() {
         val p = page ?: return
-        p.clearStyles(); p.clearHighlights(); p.unmask(); p.revealStop(); view.clearSelection()
+        p.clearStyles(); p.clearHighlights(); p.removeMask(); p.revealStop(); view.clearSelection()
         hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; markColorsH = 0; hideMarksH = 0; ayahMarksH = 0; pathHandles.clear(); letterHandles.clear(); tajweedHandles.clear(); selWordIdx = -1; selAyah = null; revealOn = false; revealSeek.isEnabled = false
         searchField.setText(""); stopPlay(); showSelection(); view.invalidate()
     }

@@ -64,7 +64,24 @@ fn every_ayah_of_every_page_lays_out_whole() {
                     let placement = |path: u32| l.draws.iter().find(|d| d.path == path).map(|d| d.placement);
                     let medallion =
                         placement(deco.first_path).unwrap_or_else(|| panic!("{at}: {surah}:{ayah} undrawn"));
-                    assert_eq!(Some(medallion), placement(data.words[last].first_path), "{at}: {surah}:{ayah}");
+                    let word = &data.words[last];
+                    let q = page.quant();
+                    let home = page.line_center(word.line_index as usize);
+                    // The print of 1405 AH starts a line with the medallion of the ayah that
+                    // ended the line above; a passage sets it after its word again.
+                    if ((deco.bbox.y0 + deco.bbox.y1) as f32 / q / 2.0 - home).abs() <= page.line_spacing() / 2.0 {
+                        assert_eq!(Some(medallion), placement(word.first_path), "{at}: {surah}:{ayah}");
+                        continue;
+                    }
+                    let mark = l.placements[medallion as usize];
+                    let text = l.placements[placement(word.first_path).unwrap() as usize];
+                    assert_eq!((mark.kx, mark.ky), (text.kx, text.ky), "{at}: {surah}:{ayah}");
+                    let centre = mark.apply(0.0, (deco.bbox.y0 + deco.bbox.y1) as f32 / q / 2.0).1;
+                    let off = (centre - text.apply(0.0, home).1).abs();
+                    assert!(off <= text.ky * page.line_spacing() / 2.0, "{at}: {surah}:{ayah} is {off} off its row");
+                    let (right, left) =
+                        (mark.apply(deco.bbox.x1 as f32 / q, 0.0).0, text.apply(word.bbox.x0 as f32 / q, 0.0).0);
+                    assert!(right <= left + 0.5, "{at}: {surah}:{ayah} ends at {right}, its word at {left}");
                 }
             }
             // Cut to one row, the last medallion still closes it.
@@ -114,9 +131,29 @@ fn a_passage_draws_every_word_at_one_size() {
         l.words.iter().map(|w| ((w.ayah, w.word), w.y1 - w.y0)).collect()
     };
     let alone: Vec<((u16, u16), f32)> = heights(1, 5).into_iter().chain(heights(6, 12)).collect();
+    // The two pages print their words at one size when their line spacings are less than 15%
+    // apart, as in the print of 1405 AH; then no word is resized. In that of 1441 AH page 2 is
+    // printed smaller, and the words of page 3 are resized to it.
+    let (a, b) = (two.line_spacing(), three.line_spacing());
+    let one_size = a.max(b) < 1.15 * a.min(b);
+    assert_eq!(one_size, common::is_1405());
     for to in 5..=12 {
         let mut passage = Passage::load(&[&three, &two], 2, 1, to).unwrap();
-        assert_eq!(passage.line_spacing(), two.line_spacing(), "2:1-{to}");
+        // At one size the passage's line spacing is the median over its words, so it is that of
+        // the page that holds most of them; otherwise it is that of the first word's page.
+        let want = if one_size {
+            let count = |page: &qvp_core::Page, ayahs: std::ops::RangeInclusive<u16>| {
+                page.data().words.iter().filter(|w| w.surah == 2 && ayahs.contains(&w.ayah)).count()
+            };
+            match count(&two, 1..=to.min(5)).cmp(&count(&three, 6..=to)) {
+                std::cmp::Ordering::Greater => a,
+                std::cmp::Ordering::Less => b,
+                std::cmp::Ordering::Equal => a.max(b),
+            }
+        } else {
+            a
+        };
+        assert!((passage.line_spacing() - want).abs() < 0.001, "2:1-{to}: {}", passage.line_spacing());
         let line_spacing = passage.line_spacing();
         let l = passage.layout(&PassageSpec { width: 366.0, scale: 0.9, ..Default::default() }).unwrap().clone();
         bounded(&l, &format!("2:1-{to}"));
@@ -124,11 +161,16 @@ fn a_passage_draws_every_word_at_one_size() {
             let p = l.placements[d.placement as usize];
             assert_eq!(p.kx, p.ky, "2:1-{to}: only a sajdah line is stretched");
             let size = p.ky * spacing(d.page);
-            assert!((size - line_spacing).abs() < 0.001, "2:1-{to}: a word of page {} at {size}", d.page);
+            let want = if one_size { spacing(d.page) } else { line_spacing };
+            assert!((size - want).abs() < 0.001, "2:1-{to}: a word of page {} at {size}", d.page);
         }
         // Sized by the printed line, every word is as big as it is in a passage of its page alone.
         for (word, height) in heights(1, to) {
             let (_, expected) = alone.iter().find(|(w, _)| *w == word).unwrap();
+            // at one size no word is resized: a passage sized by its line shows each in the
+            // proportion of its own page's spacing to the passage's. Ayahs 6 and on are on page 3
+            let own = if word.0 > 5 { b } else { a };
+            let expected = if one_size { expected * own / line_spacing } else { *expected };
             assert!((height - expected).abs() < 0.01, "2:1-{to}: {word:?} is {height}, alone {expected}");
         }
     }
@@ -220,7 +262,9 @@ fn a_cut_justified_passage_keeps_its_ellipsis_after_its_last_word() {
 
 #[test]
 fn a_sajdah_line_covers_its_words_on_a_justified_row() {
-    for (n, surah, from, to) in [(272, 16, 49, 50), (598, 96, 19, 19)] {
+    // 96:19 ends page 597 in the print of 1405 AH and stands on page 598 in that of 1441 AH
+    let alaq = if common::is_1405() { 597 } else { 598 };
+    for (n, surah, from, to) in [(272, 16, 49, 50), (alaq, 96, 19, 19)] {
         let Some(page) = common::page(n) else { return };
         let data = page.data();
         let q = page.quant();

@@ -67,7 +67,7 @@ class Palette {
 
   static const light = Palette(
     bg: Color(0xfff6f1e7),
-    paper: Color(0xfffffdf7),
+    paper: Color(0xffffffff),
     fg: Color(0xff1f1b16),
     muted: Color(0xff6b6257),
     panel: Color(0xffffffff),
@@ -214,6 +214,7 @@ class _ReaderPageState extends State<ReaderPage>
     padTop: 24,
     padBottom: 24,
     padSide: 16,
+    maxAspectSlack: QvpDefaults.aspectSlack,
   );
   final searchCtl = TextEditingController();
   final gotoCtl = TextEditingController();
@@ -470,7 +471,7 @@ class _ReaderPageState extends State<ReaderPage>
         ink: '#1a73e8',
         band: rgba('#1a73e8', 0.18),
         radius: 1.5,
-        ms: hlMs,
+        transitionMs: hlMs,
         layer: QvpLayer.selection,
       );
       if (hlSel != 0) {
@@ -498,7 +499,7 @@ class _ReaderPageState extends State<ReaderPage>
       ink: '#0a7d32',
       band: rgba('#0a7d32', 0.14),
       radius: 1.5,
-      ms: hlMs,
+      transitionMs: hlMs,
       layer: QvpLayer.selection,
     );
     if (hlAyah != 0) {
@@ -553,7 +554,7 @@ class _ReaderPageState extends State<ReaderPage>
           height: 'ink',
           padY: 1,
           radius: 1,
-          ms: hlMs,
+          transitionMs: hlMs,
         ),
       );
     }
@@ -684,7 +685,7 @@ class _ReaderPageState extends State<ReaderPage>
       ink: '#d81b60',
       band: rgba('#d81b60', 0.14),
       radius: 1.5,
-      ms: hlMs,
+      transitionMs: hlMs,
     );
     hlPlay = p.highlight(T.word(playIdx), st);
     playTimer = Timer.periodic(const Duration(milliseconds: 320), (_) async {
@@ -723,7 +724,7 @@ class _ReaderPageState extends State<ReaderPage>
           dots: kPalette[QvpCategory.letterDot],
           waqf: kPalette[QvpCategory.waqf],
           sifr: kPalette[QvpCategory.dabt],
-          ms: 200,
+          transitionMs: 200,
         ),
       );
     }
@@ -740,7 +741,7 @@ class _ReaderPageState extends State<ReaderPage>
       ayahMarksHandle = p.style(
         Sel.decoration(QvpDecorationKind.ayahMark),
         '#b8860b',
-        ms: 300,
+        transitionMs: 300,
         layer: QvpLayer.theme + 1,
       );
     }
@@ -752,7 +753,7 @@ class _ReaderPageState extends State<ReaderPage>
     tajweed = hideMarks = goldAyahMarks = tajweedOn = false;
     p.clearStyles();
     p.clearHighlights();
-    p.unmask();
+    p.removeMask();
     p.revealStop();
     viewKey.currentState?.clearSelection();
     hlSel = hlAyah = hlSearch = hlPlay = 0;
@@ -796,12 +797,12 @@ class _ReaderPageState extends State<ReaderPage>
     tajweedHandles.clear();
     if (t != null && tajweedOn && hasLetterLayer) {
       if (tajweedOff.isEmpty) {
-        tajweedHandles.add(p.styleTajweed(t, ms: 200));
+        tajweedHandles.add(p.styleTajweed(t, transitionMs: 200));
       } else {
         for (var i = 0; i < t.legend.length; i++) {
           if (tajweedOff.contains(i)) continue;
           for (final c in t.legend[i].classes) {
-            final h = p.styleTajweed(t, classIndex: c, ms: 200);
+            final h = p.styleTajweed(t, classIndex: c, transitionMs: 200);
             if (h != 0) tajweedHandles.add(h);
           }
         }
@@ -857,7 +858,7 @@ class _ReaderPageState extends State<ReaderPage>
         lit: 2,
         grey: pal.grey,
         ink: ink,
-        ms: 150,
+        transitionMs: 150,
       );
       revealPos = -1;
     } else {
@@ -903,13 +904,13 @@ class _ReaderPageState extends State<ReaderPage>
                 part: QvpLetterPart.bodyAndDots,
               ),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             )
           : p.style(
               Sel.letter(h.word, h.letter, QvpLetterPart.bodyAndDots),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             );
     } else if (onMark) {
@@ -917,20 +918,20 @@ class _ReaderPageState extends State<ReaderPage>
           ? p.styleLetters(
               QvpLetterQuery(mark: h.mark, part: QvpLetterPart.marks),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             )
           : p.style(
               Sel.letterMarkNamed(h.word, h.letter, h.mark),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             );
     } else if (!letterEvery) {
       handle = p.style(
         Sel.letter(h.word, h.letter, QvpLetterPart.marks),
         letterColor,
-        ms: 200,
+        transitionMs: 200,
         layer: QvpLayer.top,
       );
     }
@@ -989,6 +990,7 @@ class _ReaderPageState extends State<ReaderPage>
               controller: view,
               layout: layout,
               paper: pal.paper,
+              paperShadow: true,
               defaultInk: ink,
               onWordTap: (w, hit) {
                 lastHitUs =
@@ -1334,13 +1336,13 @@ class _ReaderPageState extends State<ReaderPage>
                     ? p.style(
                         Sel.wordMark(w.index, nth),
                         '#ef6c00',
-                        ms: 200,
+                        transitionMs: 200,
                         layer: QvpLayer.top,
                       )
                     : p.style(
                         Sel.path(i),
                         '#ef6c00',
-                        ms: 200,
+                        transitionMs: 200,
                         layer: QvpLayer.top,
                       );
               }
@@ -1719,7 +1721,7 @@ class _ReaderPageState extends State<ReaderPage>
             ),
             OutlinedButton(
               onPressed: () {
-                p.unmask();
+                p.removeMask();
                 setState(() {});
               },
               child: const Text('Unmask'),
@@ -2220,7 +2222,7 @@ class _ReaderPageState extends State<ReaderPage>
     final su = p.surahs(), dv = p.divisions();
     final names = [
       for (final s in su)
-        '${s.number}${s.latin.isNotEmpty ? ' ${s.latin}' : ''}${s.arabic.isNotEmpty ? ' ${s.arabic}' : ''}${s.hasBanner ? ' (banner)' : ''}',
+        '${s.number}${s.latin.isNotEmpty ? ' ${s.latin}' : ''}${s.arabic.isNotEmpty ? ' ${s.arabic}' : ''}${s.hasSurahHeader ? ' (banner)' : ''}',
     ];
     var t = 'surahs: ${names.join(', ')}';
     if (dv.isNotEmpty) {

@@ -121,7 +121,7 @@ class QvpRnPassageView(private val ctx: ThemedReactContext) : View(ctx) {
         // dp per page unit: the host's scale, or the dp it wants one printed line to take
         val scale = if (lineHeightProp > 0f && p.lineSpacing > 0f) lineHeightProp / p.lineSpacing else scaleProp
         val align = when (alignProp) {
-            "center", "centre" -> QvpPassageAlign.CENTER
+            "center" -> QvpPassageAlign.CENTER
             "justified" -> QvpPassageAlign.JUSTIFIED
             else -> QvpPassageAlign.RIGHT
         }

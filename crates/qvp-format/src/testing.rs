@@ -270,6 +270,7 @@ fn page_frame(set: &mut OrnamentSet, style: &str, with_plaques: bool) -> Ornamen
         line_layers: vec![0],
         ground: GROUND,
         lettering: "test".into(),
+        units: None,
     };
     ornament(OrnamentKind::PageFrame, style, Lineage::Scan, q, Asset::default(), Extra::Border(Box::new(border)))
 }

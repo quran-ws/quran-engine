@@ -21,7 +21,9 @@ ROOT=$(cd ../../.. && pwd)
 
 REPO="${QVP_DATA_REPO:-quran-ws/quran-engine}"
 TAG="${QVP_DATA_TAG:-data-v0.9.0}"
-ASSET=quran-engine-pages-hafs-kfgqpc.tar.gz
+# shellcheck source=scripts/mushafs.sh
+. "$ROOT/scripts/mushafs.sh"
+ASSET="quran-engine-pages-$(pages_name "$TAG").tar.gz"
 BASE="https://github.com/$REPO/releases/download/$TAG"
 SRC="${QVP_PAGES:-$ROOT/dist/pages}"
 LETTERS="${QVP_LETTERS:-$ROOT/dist/letters}"

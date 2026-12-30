@@ -33,14 +33,14 @@ class QvpZoomConformanceTest {
         }
         fun mode(s: String) = when (s) { "continuous" -> QvpZoomMode.CONTINUOUS; "magnify" -> QvpZoomMode.MAGNIFY; else -> QvpZoomMode.STEPPED }
         fun zoom(o: JSONObject) = QvpZoom(mode(o.getString("mode")), o.getInt("step"), o.f("zoom"))
-        fun fill(s: String) = when (s) { "ragged" -> QvpFill.RAGGED; "justified" -> QvpFill.JUSTIFIED; else -> QvpFill.CENTRED }
+        fun fill(s: String) = when (s) { "ragged" -> QvpFill.RAGGED; "justified" -> QvpFill.JUSTIFIED; else -> QvpFill.CENTERED }
         fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
         val s = json.getJSONObject("spec"); val r = s.getJSONObject("reflow")
         val spec = QvpLayoutSpec(s.f("viewportW"), s.f("viewportH"), s.f("padTop"), s.f("padBottom"), s.f("padLeft"), s.f("padRight"),
                                  s.f("lineSpacing"), s.getBoolean("fillHeight"), s.getInt("gridLines"), s.f("cropLeft"), s.f("cropRight"), s.f("maxAspectSlack"),
                                  reflow = QvpReflowSpec(r.f("zoom"), fill = fill(r.getString("fill")), wordGap = r.f("wordGap"), maxStretch = r.f("maxStretch")),
-                                 surahFrames = s.getBoolean("surahFrames"))
+                                 surahHeaderFrames = s.getBoolean("surahHeaderFrames"))
         val page = QvpPage(assets.open("042.qvp").use { it.readBytes() })
         try {
             val l = page.layout(spec)
@@ -90,7 +90,7 @@ class QvpZoomConformanceTest {
                 assertNotNull("$tag reflows", reflow); reflow!!
                 close(asks.viewportW, w.getDouble("viewportW"), "$tag spec viewportW")
                 close(asks.padTop, w.getDouble("padTop"), "$tag spec padTop")
-                assertEquals("$tag spec surahFrames", w.getBoolean("surahFrames"), asks.surahFrames)
+                assertEquals("$tag spec surahHeaderFrames", w.getBoolean("surahHeaderFrames"), asks.surahHeaderFrames)
                 close(reflow.zoom, w.getDouble("reflowZoom"), "$tag spec reflow zoom")
                 assertEquals("$tag spec fill", fill(w.getString("fill")), reflow.fill)
                 close(reflow.wordGap, w.getDouble("wordGap"), "$tag spec wordGap")
@@ -103,7 +103,7 @@ class QvpZoomConformanceTest {
             assertNotNull("printed spec keeps the reflow knobs", kept); kept!!
             close(asks.viewportW, pw.getDouble("viewportW"), "printed spec viewportW")
             close(asks.padTop, pw.getDouble("padTop"), "printed spec padTop")
-            assertEquals("printed spec surahFrames", pw.getBoolean("surahFrames"), asks.surahFrames)
+            assertEquals("printed spec surahHeaderFrames", pw.getBoolean("surahHeaderFrames"), asks.surahHeaderFrames)
             close(kept.zoom, pw.getDouble("reflowZoom"), "printed spec reflow zoom")
             assertEquals("printed spec fill", fill(pw.getString("fill")), kept.fill)
             close(kept.wordGap, pw.getDouble("wordGap"), "printed spec wordGap")

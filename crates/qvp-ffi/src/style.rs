@@ -1,6 +1,6 @@
 //! Styles, the clock and the display list: layered colour rules and the colours they produce.
 
-use crate::abi::{fill, fill_with, guard};
+use crate::abi::{fill, fill_with, guard, read_spec};
 use crate::convert::{letter_query, selector, target};
 use crate::types::*;
 use qvp_core::qvp_format::Mark;
@@ -85,7 +85,7 @@ pub unsafe extern "C" fn qvp_style_hide(page: *mut Page, sel: *const QvpSelector
 #[no_mangle]
 pub unsafe extern "C" fn qvp_theme(page: *mut Page, t: *const QvpTheme) -> u32 {
     guard(|| {
-        let t = &*t;
+        let Some(t) = read_spec(t) else { return 0 };
         let c = |v: u32| if v & 0xff == 0 { None } else { Some(v) };
         let marks = if t.marks.is_null() {
             vec![]
@@ -102,8 +102,8 @@ pub unsafe extern "C" fn qvp_theme(page: *mut Page, t: *const QvpTheme) -> u32 {
             waqf: c(t.waqf),
             sifr: c(t.sifr),
             ayah_mark: c(t.ayah_mark),
-            numeral: c(t.numeral),
-            headers: c(t.headers),
+            ayah_number: c(t.ayah_number),
+            surah_header: c(t.surah_header),
             marks,
             transition_ms: t.transition_ms,
         })

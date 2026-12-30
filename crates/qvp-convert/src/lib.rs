@@ -1,5 +1,9 @@
 pub mod affine;
 pub mod atlas;
+mod border_units;
+mod fit;
+pub mod frame;
+mod holes;
 pub mod json;
 pub mod letter_page;
 pub mod letters;

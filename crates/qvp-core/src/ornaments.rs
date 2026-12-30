@@ -32,6 +32,19 @@ pub struct Outline {
     pub pts: Vec<f32>,
 }
 
+/// One style of a set: the ornaments that were drawn to go together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OrnamentStyle<'a> {
+    pub style: &'a str,
+    pub riwayah: &'a str,
+    pub lineage: Lineage,
+    /// The index of the style's ornament of each kind, or `None`.
+    pub ayah_mark: Option<u32>,
+    pub surah_header: Option<u32>,
+    pub page_frame: Option<u32>,
+    pub margin_frame: Option<u32>,
+}
+
 /// An ornament set loaded for drawing. Pages and passages that wear it share it.
 #[derive(Debug, Default)]
 pub struct Ornaments {
@@ -88,9 +101,58 @@ impl Ornaments {
         OrnamentSet::decode(bytes).map(Ornaments::new)
     }
 
+    /// Add the ornaments of a second file, such as the frames of the opening pages, after those
+    /// of this one. No ornament or outline of this set changes its number.
+    ///
+    /// A set that a page has worn is not changed, because what a host keeps of its outlines is
+    /// kept by their numbers: it is an error. Add the files of a set before the first dress.
+    pub fn add(&mut self, bytes: &[u8]) -> Result<(), qvp_format::Error> {
+        let other = OrnamentSet::decode(bytes)?;
+        let own = self.outlines.len() as u32;
+        if self.joined.get_mut().unwrap_or_else(|e| e.into_inner()).next != own {
+            return Err(qvp_format::Error::Corrupt("the set has been worn: add its files before the first dress"));
+        }
+        let mut set = std::mem::take(&mut self.set);
+        let result = set.append(other);
+        *self = Ornaments::new(set);
+        result
+    }
+
     /// The set's own data.
     pub fn set(&self) -> &OrnamentSet {
         &self.set
+    }
+
+    /// Every style of the set, in the set's order, with the ornament it has of each kind. A
+    /// lettering is no part of a style.
+    pub fn styles(&self) -> Vec<OrnamentStyle<'_>> {
+        let mut out: Vec<OrnamentStyle> = Vec::new();
+        for (i, o) in self.set.ornaments.iter().enumerate() {
+            if matches!(o.kind, OrnamentKind::Lettering | OrnamentKind::OpeningFrame) {
+                continue;
+            }
+            let k = out.iter().position(|s| s.style == o.style).unwrap_or_else(|| {
+                out.push(OrnamentStyle {
+                    style: &o.style,
+                    riwayah: &o.riwayah,
+                    lineage: o.lineage,
+                    ayah_mark: None,
+                    surah_header: None,
+                    page_frame: None,
+                    margin_frame: None,
+                });
+                out.len() - 1
+            });
+            let slot = match o.kind {
+                OrnamentKind::AyahMark => &mut out[k].ayah_mark,
+                OrnamentKind::SurahHeader => &mut out[k].surah_header,
+                OrnamentKind::PageFrame => &mut out[k].page_frame,
+                OrnamentKind::MarginFrame => &mut out[k].margin_frame,
+                OrnamentKind::Lettering | OrnamentKind::OpeningFrame => continue,
+            };
+            *slot = Some(i as u32);
+        }
+        out
     }
 
     /// The outline of a path of the set. A flat path is in its asset's units. A path painted

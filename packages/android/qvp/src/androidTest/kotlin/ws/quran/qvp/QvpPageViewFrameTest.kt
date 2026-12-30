@@ -60,7 +60,7 @@ class QvpPageViewFrameTest {
                 // a removed highlight takes its bands and its ink with it
                 shown.zoomToStep(0)
                 page.removeHighlight(h)
-                page.unmask()
+                page.removeMask()
                 frame(shown)
                 assertEquals(0, shown.lastBands)
                 assertEquals(0, shown.lastOverlayPaths)

@@ -124,7 +124,7 @@ for (const c of S.selections) {
   const p = loaded(c.fixture, c.words)
   p.layout(S.layouts.printed)
   p.tick(0)
-  const h = p.style(selector(c.selector), S.red, { ms: 0, layer: 0 })
+  const h = p.style(selector(c.selector), S.red, { transitionMs: 0, layer: 0 })
   assert.equal(h !== 0, c.handle, `${c.name}: handle`)
   p.tick(0)
   assert.deepEqual(reds(p), c.red, `${c.name}: red`)
@@ -140,7 +140,7 @@ for (const c of S.queries) {
   p.layout(S.layouts.printed)
   p.tick(0)
   assert.deepEqual(found(p.findLetters(c.query)), c.found, `${c.name}: found`)
-  const h = p.styleLetters(c.query, S.red, { ms: 0, layer: 0 })
+  const h = p.styleLetters(c.query, S.red, { transitionMs: 0, layer: 0 })
   assert.equal(h !== 0, c.handle, `${c.name}: handle`)
   p.tick(0)
   assert.deepEqual(reds(p), c.red, `${c.name}: red`)
@@ -186,16 +186,15 @@ for (const seq of S.sequences) {
       case 'attachBytes': assert.equal(p.attachLetters(fromHex(st.hex)) ? 0 : -1, st.result, what); break
       case 'attachWords': assert.equal(p.attachWords(S.words), st.result, what); break
       case 'layout': p.layout(S.layouts[st.spec]); break
-      case 'style': { const h = p.style(selector(st.selector), st.rgba, { ms: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
-      case 'styleLetters': { const h = p.styleLetters(st.query, st.rgba, { ms: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
+      case 'style': { const h = p.style(selector(st.selector), st.rgba, { transitionMs: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
+      case 'styleLetters': { const h = p.styleLetters(st.query, st.rgba, { transitionMs: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
       case 'remove': assert.equal(p.removeStyle(handles[st.handle]), st.result, what); break
-      case 'theme': p.theme({ ink: st.ink, dots: st.dots, ms: st.ms }); break
-      case 'highlight': handles[st.as] = p.highlight(T.word(st.word), { mode: 'ink', ink: st.ink, ms: st.ms }); break
+      case 'theme': p.theme({ ink: st.ink, dots: st.dots, transitionMs: st.ms }); break
+      case 'highlight': handles[st.as] = p.highlight(T.word(st.word), { mode: 'ink', ink: st.ink, transitionMs: st.ms }); break
       case 'removeHighlight': assert.equal(p.removeHighlight(handles[st.handle]), st.result, what); break
-      // qvp_mask_transition is a declared gap of this wrapper (docs/API-PARITY.md): call the engine
-      case 'maskTransition': p.e.ex.qvp_mask_transition(p.h, st.ms); break
+      case 'maskTransition': p.maskTransition(st.ms); break
       case 'mask': p.mask(T.word(st.word), 'hide'); break
-      case 'unmask': p.unmask(); break
+      case 'removeMask': p.removeMask(); break
       case 'hasLetters': assert.equal(p.hasLetters(), st.value, what); break
       case 'nPaths':
         assert.equal(p.nPaths, st.value, what)
@@ -335,4 +334,30 @@ console.log(`ok  ${S.sequences.length} letter sequences replay as the engine say
   globalThis.Path2D = had.Path2D
   console.log('ok  CanvasRenderer draws the pieces after an attach and follows the draw revision')
 }
+// ── one fill for the pieces of one outline that share a colour ──
+{
+  const p = loaded('letters')
+  assert.deepEqual([...Array(p.nPaths).keys()].filter(i => p.pathContinues(i)), [9], 'the second piece goes on from the first')
+
+  // a canvas that records its fills: paths 1 to 3 are pieces of one outline, the rest stand alone
+  globalThis.Path2D = class { parts = []; addPath(q) { this.parts.push(...q.parts) } }
+  const paths = [0, 1, 2, 3, 4].map(i => Object.assign(new Path2D(), { parts: [i] }))
+  const fake = { page: 1, buildPaths: () => paths, pathEvenOdd: () => true, pathContinues: i => i === 2 || i === 3, colors: () => [] }
+  const fills = []
+  const c = { fillStyle: '', setTransform() {}, fill(path) { fills.push([this.fillStyle, ...path.parts]) } }
+  const layout = { scale: 1, placements: [{ kx: 1, ky: 1, dx: 0, dy: 0 }], ornaments: [] }
+  const drawn = (list, ink) => {
+    fills.length = 0
+    CanvasRenderer.drawPassage(c, layout, [null, fake], { ink, draws: list.map(path => ({ page: 1, path, placement: 0 })) })
+    return fills
+  }
+  const red = 0xff0000ff, blue = 0x0000ffff
+  const by = colors => (_, i) => colors[i]
+  assert.deepEqual(drawn([0, 1, 2, 3, 4], by([red, red, red, red, red])).map(f => f.slice(1)), [[0], [1, 2, 3], [4]], 'one fill for one outline')
+  assert.deepEqual(drawn([1, 2, 3], by([0, red, blue, red])).map(f => f.slice(1)), [[1, 3], [2]], 'one fill for each colour of an outline')
+  assert.deepEqual(drawn([1, 3], by([0, red, 0, red])).map(f => f.slice(1)), [[1, 3]], 'a piece left out does not end the outline')
+  assert.deepEqual(paths.map(q => q.parts), [[0], [1], [2], [3], [4]], 'the paths of the page are left as they were')
+  console.log('letters: one fill for one colour of an outline: ok')
+}
+
 engine.free()

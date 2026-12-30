@@ -67,7 +67,7 @@ public enum QvpDefaults {
     public static let REVEAL_LIT = 1, REVEAL_GREY: UInt32 = 0xc9c4b8ff, CROP_PAD: Float = 2
     /// The size of a dressed scanned medallion against the printed ring when `ayahMarkScale` is 0,
     /// and the air between the text and a page border, in page units.
-    public static let AYAH_MARK_SCALE_SCAN: Float = 1.5, BORDER_GAP: Float = 12
+    public static let AYAH_MARK_SCALE_SCAN: Float = 1.5, BORDER_GAP: Float = 12, BORDER_GAP_Y: Float = 1
     /// How far a short reflowed row opens towards its neighbours, as a share of the difference, and
     /// how far a reflowed row's gaps may open, in word gaps.
     public static let REFLOW_RELAX: Float = 0.5, REFLOW_MAX_STRETCH: Float = 2
@@ -96,7 +96,7 @@ public enum QvpDefaults {
             "gridLines": GRID_LINES, "aspectSlack": ASPECT_SLACK,
             "maskBlock": MASK_BLOCK, "maskPad": MASK_PAD, "maskRadius": MASK_RADIUS,
             "revealLit": REVEAL_LIT, "revealGrey": REVEAL_GREY, "cropPad": CROP_PAD,
-            "ayahMarkScaleScan": AYAH_MARK_SCALE_SCAN, "borderGap": BORDER_GAP,
+            "ayahMarkScaleScan": AYAH_MARK_SCALE_SCAN, "borderGap": BORDER_GAP, "borderGapY": BORDER_GAP_Y,
             "minZoom": MIN_ZOOM, "maxZoom": MAX_ZOOM, "zoomedThreshold": ZOOMED_THRESHOLD,
             "swipeAxisRatio": SWIPE_AXIS_RATIO, "swipeDistance": SWIPE_DISTANCE, "swipeVelocity": SWIPE_VELOCITY,
             "zoomSnapHysteresis": ZOOM_SNAP_HYSTERESIS, "zoomQuantum": ZOOM_QUANTUM,
@@ -115,7 +115,7 @@ public enum QvpDefaults {
 
 /// How a reflowed row fills the width, how the words are broken onto rows, and where the air
 /// between two words comes from.
-public enum QvpFill: Int { case ragged = 0, justified, centred }
+public enum QvpFill: Int { case ragged = 0, justified, centered }
 public enum QvpBreaks: Int { case greedy = 0, even, fitted, printed }
 public enum QvpGapMode: Int { case printed = 0, uniform }
 
@@ -125,28 +125,38 @@ public enum QvpGapMode: Int { case printed = 0, uniform }
 public struct QvpReflowSpec: Equatable {
     public var zoom: Float, fill: QvpFill, breaks: QvpBreaks, gaps: QvpGapMode
     public var wordGap: Float, relax: Float, maxStretch: Float
-    public init(zoom: Float, fill: QvpFill = .centred, breaks: QvpBreaks = .fitted, gaps: QvpGapMode = .uniform,
+    public init(zoom: Float, fill: QvpFill = .centered, breaks: QvpBreaks = .fitted, gaps: QvpGapMode = .uniform,
                 wordGap: Float = 1, relax: Float = QvpDefaults.REFLOW_RELAX, maxStretch: Float = QvpDefaults.REFLOW_MAX_STRETCH) {
         self.zoom = zoom; self.fill = fill; self.breaks = breaks; self.gaps = gaps
         self.wordGap = wordGap; self.relax = relax; self.maxStretch = maxStretch
     }
 }
 
-/// A mark id by its name, from the engine (255 = unknown).
-public func markId(_ name: String) -> Int { QvpEngine.markFromName(name) }
+/// A mark id by its name, from the engine. A name the engine does not have is a fatal error;
+/// `QvpEngine.markFromName` answers 255 for one.
+public func markId(_ name: String) -> Int {
+    let id = QvpEngine.markFromName(name)
+    precondition(id != 255 || name == "unknown", "no mark is called \(name)")
+    return id
+}
 
 /// 0xRRGGBBAA helpers.
 public enum QvpColor {
     /// 0...1 → 0...255, rounded to the nearest step, as in every wrapper. NaN and out-of-range
     /// values clamp first, so a bad alpha is 0 or 255, never a trap.
     public static func alpha8(_ alpha: Float) -> UInt32 { UInt32(((alpha.isNaN ? 0 : min(max(alpha, 0), 1)) * 255).rounded()) }
-    /// "#rgb", "#rrggbb" or "#rrggbbaa" → 0xRRGGBBAA (alpha applies to 3/6-digit forms).
+    /// "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa" → 0xRRGGBBAA (alpha applies to the forms without one).
+    /// Any other string is a fatal error; `parsing(_:alpha:)` returns nil for one.
     public static func parse(_ hex: String, alpha: Float = 1) -> UInt32 {
-        var h = hex.trimmingCharacters(in: .whitespaces)
-        if h.hasPrefix("#") { h.removeFirst() }
-        if h.count == 3 || h.count == 4 { h = h.map { "\($0)\($0)" }.joined() }
-        if h.count == 6 { h += String(format: "%02x", alpha8(alpha)) }
-        return UInt32(h, radix: 16) ?? 0
+        guard let c = parsing(hex, alpha: alpha) else { preconditionFailure("bad colour \(hex)") }
+        return c
+    }
+    /// Parse a colour as `parse` does, or nil when the string is not in one of its forms.
+    public static func parsing(_ hex: String, alpha: Float = 1) -> UInt32? {
+        var c: UInt32 = 0
+        let found = withBytes(hex) { p, n in qvp_color_parse(p, n, &c) }
+        if found == 0 { return nil }
+        return found == 1 ? c : withAlpha(c, alpha)
     }
     /// Replace the alpha of a 0xRRGGBBAA colour with `alpha`, 0 to 1.
     public static func withAlpha(_ rgba: UInt32, _ alpha: Float) -> UInt32 {
@@ -292,39 +302,27 @@ public struct Target {
     /// The words from index `a` to index `b`, both included, in either order.
     public static func range(_ a: Int, _ b: Int) -> Target { Target(7, a, b) }
     /// Parse a string key; "s:a:w" word keys need the page to resolve (see QvpPage.target).
-    /// The numbers are ASCII digits that fit an Int32, as Kotlin's `Target.parse` reads them.
-    /// A key in none of these forms, or with a number out of that range, is a fatal error;
+    /// The engine reads the string: a number is in ASCII digits and fits its field.
+    /// A key in none of these forms, or with a number out of range, is a fatal error;
     /// `Target(parsing:page:)` returns nil for one.
     public static func parse(_ s: String, page: QvpPage? = nil) -> Target {
         guard let t = Target(parsing: s, page: page) else { preconditionFailure("bad target \(s)") }
         return t
     }
-    /// Parse a string key as `parse` does, or nil when the key is in none of its forms or a
-    /// number in it is not ASCII digits that fit an Int32.
+    /// Parse a string key as `parse` does, or nil when it names no target.
     public init?(parsing s: String, page: QvpPage? = nil) {
         guard let t = Target.parsed(s, page: page) else { return nil }
         self = t
     }
     private static func parsed(_ s: String, page: QvpPage?) -> Target? {
-        if s == "page" { return Target.page() }
-        // The groups of `pattern`, each read as an Int32; nil when the key does not match or a
-        // group does not fit. `[0-9]`, not `\d`: `\d` also matches Arabic-Indic digits.
-        func nums(_ pattern: String, _ n: Int) -> [Int]? {
-            guard let re = try? NSRegularExpression(pattern: pattern), let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
-                  m.numberOfRanges == n + 1 else { return nil }
-            var out: [Int] = []
-            for k in 1...n {
-                guard let r = Range(m.range(at: k), in: s), let v = Int32(s[r]) else { return nil }
-                out.append(Int(v))
-            }
-            return out
+        var t = QvpFFI.QvpTarget()
+        let found = withBytes(s) { p, n in qvp_target_parse(p, n, &t) }
+        if found == 0 { return nil }
+        if found == 2 {
+            let i = page?.findWord(Int(t.a), Int(t.b), Int(t.c)) ?? -1
+            return i >= 0 ? word(i) : words([])
         }
-        if let g = nums("^line:([0-9]+)$", 1) { return line(g[0]) }
-        if let g = nums("^surah:([0-9]+)$", 1) { return surah(g[0]) }
-        if let g = nums("^([0-9]+):([0-9]+)-([0-9]+)$", 3) { return ayahRange(g[0], g[1], g[2]) }
-        if let g = nums("^([0-9]+):([0-9]+):([0-9]+)$", 3) { let i = page?.findWord(g[0], g[1], g[2]) ?? -1; return i >= 0 ? word(i) : words([]) }
-        if let g = nums("^([0-9]+):([0-9]+)$", 2) { return ayah(g[0], g[1]) }
-        return nil
+        return Target(Int(t.target), Int(t.a), Int(t.b), Int(t.c))
     }
     /// Run `body` with a C QvpTarget whose `words` pointer is valid for the call.
     func withC<R>(_ body: (UnsafePointer<QvpTarget>) -> R) -> R {
@@ -348,7 +346,7 @@ public struct QvpAyah: Equatable {
 }
 public struct QvpLine: Equatable {
     public let index: Int, lineNumber: Int, isHeader: Bool, firstWord: Int, nWords: Int
-    public let x0: Float, y0: Float, x1: Float, y1: Float, bandY0: Float, bandY1: Float, centre: Float
+    public let x0: Float, y0: Float, x1: Float, y1: Float, bandY0: Float, bandY1: Float, center: Float
 }
 public struct QvpDecoration: Equatable {
     public let index: Int, decoration: Int, surah: Int, ayah: Int, line: Int
@@ -435,18 +433,18 @@ public struct QvpLayoutSpec: Equatable {
     /// page grows a banner at all.
     public var bannerZoom: Float
     /// Draw source-native frames around surah names on the printed page. Reflow stays frameless.
-    public var surahFrames: Bool
+    public var surahHeaderFrames: Bool
     public init(viewportW: Float, viewportH: Float, padTop: Float = 0, padBottom: Float = 0, padLeft: Float = 0, padRight: Float = 0, lineSpacing: Float = 1, fillHeight: Bool = false, gridLines: Int = 0,
-                cropLeft: Float = 0, cropRight: Float = 0, maxAspectSlack: Float = 0, reflow: QvpReflowSpec? = nil, bannerZoom: Float = 0, surahFrames: Bool = true) {
+                cropLeft: Float = 0, cropRight: Float = 0, maxAspectSlack: Float = 0, reflow: QvpReflowSpec? = nil, bannerZoom: Float = 0, surahHeaderFrames: Bool = true) {
         self.viewportW = viewportW; self.viewportH = viewportH; self.padTop = padTop; self.padBottom = padBottom; self.padLeft = padLeft; self.padRight = padRight
         self.lineSpacing = lineSpacing; self.fillHeight = fillHeight; self.gridLines = gridLines
         self.cropLeft = cropLeft; self.cropRight = cropRight; self.maxAspectSlack = maxAspectSlack; self.reflow = reflow
-        self.bannerZoom = bannerZoom; self.surahFrames = surahFrames
+        self.bannerZoom = bannerZoom; self.surahHeaderFrames = surahHeaderFrames
     }
     var c: QvpFFI.QvpLayoutSpec {
         // a zoom of 0 is the printed page, and 255 asks the engine for its own default
         let r = reflow
-        return QvpFFI.QvpLayoutSpec(viewport_w: viewportW, viewport_h: viewportH, pad_top: padTop, pad_bottom: padBottom, pad_left: padLeft, pad_right: padRight, line_spacing: lineSpacing,
+        return QvpFFI.QvpLayoutSpec(struct_size: UInt32(MemoryLayout<QvpFFI.QvpLayoutSpec>.stride), viewport_w: viewportW, viewport_h: viewportH, pad_top: padTop, pad_bottom: padBottom, pad_left: padLeft, pad_right: padRight, line_spacing: lineSpacing,
                              fill_height: fillHeight ? 1 : 0, grid_lines: UInt32(truncatingIfNeeded: gridLines), crop_left: cropLeft, crop_right: cropRight, max_aspect_slack: maxAspectSlack,
                              reflow_zoom: r?.zoom ?? 0,
                              reflow_fill: r.map { UInt8(truncatingIfNeeded: $0.fill.rawValue) } ?? 255,
@@ -456,12 +454,13 @@ public struct QvpLayoutSpec: Equatable {
                              reflow_max_stretch: r?.maxStretch ?? 0,
                              reflow_relax: r?.relax ?? -1,
                              banner_zoom: bannerZoom,
-                             surah_frames: surahFrames ? 1 : 0)
+                             surah_header_frames: surahHeaderFrames ? 1 : 0, _pad: (0, 0, 0))
     }
 }
 /// The grid a page is laid out inside: the mushaf's line count and the printed line spacing (page units).
-public struct QvpGrid: Equatable { public let lines: Int, lineSpacing: Float }
-/// Page → viewport. On a printed page, viewX = offsetX + x*scale ; viewY = offsetY + (y + lineDy[line])*scale. A reflowed
+public struct QvpGrid: Equatable { public let nLines: Int, lineSpacing: Float }
+/// Page → viewport. On a printed page, viewX = offsetX + x*scale ; viewY = offsetY + (y + lineDy[line])*scale, except on an opening page in a
+/// page frame, whose lines are bigger too: there `QvpPage.layoutPlacements()[line]` maps a line. A reflowed
 /// page (`reflowed`) moves words, not lines, so `lineDy` places no path there: draw through `QvpPage.layoutDrawList` and
 /// `QvpPage.layoutPlacements`, and ask `QvpPage.wordBoundsView` where a word is. Draw at fitX + fitScale*viewX,
 /// fitY + fitScale*viewY, and put the host's pan and zoom on top. On a printed page `fitScale` shrinks the content to
@@ -508,20 +507,20 @@ public struct QvpHighlightStyle: Equatable {
         self.mode = mode; self.ink = ink; self.band = band; self.height = height; self.padX = padX; self.padY = padY; self.radius = radius; self.seam = seam; self.transitionMs = transitionMs; self.layer = layer
     }
     var c: QvpFFI.QvpHighlightStyle {
-        QvpFFI.QvpHighlightStyle(mode: UInt8(truncatingIfNeeded: mode.rawValue), height: UInt8(truncatingIfNeeded: height.rawValue), ink: ink, band: band, pad_x: padX, pad_y: padY, radius: radius, seam: seam, transition_ms: UInt32(truncatingIfNeeded: transitionMs), layer: Int32(truncatingIfNeeded: layer))
+        QvpFFI.QvpHighlightStyle(struct_size: UInt32(MemoryLayout<QvpFFI.QvpHighlightStyle>.stride), mode: UInt8(truncatingIfNeeded: mode.rawValue), height: UInt8(truncatingIfNeeded: height.rawValue), ink: ink, band: band, pad_x: padX, pad_y: padY, radius: radius, seam: seam, transition_ms: UInt32(truncatingIfNeeded: transitionMs), layer: Int32(truncatingIfNeeded: layer))
     }
 }
 /// Colours that are nil (or alpha 0) leave that colour alone.
 public struct QvpTheme: Equatable {
-    public var ink: UInt32?, diacritics: UInt32?, dots: UInt32?, waqf: UInt32?, sifr: UInt32?, ayahMark: UInt32?, numeral: UInt32?, headers: UInt32?
+    public var ink: UInt32?, diacritics: UInt32?, dots: UInt32?, waqf: UInt32?, sifr: UInt32?, ayahMark: UInt32?, ayahNumber: UInt32?, surahHeader: UInt32?
     public var marks: [String: UInt32], transitionMs: Int
-    public init(ink: UInt32? = nil, diacritics: UInt32? = nil, dots: UInt32? = nil, waqf: UInt32? = nil, sifr: UInt32? = nil, ayahMark: UInt32? = nil, numeral: UInt32? = nil, headers: UInt32? = nil, marks: [String: UInt32] = [:], transitionMs: Int = 0) {
-        self.ink = ink; self.diacritics = diacritics; self.dots = dots; self.waqf = waqf; self.sifr = sifr; self.ayahMark = ayahMark; self.numeral = numeral; self.headers = headers; self.marks = marks; self.transitionMs = transitionMs
+    public init(ink: UInt32? = nil, diacritics: UInt32? = nil, dots: UInt32? = nil, waqf: UInt32? = nil, sifr: UInt32? = nil, ayahMark: UInt32? = nil, ayahNumber: UInt32? = nil, surahHeader: UInt32? = nil, marks: [String: UInt32] = [:], transitionMs: Int = 0) {
+        self.ink = ink; self.diacritics = diacritics; self.dots = dots; self.waqf = waqf; self.sifr = sifr; self.ayahMark = ayahMark; self.ayahNumber = ayahNumber; self.surahHeader = surahHeader; self.marks = marks; self.transitionMs = transitionMs
     }
 }
-public struct QvpSurah: Equatable { public let number: Int, ayahCount: Int, hasBanner: Bool, hasBasmalah: Bool, place: String, bannerDecoration: Int, arabic: String, latin: String, english: String }
+public struct QvpSurah: Equatable { public let number: Int, ayahCount: Int, hasSurahHeader: Bool, hasBasmalah: Bool, place: String, surahHeaderDecoration: Int, arabic: String, latin: String, english: String }
 public struct QvpDivision: Equatable { public let division: Division, number: Int, surah: Int, ayah: Int, line: Int, ayahIndex: Int }
-public struct QvpAyahMark: Equatable { public let decoration: Int, surah: Int, ayah: Int, line: Int, cx: Float, cy: Float, r: Float, ornamentPath: Int, numeralPath: Int }
+public struct QvpAyahMark: Equatable { public let decoration: Int, surah: Int, ayah: Int, line: Int, cx: Float, cy: Float, r: Float, ornamentPath: Int, ayahNumberPath: Int }
 /// `x0 … y1` is the box a surah frame fills, `titleX0 … titleY1` the title ink in it.
 public struct QvpSurahHeader: Equatable { public let decoration: Int, surah: Int, line: Int, x0: Float, y0: Float, x1: Float, y1: Float, titleX0: Float, titleY0: Float, titleX1: Float, titleY1: Float }
 public struct QvpRosette: Equatable { public let decoration: Int, surah: Int, ayah: Int, juz: Int, hizb: Int, nisf: Int, rubuAlHizb: Int, rubuAlHizbInHizb: Int }

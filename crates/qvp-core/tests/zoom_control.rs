@@ -4,7 +4,7 @@
 //! QVP_REQUIRE_DATA is set.
 mod common;
 
-use qvp_core::{LayoutSpec, Sideways, View, Zoom, ZoomMode};
+use qvp_core::{LayoutSpec, Page, Sideways, View, Zoom, ZoomMode};
 
 fn spec() -> LayoutSpec {
     LayoutSpec { viewport_w: 390.0, viewport_h: 844.0, ..Default::default() }
@@ -13,6 +13,31 @@ fn spec() -> LayoutSpec {
 /// The middle of the viewport, where a two-finger pinch usually sits.
 fn middle(s: &LayoutSpec) -> (f32, f32) {
     (s.viewport_w / 2.0, s.viewport_h / 2.0)
+}
+
+/// The tables hold the pages of the two Hafs mushafs, of 1441 AH (the released data) and of
+/// 1405 AH, so a page of either reads its steps from them.
+#[test]
+fn a_page_of_a_tabled_mushaf_has_shipped_steps() {
+    for n in [1, 2, 42, 428, 604] {
+        let Some(p) = common::page(n) else { return };
+        assert!(p.has_shipped_zoom_steps(), "page {n}: regenerate with scripts/zoom-tables.sh");
+    }
+}
+
+/// A row answers for the page it was searched on. Change that page and the engine
+/// searches for itself.
+#[test]
+fn a_changed_page_searches_its_own_steps() {
+    let Some(bytes) = common::data("pages/428.qvp") else { return };
+    let mut data = qvp_core::qvp_format::decode(&bytes).unwrap();
+    let same = Page::load(&qvp_core::qvp_format::encode(&data)).unwrap();
+    assert!(same.has_shipped_zoom_steps(), "writing the page again changes nothing");
+    data.header.height += 1.0;
+    let mut changed = Page::load(&qvp_core::qvp_format::encode(&data)).unwrap();
+    assert!(!changed.has_shipped_zoom_steps());
+    let searched = changed.zoom_levels(&spec(), &[], 0.0);
+    assert_eq!(changed.zoom_steps(&spec()), searched);
 }
 
 #[test]

@@ -1,14 +1,18 @@
 //! Atlas: cross-page lookup from the atlas file.
 
-use crate::abi::{fill_with, guard, in_str, out_str, QvpStr, STR_BUF};
+use crate::abi::{failed, fill_with, guard, in_str, loaded, loading, out_str, QvpStr, STR_BUF};
 use crate::types::*;
 use qvp_core::*;
 
 #[no_mangle]
 pub unsafe extern "C" fn qvp_atlas_load(bytes: *const u8, len: usize) -> *mut Atlas {
-    guard(|| match Atlas::decode(std::slice::from_raw_parts(bytes, len)) {
-        Ok(a) => Box::into_raw(Box::new(a)),
-        Err(_) => std::ptr::null_mut(),
+    loading();
+    guard(|| {
+        if bytes.is_null() {
+            failed("no bytes");
+            return std::ptr::null_mut();
+        }
+        loaded(Atlas::decode(std::slice::from_raw_parts(bytes, len)))
     })
 }
 #[no_mangle]
@@ -20,12 +24,21 @@ pub unsafe extern "C" fn qvp_atlas_free(a: *mut Atlas) {
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_atlas_page_of(a: *const Atlas, surah: u16, ayah: u16) -> i32 {
+pub unsafe extern "C" fn qvp_atlas_page_of(a: *const Atlas, surah: u32, ayah: u32) -> i32 {
+    let Ok(surah) = u16::try_from(surah) else {
+        return -1;
+    };
+    let Ok(ayah) = u16::try_from(ayah) else {
+        return -1;
+    };
     guard(|| (*a).page_of(surah, ayah).map(|p| p as i32).unwrap_or(-1))
 }
 /// out: first_surah, first_ayah, last_surah, last_ayah
 #[no_mangle]
-pub unsafe extern "C" fn qvp_atlas_page_range(a: *const Atlas, page: u16, out: *mut u16) -> i32 {
+pub unsafe extern "C" fn qvp_atlas_page_range(a: *const Atlas, page: u32, out: *mut u16) -> i32 {
+    let Ok(page) = u16::try_from(page) else {
+        return 0;
+    };
     guard(|| match (*a).page_range(page) {
         Some((f, l)) => {
             *out = f.0;
@@ -66,7 +79,10 @@ unsafe fn atlas_surah_out(s: &qvp_core::qvp_format::atlas::AtlasSurah, out: *mut
     });
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_atlas_surah(a: *const Atlas, n: u16, out: *mut QvpAtlasSurah) -> i32 {
+pub unsafe extern "C" fn qvp_atlas_surah(a: *const Atlas, n: u32, out: *mut QvpAtlasSurah) -> i32 {
+    let Ok(n) = u16::try_from(n) else {
+        return 0;
+    };
     guard(|| match (*a).surah(n) {
         Some(s) => {
             atlas_surah_out(s, out);
@@ -93,13 +109,17 @@ fn rubu_al_hizb_out(r: &qvp_core::qvp_format::atlas::AtlasRubuAlHizb) -> QvpAtla
 }
 /// kind: 0 juz, 1 hizb, 2 nisf, 3 rubu_al_hizb
 #[no_mangle]
-pub unsafe extern "C" fn qvp_atlas_division(a: *const Atlas, kind: u8, n: u16, out: *mut QvpAtlasRubuAlHizb) -> i32 {
+pub unsafe extern "C" fn qvp_atlas_division(a: *const Atlas, kind: u8, n: u32, out: *mut QvpAtlasRubuAlHizb) -> i32 {
+    let Ok(n) = u16::try_from(n) else {
+        return 0;
+    };
     guard(|| {
         let r = match kind {
             0 => (*a).juz(n),
             1 => (*a).hizb(n),
             2 => (*a).nisf(n),
-            _ => (*a).rubu_al_hizb(n),
+            3 => (*a).rubu_al_hizb(n),
+            _ => None,
         };
         match r {
             Some(r) => {
@@ -112,7 +132,13 @@ pub unsafe extern "C" fn qvp_atlas_division(a: *const Atlas, kind: u8, n: u16, o
 }
 /// kind: 0 juz, 1 hizb, 2 nisf, 3 rubu_al_hizb → division number containing the ayah, or -1
 #[no_mangle]
-pub unsafe extern "C" fn qvp_atlas_division_of(a: *const Atlas, kind: u8, surah: u16, ayah: u16) -> i32 {
+pub unsafe extern "C" fn qvp_atlas_division_of(a: *const Atlas, kind: u8, surah: u32, ayah: u32) -> i32 {
+    let Ok(surah) = u16::try_from(surah) else {
+        return -1;
+    };
+    let Ok(ayah) = u16::try_from(ayah) else {
+        return -1;
+    };
     guard(|| {
         let r = match kind {
             0 => (*a).juz_at(surah, ayah),
@@ -125,7 +151,10 @@ pub unsafe extern "C" fn qvp_atlas_division_of(a: *const Atlas, kind: u8, surah:
 }
 /// out: first_page, last_page
 #[no_mangle]
-pub unsafe extern "C" fn qvp_atlas_pages_of_juz(a: *const Atlas, n: u16, out: *mut u16) -> i32 {
+pub unsafe extern "C" fn qvp_atlas_pages_of_juz(a: *const Atlas, n: u32, out: *mut u16) -> i32 {
+    let Ok(n) = u16::try_from(n) else {
+        return 0;
+    };
     guard(|| match (*a).pages_of_juz(n) {
         Some((f, l)) => {
             *out = f;

@@ -116,7 +116,7 @@ impl Page {
             // one its gaps could not fill. Hung off the right margin, it reads as a ragged column
             // under a justified block.
             let mut cursor = row_w;
-            if matches!(spec.fill, Fill::Centred | Fill::Justified) {
+            if matches!(spec.fill, Fill::Centered | Fill::Justified) {
                 let slack = row_w - ink - gaps.iter().sum::<f32>();
                 if slack > 0.0 {
                     cursor -= slack / 2.0;
@@ -180,8 +180,13 @@ impl Page {
                     let dx_m = out.deco_place[di as usize].dx;
                     let others: Vec<u32> = right_word.inline_decos.iter().copied().filter(|&o| o != di).collect();
                     let right_ink = self.slices_with(right_word.word, &others);
-                    let before = Page::slice_clearance(&right_ink, self.deco_slices(di), dx_m - dx_a);
-                    let after = Page::slice_clearance(self.deco_slices(di), &left_word.slices, dx_b - dx_m);
+                    let moved = right_word
+                        .wrapped
+                        .as_ref()
+                        .and_then(|w| w.decos.iter().position(|&m| m == di).map(|at| w.bands[at].as_slice()));
+                    let mark = moved.unwrap_or_else(|| self.deco_slices(di));
+                    let before = Page::slice_clearance(&right_ink, mark, dx_m - dx_a);
+                    let after = Page::slice_clearance(mark, &left_word.slices, dx_b - dx_m);
                     if let (Some(before), Some(after)) = (before, after) {
                         out.deco_place[di as usize].dx += (before - after) / 2.0;
                     }

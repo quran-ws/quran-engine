@@ -33,12 +33,18 @@ final class QvpTajweedTests: XCTestCase {
         XCTAssertGreaterThan(t.classCount, 0)
         XCTAssertEqual(t.classes.count, t.classCount)
         XCTAssertFalse(t.legend.isEmpty)
-        XCTAssertFalse(t.header?.name["ar"]?.isEmpty ?? true)
+        XCTAssertFalse(t.header.name["ar"]?.isEmpty ?? true)
         for e in t.legend { for c in e.classes { XCTAssertTrue((0..<t.classCount).contains(c), "legend class \(c)") } }
         // the engine's colour is the header's "#rrggbb" with full alpha
+        let file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(t.headerJson.utf8)) as? [String: Any])
+        let written = try XCTUnwrap(file["classes"] as? [[String: Any]])
+        XCTAssertEqual(written.count, t.classCount)
         for (i, c) in t.classes.enumerated() {
-            let hex = UInt32(c.color.dropFirst(), radix: 16)!
+            let hex = UInt32(try XCTUnwrap(written[i]["color"] as? String).dropFirst(), radix: 16)!
             XCTAssertEqual(t.classColor(i), hex << 8 | 0xff, c.id)
+            XCTAssertEqual(c.color, t.classColor(i), c.id)
+            XCTAssertEqual(c.id, written[i]["id"] as? String)
+            XCTAssertEqual(c.index, i)
         }
         XCTAssertEqual(t.classColor(t.classCount), 0)
         XCTAssertEqual(t.classColor(-1), 0)

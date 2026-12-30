@@ -105,7 +105,7 @@ test('with a layer, a letter tap adds one rule and shows the hit', async () => {
   await tap();
   expect(M.__calls.filter((c: [string]) => c[0] === 'hitTestLetterView').at(-1)[1].slice(1, 3)).toEqual([120, 240]);
   expect(letterRules()).toEqual([
-    { id: 'letter:1', selector: Sel.letter(3, 2, LETTER_PART.BODY_AND_DOTS), color: '#c62828ff', ms: 200, layer: expect.any(Number) },
+    { id: 'letter:1', selector: Sel.letter(3, 2, LETTER_PART.BODY_AND_DOTS), color: '#c62828ff', transitionMs: 200, layer: expect.any(Number) },
   ]);
   // a letter tap does not select the word
   expect(view().props.highlights).toEqual([]);

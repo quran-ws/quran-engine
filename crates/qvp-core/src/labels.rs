@@ -285,6 +285,8 @@ const MEDALLION: u16 = 1;
 const PLAQUE_LINES: f32 = 18.0;
 /// The most of a plaque's text box a label may fill from side to side.
 const PLAQUE_FILL: f32 = 0.96;
+/// The least size of a name in a plaque against a name of ordinary length in the same one.
+const PLAQUE_LEAST: f32 = 0.75;
 /// Between a name and the number after it, and the least between the two sides of a running
 /// head, in units of the lettering.
 const NUMBER_GAP: f32 = 4.0;
@@ -360,6 +362,25 @@ struct MarkBox {
     fit: Option<margin_frame::Fit>,
 }
 
+/// The head of a page whose border has places for it: the border with those places as the two
+/// names need them, the names from left to right, and the labels that have no room.
+pub(crate) struct PlaqueHead {
+    pub fit: Fit,
+    names: [Line; 2],
+    left_out: Vec<(PageLabelKind, u16)>,
+}
+
+/// The names of a head, left one first, each with its place among `places`. Of two places
+/// each name has its own, also when the other name is not there; one place takes the one
+/// there is.
+fn in_places<'a>(names: &'a [Line; 2], places: &[[f32; 4]]) -> Vec<(&'a Line, [f32; 4])> {
+    let is_there = |l: &&Line| !l.sets.is_empty();
+    match places {
+        [_] => names.iter().filter(is_there).zip(places.iter().copied()).collect(),
+        _ => names.iter().zip(places.iter().copied()).filter(|(l, _)| is_there(l)).collect(),
+    }
+}
+
 /// Everything the labels of one page are placed by.
 pub(crate) struct Labelled<'a> {
     pub page: &'a Page,
@@ -417,15 +438,15 @@ impl Labelled<'_> {
     }
 
     /// The surahs of the running head, and its juz or hizb.
-    fn head(&self) -> (Line, Line) {
+    fn head(&self, surahs: &[u16], has_numbers: bool) -> (Line, Line) {
         let head = self.page.running_head();
         let (mut surah, mut division) = (Line::default(), Line::default());
-        for &n in &head.surahs {
+        for &n in surahs {
             let gap = self.lettering.map_or(0.0, |l| l.surah.gap);
             if self.has(LABELS_SURAH_NAME) {
                 surah.push(gap, self.name(PageLabelKind::SurahName, LabelKind::Surah, n));
             }
-            if self.has(LABELS_SURAH_NUMBER) {
+            if has_numbers {
                 let gap = if self.has(LABELS_SURAH_NAME) { NUMBER_GAP } else { gap };
                 surah.push(gap, self.number(PageLabelKind::SurahNumber, n as u32));
             }
@@ -450,19 +471,122 @@ impl Labelled<'_> {
         self.lettering.is_some_and(|l| l.surah.on_right)
     }
 
-    /// The labels and their drawings, from the top of the page down.
-    pub fn place(&self, b: &mut Builder) -> Vec<PageLabel> {
+    /// The two names of the head, the left one first.
+    fn sides(&self, surahs: &[u16], has_numbers: bool) -> [Line; 2] {
+        let (surah, division) = self.head(surahs, has_numbers);
+        if self.surah_on_right() {
+            [division, surah]
+        } else {
+            [surah, division]
+        }
+    }
+
+    /// The names of a head that stands in the plaques of a border, and the border that holds
+    /// them; `None` around any other page. The two names have one size, and it is never under
+    /// [`PLAQUE_LEAST`] of the size a name of ordinary length has in the same border. To hold
+    /// that, the plaque of the longer name is widened; then a page where three surahs or more
+    /// begin names the first and the last; then the first alone. As in print, a name in a
+    /// plaque has no number after it.
+    pub fn plaque_head(&self) -> Option<PlaqueHead> {
+        let (fit, border) = (self.around.border.as_ref()?, self.border.filter(|b| b.has_label_places())?);
+        let surahs = self.page.running_head().surahs;
+        let has_names = self.has(LABELS_SURAH_NAME);
+        let has_numbers = self.has(LABELS_SURAH_NUMBER) && !has_names;
+        let size = |line: &Line, place: [f32; 4]| {
+            let (w, h) = (place[2] - place[0], place[3] - place[1]);
+            (h / PLAQUE_LINES).min(PLAQUE_FILL * w / line.width.max(f32::EPSILON))
+        };
+        let smallest = |names: &[Line; 2], fit: &Fit| {
+            let lines = in_places(names, &fit.plaques(border).0);
+            lines.into_iter().map(|(l, p)| size(l, p)).fold(f32::INFINITY, f32::min)
+        };
+        // the place the surah's name has, and what a name of ordinary length gets in it
+        let both = fit.plaques(border).0;
+        let surah_place = both.get(usize::from(self.surah_on_right() && self.has(LABELS_JUZ))).or(both.first());
+        let ordinary = surah_place.zip(self.lettering).map_or(0.0, |(p, l)| {
+            let mut widths: Vec<f32> =
+                (1..=114).filter_map(|n| l.label(LabelKind::Surah, n)).map(|d| d.width).collect();
+            widths.sort_by(f32::total_cmp);
+            let middle = widths.get(widths.len() / 2).copied().unwrap_or(0.0);
+            ((p[3] - p[1]) / PLAQUE_LINES).min(PLAQUE_FILL * (p[2] - p[0]) / middle.max(f32::EPSILON))
+        });
+        let division = usize::from(!self.surah_on_right());
+        let fitted = |shown: &[u16], has_juz: bool| {
+            let mut names = self.sides(shown, has_numbers);
+            if !has_juz {
+                names[division] = Line::default();
+            }
+            let mut best = (smallest(&names, fit), fit.clone());
+            if best.0 < ordinary {
+                let mut want = [0.0; 2];
+                for (want, (line, _)) in want.iter_mut().zip(in_places(&names, &fit.plaques(border).0)) {
+                    *want = ordinary * line.width / PLAQUE_FILL;
+                }
+                for top in fit.name_rows(border, want) {
+                    let mut wider = fit.clone();
+                    wider.sides.top = top;
+                    let s = smallest(&names, &wider);
+                    if s > best.0 {
+                        best = (s, wider);
+                        if s >= ordinary {
+                            break;
+                        }
+                    }
+                }
+            }
+            (names, best)
+        };
+        let too_small = |size: f32| size < PLAQUE_LEAST * ordinary;
+        // a juz whose name is too long for its place by itself is left out, so it does not
+        // take the surahs' names down with it
+        let has_juz = !(self.has(LABELS_JUZ) && too_small(fitted(&[], true).1 .0));
+        let mut shown = surahs.clone();
+        let (mut names, mut best) = fitted(&shown, has_juz);
+        while has_names && too_small(best.0) && shown.len() > 1 {
+            match shown.len() {
+                2 => shown.truncate(1),
+                n => shown = vec![shown[0], shown[n - 1]],
+            }
+            (names, best) = fitted(&shown, has_juz);
+        }
+        let mut left_out: Vec<(PageLabelKind, u16)> =
+            surahs.iter().filter(|n| has_names && !shown.contains(n)).map(|&n| (PageLabelKind::SurahName, n)).collect();
+        if !has_juz {
+            let line = &self.sides(&[], false)[division];
+            left_out.extend(line.sets.iter().map(|set| (set.kind, set.number as u16)));
+        }
+        Some(PlaqueHead { fit: best.1, names, left_out })
+    }
+
+    /// The labels and their drawings, from the top of the page down. `head` is what
+    /// [`Labelled::plaque_head`] answered.
+    pub fn place(&self, b: &mut Builder, head: Option<PlaqueHead>) -> Vec<PageLabel> {
         let mut out = Vec::new();
-        let (surah, division) = self.head();
-        let (left, right) = if self.surah_on_right() { (division, surah) } else { (surah, division) };
         let number = self.has(LABELS_PAGE_NUMBER).then(|| {
             let mut line = Line::default();
             line.push(0.0, self.number(PageLabelKind::PageNumber, self.page.page_number() as u32));
             line
         });
-        match (self.around.border.as_ref(), self.border.filter(|b| b.plaque.is_some())) {
-            (Some(fit), Some(border)) => self.in_plaques(b, fit, border, [left, right], number, &mut out),
-            _ => self.outside(b, left, right, number, &mut out),
+        match (head, self.border) {
+            (Some(head), Some(border)) => {
+                self.in_plaques(b, &head.fit, border, head.names, number, &mut out);
+                // listed, so a host has all the surahs of the page, with no place to write in
+                out.extend(head.left_out.into_iter().map(|(kind, n)| PageLabel {
+                    kind,
+                    number: n as u32,
+                    place: [0.0; 4],
+                    side: LabelSide::Center,
+                    ink: [0.0; 4],
+                    baseline: 0.0,
+                    is_drawn: false,
+                }));
+            }
+            _ => {
+                let has_numbers = self.has(LABELS_SURAH_NUMBER);
+                let surahs = self.page.running_head().surahs;
+                let [left, right] = self.sides(&surahs, has_numbers);
+                self.outside(b, left, right, number, &mut out);
+            }
         }
         if self.has(LABELS_MARGIN_MARK) {
             self.margin(b, &mut out);
@@ -482,18 +606,25 @@ impl Labelled<'_> {
     ) {
         let (top, bottom) = fit.plaques(border);
         let (x, y) = (self.text[0] - self.around.line.0, self.text[1] - self.around.line.1);
-        let names = names.into_iter().filter(|l| !l.sets.is_empty()).zip(top);
-        let numbers = number.into_iter().zip(bottom);
-        for ((line, p), middle) in names.map(|n| (n, NAME_MIDDLE)).chain(numbers.map(|n| (n, DIGIT_MIDDLE))) {
-            let place = [x + p[0] * fit.unit, y + p[1] * fit.unit, x + p[2] * fit.unit, y + p[3] * fit.unit];
+        let at = |p: [f32; 4]| [x + p[0] * fit.unit, y + p[1] * fit.unit, x + p[2] * fit.unit, y + p[3] * fit.unit];
+        let fits = |line: &Line, place: [f32; 4]| {
             let (w, h) = (place[2] - place[0], place[3] - place[1]);
-            let unit = (h / PLAQUE_LINES).min(PLAQUE_FILL * w / line.width.max(f32::EPSILON));
+            (h / PLAQUE_LINES).min(PLAQUE_FILL * w / line.width.max(f32::EPSILON))
+        };
+        let names: Vec<_> = in_places(&names, &top).into_iter().map(|(l, p)| (l, at(p))).collect();
+        // the two names of a page have one size: the one the longer of them leaves them
+        let shared = names.iter().map(|(l, p)| fits(l, *p)).fold(f32::INFINITY, f32::min);
+        let numbers = number.iter().zip(bottom).map(|(l, p)| {
+            let p = at(p);
+            (l, p, fits(l, p), DIGIT_MIDDLE)
+        });
+        for (line, place, unit, middle) in names.into_iter().map(|(l, p)| (l, p, shared, NAME_MIDDLE)).chain(numbers) {
             // a line of digits has no letters under its baseline
             let middle =
                 if line.sets.iter().all(|s| s.kind == PageLabelKind::SurahNumber) { DIGIT_MIDDLE } else { middle };
             let baseline = (place[1] + place[3]) / 2.0 + middle * unit;
             let spot = Spot { place, side: LabelSide::Center, x: (place[0] + place[2]) / 2.0, baseline, unit };
-            self.draw(b, &line, spot, out);
+            self.draw(b, line, spot, out);
         }
     }
 
@@ -504,7 +635,13 @@ impl Labelled<'_> {
         let (top, bottom) = (y - art[1], y + h + art[3]);
         // A name is set flush with the outer line of the border, or with the text.
         let edge = |on_right: bool| {
-            let of = |l: &Lettering| if l.surah.on_right == on_right { l.surah.inset } else { l.division.inset };
+            let of = |l: &Lettering| {
+                if l.surah.on_right == on_right {
+                    l.surah.inset
+                } else {
+                    l.division.inset
+                }
+            };
             let beyond = art[0] - self.around.line.0;
             let inset = match self.around.border {
                 Some(_) => (self.lettering.map_or(0.0, of) * unit - beyond).max(0.0),
@@ -625,7 +762,9 @@ impl Labelled<'_> {
         let (head, foot) = (y - art[1] - room[1], y + h + art[3] + room[3]);
         let mut bottom = head - unit;
         for (note, drawing) in self.page.marks_in(self.lettering) {
-            let Some(centre) = self.page.laid_line_centre(note.word) else { continue };
+            let Some(centre) = self.page.laid_line_centre(note.word) else {
+                continue;
+            };
             let mark = self.mark_box(note.kind, drawing);
             let [width, height] = mark.size;
             // A mark keeps off the one above it, and inside the page.
@@ -735,7 +874,13 @@ mod tests {
                 p.dress(&set, &labelled(page_frame, labels)).unwrap();
                 p.layout(&screen(390.0, 844.0));
                 let kinds: Vec<PageLabelKind> = said(&p).iter().map(|l| l.0).collect();
-                let mut want: Vec<PageLabelKind> = bits.iter().filter(|b| labels & b.0 != 0).map(|b| b.1).collect();
+                // as in print, a name in a plaque has no number after it
+                let unnumbered = page_frame == PLAQUED_FRAME && labels & LABELS_SURAH_NAME != 0;
+                let mut want: Vec<PageLabelKind> = bits
+                    .iter()
+                    .filter(|b| labels & b.0 != 0 && !(unnumbered && b.1 == SurahNumber))
+                    .map(|b| b.1)
+                    .collect();
                 assert_eq!(kinds, want, "frame {page_frame}, labels {labels:05b}");
                 want.clear();
                 // each drawn label is inside the place it was given, and inside the page
@@ -781,12 +926,11 @@ mod tests {
         p.dress(&set, &labelled(PLAQUED_FRAME, LABELS_ALL)).unwrap();
         let (surah, juz, number) = (found(&p, SurahName), found(&p, Juz), found(&p, PageNumber));
         assert!([surah, juz, number].iter().all(|l| l.side == LabelSide::Center));
+        assert_eq!(surah.baseline, juz.baseline, "the two names of a page have one size");
         assert!(surah.place[2] < juz.place[0]);
-        // the name and the number after it are centred as one line
-        let surah_number = found(&p, SurahNumber);
-        assert_eq!(surah.place, surah_number.place);
-        assert!(surah_number.ink[2] < surah.ink[0], "the number is read after the name");
-        for (first, last) in [(surah, surah_number), (juz, juz), (number, number)] {
+        // each is centred in its plaque, and the name has no number after it
+        assert!(!said(&p).iter().any(|l| l.0 == SurahNumber));
+        for (first, last) in [(surah, surah), (juz, juz), (number, number)] {
             let middle = (first.place[0] + first.place[2]) / 2.0;
             assert!((first.ink[2] + last.ink[0] - 2.0 * middle).abs() < 2.0, "{first:?} {last:?}");
         }
@@ -831,7 +975,13 @@ mod tests {
         assert_eq!((head.surahs, head.juz, head.hizb), (vec![3], 3, 5));
         // a page on which two surahs begin names both
         let mut data = mushaf_page(5, 0);
-        let moved = |surah: u16, ayah: u16| if surah == 2 { (113, ayah - 284) } else { (114, ayah) };
+        let moved = |surah: u16, ayah: u16| {
+            if surah == 2 {
+                (113, ayah - 284)
+            } else {
+                (114, ayah)
+            }
+        };
         data.words.iter_mut().for_each(|w| (w.surah, w.ayah) = moved(w.surah, w.ayah));
         data.ayahs.iter_mut().for_each(|a| (a.surah, a.ayah) = moved(a.surah, a.ayah));
         let mut p = Page::from_data(data).unwrap();
@@ -1008,7 +1158,11 @@ mod tests {
             assert_eq!(p.dress_of().unwrap().lettering(), NONE);
             assert!(p.dress_of().unwrap().draws.iter().all(|t| t.flags & 0xff == OrnamentKind::PageFrame as u32));
             let mark = (MarginMark, MarkKind::RubuAlHizb as u32);
-            assert_eq!(said(&p), [(SurahName, 3), (SurahNumber, 3), (Juz, 3), (PageNumber, 5), mark]);
+            let mut want = vec![(SurahName, 3), (SurahNumber, 3), (Juz, 3), (PageNumber, 5), mark];
+            if page_frame == PLAQUED_FRAME {
+                want.retain(|l| l.0 != SurahNumber);
+            }
+            assert_eq!(said(&p), want);
             for screen in [screen(390.0, 844.0), screen(1024.0, 768.0)] {
                 let w = p.layout(&screen).content_w;
                 for l in p.dress_labels() {
@@ -1019,7 +1173,10 @@ mod tests {
                 }
             }
             p.dress(&gap, &labelled(page_frame, LABELS_ALL)).unwrap();
-            assert!(!found(&p, SurahName).is_drawn && found(&p, SurahNumber).is_drawn && found(&p, Juz).is_drawn);
+            assert!(!found(&p, SurahName).is_drawn && found(&p, Juz).is_drawn);
+            if page_frame != PLAQUED_FRAME {
+                assert!(found(&p, SurahNumber).is_drawn);
+            }
         }
         // the frame of a mark is drawn around the place of words the host writes
         let mut raw = ornament_set();

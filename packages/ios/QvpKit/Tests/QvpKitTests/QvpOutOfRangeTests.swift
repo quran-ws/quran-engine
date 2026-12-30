@@ -20,7 +20,6 @@ final class QvpOutOfRangeTests: XCTestCase {
     override func tearDown() { page.close(); atlas.close() }
 
     private func u32(_ i: Int) -> UInt32 { UInt32(truncatingIfNeeded: i) }
-    private func u16(_ i: Int) -> UInt16 { UInt16(truncatingIfNeeded: i) }
 
     func testPageCallsGiveTheEngineAnswer() throws {
         let p = page!
@@ -35,7 +34,7 @@ final class QvpOutOfRangeTests: XCTestCase {
             XCTAssertEqual(p.ayahLabel(i), t.string)
             XCTAssertEqual(p.wordForm(i), "")
             XCTAssertNil(p.wordBoundsView(i))
-            XCTAssertEqual(p.findWord(i, i, i), Int(qvp_find_word(p.p, u16(i), u16(i), u16(i))))
+            XCTAssertEqual(p.findWord(i, i, i), Int(qvp_find_word(p.p, u32(i), u32(i), u32(i))))
             XCTAssertEqual(p.revealStepOf(i), Int(qvp_reveal_step_of(p.p, u32(i))))
             // these change the mask, so a twin page takes the C call
             XCTAssertEqual(p.unmaskWord(i), qvp_unmask_word(twin.p, u32(i)) != 0)
@@ -69,25 +68,25 @@ final class QvpOutOfRangeTests: XCTestCase {
         XCTAssertEqual(page.maskWords(), twin.maskWords())
     }
 
-    /// A key whose numbers are not ASCII digits that fit an Int32 is no key: `Target(parsing:)`
+    /// A key whose numbers are not ASCII digits that fit their field is no key: `Target(parsing:)`
     /// is nil, as Kotlin's `Target.parse` throws for it, and a page call with it never stops.
     func testATargetKeyWithAnOddNumberIsNoKey() {
         let huge = "99999999999999999999"
-        let keys = ["line:\(huge)", "surah:\(huge)", "\(huge):1", "2:\(huge)", "2:255-\(huge)", "2:\(huge):3", "line:2147483648",
+        let keys = ["line:\(huge)", "surah:\(huge)", "\(huge):1", "2:\(huge)", "2:255-\(huge)", "2:\(huge):3", "line:2147483648", "line:256", "surah:65536",
                     "line:٧", "surah:٢", "٢:٢٥٥", "2:٢٥٥", "٢:٢٥٥-٢٥٧", "2:255:٣", "١:١:١", "page ", "pagé", "line:-1", "line:+7", "line:"]
         for k in keys {
             XCTAssertNil(Target(parsing: k, page: page), k)
             XCTAssertNil(Target(parsing: k), k)
         }
         // the same forms with ASCII digits that fit still parse
-        for k in ["page", "line:7", "surah:2", "2:255", "2:255-257", "line:2147483647"] { XCTAssertNotNil(Target(parsing: k), k) }
+        for k in ["page", "line:7", "surah:2", "2:255", "2:255-257", "line:255"] { XCTAssertNotNil(Target(parsing: k), k) }
         XCTAssertNotNil(Target(parsing: "42:1:1", page: page))
     }
 
     func testAtlasCallsGiveTheEngineAnswer() {
         let a = atlas!
         for i in Self.bad {
-            XCTAssertEqual(a.pageOf(i, i), { let v = qvp_atlas_page_of(a.p, u16(i), u16(i)); return v < 0 ? nil : Int(v) }())
+            XCTAssertEqual(a.pageOf(i, i), { let v = qvp_atlas_page_of(a.p, u32(i), u32(i)); return v < 0 ? nil : Int(v) }())
             _ = a.pageRange(i)
             _ = a.surah(i)
             _ = a.pageOfSurah(i)

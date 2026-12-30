@@ -47,8 +47,8 @@
     hover: -1, theme: 'light', themeHandle: 0, tajweedHandle: 0, hideHandle: 0, ayahMarksHandle: 0,
     playing: false, playIdx: 0, lastHitUs: 0, animating: false,
     dress: { ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null, labels: [], gap: QVP.DEFAULTS.BORDER_GAP, bandGap: 0, ayahMarkScale: 0, pageFrameScale: 0, labelScale: 1, lineArt: [], colors: [] },
-    layout: { lineSpacing: 1, fillHeight: false, padTop: 24, padBottom: 24, padSide: 16, surahFrames: true },
-    reflow: { on: false, zoom: 1.6, fill: 'centred', breaks: 'fitted', gaps: 'uniform', wordGap: 1, relax: QVP.DEFAULTS.REFLOW_RELAX, maxStretch: QVP.DEFAULTS.REFLOW_MAX_STRETCH },
+    layout: { lineSpacing: 1, fillHeight: false, padTop: 24, padBottom: 24, padSide: 16, surahHeaderFrames: true },
+    reflow: { on: false, zoom: 1.6, fill: 'centered', breaks: 'fitted', gaps: 'uniform', wordGap: 1, relax: QVP.DEFAULTS.REFLOW_RELAX, maxStretch: QVP.DEFAULTS.REFLOW_MAX_STRETCH },
     hlMode: 'both', hlMs: 250, revealOn: false, level: 1, levels: null,
     // the reader's zoom control, which the engine owns: mode, step and the size in force
     zoom: { mode: 'stepped', step: 0, zoom: 1 },
@@ -84,7 +84,7 @@
     paper.style.width = (L ? L.contentW : p.width) * v.scale + 'px'; paper.style.height = (L ? L.contentH : p.height) * v.scale + 'px';
     renderer.draw(p, v, dpr);
     // the host's own surah frame, drawn where the engine says the heading sits
-    if (!S.layout.surahFrames) {
+    if (!S.layout.surahHeaderFrames) {
       const c = renderer.ctx;
       c.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.offsetX, dpr * v.offsetY);
       c.strokeStyle = INK[S.theme]; c.lineWidth = 0.6; c.beginPath();
@@ -112,7 +112,7 @@
   // ── view: engine layout + pan/zoom on top ──
   function layoutSpec() {
     const r = stage.getBoundingClientRect(), ls = S.layout;
-    return { viewportW: r.width, viewportH: r.height, padTop: ls.padTop, padBottom: ls.padBottom, padLeft: ls.padSide, padRight: ls.padSide, lineSpacing: ls.lineSpacing, fillHeight: ls.fillHeight, surahFrames: ls.surahFrames, maxAspectSlack: QVP.DEFAULTS.ASPECT_SLACK,
+    return { viewportW: r.width, viewportH: r.height, padTop: ls.padTop, padBottom: ls.padBottom, padLeft: ls.padSide, padRight: ls.padSide, lineSpacing: ls.lineSpacing, fillHeight: ls.fillHeight, surahHeaderFrames: ls.surahHeaderFrames, maxAspectSlack: QVP.DEFAULTS.ASPECT_SLACK,
       reflow: S.reflow.on
         ? { zoom: S.reflow.zoom, fill: S.reflow.fill, breaks: S.reflow.breaks, gaps: S.reflow.gaps, wordGap: S.reflow.wordGap, relax: S.reflow.relax, maxStretch: S.reflow.maxStretch }
         : null };
@@ -185,7 +185,7 @@
   function showMeta() {
     const p = S.page, su = p.surahs(), dv = p.divisions();
     const parts = [];
-    for (const s of su) parts.push(`${s.number}${s.latin ? ' ' + s.latin : ''}${s.hasBanner ? ' (banner)' : ''}`);
+    for (const s of su) parts.push(`${s.number}${s.latin ? ' ' + s.latin : ''}${s.hasSurahHeader ? ' (banner)' : ''}`);
     let t = `surahs: ${parts.join(', ')}`;
     if (dv.length) t += `\nstarts here: ${dv.map(d => `${d.division} ${d.number} at ${d.surah}:${d.ayah}`).join(', ')}`;
     if (atlas) { const j = atlas.juzOf(p.words[0].surah, p.words[0].ayah); if (j) t += `\njuz ${j} · pages ${atlas.pagesOfJuz(j).join('–')}`; }
@@ -222,9 +222,9 @@
       el.textContent = label; el.title = `engine path ${i} · ${engine.categoryName(p.pathCategory(i)) || 'body'}`;
       el.onclick = () => {
         if (S.pathHandles.has(i)) { p.removeStyle(S.pathHandles.get(i)); S.pathHandles.delete(i); }
-        else S.pathHandles.set(i, kind === KIND.MARK && nth >= 0 ? p.style(Sel.wordMark(w.index, nth), '#ef6c00', { ms: 200, layer: LAYER.TOP }) : p.style(Sel.path(i), '#ef6c00', { ms: 200, layer: LAYER.TOP }));
+        else S.pathHandles.set(i, kind === KIND.MARK && nth >= 0 ? p.style(Sel.wordMark(w.index, nth), '#ef6c00', { transitionMs: 200, layer: LAYER.TOP }) : p.style(Sel.path(i), '#ef6c00', { transitionMs: 200, layer: LAYER.TOP }));
         el.classList.toggle('on'); draw();
-        if (S.pathHandles.has(i)) say(kind === KIND.MARK && nth >= 0 ? `page.style(Sel.wordMark(${w.index}, ${nth}), '#ef6c00', { ms: 200 })` : `page.style(Sel.path(${i}), '#ef6c00', { ms: 200 })`);
+        if (S.pathHandles.has(i)) say(kind === KIND.MARK && nth >= 0 ? `page.style(Sel.wordMark(${w.index}, ${nth}), '#ef6c00', { transitionMs: 200 })` : `page.style(Sel.path(${i}), '#ef6c00', { transitionMs: 200 })`);
         else say('page.removeStyle(handle)');
       };
       chips.appendChild(el);
@@ -238,9 +238,9 @@
     if (i < 0 || i === S.selWord) { S.selWord = -1; if (S.hlSel) { p.removeHighlight(S.hlSel); S.hlSel = 0; } }
     else {
       S.selWord = i;
-      const st = { mode: S.hlMode, ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, ms: S.hlMs, layer: LAYER.SELECTION };
+      const st = { mode: S.hlMode, ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, transitionMs: S.hlMs, layer: LAYER.SELECTION };
       if (S.hlSel) { p.moveHighlight(S.hlSel, T.word(i)); say(`page.moveHighlight(handle, T.word(${i}))   // ${p.wordKey(i)}`); }
-      else { S.hlSel = p.highlight(T.word(i), st); say(`page.highlight(T.word(${i}), ${lit({ mode: st.mode, ink: st.ink, ms: st.ms })})   // ${p.wordKey(i)}`); }
+      else { S.hlSel = p.highlight(T.word(i), st); say(`page.highlight(T.word(${i}), ${lit({ mode: st.mode, ink: st.ink, transitionMs: st.transitionMs })})   // ${p.wordKey(i)}`); }
     }
     showSelection(); draw();
   }
@@ -248,9 +248,9 @@
     const p = S.page;
     if (S.hlSel) { p.removeHighlight(S.hlSel); S.hlSel = 0; } S.selWord = -1; p.clearSelection();
     S.selAyah = [s, a];
-    const st = { mode: S.hlMode, ink: '#0a7d32', band: rgba('#0a7d32', 0.14), radius: 1.5, ms: S.hlMs, layer: LAYER.SELECTION };
+    const st = { mode: S.hlMode, ink: '#0a7d32', band: rgba('#0a7d32', 0.14), radius: 1.5, transitionMs: S.hlMs, layer: LAYER.SELECTION };
     if (S.hlAyah) p.moveHighlight(S.hlAyah, T.ayah(s, a)); else S.hlAyah = p.highlight(T.ayah(s, a), st);
-    say(`page.highlight(T.ayah(${s}, ${a}), ${lit({ mode: st.mode, ink: st.ink, ms: st.ms })})`);
+    say(`page.highlight(T.ayah(${s}, ${a}), ${lit({ mode: st.mode, ink: st.ink, transitionMs: st.transitionMs })})`);
     showSelection(); draw();
   }
 
@@ -261,7 +261,7 @@
     if (!q) { draw(); return; }
     const m = p.search(q, { mode: $('qmode').value });
     say(`page.search('${q}', { mode: '${$('qmode').value}' })   // ${m.length} match${m.length === 1 ? '' : 'es'}`);
-    if (m.length) S.hlSearch = p.highlight(T.words(m.map(x => x.word)), { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink', padY: 1, radius: 1, ms: S.hlMs });
+    if (m.length) S.hlSearch = p.highlight(T.words(m.map(x => x.word)), { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink', padY: 1, radius: 1, transitionMs: S.hlMs });
     box.innerHTML = m.length ? m.map(x => `<div data-w="${x.word}">${x.text} <span class="hint">${x.wordKey}${x.isLooseMatch ? ' ~' : ''}</span></div>`).join('') : `<div class="hint">no match on this page${atlas ? ' — try the goto box for surah names' : ''}</div>`;
     box.querySelectorAll('[data-w]').forEach(el => el.onclick = () => selectWord(+el.dataset.w));
     draw();
@@ -330,7 +330,7 @@
         if (h && h.word >= 0) {
           S.page.select(selecting.anchor, h.word);
           const ws = S.page.selection();
-          if (S.hlSel) S.page.moveHighlight(S.hlSel, T.words(ws)); else S.hlSel = S.page.highlight(T.words(ws), { mode: 'band', band: QVP.DEFAULTS.SELECTION_BAND, padX: QVP.DEFAULTS.SELECTION_PAD_X, ms: 0, layer: LAYER.SELECTION });
+          if (S.hlSel) S.page.moveHighlight(S.hlSel, T.words(ws)); else S.hlSel = S.page.highlight(T.words(ws), { mode: 'band', band: QVP.DEFAULTS.SELECTION_BAND, padX: QVP.DEFAULTS.SELECTION_PAD_X, transitionMs: 0, layer: LAYER.SELECTION });
           moved = true; draw();
         }
         return;
@@ -420,7 +420,7 @@
     if (S.playing) { stopPlay(); return; }
     S.playing = true; $('play').classList.add('on'); $('play').textContent = '■ Stop';
     S.playIdx = S.selWord >= 0 ? S.selWord : 0;
-    const st = { mode: S.hlMode, ink: '#d81b60', band: rgba('#d81b60', 0.14), radius: 1.5, ms: S.hlMs };
+    const st = { mode: S.hlMode, ink: '#d81b60', band: rgba('#d81b60', 0.14), radius: 1.5, transitionMs: S.hlMs };
     S.hlPlay = S.page.highlight(T.word(S.playIdx), st);
     timer = setInterval(async () => {
       S.playIdx++;
@@ -446,8 +446,8 @@
     for (const h of TJ.handles) p.removeStyle(h);
     TJ.handles = [];
     if (!TJ.scheme || !S.letters || !$('tajweedOn').classList.contains('on')) { draw(); return; }
-    if (!TJ.off.size) { const h = p.styleTajweed(TJ.scheme, { ms: 200 }); if (h) TJ.handles.push(h); }
-    else TJ.scheme.header.legend.forEach((e, i) => { if (!TJ.off.has(i)) for (const c of e.classes) { const h = p.styleTajweed(TJ.scheme, { classIndex: c, ms: 200 }); if (h) TJ.handles.push(h); } });
+    if (!TJ.off.size) { const h = p.styleTajweed(TJ.scheme, { transitionMs: 200 }); if (h) TJ.handles.push(h); }
+    else TJ.scheme.header.legend.forEach((e, i) => { if (!TJ.off.has(i)) for (const c of e.classes) { const h = p.styleTajweed(TJ.scheme, { classIndex: c, transitionMs: 200 }); if (h) TJ.handles.push(h); } });
     draw();
   }
   function showTajweed() {
@@ -464,25 +464,25 @@
   }
   for (const id of TAJWEED_SCHEMES) { const o = document.createElement('option'); o.value = o.textContent = id; $('tajweedScheme').append(o); }
   $('tajweedScheme').onchange = e => useTajweed(e.target.value);
-  $('tajweedOn').onclick = () => { const on = $('tajweedOn').classList.toggle('on'); applyTajweed(); say(on ? 'page.styleTajweed(tajweed, { ms: 200 })' : 'page.removeStyle(handle)'); };
+  $('tajweedOn').onclick = () => { const on = $('tajweedOn').classList.toggle('on'); applyTajweed(); say(on ? 'page.styleTajweed(tajweed, { transitionMs: 200 })' : 'page.removeStyle(handle)'); };
 
   function applyToggles() {
     const p = S.page;
     if (S.tajweedHandle) { p.removeStyle(S.tajweedHandle); S.tajweedHandle = 0; }
-    if ($('tajweed').classList.contains('on')) S.tajweedHandle = p.theme({ marks: {}, ms: 200, diacritics: PALETTE[CATEGORY.HARAKAH], dots: PALETTE[CATEGORY.LETTER_DOT], waqf: PALETTE[CATEGORY.WAQF], sifr: PALETTE[CATEGORY.DABT] });
+    if ($('tajweed').classList.contains('on')) S.tajweedHandle = p.theme({ marks: {}, transitionMs: 200, diacritics: PALETTE[CATEGORY.HARAKAH], dots: PALETTE[CATEGORY.LETTER_DOT], waqf: PALETTE[CATEGORY.WAQF], sifr: PALETTE[CATEGORY.DABT] });
     if (S.hideHandle) { p.removeStyle(S.hideHandle); S.hideHandle = 0; }
     if ($('hideMarks').classList.contains('on')) S.hideHandle = p.hide(Sel.kind(KIND.MARK));
     if (S.ayahMarksHandle) { p.removeStyle(S.ayahMarksHandle); S.ayahMarksHandle = 0; }
-    if ($('ayahMarks').classList.contains('on')) S.ayahMarksHandle = p.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { ms: 300, layer: LAYER.THEME + 1 });
+    if ($('ayahMarks').classList.contains('on')) S.ayahMarksHandle = p.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { transitionMs: 300, layer: LAYER.THEME + 1 });
     draw();
   }
   const TOGGLE_CALLS = {
-    tajweed: `page.theme({ diacritics: '${PALETTE[CATEGORY.HARAKAH]}', dots: '${PALETTE[CATEGORY.LETTER_DOT]}', waqf: '${PALETTE[CATEGORY.WAQF]}', sifr: '${PALETTE[CATEGORY.DABT]}', ms: 200 })`,
+    tajweed: `page.theme({ diacritics: '${PALETTE[CATEGORY.HARAKAH]}', dots: '${PALETTE[CATEGORY.LETTER_DOT]}', waqf: '${PALETTE[CATEGORY.WAQF]}', sifr: '${PALETTE[CATEGORY.DABT]}', transitionMs: 200 })`,
     hideMarks: 'page.hide(Sel.kind(KIND.MARK))',
-    ayahMarks: "page.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { ms: 300 })",
+    ayahMarks: "page.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { transitionMs: 300 })",
   };
   for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).onclick = () => { const on = $(id).classList.toggle('on'); applyToggles(); say(on ? TOGGLE_CALLS[id] : 'page.removeStyle(handle)'); };
-  $('clear').onclick = () => { for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).classList.remove('on'); S.page.clearStyles(); S.page.clearHighlights(); S.page.unmask(); S.page.revealStop(); S.page.clearSelection(); S.hlSel = S.hlAyah = S.hlSearch = S.hlPlay = 0; S.themeHandle = S.tajweedHandle = S.hideHandle = S.ayahMarksHandle = 0; S.pathHandles.clear(); S.selWord = -1; S.selAyah = null; S.revealOn = false; $('revealMode').classList.remove('on'); $('revealPos').disabled = true; $('q').value = ''; $('results').innerHTML = ''; S.letterHandles = []; S.letterHit = null; TJ.handles = []; $('tajweedOn').classList.remove('on'); stopPlay(); applyTheme(); showSelection(); showLetters(); draw(); say('page.clearStyles(); page.clearHighlights(); page.unmask(); page.revealStop(); page.clearSelection()'); };
+  $('clear').onclick = () => { for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).classList.remove('on'); S.page.clearStyles(); S.page.clearHighlights(); S.page.removeMask(); S.page.revealStop(); S.page.clearSelection(); S.hlSel = S.hlAyah = S.hlSearch = S.hlPlay = 0; S.themeHandle = S.tajweedHandle = S.hideHandle = S.ayahMarksHandle = 0; S.pathHandles.clear(); S.selWord = -1; S.selAyah = null; S.revealOn = false; $('revealMode').classList.remove('on'); $('revealPos').disabled = true; $('q').value = ''; $('results').innerHTML = ''; S.letterHandles = []; S.letterHit = null; TJ.handles = []; $('tajweedOn').classList.remove('on'); stopPlay(); applyTheme(); showSelection(); showLetters(); draw(); say('page.clearStyles(); page.clearHighlights(); page.removeMask(); page.revealStop(); page.clearSelection()'); };
   function applyTheme() {
     const p = S.page; if (!p) return;
     document.body.setAttribute('data-qvp-theme', S.theme);
@@ -502,10 +502,10 @@
   $('maskAyah').onclick = () => { const p = S.page; const t = S.selAyah ? T.ayah(...S.selAyah) : S.selWord >= 0 ? T.ayah(p.words[S.selWord].surah, p.words[S.selWord].ayah) : T.page(); p.maskOptions({ blockColor: getComputedStyle(document.body).getPropertyValue('--line').trim() }); p.mask(t, $('maskMode').value); draw(); say(`page.mask(${lit(t)}, '${$('maskMode').value}')`); };
   $('unmaskNext').onclick = () => { S.page.unmaskNext(1); draw(); say('page.unmaskNext(1)'); };
   $('maskBack').onclick = () => { S.page.maskBack(1); draw(); say('page.maskBack(1)'); };
-  $('unmask').onclick = () => { S.page.unmask(); draw(); say('page.unmask()'); };
+  $('removeMask').onclick = () => { S.page.removeMask(); draw(); say('page.removeMask()'); };
   $('revealMode').onclick = () => {
     const p = S.page; S.revealOn = !S.revealOn; $('revealMode').classList.toggle('on', S.revealOn);
-    if (S.revealOn) { const steps = p.revealStart({ lit: 2, grey: S.theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: $('ink').value, ms: 150 }); const r = $('revealPos'); r.max = steps - 1; r.value = -1; r.disabled = steps < 2; $('revealVal').textContent = `−/${steps}`; say(`page.revealStart({ lit: 2, ms: 150 })   // ${steps} steps`); }
+    if (S.revealOn) { const steps = p.revealStart({ lit: 2, grey: S.theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: $('ink').value, transitionMs: 150 }); const r = $('revealPos'); r.max = steps - 1; r.value = -1; r.disabled = steps < 2; $('revealVal').textContent = `−/${steps}`; say(`page.revealStart({ lit: 2, transitionMs: 150 })   // ${steps} steps`); }
     else { p.revealStop(); $('revealPos').disabled = true; $('revealVal').textContent = ''; say('page.revealStop()'); }
     draw();
   };
@@ -516,7 +516,7 @@
   const sayLayout = () => {
     const ls = S.layout, r = S.reflow, spec = { viewportW: Math.round(stage.clientWidth), viewportH: Math.round(stage.clientHeight), padTop: ls.padTop, padBottom: ls.padBottom };
     if (ls.fillHeight) spec.fillHeight = true; else if (ls.lineSpacing !== 1) spec.lineSpacing = +ls.lineSpacing.toFixed(2);
-    if (!ls.surahFrames) spec.surahFrames = false;
+    if (!ls.surahHeaderFrames) spec.surahHeaderFrames = false;
     if (r.on) spec.reflow = { zoom: +r.zoom.toFixed(2), fill: r.fill, breaks: r.breaks, gaps: r.gaps, wordGap: r.wordGap, relax: r.relax, maxStretch: r.maxStretch };
     const L = S.page && S.page.currentLayout;
     say(`page.layout(${lit(spec)})${L && L.reflowed ? `   // ${L.rows} rows` : ''}`);
@@ -524,7 +524,7 @@
   const relayoutUI = () => { $('spacingVal').textContent = '×' + S.layout.lineSpacing.toFixed(2); fit(); sayLayout(); };
   $('spacing').oninput = e => { S.layout.lineSpacing = +e.target.value; S.layout.fillHeight = false; $('fillH').classList.remove('on'); relayoutUI(); };
   $('fillH').onclick = () => { S.layout.fillHeight = !S.layout.fillHeight; $('fillH').classList.toggle('on', S.layout.fillHeight); relayoutUI(); };
-  $('surahFrames').onclick = () => { S.layout.surahFrames = !S.layout.surahFrames; $('surahFrames').classList.toggle('on', S.layout.surahFrames); relayoutUI(); };
+  $('surahHeaderFrames').onclick = () => { S.layout.surahHeaderFrames = !S.layout.surahHeaderFrames; $('surahHeaderFrames').classList.toggle('on', S.layout.surahHeaderFrames); relayoutUI(); };
   $('fitGap').onclick = () => { const p = S.page, r = stage.getBoundingClientRect(); S.layout.fillHeight = false; $('fillH').classList.remove('on'); S.layout.lineSpacing = p.layoutLineSpacingToFill(layoutSpec()); $('spacing').value = S.layout.lineSpacing; relayoutUI(); };
   $('padTop').oninput = e => { S.layout.padTop = +e.target.value; $('padTopVal').textContent = e.target.value; relayoutUI(); };
   $('padBottom').oninput = e => { S.layout.padBottom = +e.target.value; $('padBottomVal').textContent = e.target.value; relayoutUI(); };
@@ -721,12 +721,12 @@
   // ── letters (docs/EXAMPLE-APP.md, feature 12) ──
   // The engine finds the letter and colours it. The app only chooses the selector.
   function letterTap(x, y) {
-    const p = S.page, opt = { ms: 200, layer: LAYER.TOP }, c = S.letterColor;
+    const p = S.page, opt = { transitionMs: 200, layer: LAYER.TOP }, c = S.letterColor;
     const t = performance.now(); const h = p.hitTestLetterView(x, y, { maxDistance: 6 }); S.lastHitUs = (performance.now() - t) * 1000;
     S.letterHit = h;
     say(`const hit = page.hitTestLetterView(${x.toFixed(1)}, ${y.toFixed(1)}, { maxDistance: 6 })`);
     if (h && h.letter >= 0) {
-      const w = h.word, l = h.letter, o = "{ ms: 200 }";
+      const w = h.word, l = h.letter, o = "{ transitionMs: 200 }";
       // a tap on the ink of a mark; any other hit with a letter counts as a tap on the body
       const onMark = h.isExact && !h.isBody && h.mark !== 0;
       let handle = 0;

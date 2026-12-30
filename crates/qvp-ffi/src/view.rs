@@ -1,6 +1,6 @@
 //! The reader's pan and zoom over a layout, and the zoom control a pinch drives.
 
-use crate::abi::guard;
+use crate::abi::{guard, Spec};
 use crate::layout::layout_spec;
 use crate::types::*;
 use qvp_core::*;
@@ -148,7 +148,10 @@ pub unsafe extern "C" fn qvp_zoom_mode(
     out: *mut QvpZoom,
 ) {
     guard(|| {
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else {
+            *out = *zoom;
+            return;
+        };
         *out = (*page).zoom_mode(&s, (*zoom).into(), qvp_core::ZoomMode::from_u32(mode)).into()
     })
 }
@@ -167,7 +170,10 @@ pub unsafe extern "C" fn qvp_zoom_pinch(
     out: *mut QvpZoomChange,
 ) {
     guard(|| {
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else {
+            *out = QvpZoomChange { zoom: *zoom, view: *view, relaid: 0 };
+            return;
+        };
         *out = (*page).zoom_pinch(&s, (*zoom).into(), (*view).into(), factor, (focal_x, focal_y)).into()
     })
 }
@@ -184,7 +190,10 @@ pub unsafe extern "C" fn qvp_zoom_to_step(
     out: *mut QvpZoomChange,
 ) {
     guard(|| {
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else {
+            *out = QvpZoomChange { zoom: *zoom, view: *view, relaid: 0 };
+            return;
+        };
         *out = (*page).zoom_to_step(&s, (*zoom).into(), step, (*view).into()).into()
     })
 }
@@ -199,7 +208,10 @@ pub unsafe extern "C" fn qvp_zoom_carried(
     out: *mut QvpZoom,
 ) {
     guard(|| {
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else {
+            *out = *zoom;
+            return;
+        };
         *out = (*page).zoom_carried(&s, (*zoom).into()).into()
     })
 }
@@ -208,7 +220,7 @@ pub unsafe extern "C" fn qvp_zoom_carried(
 #[no_mangle]
 pub unsafe extern "C" fn qvp_zoom_at_step(page: *mut Page, spec: *const QvpLayoutSpec, step: u32) -> f32 {
     guard(|| {
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else { return 0.0 };
         (*page).zoom_at_step(&s, step)
     })
 }
@@ -240,9 +252,18 @@ pub unsafe extern "C" fn qvp_zoom_spec(
     out: *mut QvpLayoutSpec,
 ) {
     guard(|| {
-        let s = layout_spec(spec);
+        // `out` is the caller's struct too: its `struct_size` says how much of it there is to write
+        let size = out.cast::<u32>().read() as usize;
+        let Some(s) = layout_spec(spec) else { return };
+        if size < QvpLayoutSpec::MIN {
+            return;
+        }
         // the control owns one field of the spec and leaves the reader's spacing knobs alone
         let z = (*page).zoom_spec(&s, (*zoom).into()).reflow.map(|r| r.zoom).unwrap_or(0.0);
-        *out = QvpLayoutSpec { reflow_zoom: z, ..*spec };
+        // the caller's own bytes first, so a field this engine does not know is carried over
+        let given = spec.cast::<u32>().read() as usize;
+        std::ptr::copy(spec.cast::<u8>(), out.cast::<u8>(), given.min(size));
+        out.cast::<u32>().write(size as u32);
+        (*out).reflow_zoom = z;
     })
 }

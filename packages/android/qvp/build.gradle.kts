@@ -26,6 +26,16 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+// The unit tests run the engine on the build machine: the colour and target parsers are the
+// core's, so a test of them needs the JNI library built for the host.
+val hostJni = tasks.register<Exec>("hostJni") {
+    commandLine("bash", file("../../../scripts/build-host-jni.sh"), layout.buildDirectory.dir("host-jni").get().asFile)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(hostJni)
+    systemProperty("java.library.path", layout.buildDirectory.dir("host-jni").get().asFile.path)
+}
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

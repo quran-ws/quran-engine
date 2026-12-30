@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [out.words.json] [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--style NAME]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
+        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [out.words.json] [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--opening] [--style NAME]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
     );
     std::process::exit(2)
 }
@@ -192,6 +192,20 @@ fn main() {
             let (mut min, mut max) = (usize::MAX, 0usize);
             let mut atlas = qvp_convert::atlas::Builder::default();
             let mut surah_names = qvp_convert::surah_names::Builder::default();
+            // the border of a dressed page stands on the blanks every page of the mushaf leaves,
+            // so they are known only now that the pages are converted
+            let mut results = results;
+            let pages = results.iter().filter_map(|(_, r)| r.as_ref().ok()).map(|d| &d.page);
+            if let Some((top, bottom)) = qvp_convert::frame::blanks(pages) {
+                for (stem, r) in &mut results {
+                    let Ok(d) = r else { continue };
+                    (d.page.header.blank_top, d.page.header.blank_bottom) = (top, bottom);
+                    let bytes = qvp_format::encode(&d.page);
+                    fs::write(out_dir.join(format!("{stem}.qvp")), &bytes).expect("write qvp");
+                    d.qvp_len = bytes.len();
+                }
+                println!("blank of every page: {top} above, {bottom} below (quant units)");
+            }
             for (stem, r) in results {
                 match r {
                     Ok(d) => {
@@ -310,6 +324,7 @@ fn main() {
             while let Some(a) = rest.next() {
                 match a.as_str() {
                     "--redistributable" => opts.redistributable_only = true,
+                    "--opening" => opts.opening = true,
                     "--style" => match rest.next() {
                         Some(s) => opts.styles.push(s.clone()),
                         None => usage(),

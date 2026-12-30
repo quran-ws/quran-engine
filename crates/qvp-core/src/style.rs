@@ -688,10 +688,10 @@ impl Page {
         if let Some(c) = t.ayah_mark {
             self.styles.push_under(h, LAYER_THEME, Selector::Kind(PathKind::AyahMarkOrnament), Paint::fade(c, ms));
         }
-        if let Some(c) = t.numeral {
+        if let Some(c) = t.ayah_number {
             self.styles.push_under(h, LAYER_THEME, Selector::Kind(PathKind::AyahNumber), Paint::fade(c, ms));
         }
-        if let Some(c) = t.headers {
+        if let Some(c) = t.surah_header {
             self.styles.push_under(h, LAYER_THEME, Selector::Kind(PathKind::HeaderInk), Paint::fade(c, ms));
         }
         for (m, c) in &t.marks {
@@ -710,8 +710,8 @@ pub struct Theme {
     pub waqf: Option<Rgba>,
     pub sifr: Option<Rgba>,
     pub ayah_mark: Option<Rgba>,
-    pub numeral: Option<Rgba>,
-    pub headers: Option<Rgba>,
+    pub ayah_number: Option<Rgba>,
+    pub surah_header: Option<Rgba>,
     pub marks: Vec<(Mark, Rgba)>,
     pub transition_ms: u32,
 }

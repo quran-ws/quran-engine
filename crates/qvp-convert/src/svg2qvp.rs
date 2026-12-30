@@ -91,7 +91,8 @@ pub fn convert(svg: &str) -> Result<Converted, String> {
                 version: VERSION,
                 quant,
                 page: page_no,
-                flags: 0,
+                blank_top: 0,
+                blank_bottom: 0,
                 width: vb[2] as f32,
                 height: vb[3] as f32,
             },
@@ -207,6 +208,8 @@ impl<'a> Ctx<'a> {
                     let raw = self.raw_path(c, ctf)?;
                     self.push_deco_from_raw(DecoKind::Other, 0, 0, NONE_U16, NONE_U16, vec![raw]);
                 }
+                // what a drawing says of itself, which holds no ink
+                ("metadata" | "title" | "desc", _) => {}
                 (t, _) => self.warn(format!("ignored element <{t}>")),
             }
         }

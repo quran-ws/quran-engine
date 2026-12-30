@@ -6,6 +6,7 @@
 //! [`Page::style_tajweed`] adds the scheme's colours to a page as style rules under one
 //! handle. The rules take letters, so they need the page's letter layer; with no layer
 //! they select nothing until one is attached.
+use crate::json::Value;
 use crate::style::{Handle, Paint, Selector};
 use crate::{Page, Rgba};
 use qvp_format::tajweed::{TajweedData, TajweedDraw};
@@ -16,18 +17,117 @@ use qvp_format::Error;
 #[derive(Clone, Debug)]
 pub struct Tajweed {
     data: TajweedData,
+    info: TajweedInfo,
+}
+
+/// What a scheme says of itself, read from its header.
+#[derive(Clone, Debug, Default)]
+pub struct TajweedInfo {
+    /// The scheme's id, such as "dar-al-maarifa".
+    pub scheme: String,
+    pub riwayah: String,
+    /// The mushaf's name, as (language, text).
+    pub name: Vec<(String, String)>,
+    /// Its short name; empty in a scheme that has none.
+    pub short_name: Vec<(String, String)>,
+    /// The classes, in class order.
+    pub classes: Vec<TajweedClass>,
+    /// The printed legend: one entry for each colour it explains.
+    pub legend: Vec<TajweedLegendEntry>,
+}
+
+/// One class of a scheme.
+#[derive(Clone, Debug, Default)]
+pub struct TajweedClass {
+    pub id: String,
+    /// The label, as (language, text).
+    pub label: Vec<(String, String)>,
+    pub priority: i32,
+}
+
+/// One entry of a scheme's legend.
+#[derive(Clone, Debug, Default)]
+pub struct TajweedLegendEntry {
+    /// The label, as (language, text).
+    pub label: Vec<(String, String)>,
+    pub color: Rgba,
+    /// The classes the entry covers.
+    pub classes: Vec<u32>,
+}
+
+impl TajweedInfo {
+    /// `None` for a header that is not one JSON object, or that states one of these fields
+    /// with another type. A field it leaves out is empty.
+    fn read(header: &str) -> Option<TajweedInfo> {
+        let h = Value::parse(header)?;
+        if !matches!(h, Value::Object(_)) {
+            return None;
+        }
+        fn text(v: &Value, key: &str) -> Option<String> {
+            v.get(key).map_or(Some(String::new()), |s| s.str().map(str::to_owned))
+        }
+        fn texts(v: &Value, key: &str) -> Option<Vec<(String, String)>> {
+            match v.get(key) {
+                None | Some(Value::Null) => Some(Vec::new()),
+                Some(Value::Object(o)) => o.iter().map(|(k, t)| Some((k.clone(), t.str()?.to_owned()))).collect(),
+                Some(_) => None,
+            }
+        }
+        fn list<'a>(v: &'a Value, key: &str) -> Option<&'a [Value]> {
+            match v.get(key) {
+                None => Some(&[]),
+                Some(Value::Array(a)) => Some(a),
+                Some(_) => None,
+            }
+        }
+        let classes = list(&h, "classes")?
+            .iter()
+            .map(|c| {
+                Some(TajweedClass {
+                    id: text(c, "id")?,
+                    label: texts(c, "label")?,
+                    priority: c.get("priority").map_or(Some(0.0), Value::number)? as i32,
+                })
+            })
+            .collect::<Option<_>>()?;
+        let legend = list(&h, "legend")?
+            .iter()
+            .map(|e| {
+                let color = text(e, "color")?;
+                Some(TajweedLegendEntry {
+                    label: texts(e, "label")?,
+                    color: if color.is_empty() { 0 } else { crate::color::parse_color(&color)?.0 },
+                    classes: list(e, "classes")?.iter().map(|c| c.number().map(|n| n as u32)).collect::<Option<_>>()?,
+                })
+            })
+            .collect::<Option<_>>()?;
+        Some(TajweedInfo {
+            scheme: text(&h, "scheme")?,
+            riwayah: text(&h, "riwayah")?,
+            name: texts(&h, "name")?,
+            short_name: texts(&h, "shortName")?,
+            classes,
+            legend,
+        })
+    }
 }
 
 impl Tajweed {
     /// Decode a QTD1 file.
     pub fn decode(bytes: &[u8]) -> Result<Tajweed, Error> {
-        TajweedData::decode(bytes).map(|data| Tajweed { data })
+        let data = TajweedData::decode(bytes)?;
+        let info = TajweedInfo::read(&data.header).ok_or(Error::Corrupt("tajweed header"))?;
+        Ok(Tajweed { data, info })
     }
     /// The file's header JSON: the scheme's id and name, the text the offsets count in,
     /// and each class with its label and colour, in class order. A host reads the legend
     /// from it.
     pub fn header(&self) -> &str {
         &self.data.header
+    }
+    /// The header, read.
+    pub fn info(&self) -> &TajweedInfo {
+        &self.info
     }
     pub fn class_count(&self) -> u32 {
         self.data.class_count()

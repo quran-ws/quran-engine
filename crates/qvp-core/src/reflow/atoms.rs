@@ -12,6 +12,8 @@ pub(super) struct Atom {
     pub(super) inline_decos: Vec<u32>,
     /// margin marks, placed after the word in reading order: (decoration, ink width)
     pub(super) margin_decos: Vec<(u32, f32)>,
+    /// The inline signs the print draws on another line than the word, if any. See [`Wrapped`].
+    pub(super) wrapped: Option<Wrapped>,
     /// printed extent of the word and its inline ink, in page units
     pub(super) x0: f32,
     pub(super) x1: f32,
@@ -31,6 +33,19 @@ pub(super) struct Neighbour {
     pub(super) prev: u32,
     pub(super) interlock: Option<f32>,
     pub(super) clearance: Option<f32>,
+}
+
+/// Signs that close a word and are drawn on another line: the print of 1405 AH starts a line
+/// with the medallion of the ayah that ended the line above. A reflowed row and a passage set
+/// them after their word again, by this move in page units.
+#[derive(Clone, Debug)]
+pub(crate) struct Wrapped {
+    pub(crate) decos: Vec<u32>,
+    pub(crate) dx: f32,
+    pub(crate) dy: f32,
+    /// The bands of each sign of `decos` on its word's line, before the move across. Traced
+    /// once when the page is measured: every layout reads them. A passage leaves them empty.
+    pub(super) bands: Vec<Vec<(i16, f32, f32)>>,
 }
 
 impl Page {
@@ -239,9 +254,64 @@ impl Page {
     /// a mark the print puts in the margin is re-placed beside the word, where a reflowed
     /// row has room for it.
     pub(super) fn atom(&self, wi: u32, decos: &[u32], median: f32, block: (f32, f32)) -> Atom {
-        let (x0, x1, inline_decos, margin_decos) = self.atom_extent(wi, decos, median, block);
-        let slices = self.slices_with(wi, &inline_decos);
-        Atom { word: wi, inline_decos, margin_decos, x0, x1, width: x1 - x0, slices }
+        let (x0, x1, inline_decos, margin_decos, mut wrapped) = self.atom_extent(wi, decos, median, block);
+        if let Some(w) = &mut wrapped {
+            w.bands = w.decos.iter().map(|&di| self.wrapped_slices(di, wi, w.dy)).collect();
+        }
+        let moved = wrapped.as_ref().map_or(&[][..], |w| &w.decos);
+        let in_place: Vec<u32> = inline_decos.iter().copied().filter(|di| !moved.contains(di)).collect();
+        let mut slices = self.slices_with(wi, &in_place);
+        if let Some(w) = &wrapped {
+            for &(band, x0, x1) in w.bands.iter().flatten() {
+                let dx = w.dx;
+                match slices.binary_search_by_key(&band, |e| e.0) {
+                    Ok(i) => {
+                        slices[i].1 = slices[i].1.min(x0 + dx);
+                        slices[i].2 = slices[i].2.max(x1 + dx);
+                    }
+                    Err(i) => slices.insert(i, (band, x0 + dx, x1 + dx)),
+                }
+            }
+        }
+        Atom { word: wi, inline_decos, margin_decos, wrapped, x0, x1, width: x1 - x0, slices }
+    }
+
+    /// The signs among `decos`, those of word `wi`, that are drawn on another line than the
+    /// word, and the move that sets them after it, `gap` page units from it.
+    pub(crate) fn wrapped_marks(&self, wi: u32, decos: &[u32], gap: f32) -> Option<Wrapped> {
+        let d = self.data();
+        let q = self.quant();
+        let w = &d.words[wi as usize];
+        let home = self.line_center(w.line_index as usize);
+        let (mut out, mut right, mut drawn) = (Vec::new(), f32::NEG_INFINITY, home);
+        for &di in decos {
+            if !matches!(d.decorations[di as usize].kind, DecoKind::AyahMark | DecoKind::SajdahMark) {
+                continue;
+            }
+            let b = self.deco_mark_bbox(di as usize);
+            let centre = (b.y0 + b.y1) as f32 / q / 2.0;
+            if (centre - home).abs() <= self.line_spacing() / 2.0 {
+                continue;
+            }
+            let lines = (0..d.lines.len()).map(|li| self.line_center(li));
+            drawn = lines.min_by(|a, b| (a - centre).abs().total_cmp(&(b - centre).abs())).unwrap_or(centre);
+            right = right.max(b.x1 as f32 / q);
+            out.push(di);
+        }
+        (!out.is_empty()).then(|| Wrapped {
+            decos: out,
+            dx: w.bbox.x0 as f32 / q - gap - right,
+            dy: home - drawn,
+            bands: Vec::new(),
+        })
+    }
+
+    /// The bands of a wrapped sign as they stand once it is back on its word's line.
+    fn wrapped_slices(&self, deco: u32, wi: u32, dy: f32) -> Vec<(i16, f32, f32)> {
+        let d = self.data();
+        let x = &d.decorations[deco as usize];
+        let baseline = self.line_baseline(d.words[wi as usize].line_index as usize);
+        self.trace(x.first_path, x.n_paths as u32, baseline - dy, false)
     }
 
     /// The extent of a row unit and how its decorations travel, without its bands: the
@@ -254,18 +324,20 @@ impl Page {
         decos: &[u32],
         median: f32,
         block: (f32, f32),
-    ) -> (f32, f32, Vec<u32>, Vec<(u32, f32)>) {
+    ) -> (f32, f32, Vec<u32>, Vec<(u32, f32)>, Option<Wrapped>) {
         let q = self.quant();
         let d = self.data();
         let w = &d.words[wi as usize];
         let (mut x0, mut x1) = (w.bbox.x0 as f32 / q, w.bbox.x1 as f32 / q);
         let (wy0, wy1) = (w.bbox.y0 as f32 / q, w.bbox.y1 as f32 / q);
         let (mut inline_decos, mut margin_decos) = (Vec::new(), Vec::new());
+        let wrapped = self.wrapped_marks(wi, decos, median);
         for &di in decos {
             let deco = &d.decorations[di as usize];
             let b = self.deco_mark_bbox(di as usize);
-            let (bx0, bx1) = (b.x0 as f32 / q, b.x1 as f32 / q);
-            let (by0, by1) = (b.y0 as f32 / q, b.y1 as f32 / q);
+            let (dx, dy) = wrapped.as_ref().filter(|w| w.decos.contains(&di)).map_or((0.0, 0.0), |w| (w.dx, w.dy));
+            let (bx0, bx1) = (b.x0 as f32 / q + dx, b.x1 as f32 / q + dx);
+            let (by0, by1) = (b.y0 as f32 / q + dy, b.y1 as f32 / q + dy);
             // Where the print puts a mark decides how it travels. A mark printed inside the
             // text block runs with the words and keeps its place among them; one printed out
             // in the sheet's margin, where a reflowed row has no room, is placed in the margin
@@ -281,6 +353,6 @@ impl Page {
                 margin_decos.push((di, bx1 - bx0));
             }
         }
-        (x0, x1, inline_decos, margin_decos)
+        (x0, x1, inline_decos, margin_decos, wrapped)
     }
 }

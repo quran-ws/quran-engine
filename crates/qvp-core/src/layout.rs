@@ -72,7 +72,7 @@ pub struct LayoutSpec {
     pub banner_zoom: f32,
     /// Draw source-native frames around surah names on the printed page. Reflowed titles stay
     /// frameless. Turn this off when the host supplies its own frame.
-    pub surah_frames: bool,
+    pub surah_header_frames: bool,
 }
 
 impl Default for LayoutSpec {
@@ -92,7 +92,7 @@ impl Default for LayoutSpec {
             max_aspect_slack: 0.0,
             reflow: None,
             banner_zoom: 0.0,
-            surah_frames: true,
+            surah_header_frames: true,
         }
     }
 }
@@ -101,7 +101,7 @@ impl Default for LayoutSpec {
 /// spacing between them, in page units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grid {
-    pub lines: u32,
+    pub n_lines: u32,
     pub line_spacing: f32,
 }
 /// Result of [`Page::layout`]: page units → viewport px is
@@ -226,11 +226,16 @@ impl Layout {
         let g = if self.path_group.is_empty() { line } else { self.path_group[path as usize] };
         self.groups.get(g as usize).copied().unwrap_or(Placement::IDENTITY)
     }
-    /// Placement of a word: where reflow put it, or its printed line's shift.
+    /// Placement of a printed line. It is its shift, `line_dy`, on every page but a framed
+    /// opening page, whose lines of text are bigger too.
+    pub(crate) fn line_placement(&self, line: usize) -> Placement {
+        self.groups.get(line).copied().unwrap_or(Placement::IDENTITY)
+    }
+    /// Placement of a word: where reflow put it, or its printed line's placement.
     pub fn word_placement(&self, word: u32, line: usize) -> Placement {
         match &self.reflow {
             Some(r) => r.word_place[word as usize],
-            None => Placement::shifted(self.line_dy.get(line).copied().unwrap_or(0.0)),
+            None => self.line_placement(line),
         }
     }
     /// Every placement this layout draws under: one per group, then one for each repeat, so a
@@ -274,16 +279,16 @@ impl Page {
     /// The grid this page is laid out inside: the mushaf's line count (or this page's, when
     /// it has more) and the printed line spacing.
     pub fn grid(&self) -> Grid {
-        Grid { lines: crate::defaults::GRID_LINES.max(self.data.lines.len() as u32), line_spacing: self.line_spacing }
+        Grid { n_lines: crate::defaults::GRID_LINES.max(self.data.lines.len() as u32), line_spacing: self.line_spacing }
     }
     pub(crate) fn grid_lines(&self, spec: &LayoutSpec) -> u32 {
         if spec.grid_lines > 0 {
             spec.grid_lines
         } else {
-            self.grid().lines
+            self.grid().n_lines
         }
     }
-    pub fn line_centre(&self, li: usize) -> f32 {
+    pub fn line_center(&self, li: usize) -> f32 {
         self.line_centre[li]
     }
 
@@ -365,21 +370,38 @@ impl Page {
         // short pages: the printed page is already centred; centre the added
         // leading the same way so the page stays in the middle of the grid
         let slot0 = (nominal - n as f32) / 2.0;
-        let top_units = laid_top - text.trim + (block_h - ph - (nominal - 1.0) * delta) / 2.0;
+        let top_units = laid_top - text.head + (block_h - ph - (nominal - 1.0) * delta) / 2.0;
         let mut line_dy = Vec::with_capacity(n);
         for l in self.data.lines.iter() {
             let k = slot0 + (l.line_number.max(1) as f32 - 1.0).min(n as f32 - 1.0);
             line_dy.push(top_units + k * delta);
+        }
+        // a printed page places each line on its own: a shift, and on a framed opening page a
+        // bigger text too
+        let mut groups: Vec<Placement> = line_dy.iter().map(|&d| Placement::shifted(d)).collect();
+        if self.is_framed_opening() {
+            let leading = if spec.fill_height { 0.0 } else { delta };
+            let height = block_h - text.head - text.foot;
+            let box_of_text = [text.left, laid_top, text.width, height];
+            let placed = self
+                .place_in_art(&around, box_of_text)
+                .or_else(|| self.place_opening(column, laid_top, height, leading));
+            if let Some(placed) = placed {
+                for (i, p) in placed.iter().enumerate() {
+                    line_dy[i] = p.apply(0.0, self.line_centre[i]).1 - self.line_centre[i];
+                }
+                groups = placed;
+            }
         }
         // laid-out centres in page units; slot boundaries halfway between neighbours — except
         // beside a header line, where the printed gap (the opening pages' banner sits pitches
         // above the text) is not the line's to claim: there a boundary stops half a line spacing out
         let centres: Vec<f32> = (0..n).map(|i| self.line_centre[i] + line_dy[i]).collect();
         let headers: Vec<bool> = (0..n).map(|i| self.line_is_header(i)).collect();
-        let half = line_spacing / 2.0;
         let mut line_slots = Vec::with_capacity(n);
         for i in 0..n {
             let c = centres[i];
+            let half = line_spacing * groups[i].ky / 2.0;
             let top = match i.checked_sub(1) {
                 Some(j) if centres[j] < c => {
                     let mid = (centres[j] + c) / 2.0;
@@ -404,7 +426,7 @@ impl Page {
             };
             line_slots.push((top * scale, bottom * scale));
         }
-        let mut layout = Layout {
+        let layout = Layout {
             scale,
             offset_x: spec.pad_left + blank.0 + (margin_left - text.left) * scale,
             offset_y: 0.0,
@@ -415,7 +437,7 @@ impl Page {
             laid_left: text.left,
             laid_top,
             laid_width: text.width,
-            laid_height: block_h - 2.0 * text.trim,
+            laid_height: block_h - text.head - text.foot,
             fit_scale: 1.0,
             fit_x: 0.0,
             fit_y: 0.0,
@@ -423,15 +445,14 @@ impl Page {
             viewport_h: spec.viewport_h,
             spec: *spec,
             line_spacing,
-            groups: vec![],
+            groups,
             path_group: std::sync::Arc::from(Vec::new()),
-            omitted_paths: if spec.surah_frames { vec![] } else { self.surah_name_ornament_paths() },
+            omitted_paths: if spec.surah_header_frames { vec![] } else { self.surah_name_ornament_paths() },
             reflow: None,
             around,
             column,
             draw_list: DrawListCache::default(),
         };
-        layout.groups = layout.line_dy.iter().map(|&d| Placement::shifted(d)).collect();
         self.store_layout(layout)
     }
 
@@ -469,10 +490,16 @@ impl Page {
                 (left, pw - right, (pw - left - right).max(1.0))
             }
         };
+        // An opening page in a page frame has words of its own size when it is not zoomed, and
+        // its rows grow from that size, as far as its widest word lets them, never under the
+        // size of a page at zoom 1.
+        let opening = around.as_ref().map_or(1.0, |p| self.opening_scale(p));
+        let wanted =
+            if opening == 1.0 { r.zoom } else { (r.zoom * opening).max(1.0).min(self.reflow_max_zoom(r).max(r.zoom)) };
         let zoom = if r.breaks == crate::Breaks::Printed {
-            r.zoom.min(self.reflow_max_zoom(r) * (page_w / pw))
+            wanted.min(self.reflow_max_zoom(r) * (page_w / pw))
         } else {
-            r.zoom
+            wanted
         }
         .max(0.01);
         let prep = self.reflow_prepared();
@@ -497,6 +524,23 @@ impl Page {
         // rows open up to meet its sides instead.
         let printed_spacing = spec.line_spacing <= 1.0 + 1e-6 && !spec.fill_height && !bordered;
         let column = self.row_column(row_w, zoom, (-margin_l / zoom, (page_w - margin_l) / zoom));
+        // A banner is drawn at `header_scale · layout scale`, and the layout scale carries the
+        // reader's zoom, so a banner left at scale 1 grows with it. Its size against the print
+        // is `header_scale · zoom`, and this holds that to what the host asked for. A dressed
+        // band holds its title too: a name that outgrows the band it is dressed in is a band
+        // that no longer fits.
+        let banner_k = if spec.banner_zoom > 0.0 { spec.banner_zoom / zoom.max(f32::EPSILON) } else { f32::INFINITY }
+            .min(self.band_banner_cap(column.1 - column.0));
+        // the surah name of a framed opening page grows as the names of the other pages do
+        let title = self.is_framed_opening().then(|| self.opening_band(column.1 - column.0)).flatten().map(|b| {
+            crate::reflow::TitleRow {
+                line: b.line,
+                max_k: banner_k.min(1.0 / opening),
+                half: b.above.max(b.below),
+                center: b.center,
+                air: pitch * crate::opening::OPENING_BAND_AIR,
+            }
+        });
         let rows = |pitch: f32, top: f32| {
             let shape = crate::reflow::RowSpec {
                 block,
@@ -505,19 +549,9 @@ impl Page {
                 pitch,
                 top: top + pitch / 2.0,
                 printed_spacing,
-                // A banner is drawn at `header_scale · layout scale`, and the layout scale
-                // carries the reader's zoom, so a banner left at scale 1 grows with it. Its
-                // size against the print is `header_scale · zoom`, and this holds that to what
-                // the host asked for.
-                // A dressed band holds its title too: a name that outgrows the band it is
-                // dressed in is a band that no longer fits.
-                banner_k: if spec.banner_zoom > 0.0 {
-                    spec.banner_zoom / zoom.max(f32::EPSILON)
-                } else {
-                    f32::INFINITY
-                }
-                .min(self.band_banner_cap(column.1 - column.0)),
-                surah_frames: spec.surah_frames,
+                banner_k,
+                title,
+                surah_header_frames: spec.surah_header_frames,
             };
             self.reflow(r, &shape)
         };
@@ -574,7 +608,7 @@ impl Page {
             let deco = &self.data.decorations[di as usize];
             omitted_paths.extend(deco.first_path..deco.first_path + deco.n_paths as u32);
         }
-        if !spec.surah_frames || !flow.as_printed {
+        if !spec.surah_header_frames || !flow.as_printed {
             omitted_paths.extend_from_slice(&prep.surah_frame_paths);
         }
         omitted_paths.sort_unstable();
@@ -607,6 +641,20 @@ impl Page {
             column,
             draw_list: DrawListCache::default(),
         }
+    }
+
+    /// Where the current layout put a decoration: the placement of its page coordinates. On a
+    /// printed page that is its line's shift; on a reflowed one a decoration stands where its
+    /// own group landed. `None` with no layout, no such decoration, or one a reflow leaves out.
+    pub fn decoration_placement(&self, i: u32) -> Option<Placement> {
+        let d = self.data().decorations.get(i as usize)?;
+        let l = self.current_layout()?;
+        if l.path_group.is_empty() {
+            // a printed page: a group per line, and what belongs to no line does not move
+            return Some(l.groups.get(d.line as usize).copied().unwrap_or(Placement::IDENTITY));
+        }
+        // reflowed: a path the layout leaves out has no group
+        l.groups.get(*l.path_group.get(d.first_path as usize)? as usize).copied()
     }
 
     pub fn current_layout(&self) -> Option<&Layout> {
@@ -781,13 +829,19 @@ impl Page {
     /// table the engine carries. The printed page, zoom 1, is the step every control starts
     /// from and is not among them.
     ///
+    /// There is one table a mushaf, for the Hafs KFGQPC data of 1441 AH and of 1405 AH, and a
+    /// table holds its own pages only: a page is looked up by number and then has to match the
+    /// fingerprint of the page the steps were searched on. A page whose words or decorations
+    /// moved since is not in it, and searches.
+    ///
     /// The steps were chosen for the engine's own breaking and spacing, and for the whole
     /// mushaf at once, so the ink changes size as little as it can from one page to the next.
     /// A reader who changes a spacing knob keeps these steps and gets a page laid out with the
-    /// settings they asked for, so a spacing knob never resizes the text. A page the table does
-    /// not cover falls back to [`Page::zoom_levels`], which searches.
+    /// settings they asked for, so a spacing knob never resizes the text. A page no table
+    /// covers, such as any page of another mushaf, falls back to [`Page::zoom_levels`], which
+    /// searches.
     pub fn zoom_steps(&mut self, spec: &LayoutSpec) -> Vec<f32> {
-        if let Some(row) = crate::zoom_table::steps(self.page_number()) {
+        if let Some(row) = self.shipped_zoom_steps() {
             return row.to_vec();
         }
         // a page the table does not cover searches, once: the answer is the page's, so a
@@ -796,6 +850,52 @@ impl Page {
             self.searched_steps = Some(self.zoom_levels(spec, &[], 0.0));
         }
         self.searched_steps.clone().unwrap_or_default()
+    }
+
+    fn shipped_zoom_steps(&self) -> Option<&'static [f32; 3]> {
+        let (page, fingerprint) = (self.page_number(), self.zoom_fingerprint());
+        // one table a mushaf, and a table answers only for the pages it was searched on
+        crate::zoom_table::steps(page, fingerprint).or_else(|| crate::zoom_table_1405::steps(page, fingerprint))
+    }
+
+    /// True when [`Page::zoom_steps`] reads this page's steps from the shipped table.
+    #[doc(hidden)]
+    pub fn has_shipped_zoom_steps(&self) -> bool {
+        self.shipped_zoom_steps().is_some()
+    }
+
+    /// What tells this page from the page with the same number in another mushaf: a hash of the
+    /// page's size and of where its words and decorations stand. For the table's generator.
+    #[doc(hidden)]
+    pub fn zoom_fingerprint(&self) -> u64 {
+        let d = &self.data;
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        let mut put = |v: u32| {
+            for b in v.to_le_bytes() {
+                h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
+        put(d.header.quant as u32);
+        put(d.header.width.to_bits());
+        put(d.header.height.to_bits());
+        put(d.lines.len() as u32);
+        put(d.words.len() as u32);
+        for w in &d.words {
+            put(w.surah as u32);
+            put(w.ayah as u32);
+            put(w.word as u32);
+            put(w.line_index as u32);
+            for v in [w.bbox.x0, w.bbox.y0, w.bbox.x1, w.bbox.y1] {
+                put(v as u32);
+            }
+        }
+        for deco in &d.decorations {
+            put(deco.line as u32);
+            for v in [deco.bbox.x0, deco.bbox.y0, deco.bbox.x1, deco.bbox.y1] {
+                put(v as u32);
+            }
+        }
+        h
     }
 
     /// Every zoom the search considers for one step, with what its rows cost: what

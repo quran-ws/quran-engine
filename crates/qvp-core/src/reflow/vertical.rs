@@ -28,7 +28,7 @@ impl Page {
         printed_y: Option<&[usize]>,
         omitted_header_paths: &[u32],
     ) -> RowHeights {
-        let (row_w, pitch, top, banner_k) = (shape.row_w, shape.pitch, shape.top, shape.banner_k);
+        let (row_w, pitch, top) = (shape.row_w, shape.pitch, shape.top);
         let q = self.quant();
         let d = self.data();
         let baselines = &self.line_baseline;
@@ -56,20 +56,25 @@ impl Page {
             // much room the surah name or the basmalah needs. The ink is measured at the size
             // the banner is drawn at, which is the size `place_header` fits to the row.
             if let Some(&li) = headers.get(&r) {
-                let c = self.line_centre(li as usize);
-                let k = self.header_scale(li as usize, row_w, banner_k, omitted_header_paths);
+                let c = self.line_center(li as usize);
+                let k = self.header_scale(li as usize, row_w, shape.max_k(li as usize), omitted_header_paths);
                 let bbox = self.header_bbox(li as usize, omitted_header_paths);
                 if !bbox.is_empty() {
                     asc = asc.max(k * (c - bbox.y0 as f32 / q));
                     desc = desc.max(k * (bbox.y1 as f32 / q - c));
                 }
             }
+            // the band of an opening page's surah name is taller than the name
+            if let Some(t) = shape.title.filter(|t| headers.get(&r).is_some_and(|&li| li as usize == t.line)) {
+                asc = asc.max(t.half);
+                desc = desc.max(t.half);
+            }
             ascents.push(asc.max(0.0));
             descents.push(desc.max(0.0));
             // the printed page reproduced: keep the printed line positions
             if let Some(lines) = printed_y {
                 let li = lines[r];
-                let y = if headers.contains_key(&r) { self.line_centre(li) } else { baselines[li] };
+                let y = if headers.contains_key(&r) { self.line_center(li) } else { baselines[li] };
                 row_y.push(y);
                 continue;
             }
@@ -93,19 +98,26 @@ impl Page {
                         let air = headers
                             .get(&prev)
                             .map(|&li| {
-                                self.header_scale(li as usize, row_w, banner_k, omitted_header_paths)
+                                self.header_scale(li as usize, row_w, shape.max_k(li as usize), omitted_header_paths)
                                     * self.header_air(li as usize, omitted_header_paths).1
                             })
                             .or_else(|| {
                                 headers.get(&r).map(|&li| {
-                                    self.header_scale(li as usize, row_w, banner_k, omitted_header_paths)
-                                        * self.header_air(li as usize, omitted_header_paths).0
+                                    self.header_scale(
+                                        li as usize,
+                                        row_w,
+                                        shape.max_k(li as usize),
+                                        omitted_header_paths,
+                                    ) * self.header_air(li as usize, omitted_header_paths).0
                                 })
                             })
                             .unwrap_or(0.0);
                         let beside = if headers.contains_key(&prev) { ascents[r] } else { descents[prev] };
                         let air = air.min((pitch - beside).max(0.0));
-                        need = need.max(descents[prev] + ascents[r] + air);
+                        let beside_band = shape.title.filter(|t| {
+                            [prev, r].iter().any(|i| headers.get(i).is_some_and(|&li| li as usize == t.line))
+                        });
+                        need = need.max(descents[prev] + ascents[r] + beside_band.map_or(air, |t| t.air));
                     }
                     row_y[prev] + pitch.max(need)
                 }
@@ -132,10 +144,10 @@ impl Page {
         let RowHeights { baseline: row_y, ascent: ascents, descent: descents } = heights;
         let n_rows = row_y.len();
         // the row's ink centre; a page that came out as printed uses the printed line's own
-        // centre, so its slots are the printed slots
+        // center, so its slots are the printed slots
         let centres: Vec<f32> = (0..n_rows)
             .map(|r| match printed_y {
-                Some(lines) => self.line_centre(lines[r]),
+                Some(lines) => self.line_center(lines[r]),
                 None => row_y[r] - (ascents[r] - descents[r]) / 2.0,
             })
             .collect();

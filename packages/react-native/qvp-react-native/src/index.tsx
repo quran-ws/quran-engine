@@ -31,7 +31,7 @@ export const LAYER = { BASE: 0, THEME: 10, HIGHLIGHT: 50, SELECTION: 60, TOP: 10
 /** The divisions of the mushaf (QVP_DIVISION_*). */
 export const DIVISION = { JUZ: 0, HIZB: 1, NISF: 2, RUBU_AL_HIZB: 3 } as const;
 /** The kinds of ornament a set holds (QVP_ORNAMENT_*), in engine order. Pass one to `find` or `ofKind`. A `lettering` is what the labels are drawn in. */
-export const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering'] as const;
+export const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering', 'opening_frame'] as const;
 /** The labels a dress can put around the text (QVP_LABELS_*), in engine order. */
 export const DRESS_LABEL = ['surah_name', 'surah_number', 'juz', 'page_number', 'margin_mark'] as const;
 /** What part of a letter a selector or a letter query takes (QVP_LETTER_PART_*). `BODY_AND_DOTS` is every member at
@@ -39,17 +39,8 @@ export const DRESS_LABEL = ['surah_name', 'surah_number', 'juz', 'page_number', 
 export const LETTER_PART = { ALL: 0, BODY_AND_DOTS: 1, MARKS: 2 } as const;
 
 // ── colours ──────────────────────────────────────────────────────────────────────────────────
-/** A colour: '#rgb', '#rrggbb', '#rrggbbaa', or a 0xRRGGBBAA number. */
-export type Color = string | number;
-/** Any accepted colour ('#rgb' | '#rrggbb' | '#rrggbbaa' | 0xRRGGBBAA) → '#rrggbbaa'. */
-export function css(c: Color | null | undefined): string | undefined {
-  if (c == null) return undefined;
-  if (typeof c === 'number') return '#' + (c >>> 0).toString(16).padStart(8, '0');
-  let h = c.trim().replace(/^#/, '');
-  if (h.length === 3) h = h.split('').map(x => x + x).join('');
-  if (h.length === 6) h += 'ff';
-  return '#' + h.toLowerCase();
-}
+import { css, oneOf, checkTarget, FORMS, DIVISIONS, SEARCH_MODES, MASK_MODES, HIGHLIGHT_MODES, BAND_HEIGHTS, type Color } from './check';
+export { css, type Color };
 /** Colour with a replaced alpha (0..1). */
 export function rgba(c: Color, alpha: number): string {
   const h = css(c)!;
@@ -162,7 +153,7 @@ export interface LetterQuery { scope?: Target; text?: string | number; mark?: st
 /** The part of one ayah that is on this page: `fragment` of `fragments`, with its words and its box in page units. */
 export interface Ayah { index: number; surah: number; ayah: number; fragment: number; fragments: number; flags: number; rubuAlHizb: number; firstWord: number; nWords: number; ayahMarkDecoration: number; bbox: number[] }
 /** One printed line: its words, its box, and its band, in page units. */
-export interface Line { index: number; lineNumber: number; isHeader: boolean; firstWord: number; nWords: number; bbox: number[]; bandY0: number; bandY1: number; centre: number }
+export interface Line { index: number; lineNumber: number; isHeader: boolean; firstWord: number; nWords: number; bbox: number[]; bandY0: number; bandY1: number; center: number }
 /** The selected words, their text, and the citation of the selection. */
 export interface SelectionInfo { words: number[]; text: string; citation: string; textWithCitation: string }
 /** What a loaded page is: its number, its size in page units, its record counts, and the text forms it has. */
@@ -170,11 +161,11 @@ export interface PageInfo { page: number; width: number; height: number; nLines:
 /** One search match. `isLooseMatch` is true when only the loose pass found it, and a UI should say so. */
 export interface Match { word: number; index: number; isLooseMatch: boolean; wordKey: string; text: string }
 /** One surah with text on the page: its ayah count, its banner and basmalah flags, its place and its names. */
-export interface Surah { number: number; ayahCount: number; hasBanner: boolean; hasBasmalah: boolean; place: string; bannerDecoration: number; arabic: string; latin: string; english: string }
+export interface Surah { number: number; ayahCount: number; hasSurahHeader: boolean; hasBasmalah: boolean; place: string; surahHeaderDecoration: number; arabic: string; latin: string; english: string }
 /** A division that starts on this page, and the ayah and line it starts at. */
 export interface Division { division: DivisionKind; number: number; surah: number; ayah: number; line: number; ayahIndex: number }
 /** One ayah-mark medallion: its centre and radius, and its ornament and numeral paths. */
-export interface Marker { decoration: number; surah: number; ayah: number; line: number; cx: number; cy: number; r: number; ornamentPath: number; numeralPath: number }
+export interface Marker { decoration: number; surah: number; ayah: number; line: number; cx: number; cy: number; r: number; ornamentPath: number; ayahNumberPath: number }
 /** A surah heading: the box a frame fills, and the title ink inside it. */
 export interface SurahHeader { decoration: number; surah: number; line: number; x0: number; y0: number; x1: number; y1: number; titleX0: number; titleY0: number; titleX1: number; titleY1: number }
 /** One drawn hizb rosette, with the division numbers it marks. */
@@ -185,8 +176,11 @@ export interface Sajdah { decoration: number; surah: number; ayah: number; signP
 export interface CropBox { x0: number; y0: number; x1: number; y1: number; nWords: number; ayahMarkDecoration: number }
 /** A zoom and pan of the page: the scale and the offset of its origin. */
 export interface ViewState { scale: number; offsetX: number; offsetY: number }
+/** One group's place in a layout. */
+export interface Placement { dx: number; dy: number; kx: number; ky: number }
 /**
- * Page to viewport. On a printed page, viewX = offsetX + x · scale and viewY = offsetY + (y + lineDy[line]) · scale.
+ * Page to viewport. On a printed page, viewX = offsetX + x · scale and viewY = offsetY + (y + lineDy[line]) · scale, except on an
+ * opening page in a page frame, whose lines are bigger too: ask `wordBoundsView` there.
  * A reflowed page, which the default stepped zoom gives once the reader zooms in, moves words, not lines, so `lineDy`
  * places nothing there and `lineDy` and `slots` hold the rows: ask `wordBoundsView` where a word is, and `hitTestView`
  * what is under a point. Draw at fitX + fitScale · viewX, fitY + fitScale · viewY, and put the pan and zoom on top.
@@ -202,8 +196,8 @@ export interface AtlasSurah { number: number; page: number; ayahCount: number; p
 /** Where a division starts: the ayah and the page. */
 export interface AtlasRubuAlHizb { rubuAlHizb: number; surah: number; ayah: number; page: number; ayahKey: string }
 
-/** How a highlight looks. The paddings and the radius are page units, and `ms` is the transition time. */
-export interface HighlightStyle { mode?: HighlightMode; ink?: Color; band?: Color; height?: 'lineSpacing' | 'ink'; padX?: number; padY?: number; radius?: number; seam?: number; ms?: number; layer?: number }
+/** How a highlight looks. The paddings and the radius are page units, and `transitionMs` is the transition time. */
+export interface HighlightStyle { mode?: HighlightMode; ink?: Color; band?: Color; height?: 'lineSpacing' | 'ink'; padX?: number; padY?: number; radius?: number; seam?: number; transitionMs?: number; layer?: number }
 /** One declarative highlight; the native side keeps id → handle and calls highlight / moveHighlight / restyleHighlight / removeHighlight on diff. */
 export interface Highlight { id: string; target: Target; style?: HighlightStyle }
 /**
@@ -215,14 +209,14 @@ export interface Highlight { id: string; target: Target; style?: HighlightStyle 
  */
 export interface StyleRule {
   id: string; selector?: Selector; letters?: LetterQuery; target?: Target; tajweed?: QvpTajweed | number; classIndex?: number;
-  color?: Color; ms?: number; layer?: number; hide?: boolean;
+  color?: Color; transitionMs?: number; layer?: number; hide?: boolean;
 }
 /** Colours by mark family, and by mark name in `marks`. A colour left out keeps what the page has. */
-export interface Theme { ink?: Color; diacritics?: Color; dots?: Color; waqf?: Color; sifr?: Color; ayahMark?: Color; numeral?: Color; headers?: Color; marks?: Record<string, Color>; ms?: number }
+export interface Theme { ink?: Color; diacritics?: Color; dots?: Color; waqf?: Color; sifr?: Color; ayahMark?: Color; ayahNumber?: Color; surahHeader?: Color; marks?: Record<string, Color>; transitionMs?: number }
 /** `from` masks every word from that index to the end of the page instead of `target`. */
-export interface Mask { target?: Target; from?: number; mode?: MaskMode; blockColor?: Color; padX?: number; padY?: number; radius?: number; reverse?: boolean }
-/** Greyed-page reveal: `revealStart(lit, byAyah, grey, ink, ayahMarks, ms)` then `revealGoto(at)` whenever `at` changes; null → revealStop. */
-export interface Reveal { lit?: number; byAyah?: boolean; grey?: Color; ink?: Color; ayahMarks?: boolean; ms?: number; at?: number }
+export interface Mask { target?: Target; from?: number; mode?: MaskMode; blockColor?: Color; padX?: number; padY?: number; radius?: number; reverse?: boolean; /** fade `hide` words in and out over this many milliseconds; 0 = instant */ transitionMs?: number }
+/** Greyed-page reveal: `revealStart(lit, byAyah, grey, ink, ayahMarks, transitionMs)` then `revealGoto(at)` whenever `at` changes; null → revealStop. */
+export interface Reveal { lit?: number; byAyah?: boolean; grey?: Color; ink?: Color; ayahMarks?: boolean; transitionMs?: number; at?: number }
 
 // ── dress: another mushaf's ornaments, and labels around the text ──
 /** The kind of an ornament, as `docs/API.md` names it. */
@@ -259,7 +253,7 @@ export type OrnamentRef = Ornament | number | string | null;
  * outer side of every page, with a mark or without one, so the text keeps its place as the reader turns the pages.
  * Without it a page stands in the middle of its room.
  *
- * `gap` is the air between the text and the border, the same on all four sides (`DEFAULTS.BORDER_GAP`), and `bandGap`
+ * `gap` is the air beside the text (`DEFAULTS.BORDER_GAP`), `gapY` the air above and below it (0, the default, takes the mushaf's own), and `bandGap`
  * how far a surah band stays inside the text column (0), both in page units. `ayahMarkScale` sizes the medallion
  * against the printed ring, and 0 takes the design's own size. `pageFrameScale` sizes the border against the printed
  * proportion. The pattern scales as a whole, so a bigger border has fewer flowers along each side, and nothing is
@@ -274,7 +268,7 @@ export interface DressSpec {
   style?: string | null;
   ayahMark?: OrnamentRef; surahHeader?: OrnamentRef; pageFrame?: OrnamentRef; marginFrame?: OrnamentRef;
   labels?: boolean | DressLabel[]; lettering?: OrnamentRef;
-  gap?: number; bandGap?: number; ayahMarkScale?: number; pageFrameScale?: number; labelScale?: number; atBinding?: boolean;
+  gap?: number; gapY?: number; bandGap?: number; ayahMarkScale?: number; pageFrameScale?: number; labelScale?: number; atBinding?: boolean;
   lineArt?: boolean | OrnamentKind[]; dark?: boolean;
   colors?: [Ornament | number, number, Color][];
 }
@@ -307,14 +301,16 @@ export interface Dress extends DressSpec { ornaments: QvpOrnaments | number }
 // ── tajweed: a printed mushaf's colour scheme ──
 /** A label in each language the scheme has, by language code ('ar', 'en', ...). */
 export type TajweedLabel = Record<string, string>;
-/** One class of a scheme, as its header gives it, with its `index` and the colour the engine reads (`rgba`, 0xRRGGBBAA). */
-export interface TajweedClass { index: number; id: string; label: TajweedLabel; color: string; priority: number; rgba: number }
-/** One entry of the printed legend: one colour, and the indexes of the classes it stands for. */
-export interface TajweedLegendEntry { label: TajweedLabel; color: string; classes: number[] }
-/** The header of a scheme file. `classes` and `legend` are as the file has them; `QvpTajweed.classes` adds the index and the colour. */
+/** One class of a scheme, as the engine reads it: `color` is 0xRRGGBBAA. */
+export interface TajweedClass { index: number; id: string; label: TajweedLabel; color: number; priority: number }
+/** One entry of the printed legend: one colour (0xRRGGBBAA), and the indexes of the classes it stands for. */
+export interface TajweedLegendEntry { label: TajweedLabel; color: number; classes: number[] }
+/** The header of a scheme file, as the file has it: its colours are CSS strings. `QvpTajweed.classes` and `QvpTajweed.legend` are what the engine reads. */
 export interface TajweedHeader {
   format: string; scheme: string; name: TajweedLabel; /** For a button or a list; absent before schemes 0.3. */ shortName?: TajweedLabel; riwayah: string; corpusVersion: string; printed: unknown;
-  edition: { id: string; sha256: string } | null; classes: Omit<TajweedClass, 'index' | 'rgba'>[]; legend: TajweedLegendEntry[]; missing: unknown;
+  edition: { id: string; sha256: string } | null;
+  classes: { id: string; label: TajweedLabel; color: string; priority: number }[];
+  legend: { label: TajweedLabel; color: string; classes: number[] }[]; missing: unknown;
 }
 
 // ── the view ─────────────────────────────────────────────────────────────────────────────────
@@ -340,10 +336,12 @@ export interface QvpPageViewProps extends ViewProps {
   /** spacing only opens up: lineSpacing < 1 is clamped by the engine */
   lineSpacing?: number; fillHeight?: boolean;
   /** Draw source-native frames around surah names on the printed page. */
-  surahFrames?: boolean;
+  surahHeaderFrames?: boolean;
   /** Keep the printed rows or break them again as the reader zooms in. */
   reflowBreaks?: Breaks;
   paperColor?: Color; defaultInk?: Color; selectionBand?: Color;
+  /** The language of the label a screen reader reads for the page; English by default. */
+  labelLanguage?: 'en' | 'ar';
   selectionEnabled?: boolean; zoomEnabled?: boolean; hitMaxDistance?: number;
   /** What a pinch does to the page. `stepped` reflows onto the page's own zoom steps and is
    * the default a reader gets; `continuous` reflows to the zoom the fingers ask for; `magnify`
@@ -392,7 +390,21 @@ type NativeProps = ViewProps & Omit<QvpPageViewProps, 'dress' | 'onWordTap' | 'o
 };
 const NativeQvpPageView = requireNativeComponent<NativeProps>('QvpPageView') as HostComponent<NativeProps>;
 
-const colorKeys = ['ink', 'band', 'diacritics', 'dots', 'waqf', 'sifr', 'ayahMark', 'numeral', 'headers', 'color', 'blockColor', 'grey'];
+function checkLetters(q: LetterQuery): void {
+  checkTarget(q.scope);
+  if (typeof q.mark === 'string' && q.mark !== '') markId(q.mark);
+}
+function checkStyle(r: StyleRule): void {
+  if (r.selector?.mark != null) markId(r.selector.mark);
+  if (r.letters) checkLetters(r.letters);
+  checkTarget(r.target);
+}
+function checkHighlight(h: Highlight): void {
+  checkTarget(h.target);
+  oneOf('highlight mode', h.style?.mode, HIGHLIGHT_MODES);
+  oneOf('band height', h.style?.height, BAND_HEIGHTS);
+}
+const colorKeys = ['ink', 'band', 'diacritics', 'dots', 'waqf', 'sifr', 'ayahMark', 'ayahNumber', 'surahHeader', 'color', 'blockColor', 'grey'];
 function normColors<X>(o: X): X {
   if (o == null || typeof o !== 'object') return o;
   if (Array.isArray(o)) return o.map(normColors) as X;
@@ -415,11 +427,21 @@ export const QvpPageView = forwardRef<QvpPageViewHandle, QvpPageViewProps>(funct
   const { theme, styles, highlights, mask, reveal, dress, paperColor, defaultInk, selectionBand, onWordTap, onDecorationTap, onEmptyTap, onSelectionChanged, onPageLoad, onRevealChanged, onSwipe, onZoomChanged, onDressChanged, onError, ...rest } = props;
   const tag = () => findNodeHandle(native.current) ?? -1;
   useImperativeHandle(ref, () => ({ tag, ...bindPage(tag) }), []);
-  const nTheme = useMemo(() => (theme ? normColors(theme) : null), [theme]);
+  const nTheme = useMemo(() => {
+    Object.keys(theme?.marks ?? {}).forEach(markId);
+    return theme ? normColors(theme) : null;
+  }, [theme]);
   // a tajweed rule names its scheme by the native id
-  const nStyles = useMemo(() => (styles ? normColors(styles.map(r => (r.tajweed == null ? r : { ...r, tajweed: tajweedId(r.tajweed) }))) : []), [styles]);
-  const nHighlights = useMemo(() => (highlights ? normColors(highlights) : []), [highlights]);
-  const nMask = useMemo(() => (mask ? normColors(mask) : null), [mask]);
+  const nStyles = useMemo(() => (styles?.forEach(checkStyle), styles ? normColors(styles.map(r => (r.tajweed == null ? r : { ...r, tajweed: tajweedId(r.tajweed) }))) : []), [styles]);
+  const nHighlights = useMemo(() => (highlights?.forEach(checkHighlight), highlights ? normColors(highlights) : []), [highlights]);
+  const nMask = useMemo(() => {
+    checkTarget(mask?.target);
+    oneOf('mask mode', mask?.mode, MASK_MODES);
+    return mask ? normColors(mask) : null;
+  }, [mask]);
+  oneOf('label language', props.labelLanguage, ['en', 'ar']);
+  oneOf('zoom mode', props.zoomMode, ['stepped', 'continuous', 'magnify']);
+  oneOf('reflow breaks', props.reflowBreaks, ['greedy', 'even', 'fitted', 'printed']);
   const nReveal = useMemo(() => (reveal ? normColors(reveal) : null), [reveal]);
   const nDress = useMemo(() => (dress ? { ...dressSpec(dress), ornaments: ornamentsId(dress.ornaments) } : null), [dress]);
   return (
@@ -563,6 +585,7 @@ export const DEFAULTS: Readonly<Record<string, number>> & {
   readonly AYAH_MARK_SCALE_SCAN: number;
   /** The air between the text and a border when `gap` is left out, page units. */
   readonly BORDER_GAP: number;
+  readonly BORDER_GAP_Y: number;
   /** How far a reflowed row much shorter than its neighbours opens towards them. */
   readonly REFLOW_RELAX: number;
   /** How far a reflowed row's gaps may open, in word gaps. */
@@ -573,14 +596,21 @@ export const DEFAULTS: Readonly<Record<string, number>> & {
   ...Object.fromEntries(Object.entries(NAMES.defaults ?? {}).map(([k, v]) => [SNAKE(k), v])),
   AYAH_MARK_SCALE_SCAN: nativeDefault('ayahMarkScaleScan'),
   BORDER_GAP: nativeDefault('borderGap'),
+  BORDER_GAP_Y: nativeDefault('borderGapY'),
   REFLOW_RELAX: nativeDefault('reflowRelax'),
   REFLOW_MAX_STRETCH: nativeDefault('reflowMaxStretch'),
   SELECTION_PAD_X: nativeDefault('selectionPadX'),
 });
 /** A name table of the engine (QVP_NAMES_*). */
 export type NameTable = 'marks' | 'kinds' | 'families' | 'categories' | 'decorations' | 'divisions' | 'places';
-const named = (v: string | number, names: string[]) => { if (typeof v === 'number') return v; const i = names.indexOf(v); return i < 0 ? 255 : i; };
-/** Get a mark's id by its name; 255 when the engine has no such mark. A number passes through. */
+const idOf = (v: string | number, names: string[]) => { if (typeof v === 'number') return v; const i = names.indexOf(v); return i < 0 ? 255 : i; };
+// an id, or a name the table holds; 'unknown' is id 255 everywhere
+const named = (v: string | number, names: string[]) => {
+  const id = idOf(v, names);
+  if (id === 255 && typeof v === 'string' && v !== 'unknown') throw new TypeError(`the engine has no name '${v}'`);
+  return id;
+};
+/** Get a mark's id by its name. A number passes through; a name the engine does not have throws. */
 export function markId(name: string | number): number { return named(name, MARKS); }
 
 /** How `search` matches: the form, the mode, whether it normalises, whether it tries the loose pass, and the most matches (0 for all). */
@@ -601,9 +631,9 @@ export const Qvp = {
   lines: (tag: number): Promise<Line[]> => M.lines(tag),
   decorations: (tag: number): Promise<Deco[]> => M.decorations(tag),
   findWord: (tag: number, s: number, a: number, w: number): Promise<number> => M.findWord(tag, s, a, w),
-  targetWords: (tag: number, target: Target): Promise<number[]> => M.targetWords(tag, target),
-  wordForm: (tag: number, index: number, form: Form = 'rasmUthmani'): Promise<string> => M.wordForm(tag, index, form),
-  hasForm: (tag: number, form: Form): Promise<boolean> => M.hasForm(tag, form),
+  targetWords: async (tag: number, target: Target): Promise<number[]> => { checkTarget(target); return M.targetWords(tag, target); },
+  wordForm: async (tag: number, index: number, form: Form = 'rasmUthmani'): Promise<string> => { oneOf('form', form, FORMS); return M.wordForm(tag, index, form); },
+  hasForm: async (tag: number, form: Form): Promise<boolean> => { oneOf('form', form, FORMS); return M.hasForm(tag, form); },
   attachWords: (tag: number, json: string | object): Promise<number> => M.attachWords(tag, typeof json === 'string' ? json : JSON.stringify(json)),
   surahs: (tag: number): Promise<Surah[]> => M.surahs(tag),
   divisions: (tag: number): Promise<Division[]> => M.divisions(tag),
@@ -618,8 +648,12 @@ export const Qvp = {
   reciteMap: (tag: number, s: number, a: number, nSegments: number): Promise<number[] | null> => M.reciteMap(tag, s, a, nSegments),
   wordLabel: (tag: number, i: number): Promise<string> => M.wordLabel(tag, i),
   ayahLabel: (tag: number, i: number): Promise<string> => M.ayahLabel(tag, i),
-  text: (tag: number, target: Target = 'page', opts?: TextOptions): Promise<string> => M.text(tag, target, opts ?? null),
-  search: (tag: number, query: string, opts?: SearchOptions): Promise<Match[]> => M.search(tag, query, opts ?? null),
+  /** What the page view says of itself to a screen reader. */
+  pageLabel: async (tag: number, language: 'en' | 'ar' = 'en'): Promise<string> => { oneOf('language', language, ['en', 'ar']); return M.pageLabel(tag, language); },
+  /** Where the current layout put decoration `i`, or null. */
+  decorationPlacement: (tag: number, i: number): Promise<Placement | null> => M.decorationPlacement(tag, i),
+  text: async (tag: number, target: Target = 'page', opts?: TextOptions): Promise<string> => { checkTarget(target); oneOf('form', opts?.form, FORMS); return M.text(tag, target, opts ?? null); },
+  search: async (tag: number, query: string, opts?: SearchOptions): Promise<Match[]> => { oneOf('form', opts?.form, FORMS); oneOf('search mode', opts?.mode, SEARCH_MODES); return M.search(tag, query, opts ?? null); },
   citation: (tag: number, words: number[]): Promise<string> => M.citation(tag, words),
   hitTestExact: (tag: number, x: number, y: number): Promise<Hit | null> => M.hitTestExact(tag, x, y),
   hitTest: (tag: number, x: number, y: number, opts?: HitOptions): Promise<Hit | null> => M.hitTest(tag, x, y, opts ?? null),
@@ -628,7 +662,7 @@ export const Qvp = {
   layoutLineSpacingToFill: (tag: number, max = 0): Promise<number> => M.layoutLineSpacingToFill(tag, max),
   layoutWastedFraction: (tag: number): Promise<number> => M.layoutWastedFraction(tag),
   layoutPrintedHeight: (tag: number): Promise<number> => M.layoutPrintedHeight(tag),
-  grid: (tag: number): Promise<{ lines: number; lineSpacing: number }> => M.grid(tag),
+  grid: (tag: number): Promise<{ nLines: number; lineSpacing: number }> => M.grid(tag),
   wordBoundsView: (tag: number, i: number): Promise<{ x0: number; y0: number; x1: number; y1: number } | null> => M.wordBoundsView(tag, i),
   currentLayout: (tag: number): Promise<Layout | null> => M.currentLayout(tag),
   relayout: (tag: number): Promise<void> => M.relayout(tag),
@@ -637,7 +671,7 @@ export const Qvp = {
   select: (tag: number, anchor: number, focus: number = anchor): Promise<SelectionInfo> => M.select(tag, anchor, focus),
   clearSelection: (tag: number): Promise<void> => M.clearSelection(tag),
   selection: (tag: number): Promise<SelectionInfo> => M.selection(tag),
-  selectionText: (tag: number, form: Form = 'rasmUthmani', includeCitation = false): Promise<string> => M.selectionText(tag, form, includeCitation),
+  selectionText: async (tag: number, form: Form = 'rasmUthmani', includeCitation = false): Promise<string> => { oneOf('form', form, FORMS); return M.selectionText(tag, form, includeCitation); },
   unmaskNext: (tag: number, n = 1): Promise<number> => M.unmaskNext(tag, n),
   maskBack: (tag: number, n = 1): Promise<number> => M.maskBack(tag, n),
   unmaskWord: (tag: number, i: number): Promise<boolean> => M.unmaskWord(tag, i),
@@ -649,8 +683,8 @@ export const Qvp = {
   revealStepCount: (tag: number): Promise<number> => M.revealStepCount(tag),
   revealPosition: (tag: number): Promise<number | null> => M.revealPosition(tag),
   revealStepOf: (tag: number, i: number): Promise<number> => M.revealStepOf(tag, i),
-  cropBounds: (tag: number, target: Target, opts?: CropOptions): Promise<CropBox | null> => M.cropBounds(tag, target, opts ?? null),
-  cropSvg: (tag: number, target: Target, opts?: CropOptions): Promise<string | null> => M.cropSvg(tag, target, opts ? { ...opts, background: css(opts.background) } : null),
+  cropBounds: async (tag: number, target: Target, opts?: CropOptions): Promise<CropBox | null> => { checkTarget(target); return M.cropBounds(tag, target, opts ?? null); },
+  cropSvg: async (tag: number, target: Target, opts?: CropOptions): Promise<string | null> => { checkTarget(target); return M.cropSvg(tag, target, opts ? { ...opts, background: css(opts.background) } : null); },
   /** Put a set's ornaments on the page and labels around its text; the readout, or null when the engine refused the spec. Replaces any previous dress. */
   dress: (tag: number, set: QvpOrnaments | number, spec: DressSpec = {}): Promise<DressInfo | null> => M.dress(tag, ornamentsId(set), dressSpec(spec)),
   /** Take the ornaments and the labels off: the printed rings and bands come back. */
@@ -675,7 +709,7 @@ export const Qvp = {
   /** The letter of a word that draws the character at code-point offset `at`, or holds a mark there; null when none does. */
   letterAtOffset: (tag: number, word: number, at: number): Promise<number | null> => M.letterAtOffset(tag, word, at),
   /** The letters the query finds, in word order and then letter order. */
-  findLetters: (tag: number, query: LetterQuery): Promise<{ word: number; letter: number }[]> => M.findLetters(tag, query),
+  findLetters: async (tag: number, query: LetterQuery): Promise<{ word: number; letter: number }[]> => { checkLetters(query); return M.findLetters(tag, query); },
   /** The letter or mark under a point in page units; null with no layer, or when the point finds no word. A
    * `maxDistance` left out is `DEFAULTS.TAP_DISTANCE`, as in `hitTest`; 0 has no bound. */
   hitTestLetter: (tag: number, x: number, y: number, opts?: HitOptions): Promise<LetterHit | null> => M.hitTestLetter(tag, x, y, opts ?? null),
@@ -695,7 +729,7 @@ export const Qvp = {
   engineName: (): Promise<string> => M.engineName(),
   /** How many ids a name table has, and a name's id in it (255 when absent); the tables come from the engine at start. */
   nameCount: (table: NameTable): number => (NAMES[table] ?? []).length,
-  nameId: (table: NameTable, name: string): number => named(name, NAMES[table] ?? []),
+  nameId: (table: NameTable, name: string): number => idOf(name, NAMES[table] ?? []),
   markName: (m: number): string => MARKS[m] ?? 'unknown',
   kindName: (k: number): string => KIND_NAMES[k] ?? 'other',
   categoryName: (c: number): string => CATEGORY_NAMES[c] ?? '',
@@ -713,8 +747,8 @@ export const Qvp = {
   atlasSurah: (id: number, n: number): Promise<AtlasSurah | null> => M.atlasSurah(id, n),
   atlasSurahs: (id: number): Promise<AtlasSurah[]> => M.atlasSurahs(id),
   atlasPageOfSurah: (id: number, n: number): Promise<number | null> => M.atlasPageOfSurah(id, n),
-  atlasDivision: (id: number, division: DivisionKind, n: number): Promise<AtlasRubuAlHizb | null> => M.atlasDivision(id, division, n),
-  atlasDivisionOf: (id: number, division: DivisionKind, s: number, a: number): Promise<number | null> => M.atlasDivisionOf(id, division, s, a),
+  atlasDivision: async (id: number, division: DivisionKind, n: number): Promise<AtlasRubuAlHizb | null> => { oneOf('division', division, DIVISIONS); return M.atlasDivision(id, division, n); },
+  atlasDivisionOf: async (id: number, division: DivisionKind, s: number, a: number): Promise<number | null> => { oneOf('division', division, DIVISIONS); return M.atlasDivisionOf(id, division, s, a); },
   atlasJuzOf: (id: number, s: number, a: number): Promise<number | null> => M.atlasJuzOf(id, s, a),
   atlasPagesOfJuz: (id: number, n: number): Promise<[number, number] | null> => M.atlasPagesOfJuz(id, n),
   atlasSearchSurahs: (id: number, text: string): Promise<AtlasSurah[]> => M.atlasSearchSurahs(id, text),
@@ -722,12 +756,16 @@ export const Qvp = {
   // ornament sets (ornaments.qvo)
   loadOrnaments: (uri: string): Promise<number> => M.loadOrnaments(uri),
   freeOrnaments: (id: number): Promise<void> => M.freeOrnaments(id),
+  /** Add the ornaments of another file to set `id`. */
+  addOrnaments: (id: number, uri: string): Promise<null> => M.addOrnaments(id, uri),
   ornamentCount: (id: number): Promise<number> => M.ornamentCount(id),
   ornamentInfo: (id: number, index: number): Promise<Ornament | null> => M.ornamentInfo(id, index),
   ornamentPart: (id: number, index: number, part: number): Promise<OrnamentPart | null> => M.ornamentPart(id, index, part),
   ornamentList: (id: number): Promise<Ornament[]> => M.ornamentList(id),
+  /** The styles of the set: the ornaments drawn to go together. */
+  ornamentStyles: (id: number): Promise<any[]> => M.ornamentStyles(id),
   /** The index of the ornament of `kind` in `style`, or -1. */
-  ornamentFind: (id: number, kind: OrnamentKind, style: string): Promise<number> => M.ornamentFind(id, kind, style),
+  ornamentFind: async (id: number, kind: OrnamentKind, style: string): Promise<number> => { oneOf('ornament kind', kind, ORNAMENT_KIND); return M.ornamentFind(id, kind, style); },
 
   // tajweed schemes (draws/<scheme>.qtd of @quran.ws/tajweed-schemes)
   /** Load a scheme (.qtd) from `uri`; resolves to its handle. `QvpTajweed.load` wraps it. */
@@ -738,6 +776,8 @@ export const Qvp = {
   tajweedHeader: (id: number): Promise<string> => M.tajweedHeader(id),
   /** How many colour classes the scheme has. */
   tajweedClassCount: (id: number): Promise<number> => M.tajweedClassCount(id),
+  /** The colour classes and the legend of the scheme. */
+  tajweedInfo: (id: number): Promise<{ classes: TajweedClass[]; legend: TajweedLegendEntry[] }> => M.tajweedInfo(id),
   /** The colour of class `index`, 0xRRGGBBAA; 0 when the scheme has no such class. */
   tajweedClassColor: (id: number, index: number): Promise<number> => M.tajweedClassColor(id, index),
 };
@@ -789,14 +829,25 @@ export class QvpAtlas {
  * `const set = await QvpOrnaments.load('asset://pages/ornaments.qvo')`.
  */
 export class QvpOrnaments {
-  /** Every ornament of the set, in the set's order. */
-  readonly count: number;
-  private constructor(public readonly id: number, public readonly list: Ornament[]) { this.count = list.length; }
+  /** How many ornaments the set holds. */
+  count: number;
+  private constructor(public readonly id: number, public list: Ornament[], private readonly allStyles: OrnamentStyle[]) { this.count = list.length; }
+  /** Add the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated frame pages 1 and 2
+   * wear with that style's page frame. Add before the set is worn. Rejects when the file is refused. */
+  async add(uri: string): Promise<void> {
+    if (this.freed) throw new Error('QvpOrnaments was freed');
+    await Qvp.addOrnaments(this.id, uri);
+    this.list = await Qvp.ornamentList(this.id);
+    this.count = this.list.length;
+  }
   private freed = false;
   /** Load a set from a URI (the same schemes as `pageUri`; `base64:…` for bytes in hand). */
   static async load(uri: string): Promise<QvpOrnaments> {
     const id = await Qvp.loadOrnaments(uri);
-    return new QvpOrnaments(id, await Qvp.ornamentList(id));
+    const [list, styles] = await Promise.all([Qvp.ornamentList(id), Qvp.ornamentStyles(id)]);
+    // the engine answers each ornament of a style by its index
+    const of = (i: number | null | undefined) => (i == null ? null : list[i] ?? null);
+    return new QvpOrnaments(id, list, styles.map((s: any) => ({ ...s, ayahMark: of(s.ayahMark), surahHeader: of(s.surahHeader), pageFrame: of(s.pageFrame), marginFrame: of(s.marginFrame) })));
   }
   /** Free the native set. A second call does nothing. `list`, `ofKind` and `styles` stay readable. */
   async free(): Promise<void> { if (this.freed) return; this.freed = true; await Qvp.freeOrnaments(this.id); }
@@ -809,17 +860,7 @@ export class QvpOrnaments {
   /** The ornaments of one kind. */
   ofKind(kind: OrnamentKind): Ornament[] { return this.list.filter(o => o && o.kind === kind); }
   /** Every style in the set with the ornament it has of each kind or null, in the set's order. A lettering is not part of a style: `ofKind('lettering')` lists them. */
-  styles(): OrnamentStyle[] {
-    const out: OrnamentStyle[] = [];
-    const key = { ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame', margin_frame: 'marginFrame' } as const;
-    for (const o of this.list) {
-      if (!o || o.kind === 'lettering') continue;
-      let s = out.find(x => x.style === o.style);
-      if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null }; out.push(s); }
-      s[key[o.kind]] = o;
-    }
-    return out;
-  }
+  styles(): OrnamentStyle[] { return this.allStyles.map(s => ({ ...s })); }
 }
 const ornamentsId = (set: QvpOrnaments | number) => (typeof set === 'number' ? set : set.id);
 
@@ -830,18 +871,17 @@ const ornamentsId = (set: QvpOrnaments | number) => (typeof set === 'number' ? s
  */
 export class QvpTajweed {
   private constructor(public readonly id: number, public readonly headerJson: string, public readonly header: TajweedHeader,
-                      public readonly classCount: number, public readonly classes: TajweedClass[]) {}
+                      public readonly classCount: number, public readonly classes: TajweedClass[],
+                      /** The printed legend: one entry a colour, with the classes it stands for. */
+                      public readonly legend: TajweedLegendEntry[]) {}
   private freed = false;
   /** Load a scheme from a URI (the same schemes as `pageUri`; `base64:…` for bytes in hand). */
   static async load(uri: string): Promise<QvpTajweed> {
     const id = await Qvp.loadTajweed(uri);
     try {
-      const [json, count] = await Promise.all([Qvp.tajweedHeader(id), Qvp.tajweedClassCount(id)]);
+      const [json, info] = await Promise.all([Qvp.tajweedHeader(id), Qvp.tajweedInfo(id)]);
       const header = JSON.parse(json) as TajweedHeader;
-      if (!header || !Array.isArray(header.classes)) throw new Error('@quran.ws/qvp-react-native: the tajweed header has no classes');
-      const colors = await Promise.all(Array.from({ length: count }, (_, i) => Qvp.tajweedClassColor(id, i)));
-      const classes = colors.map((rgba, index) => ({ ...header.classes[index], index, rgba }));
-      return new QvpTajweed(id, json, header, count, classes);
+      return new QvpTajweed(id, json, header, info.classes.length, info.classes, info.legend);
     } catch (e) {
       // nobody holds the id yet, so nobody else could free it
       await Qvp.freeTajweed(id).catch(() => {});
@@ -850,8 +890,6 @@ export class QvpTajweed {
   }
   /** The scheme's id, such as 'dar-al-maarifa'. */
   get scheme(): string { return this.header.scheme; }
-  /** The printed legend: one entry a colour, with the classes it stands for. */
-  get legend(): TajweedLegendEntry[] { return this.header.legend ?? []; }
   /** The colour of class `index` as the engine reads it, 0xRRGGBBAA; 0 when the scheme has no such class. Rejects once freed. */
   async classColor(index: number): Promise<number> {
     if (this.freed) throw new Error('QvpTajweed was freed');
@@ -873,11 +911,11 @@ function dressSpec(spec: DressSpec): object {
     marginFrame: ref(spec.marginFrame === undefined ? spec.style : spec.marginFrame),
     // a lettering is not part of a style: left out, the engine takes the one printed with the border
     lettering: ref(spec.lettering),
-    labels: spec.labels === true ? [...DRESS_LABEL] : Array.isArray(spec.labels) ? spec.labels : [],
-    gap: spec.gap, bandGap: spec.bandGap, ayahMarkScale: spec.ayahMarkScale, pageFrameScale: spec.pageFrameScale, labelScale: spec.labelScale,
-    lineArt: spec.lineArt === true ? ORNAMENT_KIND.filter(k => k !== 'lettering') : Array.isArray(spec.lineArt) ? spec.lineArt : [],
+    labels: spec.labels === true ? [...DRESS_LABEL] : Array.isArray(spec.labels) ? spec.labels.map(l => (oneOf('dress label', l, DRESS_LABEL), l)) : [],
+    gap: spec.gap, gapY: spec.gapY, bandGap: spec.bandGap, ayahMarkScale: spec.ayahMarkScale, pageFrameScale: spec.pageFrameScale, labelScale: spec.labelScale,
+    lineArt: spec.lineArt === true ? ORNAMENT_KIND.filter(k => k !== 'lettering') : Array.isArray(spec.lineArt) ? spec.lineArt.map(k => (oneOf('ornament kind', k, ORNAMENT_KIND), k)) : [],
     dark: spec.dark === true, atBinding: spec.atBinding === true,
-    // A colour that does not parse is skipped, not sent as a transparent repaint.
+    // a repaint with no colour is left out
     colors: (spec.colors ?? []).flatMap(([o, part, colour]) => {
       const c = css(colour);
       return c === undefined ? [] : [[typeof o === 'object' ? o.index : o, part, c]];
@@ -886,7 +924,7 @@ function dressSpec(spec: DressSpec): object {
 }
 
 type Tail<F> = F extends (tag: number, ...rest: infer R) => infer Ret ? (...rest: R) => Ret : never;
-const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordForm', 'hasForm', 'attachWords', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
+const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordForm', 'hasForm', 'attachWords', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'pageLabel', 'decorationPlacement', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
 type PageMethod = (typeof pageMethods)[number];
 /** The page-bound part of `Qvp`, with the tag already bound. */
 export type PageApi = { [K in PageMethod]: Tail<(typeof Qvp)[K]> };

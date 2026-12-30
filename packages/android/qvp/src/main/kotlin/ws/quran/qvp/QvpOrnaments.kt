@@ -23,20 +23,31 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     private val h: Long get() = nativeHandle.get()
     /** The engine's handle, for a page to dress from. Throws once the set is closed. */
     internal val handle: Long get() = h
-    init { require(nativeHandle.isOpen) { "qvp_ornaments_load failed (not a QVO2 file?)" } }
+    init { require(nativeHandle.isOpen) { "qvp_ornaments_load failed: ${QvpNative.lastError()}" } }
     /** The paths built from the set so far, shared by every page that wears it. */
     internal val paths = OrnamentPaths()
 
     val isClosed: Boolean get() = !nativeHandle.isOpen
     /** How many ornaments the set holds. */
-    val count: Int = QvpNative.ornamentCount(h)
+    var count: Int = QvpNative.ornamentCount(h)
+        private set
     /** Every ornament, in the set's order: `list[i].index == i`. */
-    val list: List<QvpOrnament> = try {
+    var list: List<QvpOrnament> = try {
         List(count) { ornament(it) }
     } catch (e: Throwable) {
         // the set is not handed out, so nobody could close it
         close()
         throw e
+    }
+        private set
+
+    /** Add the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated
+     * frame pages 1 and 2 wear with that style's page frame. Add before the set is worn. Throws
+     * [IllegalStateException] with the engine's reason when the bytes are refused. */
+    fun add(bytes: ByteArray) {
+        check(QvpNative.ornamentsAdd(h, bytes) != 0) { "qvp_ornaments_add failed: ${QvpNative.lastError()}" }
+        count = QvpNative.ornamentCount(h)
+        list = List(count) { ornament(it) }
     }
 
     private fun ornament(i: Int): QvpOrnament {
@@ -63,20 +74,11 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     fun ofKind(kind: QvpOrnamentKind): List<QvpOrnament> = list.filter { it.kind == kind }
 
     /** Every style in the set, with the ornament it has of each kind or null, in the set's order. */
-    fun styles(): List<QvpOrnamentStyle> {
-        val out = LinkedHashMap<String, QvpOrnamentStyle>()
-        for (o in list) {
-            if (o.kind == QvpOrnamentKind.LETTERING) continue
-            val s = out[o.style] ?: QvpOrnamentStyle(o.style, o.riwayah, o.lineage, null, null, null, null)
-            out[o.style] = when (o.kind) {
-                QvpOrnamentKind.AYAH_MARK -> s.copy(ayahMark = o)
-                QvpOrnamentKind.SURAH_HEADER -> s.copy(surahHeader = o)
-                QvpOrnamentKind.PAGE_FRAME -> s.copy(pageFrame = o)
-                QvpOrnamentKind.MARGIN_FRAME -> s.copy(marginFrame = o)
-                QvpOrnamentKind.LETTERING -> s
-            }
-        }
-        return out.values.toList()
+    fun styles(): List<QvpOrnamentStyle> = List(QvpNative.ornamentStyleCount(h)) { i ->
+        val v = QvpNative.ornamentStyle(h, i)!!
+        val t = QvpNative.ornamentStyleStrings(h, i)!!
+        fun of(k: Int) = if (v[k] < 0) null else list[v[k]]
+        QvpOrnamentStyle(t[0], t[1], QvpLineage.entries.first { it.id == v[0] }, of(1), of(2), of(3), of(4))
     }
 
     /** Free the native set. A second call does nothing. */

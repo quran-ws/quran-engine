@@ -33,7 +33,11 @@ final class QvpModule: NSObject {
 
     // ── plumbing ──
     private func settle(_ resolve: RCTPromiseResolveBlock, _ reject: RCTPromiseRejectBlock, _ block: () throws -> Any?) {
-        do { resolve(QvpRnMarshal.toJs(try block())) } catch { reject("qvp", error.localizedDescription, error) }
+        do { resolve(QvpRnMarshal.toJs(try block())) } catch {
+            // a failed load says why, on the thread that loaded
+            let why = error is QvpError ? QvpError.lastReason : ""
+            reject("qvp", why.isEmpty ? error.localizedDescription : "\(error.localizedDescription): \(why)", error)
+        }
     }
     private func ui(_ resolve: @escaping RCTPromiseResolveBlock, _ reject: @escaping RCTPromiseRejectBlock, _ block: @escaping () throws -> Any?) {
         DispatchQueue.main.async { self.settle(resolve, reject, block) }
@@ -247,6 +251,14 @@ final class QvpModule: NSObject {
     @objc func ayahLabel(_ tag: NSNumber, i: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         readPage(tag, resolve, reject) { _, p, _, _ in p.ayahLabel(i.intValue) }
     }
+    @objc func pageLabel(_ tag: NSNumber, language: NSString, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        readPage(tag, resolve, reject) { _, p, _, _ in p.pageLabel(language == "ar" ? .arabic : .english) }
+    }
+    @objc func decorationPlacement(_ tag: NSNumber, i: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withPage(tag, resolve, reject) { _, p in
+            p.decorationPlacement(i.intValue).map { ["dx": $0.dx, "dy": $0.dy, "kx": $0.kx, "ky": $0.ky] as [String: Any] }
+        }
+    }
 
     // ── text and search ──
     @objc func text(_ tag: NSNumber, target: Any?, opts: NSDictionary?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
@@ -330,7 +342,7 @@ final class QvpModule: NSObject {
         withPage(tag, resolve, reject) { v, p in p.layoutPrintedHeight(v.inner.baseSpec) }
     }
     @objc func grid(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        readPage(tag, resolve, reject) { _, p, _, _ in let g = p.grid; return ["lines": g.lines, "lineSpacing": g.lineSpacing] as [String: Any?] }
+        readPage(tag, resolve, reject) { _, p, _, _ in let g = p.grid; return ["nLines": g.nLines, "lineSpacing": g.lineSpacing] as [String: Any?] }
     }
     @objc func stats(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         ui(resolve, reject) { QvpRnRegistry.get(tag.intValue)?.stats() }
@@ -463,7 +475,7 @@ final class QvpModule: NSObject {
 
     // ── dress ──
     // An ornament set is held here by id, like an atlas. The C calls behind each method:
-    // qvp_ornaments_load, qvp_ornaments_free, qvp_ornament_count, qvp_ornament_info and
+    // qvp_ornaments_load, qvp_ornaments_add, qvp_ornaments_free, qvp_ornament_count, qvp_ornament_info and
     // qvp_ornament_part (one ornament and its parts), qvp_ornament_find, then on the page
     // qvp_dress, qvp_undress, qvp_dress_info and qvp_dress_labels. The page view paints the
     // ornament layer, so no draw list and no outline reaches JavaScript.
@@ -475,6 +487,13 @@ final class QvpModule: NSObject {
             return QvpOrnamentSets.add(set)
         }
     }
+    @objc func addOrnaments(_ id: NSNumber, uri: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withOrnaments(id, resolve, reject) { set in
+            let bytes = try QvpRnBytes.read(uri)
+            do { try set.add(bytes: bytes) } catch { throw QvpRnError("not an ornament set: \(uri) (QvpError.\(error))") }
+            return nil
+        }
+    }
     @objc func freeOrnaments(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         ui(resolve, reject) { QvpOrnamentSets.free(id.intValue); return nil }
     }
@@ -483,6 +502,16 @@ final class QvpModule: NSObject {
     }
     @objc func ornamentInfo(_ id: NSNumber, index: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withOrnaments(id, resolve, reject) { set in set.list.first { $0.index == index.intValue }.map { QvpRnMarshal.ornament($0) } }
+    }
+    /// Each ornament of a style as its index, or null for a kind the style lacks.
+    @objc func ornamentStyles(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withOrnaments(id, resolve, reject) { set in
+            set.styles().map { s -> [String: Any] in
+                func index(_ o: Ornament?) -> Any { o.map { $0.index as Any } ?? NSNull() }
+                return ["style": s.style, "riwayah": s.riwayah, "lineage": "\(s.lineage)", "ayahMark": index(s.ayahMark),
+                        "surahHeader": index(s.surahHeader), "pageFrame": index(s.pageFrame), "marginFrame": index(s.marginFrame)]
+            }
+        }
     }
     @objc func ornamentPart(_ id: NSNumber, index: NSNumber, part: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withOrnaments(id, resolve, reject) { set in
@@ -543,6 +572,13 @@ final class QvpModule: NSObject {
     }
     @objc func tajweedClassCount(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withTajweed(id, resolve, reject) { $0.classCount }
+    }
+    /// The classes and the legend as the engine reads them, colours as unsigned 0xRRGGBBAA.
+    @objc func tajweedInfo(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        withTajweed(id, resolve, reject) { t in
+            ["classes": t.classes.map { ["index": $0.index, "id": $0.id, "label": $0.label, "color": Double($0.color), "priority": $0.priority] as [String: Any] },
+             "legend": t.legend.map { ["label": $0.label, "color": Double($0.color), "classes": $0.classes] as [String: Any] }] as [String: Any]
+        }
     }
     @objc func tajweedClassColor(_ id: NSNumber, index: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withTajweed(id, resolve, reject) { Double($0.classColor(index.intValue)) }

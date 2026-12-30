@@ -25,6 +25,7 @@ fn main() {
         println!("{path}: {} words, {} paths", info.n_words, info.n_paths);
 
         let spec = QvpLayoutSpec {
+            struct_size: std::mem::size_of::<QvpLayoutSpec>() as u32,
             viewport_w: 690.0,
             viewport_h: 1100.0,
             pad_top: 20.0,
@@ -45,7 +46,8 @@ fn main() {
             reflow_max_stretch: 0.0,
             reflow_relax: -1.0,
             banner_zoom: 0.0,
-            surah_frames: 1,
+            surah_header_frames: 1,
+            _pad: [0; 3],
         };
         let mut layout = std::mem::zeroed::<QvpLayout>();
         qvp_layout(page, &spec, &mut layout);
@@ -93,7 +95,7 @@ fn main() {
             let n = qvp_mask_boxes_view(page, std::ptr::null_mut(), 0);
             qvp_mask_boxes_view(page, masks.as_mut_ptr(), n)
         });
-        qvp_unmask(page);
+        qvp_mask_remove(page);
 
         // two selectors: a word and a mark, as a reader with a highlight and a theme has
         qvp_style_add(page, 0, &QvpSelector { selector: 7, a: 3, b: 0, c: 0 }, 0xff0000ff, 0);
@@ -109,9 +111,10 @@ fn main() {
             i += 1;
         }
         let pages = [page as *const _];
-        let passage = qvp_passage_load(pages.as_ptr(), 1, ayah.surah, ayah.ayah, ayah.ayah);
+        let passage = qvp_passage_load(pages.as_ptr(), 1, ayah.surah.into(), ayah.ayah.into(), ayah.ayah.into());
         assert!(!passage.is_null(), "ayah {}:{} did not load as a passage", ayah.surah, ayah.ayah);
         let pspec = QvpPassageSpec {
+            struct_size: std::mem::size_of::<QvpPassageSpec>() as u32,
             width: 366.0,
             scale: 0.9,
             line_spacing: 1.0,

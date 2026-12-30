@@ -13,6 +13,7 @@ mod abi;
 mod atlas;
 mod convert;
 mod crop;
+mod defaults;
 mod dress;
 mod highlight;
 mod hit;

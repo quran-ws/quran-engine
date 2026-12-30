@@ -72,7 +72,7 @@ pub enum Fill {
     Justified = 1,
     /// Words keep their gap and the row is centred: what is left over is split between the
     /// two margins. This is what a reflowed page does unless a host asks otherwise.
-    Centred = 2,
+    Centered = 2,
 }
 
 /// Ask [`crate::LayoutSpec`] for a reflowed page.
@@ -101,7 +101,7 @@ impl Default for ReflowSpec {
     fn default() -> Self {
         ReflowSpec {
             zoom: 1.0,
-            fill: Fill::Centred,
+            fill: Fill::Centered,
             breaks: Breaks::Fitted,
             gaps: GapMode::Uniform,
             word_gap: 1.0,
@@ -229,7 +229,32 @@ pub(crate) struct RowSpec {
     /// once. Infinite leaves the banner growing with the page.
     pub banner_k: f32,
     /// Whether a row that still reproduces the printed page keeps a native surah frame.
-    pub surah_frames: bool,
+    pub surah_header_frames: bool,
+    /// The surah name of an opening page in a page frame, which keeps the size it has on every
+    /// other page and stands with its band in a row of its own.
+    pub title: Option<TitleRow>,
+}
+
+/// The row of a surah name in its band, in page units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TitleRow {
+    /// The printed line the name is on.
+    pub line: usize,
+    /// The most the name may be drawn at, as [`RowSpec::banner_k`].
+    pub max_k: f32,
+    /// How far the band reaches above and below its middle.
+    pub half: f32,
+    /// The middle of the name's ink on the printed page, which the band is centred on.
+    pub center: f32,
+    /// The air between the band and the row of text beside it.
+    pub air: f32,
+}
+
+impl RowSpec {
+    /// The most the banner of printed line `li` may be drawn at.
+    pub(crate) fn max_k(&self, li: usize) -> f32 {
+        self.title.filter(|t| t.line == li).map_or(self.banner_k, |t| t.max_k)
+    }
 }
 
 /// What a reflow reads off the page alone, measured once per page. A continuous pinch lays
@@ -259,6 +284,14 @@ pub(crate) struct Prepared {
     /// The group each path is drawn under on a reflowed page: its word, or its decoration,
     /// or its decoration's sajdah line. Shared with every [`crate::Layout`] made from it.
     pub path_group: Arc<[u32]>,
+}
+
+#[cfg(test)]
+impl Prepared {
+    /// True when the page has a sign drawn on another line than its word.
+    pub(crate) fn wraps(&self) -> bool {
+        self.atoms.iter().any(|a| a.wrapped.is_some())
+    }
 }
 
 /// Measure a page for reflow. See [`Prepared`].
@@ -301,7 +334,7 @@ pub(crate) fn prepare(page: &Page) -> Prepared {
             if kept.len() == word_decos[wi].len() {
                 atoms[wi].width
             } else {
-                let (x0, x1, _, _) = page.atom_extent(wi as u32, &kept, median, block);
+                let (x0, x1, ..) = page.atom_extent(wi as u32, &kept, median, block);
                 x1 - x0
             }
         })
@@ -429,7 +462,7 @@ impl Page {
     /// both in page units. Rows are filled right to left in reading order; a banner line
     /// (surah name, basmalah) keeps a row to itself and text never flows across it.
     pub(crate) fn reflow(&self, spec: &ReflowSpec, shape: &RowSpec) -> Reflowed {
-        let RowSpec { block, row_w, pitch, printed_spacing, surah_frames, .. } = *shape;
+        let RowSpec { block, row_w, pitch, printed_spacing, surah_header_frames, .. } = *shape;
         let d = self.data();
         let prep = self.reflow_prepared();
         let (rows, headers) = self.break_rows(spec, row_w, block);
@@ -459,7 +492,7 @@ impl Page {
         // The native surah frame belongs to the printed page. Once the page has truly reflowed,
         // the title grows with the reader on its own; the frame neither draws nor constrains it.
         let omitted_header_paths: &[u32] =
-            if printed_y.is_some() && surah_frames { &[] } else { &prep.surah_frame_paths };
+            if printed_y.is_some() && surah_header_frames { &[] } else { &prep.surah_frame_paths };
         // Horizontal placement first: it does not depend on the heights, and the heights need
         // to know which ink of two rows ends up over which.
         let row_dx = self.place_across(&rows, &headers, spec, shape, as_printed.is_some());
@@ -473,9 +506,9 @@ impl Page {
             let base = heights.baseline[r];
             out.row_words.push(atoms.iter().map(|a| a.word).collect());
             if let Some(&li) = headers.get(&r) {
-                // on its own ink centre: a band beside a banner stops half a line spacing out,
+                // on its own ink center: a band beside a banner stops half a line spacing out,
                 // so it is narrower than the banner and its middle is not where the ink goes
-                self.place_header(&mut out, li, centres[r], row_w, shape.banner_k, omitted_header_paths);
+                self.place_header(&mut out, li, centres[r], row_w, shape.max_k(li as usize), omitted_header_paths);
                 continue;
             }
             for (i, a) in atoms.iter().enumerate() {
@@ -487,7 +520,10 @@ impl Page {
                 out.word_row[a.word as usize] = r as u32;
                 // ink printed with the word keeps its printed offset from it
                 for &di in &a.inline_decos {
-                    out.deco_place[di as usize] = p;
+                    out.deco_place[di as usize] = match &a.wrapped {
+                        Some(w) if w.decos.contains(&di) => Placement::moved(dx + w.dx, dy + w.dy),
+                        _ => p,
+                    };
                 }
                 for &(di, w) in &a.margin_decos {
                     out.deco_place[di as usize] = self.margin_mark_place(di, w, dy, shape);
@@ -567,6 +603,13 @@ impl Page {
                 if !bbox.is_empty() {
                     grow(p, bbox.y0 as f32 / q, bbox.y1 as f32 / q);
                 }
+            }
+        }
+        if let Some(t) = shape.title {
+            let name = d.decorations.iter().position(|x| x.kind == DecoKind::SurahName && x.line as usize == t.line);
+            if let Some(p) = name.map(|i| out.deco_place[i]).filter(|p| *p != Placement::IDENTITY) {
+                let centre = p.apply(0.0, t.center).1;
+                (y0, y1) = (y0.min(centre - t.half), y1.max(centre + t.half));
             }
         }
         if y0.is_finite() {

@@ -1,0 +1,35 @@
+# kind, input, result ("-" = an error), and for a colour 1 when it states its alpha. Every wrapper runs these.
+color	#f00	ff0000ff	0
+color	#F00f	ff0000ff	1
+color	#1a73e8	1a73e8ff	0
+color	#1a73e880	1a73e880	1
+color		-	-
+color	#	-	-
+color	f00	-	-
+color	#12345	-	-
+color	#1234567	-	-
+color	#zzz	-	-
+color	red	-	-
+color	 #f00	-	-
+color	#f00 	-	-
+color	#123456789	-	-
+target	page	0 0 0 0
+target	2:255	3 2 255 0
+target	2:255-257	4 2 255 257
+target	2:255:3	word 2 255 3
+target	line:7	5 7 0 0
+target	surah:2	6 2 0 0
+target		-
+target	Page	-
+target	2	-
+target	2:	-
+target	2:255:	-
+target	2:255-	-
+target	2:-1	-
+target	+2:1	-
+target	 2:1	-
+target	line:256	-
+target	surah:65536	-
+target	65538:1	-
+target	99999999999:1	-
+target	٢:٢٥٥	-

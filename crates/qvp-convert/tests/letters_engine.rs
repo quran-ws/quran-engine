@@ -90,7 +90,7 @@ const PHONE: LayoutSpec = LayoutSpec {
     max_aspect_slack: 0.0,
     reflow: None,
     banner_zoom: 0.0,
-    surah_frames: true,
+    surah_header_frames: true,
 };
 
 const RED: u32 = 0xd0_20_20_ff;

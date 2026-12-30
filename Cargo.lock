@@ -373,6 +373,7 @@ name = "qvp-core"
 version = "0.15.0"
 dependencies = [
  "qvp-format",
+ "resvg",
 ]
 
 [[package]]

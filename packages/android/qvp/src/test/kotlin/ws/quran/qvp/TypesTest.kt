@@ -50,6 +50,40 @@ class TypesTest {
         assertEquals(1.2, QvpDefaults.decimal["highlightPadX"])
     }
 
+    /** conformance/parsing.tsv: the strings every wrapper reads alike, through the engine. */
+    @Test
+    fun parsingFollowsTheSharedCases() {
+        var dir = java.io.File("").absoluteFile
+        while (!java.io.File(dir, "conformance/parsing.tsv").exists()) dir = dir.parentFile
+        var n = 0
+        for (line in java.io.File(dir, "conformance/parsing.tsv").readLines()) {
+            if (line.startsWith("#")) continue
+            val f = line.split('\t')
+            n++
+            if (f[2] == "-") {
+                assertThrows(line, IllegalArgumentException::class.java) { if (f[0] == "color") QvpColor.parse(f[1]) else Target.parse(f[1]) }
+            } else if (f[0] == "color") {
+                assertEquals(line, f[2].toLong(16).toInt(), QvpColor.parse(f[1]))
+                // a given alpha applies only to a colour that states none
+                val alpha = if (f[3] == "1") f[2].toLong(16).toInt() else QvpColor.withAlpha(f[2].toLong(16).toInt(), 0.5f)
+                assertEquals(line, alpha, QvpColor.parse(f[1], 0.5f))
+            } else if (!f[2].startsWith("word")) {
+                assertArrayEquals(line, f[2].split(' ').map { it.toInt() }.toIntArray(), Target.parse(f[1]).arr)
+            } else {
+                // a word key with no page to look it up in names no word
+                assertArrayEquals(line, Target.words(IntArray(0)).arr, Target.parse(f[1]).arr)
+            }
+        }
+        assertEquals(34, n)
+    }
+
+    @Test
+    fun anUnknownMarkNameIsAnError() {
+        assertThrows(IllegalArgumentException::class.java) { markId("no_such_mark") }
+        assertThrows(IllegalArgumentException::class.java) { Selector.mark("no_such_mark") }
+        assertEquals(255, markId("unknown"))
+    }
+
     @Test
     fun targetParserMatchesTypedTargets() {
         assertArrayEquals(Target.page().arr, Target.parse("page").arr)
@@ -159,8 +193,8 @@ class TypesTest {
         assertEquals(0, QvpDressSpec().labelBits())
         assertEquals(31, QvpDressSpec(labels = QvpDressSpec.ALL_LABELS).labelBits())
         assertEquals(12, QvpDressSpec(labels = setOf(QvpDressLabel.PAGE_NUMBER, QvpDressLabel.JUZ)).labelBits())
-        assertArrayEquals(floatArrayOf(QvpDefaults.BORDER_GAP, 0f, 0f, 0f, 0f), QvpDressSpec().sizes(), 0f)
-        assertArrayEquals(floatArrayOf(8f, 2f, 1.2f, 0.9f, 1.4f),
+        assertArrayEquals(floatArrayOf(QvpDefaults.BORDER_GAP, 0f, 0f, 0f, 0f, 0f), QvpDressSpec().sizes(), 0f)
+        assertArrayEquals(floatArrayOf(8f, 2f, 1.2f, 0.9f, 1.4f, 0f),
                           QvpDressSpec(gap = 8f, bandGap = 2f, ayahMarkScale = 1.2f, pageFrameScale = 0.9f, labelScale = 1.4f).sizes(), 0f)
         assertEquals(null, QvpDressSpec().colorTriples())
         assertArrayEquals(intArrayOf(2, 0, 0xff0000ff.toInt(), 1, 1, 0x00ff00ff),

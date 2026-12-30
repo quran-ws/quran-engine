@@ -188,7 +188,10 @@ fn every_page_of_the_mushaf_stands_in_its_border() {
 #[test]
 fn every_released_border_suits_every_screen() {
     let Some(set) = released_ornaments() else { return };
-    let Some(mut p) = common::page(3) else { return };
+    let Some(bytes) = common::data("pages/003.qvp") else { return };
+    // bytes 10 and 11 are `blank_top`, 0 on a page released before 1.0
+    let states_blank = bytes[10..12] != [0, 0];
+    let mut p = Page::load(&bytes).unwrap();
     let borders = of_kind(&set, OrnamentKind::PageFrame);
     assert!(borders.len() >= 8, "{} borders", borders.len());
     let screens = [
@@ -220,11 +223,15 @@ fn every_released_border_suits_every_screen() {
                 let b = set.set().ornaments[i as usize].border().unwrap();
                 let (inner_x, inner_y) = (m[4] + b.inset * m[0], m[5] + b.inset * m[0]);
                 let (beside, above) = (l.laid_left - inner_x, l.laid_top - inner_y);
+                // On a page that states its blank, the border stands close above the writing, as
+                // in print; on one released before 1.0 the air above is the air beside, as it was.
+                let stated = states_blank;
+                let close_above = if stated { 0.4..8.0 } else { 4.0..18.0 };
                 assert!(
-                    (4.0..18.0).contains(&beside) && (4.0..18.0).contains(&above),
+                    (4.0..18.0).contains(&beside) && close_above.contains(&above),
                     "{name}: air {beside} and {above}"
                 );
-                assert!((beside - above).abs() < 8.0, "{name}: air {beside} beside the text, {above} above it");
+                assert!(stated || (beside - above).abs() < 8.0, "{name}: air {beside} and {above}");
                 assert!(border.len() < 1200, "{name}: {} draws", border.len());
                 // the whole page is on the screen
                 assert!(l.fit_scale * l.content_w <= w + 0.1 && l.fit_scale * l.content_h <= h + 0.1, "{name}");

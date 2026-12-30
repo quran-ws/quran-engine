@@ -49,12 +49,7 @@ enum QvpRnMarshal {
     /// A colour as 0xRRGGBBAA, or `d` when the value is missing or does not parse.
     static func color(_ v: Any?, _ d: UInt32) -> UInt32 {
         switch some(v) {
-        case let s as String:
-            let h = s.trimmingCharacters(in: .whitespaces)
-            let digits = h.hasPrefix("#") ? String(h.dropFirst()) : h
-            // QvpColor.parse reads a bad string as 0; Kotlin's throws and the default stands.
-            guard [3, 4, 6, 8].contains(digits.count), digits.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return d }
-            return QvpColor.parse(h)
+        case let s as String: return QvpColor.parsing(s) ?? d
         case let n as NSNumber: return UInt32(truncatingIfNeeded: n.int64Value)
         default: return d
         }
@@ -184,23 +179,23 @@ enum QvpRnMarshal {
     static func maskMode(_ v: Any?) -> MaskMode { named(v, .hide) }
     static func division(_ v: Any?) -> Division { named(v, .juz) }
 
-    /// {mode, ink, band, height, padX, padY, radius, seam, ms, layer}. A missing key keeps the library default.
+    /// {mode, ink, band, height, padX, padY, radius, seam, transitionMs, layer}. A missing key keeps the library default.
     static func highlightStyle(_ v: Any?) -> QvpHighlightStyle {
         let d = QvpHighlightStyle()
         guard let m = dict(v) else { return d }
         return QvpHighlightStyle(mode: named(m["mode"], d.mode), ink: color(m["ink"], d.ink), band: color(m["band"], d.band),
                                  height: named(m["height"], d.height), padX: flt(m["padX"], d.padX), padY: flt(m["padY"], d.padY),
                                  radius: flt(m["radius"], d.radius), seam: flt(m["seam"], d.seam),
-                                 transitionMs: num(some(m["ms"]) ?? m["transitionMs"]) ?? d.transitionMs, layer: num(m["layer"]) ?? d.layer)
+                                 transitionMs: num(m["transitionMs"]) ?? d.transitionMs, layer: num(m["layer"]) ?? d.layer)
     }
-    /// {ink, diacritics, dots, waqf, sifr, ayahMark, numeral, headers, marks: {name: colour}, ms}.
+    /// {ink, diacritics, dots, waqf, sifr, ayahMark, ayahNumber, surahHeader, marks: {name: colour}, transitionMs}.
     static func theme(_ v: Any?) -> QvpTheme {
         guard let m = dict(v) else { return QvpTheme() }
         var marks: [String: UInt32] = [:]
         for (k, c) in dict(m["marks"]) ?? [:] { if let c = colorOrNil(c) { marks[k] = c } }
         return QvpTheme(ink: colorOrNil(m["ink"]), diacritics: colorOrNil(m["diacritics"]), dots: colorOrNil(m["dots"]), waqf: colorOrNil(m["waqf"]),
-                        sifr: colorOrNil(m["sifr"]), ayahMark: colorOrNil(m["ayahMark"]), numeral: colorOrNil(m["numeral"]), headers: colorOrNil(m["headers"]),
-                        marks: marks, transitionMs: num(some(m["ms"]) ?? m["transitionMs"]) ?? 0)
+                        sifr: colorOrNil(m["sifr"]), ayahMark: colorOrNil(m["ayahMark"]), ayahNumber: colorOrNil(m["ayahNumber"]), surahHeader: colorOrNil(m["surahHeader"]),
+                        marks: marks, transitionMs: num(m["transitionMs"]) ?? 0)
     }
 
     // ── dress ──
@@ -244,7 +239,7 @@ enum QvpRnMarshal {
                          marginFrame: ornamentRef(m["marginFrame"]), lettering: ornamentRef(m["lettering"]), labels: labels,
                          gap: flt(m["gap"], d.gap), bandGap: flt(m["bandGap"], d.bandGap),
                          ayahMarkScale: flt(m["ayahMarkScale"], d.ayahMarkScale), pageFrameScale: flt(m["pageFrameScale"], d.pageFrameScale),
-                         labelScale: flt(m["labelScale"], d.labelScale), atBinding: isTrue(m["atBinding"]), lineArt: lineArt, dark: isTrue(m["dark"]), colors: colors)
+                         labelScale: flt(m["labelScale"], d.labelScale), atBinding: isTrue(m["atBinding"]), lineArt: lineArt, dark: isTrue(m["dark"]), colors: colors, gapY: flt(m["gapY"], d.gapY))
     }
     static func ornamentPart(_ p: OrnamentPart) -> [String: Any?] {
         ["index": p.index, "color": p.color, "stroke": p.stroke, "name": p.name]
@@ -335,11 +330,11 @@ enum QvpRnMarshal {
     }
     static func line(_ l: QvpLine) -> [String: Any?] {
         ["index": l.index, "lineNumber": l.lineNumber, "isHeader": l.isHeader, "firstWord": l.firstWord, "nWords": l.nWords, "bbox": [l.x0, l.y0, l.x1, l.y1],
-         "bandY0": l.bandY0, "bandY1": l.bandY1, "centre": l.centre]
+         "bandY0": l.bandY0, "bandY1": l.bandY1, "center": l.center]
     }
     static func surah(_ s: QvpSurah) -> [String: Any?] {
-        ["number": s.number, "ayahCount": s.ayahCount, "hasBanner": s.hasBanner, "hasBasmalah": s.hasBasmalah, "place": s.place,
-         "bannerDecoration": s.bannerDecoration, "arabic": s.arabic, "latin": s.latin, "english": s.english]
+        ["number": s.number, "ayahCount": s.ayahCount, "hasSurahHeader": s.hasSurahHeader, "hasBasmalah": s.hasBasmalah, "place": s.place,
+         "surahHeaderDecoration": s.surahHeaderDecoration, "arabic": s.arabic, "latin": s.latin, "english": s.english]
     }
     static func division(_ d: QvpDivision) -> [String: Any?] {
         ["division": snakeName(d.division), "number": d.number, "surah": d.surah, "ayah": d.ayah, "line": d.line, "ayahIndex": d.ayahIndex]
@@ -350,7 +345,7 @@ enum QvpRnMarshal {
     }
     static func ayahMark(_ m: QvpAyahMark) -> [String: Any?] {
         ["decoration": m.decoration, "surah": m.surah, "ayah": m.ayah, "line": m.line, "cx": m.cx, "cy": m.cy, "r": m.r,
-         "ornamentPath": m.ornamentPath, "numeralPath": m.numeralPath]
+         "ornamentPath": m.ornamentPath, "ayahNumberPath": m.ayahNumberPath]
     }
     static func rosette(_ r: QvpRosette) -> [String: Any?] {
         ["decoration": r.decoration, "surah": r.surah, "ayah": r.ayah, "juz": r.juz, "hizb": r.hizb, "nisf": r.nisf,

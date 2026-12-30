@@ -320,11 +320,12 @@ impl Page {
         out.clear();
         let now = self.clock_ms;
         let reflowed = self.current_layout().map(|l| l.is_reflowed()).unwrap_or(false);
-        // Without a layout no line is shifted: an empty table reads as 0 for every line.
-        let (scale, ox, oy, dy): (f32, f32, f32, &[f32]) = match self.current_layout() {
-            Some(l) => (l.scale, l.offset_x, l.offset_y, &l.line_dy),
-            None => (1.0, 0.0, 0.0, &[]),
+        // Without a layout no line is moved.
+        let (scale, ox, oy) = match self.current_layout() {
+            Some(l) => (l.scale, l.offset_x, l.offset_y),
+            None => (1.0, 0.0, 0.0),
         };
+        let layout = self.current_layout();
         let slots: &[(f32, f32)] = match self.current_layout() {
             Some(l) if !reflowed => &l.line_slots,
             _ => &[],
@@ -345,22 +346,26 @@ impl Page {
             let start = out.len();
             out.extend(boxes.iter().map(|b| {
                 let li = b.line as usize;
-                // reflow bands are already placed; printed bands still take their line's shift
-                let d = if reflowed { 0.0 } else { dy.get(li).copied().unwrap_or(0.0) };
+                // reflow bands are already placed; printed bands still take their line's placement
+                let p = match layout {
+                    Some(l) if !reflowed => l.line_placement(li),
+                    _ => crate::Placement::IDENTITY,
+                };
                 let (y0, y1) = match h.style.height {
-                    BandHeight::LineSpacing => self.band_on_slot(slots, li, b.y0, b.y1, scale),
+                    BandHeight::LineSpacing => self.band_on_slot(slots, li, b.y0, b.y1, scale * p.ky),
                     BandHeight::Ink => None,
                 }
-                .unwrap_or(((b.y0 + d) * scale, (b.y1 + d) * scale));
+                .unwrap_or((p.apply(0.0, b.y0).1 * scale, p.apply(0.0, b.y1).1 * scale));
+                let (x0, x1) = (p.apply(b.x0, 0.0).0, p.apply(b.x1, 0.0).0);
                 ViewBox {
                     highlight: h.handle,
                     line: b.line,
-                    x0: ox + b.x0 * scale,
+                    x0: ox + x0 * scale,
                     y0: oy + y0,
-                    x1: ox + b.x1 * scale,
+                    x1: ox + x1 * scale,
                     y1: oy + y1,
                     color,
-                    radius: clamp_radius(h.style.radius * scale, b.x1 - b.x0, (y1 - y0) / scale, scale),
+                    radius: clamp_radius(h.style.radius * scale, x1 - x0, (y1 - y0) / scale, scale),
                 }
             }));
             let view = &mut out[start..];
@@ -392,7 +397,7 @@ impl Page {
         scale: f32,
     ) -> Option<(f32, f32)> {
         let &(top, bottom) = slots.get(li)?;
-        let (c, half) = (self.line_centre(li), self.line_spacing() / 2.0);
+        let (c, half) = (self.line_center(li), self.line_spacing() / 2.0);
         Some((top + (y0 - (c - half)) * scale, bottom + (y1 - (c + half)) * scale))
     }
 }

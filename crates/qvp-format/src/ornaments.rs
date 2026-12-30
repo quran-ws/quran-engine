@@ -33,6 +33,9 @@ pub enum OrnamentKind {
     /// The labels printed around the text: running heads, page number and margin marks
     /// (`label_layouts`).
     Lettering = 4,
+    /// The decorated frame of the two opening pages (`opening-frames`). It comes in a file of
+    /// its own, one for each style.
+    OpeningFrame = 5,
 }
 
 impl OrnamentKind {
@@ -43,6 +46,7 @@ impl OrnamentKind {
             2 => Some(Self::PageFrame),
             3 => Some(Self::MarginFrame),
             4 => Some(Self::Lettering),
+            5 => Some(Self::OpeningFrame),
             _ => None,
         }
     }
@@ -53,6 +57,7 @@ impl OrnamentKind {
             Self::PageFrame => "page_frame",
             Self::MarginFrame => "margin_frame",
             Self::Lettering => "lettering",
+            Self::OpeningFrame => "opening_frame",
         }
     }
     /// The catalogue's name for the same thing.
@@ -63,10 +68,11 @@ impl OrnamentKind {
             Self::PageFrame => "page-frames",
             Self::MarginFrame => "margin-frames",
             Self::Lettering => "label_layouts",
+            Self::OpeningFrame => "opening-frames",
         }
     }
-    pub const ALL: [OrnamentKind; 5] =
-        [Self::AyahMark, Self::SurahHeader, Self::PageFrame, Self::MarginFrame, Self::Lettering];
+    pub const ALL: [OrnamentKind; 6] =
+        [Self::AyahMark, Self::SurahHeader, Self::PageFrame, Self::MarginFrame, Self::Lettering, Self::OpeningFrame];
 }
 
 /// Where the artwork came from.
@@ -116,6 +122,9 @@ pub const OPF_EVENODD: u8 = 1;
 pub const OPF_STROKE: u8 = 2;
 /// The outline is painted with a gradient: [`OrnamentPath::gradient`] names it.
 pub const OPF_GRADIENT: u8 = 4;
+/// The outline is another outline of the set seen in a mirror: it has that one's opcodes and
+/// its own part and paint. [`OrnamentPath::mirror`] places the mirror.
+pub const OPF_MIRRORED: u8 = 8;
 
 /// One outline of an asset, in the asset's own units, quantised.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +141,9 @@ pub struct OrnamentPath {
     pub gradient: u32,
     pub op_off: u32,
     pub op_len: u32,
+    /// With [`OPF_MIRRORED`], a point of the opcodes at `x` stands at `mirror - x`, in quantised
+    /// units. 0 otherwise.
+    pub mirror: i32,
     pub bbox: IBox,
 }
 
@@ -209,7 +221,7 @@ impl Asset {
         self.view_box[3]
     }
     /// The centre of the slot, or of the viewBox when the asset has no slot.
-    pub fn slot_centre(&self) -> (f32, f32) {
+    pub fn slot_center(&self) -> (f32, f32) {
         let b = self.slot.unwrap_or(self.view_box);
         (b[0] + b[2] / 2.0, b[1] + b[3] / 2.0)
     }
@@ -251,6 +263,95 @@ pub struct Border {
     pub ground: u16,
     /// The style of the lettering printed with this border, or empty.
     pub lettering: String,
+    /// The pieces of its own that a design has besides these. Most designs have none.
+    pub units: Option<Units>,
+}
+
+/// One link of a side, between its two corners, as a file names it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    Edge,
+    EdgeShort,
+    /// A plaque of this printed length.
+    Plaque(f32),
+    /// An index into [`Units::units`].
+    Unit(u8),
+}
+
+/// A piece with a name of its own, and what stands differently beside it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Unit {
+    pub outlines: Outlines,
+    /// How much of a side it takes.
+    pub length: f32,
+    /// How far it stands out over the outer line.
+    pub out: f32,
+    /// The joint beside it, drawn with the piece on its right.
+    pub joint: Option<Outlines>,
+    /// The end of a plaque that has this piece beyond its joint, and that plaque's lines.
+    pub end: Option<Outlines>,
+    pub bar: Option<Outlines>,
+    /// The place for a label inside it: `x0, y0, x1, y1` in the units of the piece.
+    pub text: Option<[f32; 4]>,
+}
+
+/// A top side and the bottom side that goes with it, from left to right.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Row {
+    pub top: Vec<Step>,
+    pub bottom: Vec<Step>,
+}
+
+/// What a design with pieces of its own adds to a [`Border`].
+///
+/// With a `rail`, the sides are no repeating tile: `rows` and `sides` are all the sides there
+/// are, shortest first, a side has no joints, and the rail is its straight lines, one piece
+/// [`BAR_LENGTH`] long that is stretched from corner to corner. Without a rail, `rows` are the
+/// sides as the print has them, which the plaques of a page can take as they are.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Units {
+    pub units: Vec<Unit>,
+    pub rail: Outlines,
+    /// [`Border::axis`] of the upright sides, 0 when they have the top's.
+    pub axis_side: f32,
+    /// [`Border::repeat`] of the upright sides, 0 when they have the top's.
+    pub repeat_side: f32,
+    /// The edge and the joint of the upright sides, empty when they have the top's.
+    pub edge_side: Outlines,
+    pub joint_side: Outlines,
+    pub rows: Vec<Row>,
+    pub sides: Vec<Vec<Step>>,
+}
+
+impl Units {
+    fn runs_mut(&mut self) -> Vec<&mut Outlines> {
+        let mut out = vec![&mut self.rail, &mut self.edge_side, &mut self.joint_side];
+        for u in &mut self.units {
+            out.push(&mut u.outlines);
+            out.extend([&mut u.joint, &mut u.end, &mut u.bar].into_iter().flatten());
+        }
+        out
+    }
+    fn runs(&self) -> Vec<Outlines> {
+        let mut out = vec![self.rail, self.edge_side, self.joint_side];
+        for u in &self.units {
+            out.push(u.outlines);
+            out.extend([u.joint, u.end, u.bar].into_iter().flatten());
+        }
+        out
+    }
+}
+
+impl Border {
+    /// Whether labels stand inside the border: in its plaques, or in places its own pieces have.
+    pub fn has_label_places(&self) -> bool {
+        self.plaque.is_some() || self.units.iter().any(|u| u.units.iter().any(|u| u.text.is_some()))
+    }
+
+    /// The sides listed for a design whose sides are no repeating tile.
+    pub fn listed(&self) -> Option<&Units> {
+        self.units.as_ref().filter(|u| !u.rail.is_empty())
+    }
 }
 
 /// A place for a label inside a border. It takes the length it is given: two ends, one the
@@ -482,6 +583,38 @@ pub struct License {
     pub attribution: String,
 }
 
+/// What the decorated frame of the two opening pages holds beside the drawing of page 1,
+/// which is its asset.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Opening {
+    /// The drawing of page 2, in the same view box. It is a drawing of its own, not a mirror.
+    pub second: Outlines,
+    /// For page 1 and page 2, the windows left for the text and for the surah name, `x, y, w, h`
+    /// in asset units.
+    pub text: [[f32; 4]; 2],
+    pub name: [[f32; 4]; 2],
+    /// Where the print of a mushaf puts its own pages in this frame, where that was measured.
+    pub prints: Vec<PrintPlace>,
+}
+
+/// Where a print puts the words of one opening page in its frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PrintPlace {
+    /// 1 or 2.
+    pub page: u8,
+    /// The box of the text on the page these places were measured with, `x0, y0, x1, y1` in
+    /// page units. They hold for a page whose text has this box, and for no other.
+    pub source: [f32; 4],
+    /// `s, x, y`: a point `p` of the page stands at `s * p + (x, y)` in asset units. For the
+    /// text and for the surah name.
+    pub text: [f32; 3],
+    pub name: [f32; 3],
+    /// The `y` of each printed line of text, top to bottom, the line of the surah name left
+    /// out, where the print sets the lines at another spacing than the page. A line past the end
+    /// of the list takes `text`'s.
+    pub rows: Vec<f32>,
+}
+
 /// What an ornament is made of beside its asset.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Extra {
@@ -494,6 +627,8 @@ pub enum Extra {
     MarginFrame(Box<MarginFrame>),
     /// The labels around the text.
     Lettering(Box<Lettering>),
+    /// The frame of the two opening pages.
+    Opening(Box<Opening>),
 }
 
 /// One ornament: a kind, a style, a palette and what it is drawn from.
@@ -549,6 +684,28 @@ impl Ornament {
         }
     }
     /// Every run of outlines the ornament draws. Two ornaments may share a run.
+    /// Every run of outlines moved `by` outlines up the pool.
+    fn shift_outlines(&mut self, by: u32) {
+        let mut moved = vec![&mut self.asset.outlines];
+        match &mut self.extra {
+            Extra::None => {}
+            Extra::Border(b) => {
+                moved.extend([&mut b.corner, &mut b.joint, &mut b.edge, &mut b.edge_short]);
+                moved.extend(b.plaque.iter_mut().flat_map(|p| [&mut p.start, &mut p.bar]));
+                moved.extend(b.units.iter_mut().flat_map(Units::runs_mut));
+            }
+            Extra::MarginFrame(f) => moved.extend([&mut f.cap, &mut f.bar, &mut f.foot]),
+            Extra::Lettering(l) => {
+                moved.extend(l.labels.iter_mut().map(|l| &mut l.outlines));
+                moved.extend(l.marks.iter_mut().flat_map(|m| [&mut m.medallion, &mut m.words]));
+            }
+            Extra::Opening(o) => moved.push(&mut o.second),
+        }
+        for run in moved {
+            run.first += by;
+        }
+    }
+
     pub fn runs(&self) -> Vec<Outlines> {
         let mut out = vec![self.asset.outlines];
         match &self.extra {
@@ -556,12 +713,14 @@ impl Ornament {
             Extra::Border(b) => {
                 out.extend([b.corner, b.joint, b.edge, b.edge_short]);
                 out.extend(b.plaque.iter().flat_map(|p| [p.start, p.bar]));
+                out.extend(b.units.iter().flat_map(Units::runs));
             }
             Extra::MarginFrame(f) => out.extend([f.cap, f.bar, f.foot]),
             Extra::Lettering(l) => {
                 out.extend(l.labels.iter().map(|l| l.outlines));
                 out.extend(l.marks.iter().flat_map(|m| [m.medallion, m.words]));
             }
+            Extra::Opening(o) => out.push(o.second),
         }
         out
     }
@@ -601,7 +760,41 @@ impl OrnamentSet {
         let p = self.paths.get(i).ok_or(Error::Corrupt("ornament path index"))?;
         let end = p.op_off.checked_add(p.op_len).ok_or(Error::Corrupt("ornament op range"))? as usize;
         let ops = self.ops.get(p.op_off as usize..end).ok_or(Error::Truncated("ornament ops"))?;
-        decode_cmds(ops, 0, 0)
+        let mut cmds = decode_cmds(ops, 0, 0)?;
+        if p.flags & OPF_MIRRORED != 0 {
+            let m = |x: &mut i32| *x = p.mirror.saturating_sub(*x);
+            for c in &mut cmds {
+                match c {
+                    Cmd::MoveTo(x, _) | Cmd::LineTo(x, _) => m(x),
+                    Cmd::QuadTo(x1, _, x, _) => [x1, x].into_iter().for_each(m),
+                    Cmd::CubicTo(x1, _, x2, _, x, _) => [x1, x2, x].into_iter().for_each(m),
+                    Cmd::Close => {}
+                }
+            }
+        }
+        Ok(cmds)
+    }
+    /// Add the ornaments of `other` after this set's own, whose numbers do not change.
+    pub fn append(&mut self, other: OrnamentSet) -> Result<(), Error> {
+        let full = || Error::Corrupt("ornament sets too large to join");
+        let paths = u32::try_from(self.paths.len()).map_err(|_| full())?;
+        let ops = u32::try_from(self.ops.len()).map_err(|_| full())?;
+        let gradients = u32::try_from(self.gradients.len()).map_err(|_| full())?;
+        u32::try_from(self.ops.len() + other.ops.len()).map_err(|_| full())?;
+        self.paths.extend(other.paths.into_iter().map(|mut p| {
+            p.op_off += ops;
+            if p.gradient != NO_GRADIENT {
+                p.gradient += gradients;
+            }
+            p
+        }));
+        self.ornaments.extend(other.ornaments.into_iter().map(|mut o| {
+            o.shift_outlines(paths);
+            o
+        }));
+        self.gradients.extend(other.gradients);
+        self.ops.extend(other.ops);
+        Ok(())
     }
     /// Append one outline; returns its index.
     pub fn push_path(&mut self, paint: PathPaint, cmds: &[Cmd]) -> u32 {
@@ -609,8 +802,21 @@ impl OrnamentSet {
         let bbox = encode_cmds(cmds, 0, 0, &mut self.ops);
         let op_len = self.ops.len() as u32 - op_off;
         let PathPaint { part, layer, flags, stroke_width, gradient } = paint;
-        self.paths.push(OrnamentPath { part, layer, flags, stroke_width, gradient, op_off, op_len, bbox });
+        self.paths.push(OrnamentPath { part, layer, flags, stroke_width, gradient, op_off, op_len, mirror: 0, bbox });
         (self.paths.len() - 1) as u32
+    }
+
+    /// Append outline `source` seen in the mirror `x -> mirror - x`, with its own paint;
+    /// returns its index. `source` is an outline with opcodes of its own.
+    pub fn push_mirrored(&mut self, paint: PathPaint, source: u32, mirror: i32) -> Option<u32> {
+        let from = *self.paths.get(source as usize).filter(|p| p.flags & OPF_MIRRORED == 0)?;
+        let PathPaint { part, layer, flags, stroke_width, gradient } = paint;
+        let b = from.bbox;
+        let bbox = IBox { x0: mirror.saturating_sub(b.x1), x1: mirror.saturating_sub(b.x0), ..b };
+        let flags = flags | OPF_MIRRORED;
+        let (op_off, op_len) = (from.op_off, from.op_len);
+        self.paths.push(OrnamentPath { part, layer, flags, stroke_width, gradient, op_off, op_len, mirror, bbox });
+        Some((self.paths.len() - 1) as u32)
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -632,7 +838,9 @@ impl OrnamentSet {
         }
         // The outlines lie in the pool in the order of the paths, so a length is enough.
         write_varint(&mut o, self.paths.len() as u32);
-        for p in &self.paths {
+        // where each outline's opcodes start, for the mirrored ones to name it
+        let mut own = std::collections::HashMap::new();
+        for (i, p) in self.paths.iter().enumerate() {
             write_varint(&mut o, p.part as u32);
             write_varint(&mut o, p.layer as u32);
             o.push(p.flags);
@@ -642,7 +850,13 @@ impl OrnamentSet {
             if p.flags & OPF_GRADIENT != 0 {
                 write_varint(&mut o, p.gradient);
             }
-            write_varint(&mut o, p.op_len);
+            if p.flags & OPF_MIRRORED != 0 {
+                write_varint(&mut o, own.get(&p.op_off).copied().unwrap_or(u32::MAX));
+                write_varint(&mut o, zigzag(p.mirror));
+            } else {
+                own.insert(p.op_off, i as u32);
+                write_varint(&mut o, p.op_len);
+            }
         }
         write_varint(&mut o, self.ops.len() as u32);
         o.extend_from_slice(&self.ops);
@@ -676,9 +890,30 @@ impl OrnamentSet {
             if gradient != NO_GRADIENT && gradient as usize >= gradients.len() {
                 return Err(Error::Corrupt("ornament gradient index"));
             }
-            let op_len = read_varint(b, &mut pos)?;
-            paths.push(OrnamentPath { part, layer, flags, stroke_width, gradient, op_off, op_len, bbox: IBox::EMPTY });
-            op_off = op_off.checked_add(op_len).ok_or(Error::Corrupt("ornament op range"))?;
+            let mut path = OrnamentPath {
+                part,
+                layer,
+                flags,
+                stroke_width,
+                gradient,
+                op_off,
+                op_len: 0,
+                mirror: 0,
+                bbox: IBox::EMPTY,
+            };
+            if flags & OPF_MIRRORED != 0 {
+                let source = read_varint(b, &mut pos)? as usize;
+                let from: &OrnamentPath = paths
+                    .get(source)
+                    .filter(|p: &&OrnamentPath| p.flags & OPF_MIRRORED == 0)
+                    .ok_or(Error::Corrupt("ornament mirrored path"))?;
+                (path.op_off, path.op_len) = (from.op_off, from.op_len);
+                path.mirror = unzigzag(read_varint(b, &mut pos)?);
+            } else {
+                path.op_len = read_varint(b, &mut pos)?;
+                op_off = op_off.checked_add(path.op_len).ok_or(Error::Corrupt("ornament op range"))?;
+            }
+            paths.push(path);
         }
         let n_ops = read_varint(b, &mut pos)? as usize;
         let end = pos.checked_add(n_ops).ok_or(Error::Corrupt("ornament ops length"))?;
@@ -713,6 +948,9 @@ const EXTRA_NONE: u8 = 0;
 const EXTRA_BORDER: u8 = 1;
 const EXTRA_MARGIN_FRAME: u8 = 2;
 const EXTRA_LETTERING: u8 = 3;
+const EXTRA_OPENING: u8 = 4;
+/// A border with [`Units`]: the record of a border, then theirs.
+const EXTRA_UNITS_BORDER: u8 = 5;
 
 fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
     o.push(orn.kind as u8);
@@ -737,7 +975,7 @@ fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
     match &orn.extra {
         Extra::None => o.push(EXTRA_NONE),
         Extra::Border(b) => {
-            o.push(EXTRA_BORDER);
+            o.push(if b.units.is_some() { EXTRA_UNITS_BORDER } else { EXTRA_BORDER });
             put_floats(o, &[b.axis, b.repeat, b.repeat_short, b.inset, b.outset, b.width]);
             for run in [b.corner, b.joint, b.edge, b.edge_short] {
                 put_run(o, run);
@@ -751,6 +989,9 @@ fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
             put_layers(o, &b.line_layers);
             write_varint(o, b.ground as u32);
             put_str(o, &b.lettering);
+            if let Some(u) = &b.units {
+                put_units(o, u);
+            }
         }
         Extra::MarginFrame(f) => {
             o.push(EXTRA_MARGIN_FRAME);
@@ -760,6 +1001,22 @@ fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
                 put_run(o, run);
             }
             put_layers(o, &f.line_layers);
+        }
+        Extra::Opening(f) => {
+            o.push(EXTRA_OPENING);
+            put_run(o, f.second);
+            for slot in f.text.iter().chain(&f.name) {
+                put_floats(o, slot);
+            }
+            write_varint(o, f.prints.len() as u32);
+            for p in &f.prints {
+                o.push(p.page);
+                put_floats(o, &p.source);
+                put_floats(o, &p.text);
+                put_floats(o, &p.name);
+                write_varint(o, p.rows.len() as u32);
+                put_floats(o, &p.rows);
+            }
         }
         Extra::Lettering(l) => {
             o.push(EXTRA_LETTERING);
@@ -826,6 +1083,12 @@ fn get_ornament(b: &[u8], pos: &mut usize) -> Result<Ornament, Error> {
         EXTRA_BORDER => Extra::Border(Box::new(get_border(b, pos)?)),
         EXTRA_MARGIN_FRAME => Extra::MarginFrame(Box::new(get_margin_frame(b, pos)?)),
         EXTRA_LETTERING => Extra::Lettering(Box::new(get_lettering(b, pos)?)),
+        EXTRA_OPENING => Extra::Opening(Box::new(get_opening(b, pos)?)),
+        EXTRA_UNITS_BORDER => {
+            let mut border = get_border(b, pos)?;
+            border.units = Some(get_units(b, pos)?);
+            Extra::Border(Box::new(border))
+        }
         _ => return Err(Error::Corrupt("ornament extra")),
     };
     // A border or a margin frame without its pieces draws nothing, and a lettering without its
@@ -834,12 +1097,32 @@ fn get_ornament(b: &[u8], pos: &mut usize) -> Result<Ornament, Error> {
         OrnamentKind::PageFrame => matches!(extra, Extra::Border(_)),
         OrnamentKind::MarginFrame => matches!(extra, Extra::MarginFrame(_)),
         OrnamentKind::Lettering => matches!(extra, Extra::Lettering(_)),
+        OrnamentKind::OpeningFrame => matches!(extra, Extra::Opening(_)),
         _ => matches!(extra, Extra::None),
     };
     if !fits {
         return Err(Error::Corrupt("ornament kind without its record"));
     }
     Ok(Ornament { kind, style, lineage, quant, riwayah, license, parts, asset, extra })
+}
+
+fn get_opening(b: &[u8], pos: &mut usize) -> Result<Opening, Error> {
+    let mut o = Opening { second: get_run(b, pos)?, ..Opening::default() };
+    for slot in o.text.iter_mut().chain(&mut o.name) {
+        *slot = get_floats(b, pos)?;
+    }
+    for _ in 0..read_varint(b, pos)?.min(64) {
+        o.prints.push(PrintPlace {
+            page: get_u8(b, pos)?,
+            source: get_floats(b, pos)?,
+            text: get_floats(b, pos)?,
+            name: get_floats(b, pos)?,
+            rows: (0..read_varint(b, pos)?.min(64))
+                .map(|_| get_floats::<1>(b, pos).map(|[y]| y))
+                .collect::<Result<_, _>>()?,
+        });
+    }
+    Ok(o)
 }
 
 fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
@@ -873,6 +1156,7 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
         return Err(Error::Corrupt("ornament border lengths"));
     }
     Ok(Border {
+        units: None,
         axis,
         repeat,
         repeat_short,
@@ -1004,6 +1288,120 @@ fn put_floats(o: &mut Vec<u8>, v: &[f32]) {
 fn put_run(o: &mut Vec<u8>, r: Outlines) {
     write_varint(o, r.first);
     write_varint(o, r.count);
+}
+
+const STEP_EDGE: u8 = 0;
+const STEP_EDGE_SHORT: u8 = 1;
+const STEP_PLAQUE: u8 = 2;
+const STEP_UNIT: u8 = 3;
+
+fn put_steps(o: &mut Vec<u8>, steps: &[Step]) {
+    write_varint(o, steps.len() as u32);
+    for &s in steps {
+        match s {
+            Step::Edge => o.push(STEP_EDGE),
+            Step::EdgeShort => o.push(STEP_EDGE_SHORT),
+            Step::Plaque(length) => {
+                o.push(STEP_PLAQUE);
+                put_floats(o, &[length]);
+            }
+            Step::Unit(i) => o.extend([STEP_UNIT, i]),
+        }
+    }
+}
+
+/// The links of one side, none naming a unit past `units`.
+fn get_steps(b: &[u8], pos: &mut usize, units: usize) -> Result<Vec<Step>, Error> {
+    let n = read_varint(b, pos)? as usize;
+    let mut out = Vec::with_capacity(n.min(256));
+    for _ in 0..n {
+        out.push(match get_u8(b, pos)? {
+            STEP_EDGE => Step::Edge,
+            STEP_EDGE_SHORT => Step::EdgeShort,
+            STEP_PLAQUE => Step::Plaque(get_floats::<1>(b, pos)?[0]),
+            STEP_UNIT => {
+                let i = get_u8(b, pos)?;
+                if i as usize >= units {
+                    return Err(Error::Corrupt("ornament border unit"));
+                }
+                Step::Unit(i)
+            }
+            _ => return Err(Error::Corrupt("ornament border link")),
+        });
+    }
+    Ok(out)
+}
+
+fn put_units(o: &mut Vec<u8>, u: &Units) {
+    write_varint(o, u.units.len() as u32);
+    for unit in &u.units {
+        put_run(o, unit.outlines);
+        put_floats(o, &[unit.length, unit.out]);
+        let more = [unit.joint, unit.end, unit.bar];
+        let has = more.iter().enumerate().fold(0u8, |a, (i, m)| a | (u8::from(m.is_some()) << i));
+        o.push(has | (u8::from(unit.text.is_some()) << 3));
+        more.into_iter().flatten().for_each(|run| put_run(o, run));
+        if let Some(t) = unit.text {
+            put_floats(o, &t);
+        }
+    }
+    put_run(o, u.rail);
+    put_floats(o, &[u.axis_side, u.repeat_side]);
+    put_run(o, u.edge_side);
+    put_run(o, u.joint_side);
+    write_varint(o, u.rows.len() as u32);
+    for row in &u.rows {
+        put_steps(o, &row.top);
+        put_steps(o, &row.bottom);
+    }
+    write_varint(o, u.sides.len() as u32);
+    for side in &u.sides {
+        put_steps(o, side);
+    }
+}
+
+fn get_units(b: &[u8], pos: &mut usize) -> Result<Units, Error> {
+    let n = read_varint(b, pos)? as usize;
+    if n > 256 {
+        return Err(Error::Corrupt("ornament border units"));
+    }
+    let mut units = Vec::with_capacity(n);
+    for _ in 0..n {
+        let outlines = get_run(b, pos)?;
+        let [length, out] = get_floats::<2>(b, pos)?;
+        if !(length.is_finite() && length > 0.0 && out.is_finite()) {
+            return Err(Error::Corrupt("ornament border unit length"));
+        }
+        let has = get_u8(b, pos)?;
+        let mut more = [None; 3];
+        for (i, m) in more.iter_mut().enumerate() {
+            if has & (1 << i) != 0 {
+                *m = Some(get_run(b, pos)?);
+            }
+        }
+        let [joint, end, bar] = more;
+        let text = if has & 8 != 0 { Some(get_floats::<4>(b, pos)?) } else { None };
+        units.push(Unit { outlines, length, out, joint, end, bar, text });
+    }
+    let rail = get_run(b, pos)?;
+    let [axis_side, repeat_side] = get_floats::<2>(b, pos)?;
+    let (edge_side, joint_side) = (get_run(b, pos)?, get_run(b, pos)?);
+    if !(axis_side >= 0.0 && axis_side.is_finite() && repeat_side >= 0.0 && repeat_side.is_finite()) {
+        return Err(Error::Corrupt("ornament border upright sides"));
+    }
+    let mut rows = Vec::new();
+    for _ in 0..read_varint(b, pos)? {
+        rows.push(Row { top: get_steps(b, pos, n)?, bottom: get_steps(b, pos, n)? });
+    }
+    let mut sides = Vec::new();
+    for _ in 0..read_varint(b, pos)? {
+        sides.push(get_steps(b, pos, n)?);
+    }
+    // a design whose sides are listed has some
+    if !rail.is_empty() && (rows.is_empty() || sides.is_empty() || axis_side == 0.0) {
+        return Err(Error::Corrupt("ornament border without sides"));
+    }
+    Ok(Units { units, rail, axis_side, repeat_side, edge_side, joint_side, rows, sides })
 }
 
 fn put_layers(o: &mut Vec<u8>, layers: &[u16]) {
@@ -1145,6 +1543,30 @@ mod tests {
             line_layers: vec![3, 6],
             ground: 1,
             lettering: "mushaf-hafs-1441".into(),
+            units: Some(Units {
+                units: vec![
+                    Unit { outlines: edge, length: 287.0, out: 47.9, ..Unit::default() },
+                    Unit {
+                        outlines: corner,
+                        length: 144.4,
+                        out: 0.0,
+                        joint: Some(edge),
+                        end: Some(corner),
+                        bar: Some(edge),
+                        text: Some([10.0, -2.0, 90.0, 40.0]),
+                    },
+                ],
+                rail: corner,
+                axis_side: 53.5,
+                repeat_side: 188.88,
+                edge_side: edge,
+                joint_side: corner,
+                rows: vec![Row {
+                    top: vec![Step::Unit(0), Step::Plaque(397.5), Step::Unit(1)],
+                    bottom: vec![Step::Edge, Step::EdgeShort],
+                }],
+                sides: vec![vec![Step::Unit(1)], vec![]],
+            }),
         }));
         a.ornaments.push(frame);
         let mut labels = a.ornaments[0].clone();
@@ -1207,6 +1629,30 @@ mod tests {
     }
 
     #[test]
+    fn a_mirrored_outline_has_its_source_s_opcodes() {
+        let mut a = sample();
+        let shape = [Cmd::MoveTo(1, 2), Cmd::CubicTo(3, 4, 5, 6, 7, 8), Cmd::LineTo(9, 2), Cmd::Close];
+        let paint = PathPaint { part: 0, ..Default::default() };
+        let first = a.push_path(paint, &shape);
+        let ops = a.ops.len();
+        let second = a.push_mirrored(paint, first, 100).unwrap();
+        assert_eq!(a.ops.len(), ops);
+        assert_eq!(a.push_mirrored(paint, second, 100), None, "a mirror of a mirror");
+        let b = OrnamentSet::decode(&a.encode()).unwrap();
+        assert_eq!(a, b);
+        let seen = [Cmd::MoveTo(99, 2), Cmd::CubicTo(97, 4, 95, 6, 93, 8), Cmd::LineTo(91, 2), Cmd::Close];
+        assert_eq!(b.path_cmds(second as usize).unwrap(), seen);
+        assert_eq!(b.paths[second as usize].bbox, cmds_bbox(&seen));
+        // joined after another set, it still draws the same
+        let mut joined = sample();
+        let at = joined.paths.len();
+        joined.append(b).unwrap();
+        assert_eq!(joined.path_cmds(at + second as usize).unwrap(), seen);
+        let joined_again = OrnamentSet::decode(&joined.encode()).unwrap();
+        assert_eq!(joined_again.path_cmds(at + second as usize).unwrap(), seen);
+    }
+
+    #[test]
     fn round_trips() {
         let a = sample();
         let b = OrnamentSet::decode(&a.encode()).unwrap();
@@ -1236,9 +1682,9 @@ mod tests {
     #[test]
     fn slot_centre_falls_back_to_the_view_box() {
         let a = Asset { view_box: [2.0, 4.0, 10.0, 20.0], slot: None, outlines: Outlines::default() };
-        assert_eq!(a.slot_centre(), (7.0, 14.0));
+        assert_eq!(a.slot_center(), (7.0, 14.0));
         let b = Asset { slot: Some([4.0, 6.0, 2.0, 2.0]), ..a };
-        assert_eq!(b.slot_centre(), (5.0, 7.0));
+        assert_eq!(b.slot_center(), (5.0, 7.0));
     }
 
     #[test]

@@ -141,19 +141,34 @@ internal object QvpNative {
     @JvmStatic external fun wordBandsView(h: Long, words: IntArray, height: Int, padX: Float, padY: Float): IntArray
     // selection
     @JvmStatic external fun select(h: Long, anchor: Int, focus: Int)
+    @JvmStatic external fun selectionBand(h: Long, ints: IntArray?, floats: FloatArray?): Boolean
+    @JvmStatic external fun lastError(): String
+    @JvmStatic external fun pageLabel(h: Long, language: Int): String
+    @JvmStatic external fun decorationPlacement(h: Long, i: Int): FloatArray?
+    @JvmStatic external fun ornamentStyleCount(h: Long): Int
+    @JvmStatic external fun ornamentStyle(h: Long, i: Int): IntArray?
+    @JvmStatic external fun ornamentStyleStrings(h: Long, i: Int): Array<String>?
+    @JvmStatic external fun tajweedInfoStrings(h: Long): Array<String>
+    @JvmStatic external fun tajweedLegendCount(h: Long): Int
+    @JvmStatic external fun tajweedClassId(h: Long, i: Int): String
+    @JvmStatic external fun tajweedClassPriority(h: Long, i: Int): Int
+    @JvmStatic external fun tajweedLegend(h: Long, i: Int): IntArray?
+    @JvmStatic external fun tajweedTexts(h: Long, of: Int, index: Int): Array<String>
     @JvmStatic external fun selection(h: Long): IntArray
     @JvmStatic external fun selectionText(h: Long, form: Int, includeCitation: Boolean): String
     // memorisation
     @JvmStatic external fun mask(h: Long, target: IntArray, mode: Int)
     @JvmStatic external fun maskFrom(h: Long, wordIndex: Int, mode: Int)
     @JvmStatic external fun maskOptions(h: Long, blockColor: Int, padX: Float, padY: Float, radius: Float, reverse: Boolean)
+    /** qvp_mask_transition */
+    @JvmStatic external fun maskTransition(h: Long, ms: Int)
     @JvmStatic external fun unmaskNext(h: Long, n: Int): Int
     @JvmStatic external fun maskBack(h: Long, n: Int): Int
     @JvmStatic external fun unmaskWord(h: Long, wordIndex: Int): Boolean
     @JvmStatic external fun maskWord(h: Long, wordIndex: Int): Boolean
     @JvmStatic external fun unmaskAll(h: Long)
     @JvmStatic external fun maskAll(h: Long)
-    @JvmStatic external fun unmask(h: Long)
+    @JvmStatic external fun removeMask(h: Long)
     @JvmStatic external fun maskHidden(h: Long): IntArray
     @JvmStatic external fun maskWords(h: Long): IntArray
     @JvmStatic external fun maskBoxesView(h: Long): IntArray
@@ -203,13 +218,14 @@ internal object QvpNative {
     // dress: an ornament set is its own handle. An ornament reads as numbers {kind, lineage, nParts, hasPlaques,
     // redistributable} and strings {style, riwayah, licenseId, licenseStatus, attribution}; a part as {colour, stroke}
     // and its name. A dress spec goes in as choices {ayahMark, surahHeader, pageFrame, marginFrame, lettering (-1 for none),
-    // labels, lineArt, dark, atBinding}, sizes {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale} and (ornament, part, rgba)
+    // labels, lineArt, dark, atBinding}, sizes {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale, gapY} and (ornament, part, rgba)
     // colours. The info answers 11 ints {ayahMark, surahHeader, pageFrame, marginFrame, lettering, nAyahMarks, nSurahHeaders,
     // nFrameRepeats, nLabels, nDraws, revision}, then viewBox[4] as float bits. A draw is 14 ints {outline, colour, flags, strokeWidth
     // (float bits), part, placement (-1 for the border and the labels), firstStop, nStops, transform[6] (float bits)}, a
     // stop 2 {offset (float bits), colour}, and a label 13 floats {label, side, isDrawn, number, x0, y0, x1, y1, inkX0,
     // inkY0, inkX1, inkY1, baseline}. An outline comes as its ops and its points, empty when no draw names it.
     @JvmStatic external fun ornamentsLoad(bytes: ByteArray): Long
+    @JvmStatic external fun ornamentsAdd(h: Long, bytes: ByteArray): Int
     @JvmStatic external fun ornamentsFree(h: Long)
     @JvmStatic external fun ornamentCount(h: Long): Int
     @JvmStatic external fun ornamentInfo(h: Long, i: Int): IntArray?
@@ -252,6 +268,8 @@ internal object QvpNative {
     @JvmStatic external fun nameCount(table: Int): Int
     @JvmStatic external fun name(table: Int, id: Int): String
     @JvmStatic external fun nameId(table: Int, name: String): Int
+    @JvmStatic external fun colorParse(text: String): Long
+    @JvmStatic external fun targetParse(text: String): IntArray?
     @JvmStatic external fun version(): String
     @JvmStatic external fun formatVersion(): Int
     @JvmStatic external fun engineName(): String

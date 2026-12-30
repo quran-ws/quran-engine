@@ -184,7 +184,7 @@ final class QvpDressTests: XCTestCase {
             // first filled design, where no ink is, shows it. Line art is only an outline
             if let first = l.ornaments.first(where: { !$0.stroke && $0.gradient == nil }), !alone {
                 let bitmap = try Bitmap(width: Int(ceil(l.width)), height: Int(ceil(l.height)))
-                l.draw(in: bitmap.context, pages: [page.pageNo: page])
+                try l.draw(in: bitmap.context, pages: [page.pageNo: page])
                 let q = l.placements[first.placement!], k = CGFloat(l.scale), box = first.path.boundingBox
                 // a point just inside the design's left edge
                 let at = CGPoint(x: box.minX + box.width * 0.08, y: box.midY).applying(first.transform)
@@ -270,6 +270,10 @@ final class QvpDressTests: XCTestCase {
         XCTAssertNil(page.dress(set, DressSpec()))
         XCTAssertNil(page.dress(set, DressSpec(ayahMark: 2)))
         XCTAssertNil(page.dress(set, DressSpec(style: "nope")))
+        // a name the set lacks refuses the whole dress, the labels with it
+        XCTAssertNil(page.dress(set, DressSpec(style: "nope", labels: [.pageNumber])))
+        XCTAssertNil(page.dress(set, DressSpec(ayahMark: .style("nope"), labels: [.pageNumber])))
+        XCTAssertNil(page.dress(set, DressSpec(ayahMark: .index(-1), labels: [.pageNumber])))
         XCTAssertNil(page.dressInfo())
 
         // a style fills four kinds, a label is an option of its own, and the page makes room

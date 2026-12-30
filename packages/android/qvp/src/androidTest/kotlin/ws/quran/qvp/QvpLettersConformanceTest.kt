@@ -303,12 +303,9 @@ internal class LettersReplay(private val read: (String) -> ByteArray) {
             "highlight" -> handles[s.getString("as")] =
                 p.highlight(Target.word(int("word")), QvpHighlightStyle(mode = HighlightMode.INK, ink = int("ink"), transitionMs = int("ms")))
             "removeHighlight" -> assertEquals(what, s.getBoolean("result"), p.removeHighlight(handles.getValue(s.getString("handle"))))
-            // The Kotlin wrapper has no binding for qvp_mask_transition (a gap docs/API-PARITY.md
-            // declares). No answer of the sequence depends on it: the theme's and the highlight's
-            // fades outlast the mask's, so every `animating` is the same with an instant mask.
-            "maskTransition" -> Unit
+            "maskTransition" -> p.maskTransition(int("ms"))
             "mask" -> p.mask(Target.word(int("word")), MaskMode.HIDE)
-            "unmask" -> p.unmask()
+            "removeMask" -> p.removeMask()
             "hasLetters" -> assertEquals(what, s.getBoolean("value"), p.hasLetters())
             "nPaths" -> sameNPaths(p, int("value"), what)
             "rows" -> {
