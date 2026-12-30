@@ -181,6 +181,26 @@ is owed.
 |---|---|---|
 | no CI job builds the iOS, macOS, Windows or web targets | flutter | #129 |
 
+## Page views
+
+The C table above covers the engine. A page view is a platform convenience
+(`docs/standards/API-DESIGN.md`), so the views differ where the platforms differ. This table
+names every known difference.
+
+| difference | wrappers | why |
+|---|---|---|
+| no page view: the app draws with `CanvasRenderer` and reads the pointer itself | web | the DOM owns layout and events |
+| the view takes an address (`pageUri`, `pageBase64`) and loads the page itself, and so has `onPageLoad` and `onError`; elsewhere the app loads the page and the load call throws | react-native | a JavaScript app cannot hand a native page to a native view |
+| `onDressChanged` and `onRevealChanged` | react-native only | elsewhere the app calls `dress` and `reveal` itself and has the answer |
+| dress, theme, styles, highlights, mask and reveal are props of the view; elsewhere they are calls on the page | react-native | declarative |
+| hit distance is `hitOptions` in Android, iOS and macOS, `hitMaxDistance` in Flutter and React Native | all | the views name the one option they let through |
+| pinch and pan are `zoomEnabled` in Android, iOS, macOS and React Native, `panZoomEnabled` in Flutter | flutter | |
+| padding, line spacing and fill height are fields of `layout` (`QvpViewLayout`); elsewhere they are properties of the view | flutter | one value object rebuilds the widget once |
+| no `maxZoom` | react-native | not bound |
+| `onDoubleTap` and `onLongPress` replace what the view does on those gestures | iOS and macOS only | not bound elsewhere; the views reset the zoom and select |
+| `zoomSpringsBack` and `longPressDuration` | iOS and macOS only | not bound elsewhere |
+| `QvpError` carries no message: read `QvpError.lastReason` in the `catch`; the web error, the Kotlin and Dart exceptions and React Native's `onError` carry the reason | iOS and macOS | |
+
 ## Renames for 1.0
 
 These ship without aliases. This table is the migration guide and the changelog repeats it.
