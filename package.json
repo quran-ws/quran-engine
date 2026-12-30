@@ -60,10 +60,10 @@
     "web/lite-path.mjs",
     "web/lite-passage.mjs",
     "web/lite-passage-geometry.mjs",
-    "docs/LITE-PASSAGES.md",
+    "docs/guides/web.md",
     "web/qvp.js",
     "web/qvp_ffi.wasm",
-    "docs/API.md",
+    "docs/reference/",
     "README.md",
     "LICENSE",
     "LICENSES/"
