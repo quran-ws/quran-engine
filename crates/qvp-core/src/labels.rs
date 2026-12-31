@@ -444,6 +444,29 @@ impl Labelled<'_> {
         }
     }
 
+    /// The surahs the running head names: those the lettering's print names on this page, else
+    /// those of [`Page::running_head`]. A surah the page does not have is never named, so a
+    /// lettering worn on the pages of another mushaf says nothing wrong.
+    fn head_surahs(&self) -> Vec<u16> {
+        let d = self.page.data();
+        let here = d.header.page;
+        let on_page = |n: u16| d.ayahs.iter().any(|a| a.surah == n);
+        let mut named: Vec<u16> = self
+            .lettering
+            .map_or(&[][..], |l| &l.head_pages)
+            .iter()
+            .filter(|h| (h.first..=h.last).contains(&here) && on_page(h.surah))
+            .map(|h| h.surah)
+            .collect();
+        named.sort_unstable();
+        named.dedup();
+        if named.is_empty() {
+            self.page.running_head().surahs
+        } else {
+            named
+        }
+    }
+
     /// The surahs of the running head, and its juz or hizb.
     fn head(&self, surahs: &[u16], has_numbers: bool, in_head: bool) -> (Line, Line) {
         let head = self.page.running_head();
@@ -496,7 +519,7 @@ impl Labelled<'_> {
     /// plaque has no number after it.
     pub fn plaque_head(&self) -> Option<PlaqueHead> {
         let (fit, border) = (self.around.border.as_ref()?, self.border.filter(|b| b.has_label_places())?);
-        let surahs = self.page.running_head().surahs;
+        let surahs = self.head_surahs();
         let has_names = self.has(LABELS_SURAH_NAME);
         let has_numbers = self.has(LABELS_SURAH_NUMBER) && !has_names;
         let size = |line: &Line, place: [f32; 4]| {
@@ -590,7 +613,7 @@ impl Labelled<'_> {
             }
             _ => {
                 let has_numbers = self.has(LABELS_SURAH_NUMBER);
-                let surahs = self.page.running_head().surahs;
+                let surahs = self.head_surahs();
                 let [left, right] = self.sides(&surahs, has_numbers, true);
                 self.outside(b, left, right, number, &mut out);
             }
@@ -1003,6 +1026,35 @@ mod tests {
         assert_eq!(said(&p), [(SurahName, 113), (SurahNumber, 113), (SurahName, 114), (SurahNumber, 114)]);
         let x: Vec<f32> = p.dress_labels().iter().map(|l| l.ink[0]).collect();
         assert!(x.windows(2).all(|x| x[0] > x[1]), "{x:?}");
+    }
+
+    #[test]
+    fn a_head_names_what_its_print_names() {
+        // page 5 with two surahs beginning on it, which the rule names both
+        let mut data = mushaf_page(5, 0);
+        let moved = |surah: u16, ayah: u16| match (surah, ayah) {
+            (2, ayah) if ayah > 284 => (113, ayah - 284),
+            (2, ayah) => (112, ayah),
+            (_, ayah) => (114, ayah),
+        };
+        data.words.iter_mut().for_each(|w| (w.surah, w.ayah) = moved(w.surah, w.ayah));
+        data.ayahs.iter_mut().for_each(|a| (a.surah, a.ayah) = moved(a.surah, a.ayah));
+        let page = data.header.page;
+        let named = |head_pages: Vec<HeadPages>| {
+            let mut set = ornament_set();
+            let Extra::Lettering(l) = &mut set.ornaments[LETTERING as usize].extra else { panic!() };
+            l.head_pages = head_pages;
+            let mut p = Page::from_data(data.clone()).unwrap();
+            p.dress(&Arc::new(Ornaments::new(set)), &labelled(NONE, LABELS_SURAH_NAME)).unwrap();
+            said(&p).into_iter().map(|(_, n)| n).collect::<Vec<_>>()
+        };
+        let rule = named(vec![]);
+        let one = rule[0];
+        assert!(rule.len() > 1, "{rule:?}");
+        assert_eq!(named(vec![HeadPages { surah: one as u16, first: page, last: page }]), [one]);
+        // pages of another mushaf, or a surah this page does not have, leave the rule
+        assert_eq!(named(vec![HeadPages { surah: one as u16, first: page + 1, last: page + 2 }]), rule);
+        assert_eq!(named(vec![HeadPages { surah: 50, first: page, last: page }]), rule);
     }
 
     #[test]

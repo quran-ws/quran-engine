@@ -291,8 +291,22 @@ They are as high as the page number's digits, so a number's place in a mark serv
 Kind 6 gives a border or a margin frame the lettering of its own print, as a string. A 1.0
 engine takes the lettering the border's record names, and so keeps the look it had.
 
+Kind 7 is one f32 on a medallion: its size against the printed ring, as measured on its print. A
+host that states no size of its own gets this one; without the section it gets 1.5 for a scan and
+1 for a font.
+
+Kind 8 gives a lettering the pages on which its print's running head names each surah: a count,
+then for each run the surah, the first page and the last page, each a varint. A page a run covers
+names those surahs; a surah the page does not have is left out, so a lettering worn on another
+mushaf's pages falls back to the engine's rule, as does a page no run covers.
+
 A lettering's running head can have a negative inset. The name then reaches out past the border by
 that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.
+
+A label layout has one set of places for both pages of an opening. The 1405 print differs by up to
+0.0095 of the frame's width between its left and right pages (the gap between surah names, the page
+number's centre, the side marks' distance); 1.1 takes the mean of the two. Fields per side are left
+for a later version.
 
 The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc operation.
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.

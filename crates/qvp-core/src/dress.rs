@@ -57,8 +57,9 @@ pub struct DressSpec {
     /// wide as the text.
     pub band_gap: f32,
     /// The medallion's size against the printed ring: 1 is as tall as the ring. 0 takes the
-    /// design's own: [`crate::defaults::AYAH_MARK_SCALE_SCAN`] for a scanned mushaf's
-    /// medallion, 1 for a font marker.
+    /// design's own: the size the set states for it (as measured on its print), else
+    /// [`crate::defaults::AYAH_MARK_SCALE_SCAN`] for a scanned mushaf's medallion and 1 for a
+    /// font marker.
     pub ayah_mark_scale: f32,
     /// The border's size against the design's own: 1 is the mushaf's proportion. The
     /// pattern scales as a whole, so a bigger border has fewer repeats on each side and a
@@ -638,6 +639,8 @@ impl<'a> Builder<'a> {
 fn ayah_mark_scale(o: &Ornament, spec: &DressSpec) -> f32 {
     if spec.ayah_mark_scale > 0.0 {
         spec.ayah_mark_scale
+    } else if o.ring_scale > 0.0 {
+        o.ring_scale
     } else if o.lineage == Lineage::Scan {
         crate::defaults::AYAH_MARK_SCALE_SCAN
     } else {
@@ -1538,6 +1541,20 @@ mod tests {
         let ((small, many), (own, some), (big, few)) = (border(0.5), border(1.0), border(2.0));
         assert!(small < 0.6 * own && big > 1.7 * own, "{small} {own} {big}");
         assert!(many > some && some > few, "{many} {some} {few}: a bigger pattern repeats less");
+    }
+
+    #[test]
+    fn a_medallion_that_states_its_size_is_dressed_at_it() {
+        let mut set = OrnamentSet::clone(&ornament_set());
+        set.ornaments[AYAH_MARK as usize].ring_scale = 1.25;
+        let set = Arc::new(Ornaments::new(OrnamentSet::decode(&set.encode()).unwrap()));
+        let mut p = mushaf(3);
+        let r = p.ayah_marks()[0].r;
+        for (scale, tall) in [(0.0, 2.5 * r), (2.0, 4.0 * r)] {
+            p.dress(&set, &DressSpec { ayah_mark: AYAH_MARK, ayah_mark_scale: scale, ..DressSpec::default() }).unwrap();
+            let [_, y0, _, y1] = draw_box(&p, &p.dress_of().unwrap().draws[0]);
+            assert!(near(y1 - y0, tall), "{} at {scale}", y1 - y0);
+        }
     }
 
     #[test]

@@ -38,6 +38,14 @@ All notable changes to the engine and its packages. The format follows
   `lettering: .style("hafs-kfgqpc-1441")` (iOS). The page then lays out as with the earlier set.
   A 1.0 engine needs no change.
 
+- **The 1405 ayah medallion is 8 % smaller.** It gets the size its print has: 1.38 times the printed
+  ring, where every scanned medallion had 1.5. The size arrives with a later data release, not with
+  this version, and the number inside keeps its size and place. To keep the 1.0 size, set
+  `ayahMarkScale: 1.5` (C: `ayah_mark_scale = 1.5`). A 1.0 engine keeps drawing it at 1.5.
+- **The running head names what the print names.** A page where two surahs begin named both;
+  the Hafs prints name only al-Infitar on page 587. The names per page come with the lettering,
+  so they arrive with a later data release. A 1.0 engine keeps naming both.
+
 ### Added
 
 - `keep_surround` (`keepSurround`) in the layout spec, and on the page views.

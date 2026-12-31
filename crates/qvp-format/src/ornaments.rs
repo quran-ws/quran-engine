@@ -618,6 +618,17 @@ pub struct Lettering {
     /// number's. They are drawn at the size of those, so a [`NumberPlace`] serves both. New in
     /// 1.1, in a section like [`Lettering::mark_down`].
     pub mark_digits: Vec<Label>,
+    /// The pages of its mushaf on which the running head names each surah, as the print does.
+    /// Empty when nobody noted them. New in 1.1, in a section like [`Lettering::mark_down`].
+    pub head_pages: Vec<HeadPages>,
+}
+
+/// A run of pages whose running head names a surah.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeadPages {
+    pub surah: u16,
+    pub first: u16,
+    pub last: u16,
 }
 
 impl Lettering {
@@ -710,6 +721,9 @@ pub struct Ornament {
     pub parts: Vec<Part>,
     pub asset: Asset,
     pub extra: Extra,
+    /// The size of a medallion against the printed ring, as its print has it; 0 where nobody
+    /// measured it, and on every other kind. New in 1.1, in a section at the end of the file.
+    pub ring_scale: f32,
 }
 
 impl Ornament {
@@ -1060,6 +1074,11 @@ const SECTION_HEAD_NAMES: u8 = 4;
 const SECTION_MARK_DIGITS: u8 = 5;
 /// The style of the lettering of a border's or a margin frame's own print: a string.
 const SECTION_OWN_LETTERING: u8 = 6;
+/// A medallion's size against the printed ring: a float, [`Ornament::ring_scale`].
+const SECTION_RING_SCALE: u8 = 7;
+/// The pages on which a lettering's running head names each surah: a count, then for each run
+/// its surah, first page and last page.
+const SECTION_HEAD_PAGES: u8 = 8;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
@@ -1078,6 +1097,19 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
                 write_varint(o, record.len() as u32);
                 o.extend_from_slice(&record);
             }
+            if !l.head_pages.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.head_pages.len() as u32);
+                for h in &l.head_pages {
+                    for v in [h.surah, h.first, h.last] {
+                        write_varint(&mut record, v as u32);
+                    }
+                }
+                o.push(SECTION_HEAD_PAGES);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
             if l.mark_down != 0.0 {
                 let mut record = Vec::new();
                 put_floats(&mut record, &[l.mark_down]);
@@ -1092,6 +1124,14 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
             let mut record = Vec::new();
             put_str(&mut record, own);
             o.push(SECTION_OWN_LETTERING);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if orn.ring_scale > 0.0 {
+            let mut record = Vec::new();
+            put_floats(&mut record, &[orn.ring_scale]);
+            o.push(SECTION_RING_SCALE);
             write_varint(o, i as u32);
             write_varint(o, record.len() as u32);
             o.extend_from_slice(&record);
@@ -1157,6 +1197,28 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
             match ornaments.get_mut(at).map(|o| &mut o.extra) {
                 Some(Extra::Lettering(l)) => l.mark_down = down,
                 _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_HEAD_PAGES {
+            let (record, mut p) = (&b[pos..end], 0);
+            let n = read_varint(record, &mut p)? as usize;
+            let mut runs = Vec::with_capacity(n.min(1024));
+            for _ in 0..n {
+                let mut next = || -> Result<u16, Error> {
+                    u16::try_from(read_varint(record, &mut p)?).map_err(|_| Error::Corrupt("head pages"))
+                };
+                runs.push(HeadPages { surah: next()?, first: next()?, last: next()? });
+            }
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Lettering(l)) => l.head_pages = runs,
+                _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_RING_SCALE {
+            let [scale] = get_floats::<1>(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at) {
+                Some(o) if o.kind == OrnamentKind::AyahMark => o.ring_scale = scale,
+                _ => return Err(Error::Corrupt("ornament section of no medallion")),
             }
         }
         if kind == SECTION_MARGIN_WINDOW {
@@ -1337,7 +1399,7 @@ fn get_ornament(b: &[u8], pos: &mut usize) -> Result<Ornament, Error> {
     if !fits {
         return Err(Error::Corrupt("ornament kind without its record"));
     }
-    Ok(Ornament { kind, style, lineage, quant, riwayah, license, parts, asset, extra })
+    Ok(Ornament { kind, style, lineage, quant, riwayah, license, parts, asset, extra, ring_scale: 0.0 })
 }
 
 fn get_opening(b: &[u8], pos: &mut usize) -> Result<Opening, Error> {
@@ -1493,6 +1555,7 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
         });
     }
     Ok(Lettering {
+        head_pages: Vec::new(),
         border_width,
         surah,
         division,
@@ -1738,6 +1801,31 @@ mod tests {
         Outlines { first: set.push_path(paint, &cmds), count: 1 }
     }
 
+    #[test]
+    fn a_medallions_size_travels_in_a_section_of_its_own() {
+        let mut set = sample();
+        let plain = set.encode();
+        set.ornaments[0].ring_scale = 1.38;
+        let sized = set.encode();
+        // a 1.0 reader stops where the plain file ends
+        assert!(sized.starts_with(&plain) && sized.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&sized).unwrap(), set);
+    }
+
+    #[test]
+    fn a_letterings_head_pages_travel_in_a_section_of_their_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let l = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        l.unwrap().head_pages = vec![HeadPages { surah: 82, first: 587, last: 587 }];
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
     fn sample() -> OrnamentSet {
         let mut set = OrnamentSet::default();
         square(&mut set, PathPaint { part: 1, ..Default::default() });
@@ -1746,6 +1834,7 @@ mod tests {
             &[Cmd::MoveTo(10, 10), Cmd::CubicTo(20, 20, 30, 30, 40, 40)],
         );
         set.ornaments.push(Ornament {
+            ring_scale: 0.0,
             kind: OrnamentKind::AyahMark,
             style: "mushaf-qalon".into(),
             lineage: Lineage::Scan,
@@ -1851,6 +1940,7 @@ mod tests {
         labels.kind = OrnamentKind::Lettering;
         labels.asset = Asset::default();
         labels.extra = Extra::Lettering(Box::new(Lettering {
+            head_pages: Vec::new(),
             border_width: 293.23,
             surah: HeadPlace { on_right: false, inset: 5.45, baseline: 7.17, gap: 13.61 },
             division: HeadPlace { on_right: true, inset: 5.45, baseline: 7.17, gap: 0.0 },

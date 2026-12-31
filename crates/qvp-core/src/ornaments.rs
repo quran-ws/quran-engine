@@ -730,6 +730,7 @@ mod tests {
             Border { axis: 10.0, repeat: 20.0, inset: 5.0, width: 60.0, corner, joint, edge, ..Border::default() };
         let part = |name: &str, stroke| Part { name: name.into(), color: 0x112233ff, stroke };
         set.ornaments.push(Ornament {
+            ring_scale: 0.0,
             kind: OrnamentKind::PageFrame,
             style: "test".into(),
             lineage: Lineage::Scan,

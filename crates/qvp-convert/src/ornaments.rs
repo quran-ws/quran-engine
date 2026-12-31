@@ -103,12 +103,20 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
             OrnamentKind::OpeningFrame => style.strip_suffix("-coloured").unwrap_or(style),
             _ => style,
         };
-        b.add(Head { kind, style: worn_with, lineage, riwayah, license }, palette, |b, palette| match kind {
-            OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec, "label_layout"), palette),
-            OrnamentKind::MarginFrame => b.margin_frame(rec, palette),
-            OrnamentKind::OpeningFrame => b.opening(rec, style, palette),
-            _ => b.drawing(rec, lineage, palette),
-        })?;
+        let ring_scale = match kind {
+            OrnamentKind::AyahMark => rec.f("ring_scale").unwrap_or(0.0) as f32,
+            _ => 0.0,
+        };
+        b.add(
+            Head { kind, style: worn_with, lineage, riwayah, license, ring_scale },
+            palette,
+            |b, palette| match kind {
+                OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec, "label_layout"), palette),
+                OrnamentKind::MarginFrame => b.margin_frame(rec, palette),
+                OrnamentKind::OpeningFrame => b.opening(rec, style, palette),
+                _ => b.drawing(rec, lineage, palette),
+            },
+        )?;
         let own = layout_style(&cat, rec, "label_layout_own").unwrap_or_default();
         match b.set.ornaments.last_mut().filter(|o| o.kind == kind).map(|o| &mut o.extra) {
             Some(Extra::Border(f)) => f.own_lettering = own,
@@ -154,7 +162,8 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         let part = |name: &str| Part { name: name.to_owned(), color: 0x000000ff, stroke: false };
         let palette = Palette { parts: vec![part("ink"), part("medallion")], single: None };
         let riwayah = layout.s("riwayah").to_owned();
-        let head = Head { kind: OrnamentKind::Lettering, style, lineage: Lineage::Vector, riwayah, license };
+        let head =
+            Head { kind: OrnamentKind::Lettering, style, lineage: Lineage::Vector, riwayah, license, ring_scale: 0.0 };
         b.add(head, palette, |b, palette| b.lettering(layout, &sets, palette))?;
     }
     if b.set.ornaments.is_empty() {
@@ -170,6 +179,7 @@ struct Head<'a> {
     lineage: Lineage,
     riwayah: String,
     license: License,
+    ring_scale: f32,
 }
 
 struct Builder<'a> {
@@ -185,6 +195,13 @@ struct Builder<'a> {
 const INK: u16 = 0;
 const MEDALLION: u16 = 1;
 
+/// "587" or "177-186": the first and the last page of a run.
+fn page_run(run: &str) -> Option<(u16, u16)> {
+    let (first, last) = run.split_once('-').unwrap_or((run, run));
+    let (first, last) = (first.parse().ok()?, last.parse().ok()?);
+    (first <= last).then_some((first, last))
+}
+
 impl Builder<'_> {
     /// Read one ornament with `read` and append it. A read that fails drops the whole
     /// record with a warning, and the outlines it had added go too.
@@ -196,7 +213,7 @@ impl Builder<'_> {
     ) -> Result<(), String> {
         let mark = Mark::of(&self.set, &palette);
         let first = self.set.paths.len();
-        let Head { kind, style, lineage, riwayah, license } = head;
+        let Head { kind, style, lineage, riwayah, license, ring_scale } = head;
         match read(self, &mut palette) {
             Ok((quant, asset, extra)) => {
                 let outlines = (self.set.paths.len() - first) as u32;
@@ -213,6 +230,7 @@ impl Builder<'_> {
                     parts,
                     asset,
                     extra,
+                    ring_scale,
                 });
             }
             Err(e) => {
@@ -500,6 +518,7 @@ impl Builder<'_> {
             mark_down: layout.f("margin_mark.down").unwrap_or(0.0) as f32,
             mark_digits: Vec::new(),
             head_surahs: Vec::new(),
+            head_pages: Vec::new(),
             labels: Vec::new(),
             marks: Vec::new(),
         };
@@ -539,6 +558,13 @@ impl Builder<'_> {
                             [&mut label.width, &mut label.height, &mut label.baseline].into_iter().chain(&mut label.ink)
                         {
                             *v *= k;
+                        }
+                        if kind == LabelKind::Surah {
+                            let pages = l.get("pages").map(|p| p.arr()).unwrap_or(&[]);
+                            for run in pages {
+                                let run = run.str().and_then(page_run).ok_or_else(|| format!("{file}: bad pages"))?;
+                                out.head_pages.push(HeadPages { surah: label.number, first: run.0, last: run.1 });
+                            }
                         }
                         match is_head {
                             true => out.head_surahs.push(label),
@@ -1417,6 +1443,25 @@ mod tests {
                 .into(),
         ];
         c
+    }
+
+    #[test]
+    fn a_run_of_pages_is_read() {
+        assert_eq!((page_run("587"), page_run("177-186")), (Some((587, 587)), Some((177, 186))));
+        assert_eq!((page_run("186-177"), page_run("x")), (None, None));
+    }
+
+    #[test]
+    fn a_medallions_measured_size_is_carried() {
+        let mut c = band_and_medallion();
+        let last = c.assets.len() - 1;
+        c.assets[last] = c.assets[last].replace(r##""lineage":"font","##, r##""lineage":"font","ring_scale":1.38,"##);
+        let (set, _) = c.build();
+        let scales: Vec<(OrnamentKind, f32)> = set.ornaments.iter().map(|o| (o.kind, o.ring_scale)).collect();
+        assert!(
+            scales.contains(&(OrnamentKind::AyahMark, 1.38)) && scales.contains(&(OrnamentKind::SurahHeader, 0.0)),
+            "{scales:?}"
+        );
     }
 
     #[test]

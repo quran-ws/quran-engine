@@ -94,6 +94,7 @@ fn ornament(kind: OrnamentKind, style: &str, lineage: Lineage, quant: u16, asset
         parts: parts(),
         asset,
         extra,
+        ring_scale: 0.0,
     }
 }
 
@@ -380,6 +381,7 @@ fn lettering(set: &mut OrnamentSet) -> Ornament {
     marks.push(MarginMark { surah: 36, ayah: 52, ..mark(MarkKind::Saktah, false) });
     let place = HeadPlace { on_right: false, inset: 5.0, baseline: 7.0, gap: 14.0 };
     let extra = Extra::Lettering(Box::new(Lettering {
+        head_pages: Vec::new(),
         border_width: 290.0,
         surah: place,
         division: HeadPlace { on_right: true, gap: 0.0, ..place },
