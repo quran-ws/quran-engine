@@ -10,14 +10,15 @@
     platLead: ['المحرّك مكتوب بلغة Rust، وله حزمة لكل منصة.', 'The engine is written in Rust, with a package for each platform.'],
     docsLink: ['التوثيق', 'Documentation'], exampleLink: ['ملف المثال', 'The example file'], exampleCode: ['كود المثال', 'Example code'],
     releaseFiles: ['{} في أحدث إصدار على GitHub', '{} in the latest GitHub release'], packageUrl: ['عنوان الحزمة', 'The package address'],
-    dataTitle: ['بيانات الصفحات', 'Page data'], dataRelease: ['الإصدار data-v1.0.0 على GitHub', 'The data-v1.0.0 release on GitHub'],
+    dataTitle: ['بيانات الصفحات', 'Page data'], dataRelease: ['الإصدار data-v1.1.0 على GitHub', 'The data-v1.1.0 release on GitHub'],
     dataManifest: ['فهرس ملفات طبعة {} على CDN', 'The file list of the {} print on the CDN'],
     dataSize: ['الملف المجمّع {}', 'The bundle is {}'], dataTar: ['{} لطبعة {}', '{} for the {} print'],
     abTitle: ['ما شُغّل بالاختبارات على كل منصة', 'What the tests ran on each platform'], ability: ['الإمكانية', 'Ability'],
     abRan: ['شُغّل بالاختبار', 'Ran in a test'], abAbsent: ['غير متوفر', 'Not there'],
-    ab_page: ['رسم الصفحة', 'Drawing a page'], ab_tap: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], ab_search: ['البحث', 'Search'],
-    ab_copy: ['النسخ', 'Copying'], ab_colour: ['التلوين', 'Colouring'], ab_hide: ['الإخفاء', 'Hiding'], ab_highlight: ['التظليل', 'Highlighting'],
-    ab_dress: ['الزخرفة', 'Ornaments'], ab_tajweed: ['التجويد', 'Tajweed'], ab_reflow: ['إعادة توزيع السطور', 'Reflow'], ab_export: ['التصدير', 'Export'],
+    'ab_draw page': ['رسم الصفحة', 'Drawing a page'], 'ab_tap a word': ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], ab_search: ['البحث', 'Search'],
+    ab_copy: ['النسخ', 'Copying'], 'ab_colour a letter': ['تلوين الحرف', 'Colouring a letter'], ab_hide: ['الإخفاء', 'Hiding'], ab_highlight: ['التظليل', 'Highlighting'],
+    'ab_undress and dress': ['تغيير الزخارف', 'Changing the ornaments'], ab_tajweed: ['التجويد', 'Tajweed'], ab_reflow: ['إعادة توزيع السطور', 'Reflow'], 'ab_crop and export': ['القص والتصدير', 'Cropping and export'],
+    'ab_recite follow': ['متابعة التلاوة', 'Following a recitation'], ab_ornaments: ['ملفات الزخارف', 'Ornament files'],
     ab_passage: ['المقاطع', 'Passages'], ab_letters: ['الحروف', 'Letters'],
   });
   const REPO = 'https://github.com/quran-ws/quran-engine', RELEASE = REPO + '/releases/latest', EXAMPLE = REPO + '/blob/main/snippets/';
@@ -67,11 +68,11 @@
     }
     const data = $('dlData'); data.textContent = '';
     const release = el('p', 'links');
-    release.append(link(REPO + '/releases/tag/data-v1.0.0', t('dataRelease')), el('span', '', DATA.map(([y, , tar]) => t('dataTar', ltr(tar + ' MB'), y)).join(' · ')));
+    release.append(link(REPO + '/releases/tag/data-v1.1.0', t('dataRelease')), el('span', '', DATA.map(([y, , tar]) => t('dataTar', ltr(tar + ' MB'), y)).join(' · ')));
     data.append(el('h3', '', t('dataTitle')), release);
     for (const [y, bundle] of DATA) {
       const p = el('p', 'links');
-      p.append(link(`https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-${y}/manifest.json`, t('dataManifest', y)), el('span', '', t('dataSize', ltr(bundle + ' MB'))));
+      p.append(link(`https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-${y}/manifest.json`, t('dataManifest', y)), el('span', '', t('dataSize', ltr(bundle + ' MB'))));
       data.append(p);
     }
     ornamentList(data);

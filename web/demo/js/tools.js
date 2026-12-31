@@ -84,7 +84,7 @@
     }
     const w = S.web, parts = [fit(w.readme)], spec = M.dressSpec(false);
     const needsBase = spec || v.tajweed;
-    if (needsBase) parts.push(`const base = 'https://cdn.quran.ws/qvp/v1.0.0/${M.id(state.mushaf)}'`);
+    if (needsBase) parts.push(`const base = 'https://cdn.quran.ws/qvp/v1.1.0/${M.id(state.mushaf)}'`);
     if (spec) parts.push(dressLine(spec));
     for (const k of ['dots', 'marks', 'waqf', 'word', 'letter', ...(v.band ? ['highlight'] : [])]) { const text = window.CUSTOM.lines(k); if (text) parts.push(text); }
     if (v.paper || v.ink) parts.push(paint(w.colours, v));

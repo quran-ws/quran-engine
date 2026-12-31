@@ -33,7 +33,7 @@ tajweed_dir = env('QVP_TAJWEED_DIR', os.path.join(dist, 'tajweed'))
 copy = bool(os.environ.get('QVP_DEMO_COPY'))
 # the published site reads the page data and the tajweed schemes from here, and holds no copy
 CDN = os.environ.get('QVP_DATA_ROOT', '')
-DATA_VERSION, TAJWEED_VERSION = 'v1.0.0', 'v0.6.0'
+DATA_VERSION, TAJWEED_VERSION = 'v1.1.0', 'v0.6.0'
 SOURCES = {
     'hafs-kfgqpc-1441': (env('QVP_PAGES_DIR', os.path.join(dist, 'pages')), env('QVP_LETTERS_DIR', os.path.join(dist, 'letters'))),
     'hafs-kfgqpc-1405': (env('QVP_PAGES_DIR_1405', os.path.join(dist, 'hafs-kfgqpc-1405', 'pages')),
@@ -156,11 +156,8 @@ abilities = []
 results = os.environ.get('QVP_ABILITIES') or os.path.join(root, 'conformance', 'abilities.json')
 if os.path.exists(results):
     with open(results, encoding='utf-8') as f:
-        rows = json.load(f)
-    rows = rows['abilities'] if isinstance(rows, dict) else rows
-    table = {}
-    for row in rows:
-        table.setdefault(row['ability'], {})[PLATFORM_IDS[row['platform']]] = [row['state'], row.get('test') or '']
+        rows = json.load(f)['abilities']
+    table = {a: {PLATFORM_IDS[p]: [v['status'], v.get('test') or ''] for p, v in by.items()} for a, by in rows.items()}
     waiting = [f'{a}/{p}' for a, row in table.items() for p in set(PLATFORM_IDS.values()) if row.get(p, [None])[0] not in ('ran', 'absent')]
     if waiting:
         print(f'skipped  the ability table: {len(waiting)} pairs have no result that ran, {sorted(waiting)[0]} first')

@@ -101,7 +101,7 @@ jobs:
       # The page names this release of the schemes on the CDN, so it is published first.
       - name: Check that the CDN has what the page reads
         run: |
-          for url in qvp/v1.0.0/hafs-kfgqpc-1441/604.qvp qvp/v1.0.0/hafs-kfgqpc-1405/604.qvl qvp/v1.1.0/ornaments/manifest.json qvp/v1.1.0/ornaments/hafs-kfgqpc-1441/all.qvo qvp/v1.1.0/ornaments/hafs-kfgqpc-1405/opening-frames.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
+          for url in qvp/v1.1.0/hafs-kfgqpc-1441/604.qvp qvp/v1.1.0/hafs-kfgqpc-1405/604.qvl qvp/v1.1.0/ornaments/manifest.json qvp/v1.1.0/ornaments/hafs-kfgqpc-1441/all.qvo qvp/v1.1.0/ornaments/hafs-kfgqpc-1405/opening-frames.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
             curl --fail --silent --show-error --head "https://cdn.quran.ws/$url" >/dev/null || { echo "not on the CDN: $url" >&2; exit 1; }
           done
 
