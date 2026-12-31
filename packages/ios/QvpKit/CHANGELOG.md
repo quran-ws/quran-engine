@@ -4,6 +4,10 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-31
+
+- No change in this package. The version follows the engine.
+
 ## [1.0.0] - 2026-12-31
 
 **Breaking changes.** 1.0 has new names, gives an error where 0.x took a default, and

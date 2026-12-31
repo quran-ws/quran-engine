@@ -1,3 +1,8 @@
+## 1.0.1
+
+The first 1.x version on pub.dev: 1.0.0 was not published there. The engine and its calls are
+those of 1.0.0, so read the 1.0.0 section below before you move from 0.15.
+
 ## 1.0.0
 
 **Breaking changes.** 1.0 has new names, gives an error where 0.x took a default, and

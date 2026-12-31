@@ -79,7 +79,7 @@ return QvpPageView(page: page);
 
 ### Android
 
-`implementation("ws.quran:qvp-android:1.0.0")`.
+`implementation("ws.quran:qvp-android:1.0.1")`.
 
 <!-- snippet: android/PageActivity.kt#readme -->
 ```kotlin

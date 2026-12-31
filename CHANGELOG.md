@@ -6,6 +6,14 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-31
+
+This release changes the packaging only. The engine and its calls are those of 1.0.0.
+
+- Flutter: `qvp_flutter` 1.0.0 did not reach pub.dev, because the example of the package had
+  tracked files that its own ignore rules left out. 1.0.1 is the first 1.x version there.
+- The checks of a pull request now include the pub.dev dry run and the local Maven publication.
+
 ## [1.0.0] - 2026-12-31
 
 ### Moving from 0.15 to 1.0
@@ -1902,7 +1910,8 @@ gate, the engine and its 110-function C ABI, the web reference wrapper, and the 
 Flutter, React Native and iOS packages with demos. Page data published as the `v0.1.0`
 data release.
 
-[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/quran-ws/quran-engine/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/quran-ws/quran-engine/compare/v0.15.0...v1.0.0
 [0.11.0]: https://github.com/quran-ws/quran-engine/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/quran-ws/quran-engine/compare/v0.9.1...v0.10.0
