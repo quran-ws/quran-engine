@@ -358,6 +358,9 @@ final class QvpModule: NSObject {
     @objc func select(_ tag: NSNumber, anchor: NSNumber, focus: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withPage(tag, resolve, reject) { v, p in p.select(anchor.intValue, focus.intValue); v.inner.setNeedsDisplay(); return QvpRnMarshal.selection(p) }
     }
+    @objc func retryLoad(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        ui(resolve, reject) { let v = try self.view(tag); v.commit(); return v.page != nil }
+    }
     @objc func clearSelection(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withPage(tag, resolve, reject) { v, _ in v.inner.clearSelection(); return nil }
     }

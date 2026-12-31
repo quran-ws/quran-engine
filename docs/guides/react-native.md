@@ -30,6 +30,10 @@ export function MushafScreen() {
 ```
 <!-- /snippet -->
 
+A page that did not load is read again at the next change of a prop. To offer the reader a
+button, keep the view mounted and call `retryLoad` through its ref: it answers `true` when the
+page is in.
+
 ## Draw one line, word or letter alone
 
 JavaScript has no path data here. Crop a line or a word to SVG. A letter shows alone where it

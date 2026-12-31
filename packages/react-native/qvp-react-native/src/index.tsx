@@ -385,6 +385,8 @@ export interface QvpPageViewProps extends ViewProps {
   onZoomChanged?: (e: Zoom) => void;
   /** The `dress` prop was applied: the engine's readout, or null when it refused the spec or the page is undressed. */
   onDressChanged?: (e: { info: DressInfo | null }) => void;
+  /** A prop could not be applied: a page that did not load, a set the engine refused. A page that
+   * did not load is read again at the next change of a prop, and by `retryLoad`. */
   onError?: (e: { message: string }) => void;
 }
 type NativeProps = ViewProps & Omit<QvpPageViewProps, 'dress' | 'onWordTap' | 'onDecorationTap' | 'onEmptyTap' | 'onSelectionChanged' | 'onPageLoad' | 'onRevealChanged' | 'onSwipe' | 'onZoomChanged' | 'onDressChanged' | 'onError'> & {
@@ -694,6 +696,9 @@ export const Qvp = {
   currentLayout: (tag: number): Promise<Layout | null> => M.currentLayout(tag),
   relayout: (tag: number): Promise<void> => M.relayout(tag),
   resetView: (tag: number): Promise<void> => M.resetView(tag),
+  /** Read the view's page again after a load that failed (`onError`); true when the view has its
+   * page. With the page in, it does nothing. */
+  retryLoad: (tag: number): Promise<boolean> => M.retryLoad(tag),
   stats: (tag: number): Promise<Stats | null> => M.stats(tag),
   select: (tag: number, anchor: number, focus: number = anchor): Promise<SelectionInfo> => M.select(tag, anchor, focus),
   clearSelection: (tag: number): Promise<void> => M.clearSelection(tag),
@@ -954,7 +959,7 @@ function dressSpec(spec: DressSpec): object {
 }
 
 type Tail<F> = F extends (tag: number, ...rest: infer R) => infer Ret ? (...rest: R) => Ret : never;
-const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordText', 'wordTextStandard', 'wordSigns', 'pathSign', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'pageLabel', 'decorationPlacement', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
+const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordText', 'wordTextStandard', 'wordSigns', 'pathSign', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'pageLabel', 'decorationPlacement', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'retryLoad', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
 type PageMethod = (typeof pageMethods)[number];
 /** The page-bound part of `Qvp`, with the tag already bound. */
 export type PageApi = { [K in PageMethod]: Tail<(typeof Qvp)[K]> };

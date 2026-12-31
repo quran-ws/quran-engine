@@ -100,7 +100,6 @@ final class QvpRnPassageView: UIView {
         let key = "\(pageUris.joined(separator: "|"))#\(surah):\(from)-\(to):\(basmalah):\(ayahMark)"
         if key == loadedKey { return }
         destroy()
-        loadedKey = key
         guard !pageUris.isEmpty, surah > 0 else { return }
         // The passage copies what it needs, but a draw names a path by its page, so the pages
         // stay open for as long as the passage is drawn. Each page goes into `pages` as it opens,
@@ -122,6 +121,8 @@ final class QvpRnPassageView: UIView {
                 : "the pages given do not hold \(surah):\(from)-\(to > 0 ? to : from)"
             throw QvpRnError(what + " (QvpError.\(error))")
         }
+        // Named only once it is in: a load that fails is tried again, not remembered.
+        loadedKey = key
     }
 
     /// The `dress` prop: {ornaments: set id, ...spec}, the spec a page view takes, of which the

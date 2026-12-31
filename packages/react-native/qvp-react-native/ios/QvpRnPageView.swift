@@ -302,7 +302,8 @@ final class QvpRnPageView: UIView {
         // drop everything bound to the old page: handles die with it
         themeHandle = 0; appliedTheme = nil; styleHandles = []; highlightHandles = []; appliedMask = nil; appliedReveal = nil
         appliedRevealAt = nil; appliedInk = nil; appliedDress = nil; revealStepCount = 0
-        loadedKey = key
+        // Named only once its page is in: a load that fails is tried again, not remembered.
+        loadedKey = nil
         guard let key else { swap(nil); appliedLetters = nil; return }
         // Load the new page before the swap, so a query sees the old page or the new one and
         // never a view with no page. A load that fails leaves no page.
@@ -325,6 +326,7 @@ final class QvpRnPageView: UIView {
             throw error
         }
         swap(p, loadMs: ms, bytes: bytes.count, letters: letters)
+        loadedKey = key
         layoutDirty = true
         emit(onPageLoad, QvpRnMarshal.pageInfo(p).merging(["loadMs": ms, "bytes": bytes.count, "uri": pageUri]) { a, _ in a })
     }

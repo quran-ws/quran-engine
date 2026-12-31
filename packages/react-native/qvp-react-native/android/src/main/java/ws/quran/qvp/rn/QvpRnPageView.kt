@@ -191,7 +191,8 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
         if (key == loadedKey) return
         // drop everything bound to the old page: handles die with it
         themeHandle = 0; appliedTheme = null; styleHandles.clear(); highlightHandles.clear(); appliedMask = null; appliedReveal = null; appliedRevealAt = null; appliedInk = null; appliedDress = null; revealStepCount = 0
-        loadedKey = key
+        // Named only once its page is in: a load that fails is tried again, not remembered.
+        loadedKey = null
         if (key == null) { lock.write { page?.close(); page = null; lettersOn = null; dropWords() }; appliedLetters = null; return }
         // Load the new page before the swap, so a query sees the old page or the new one and
         // never a view with no page. A load that fails leaves no page, as before.
@@ -213,6 +214,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
             throw e
         }
         lock.write { val old = page; page = p; lettersOn = if (letters) p else null; dropWords(); loadMs = ms; pageBytes = bytes.size; old?.close() }
+        loadedKey = key
         layoutDirty = true
         emit("onPageLoad", Marshal.pageInfo(p) + mapOf("loadMs" to loadMs, "bytes" to pageBytes, "uri" to pageUri))
     }

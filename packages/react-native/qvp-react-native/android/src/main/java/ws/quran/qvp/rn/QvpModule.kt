@@ -188,6 +188,11 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
 
     // ── selection ──
     @ReactMethod fun select(tag: Int, anchor: Int, focus: Int, promise: Promise) = withPage(tag, promise) { v, p -> p.select(anchor, focus); v.inner.invalidate(); Marshal.selection(p) }
+    @ReactMethod fun retryLoad(tag: Int, promise: Promise) = ui(promise) {
+        val v = view(tag) ?: throw IllegalStateException("no QvpPageView with tag $tag")
+        v.commit()
+        v.page != null
+    }
     @ReactMethod fun clearSelection(tag: Int, promise: Promise) = withPage(tag, promise) { v, _ -> v.inner.clearSelection(); null }
     @ReactMethod fun selection(tag: Int, promise: Promise) = withPage(tag, promise) { _, p -> Marshal.selection(p) }
     @ReactMethod fun selectionText(tag: Int, opts: ReadableMap?, promise: Promise) { val o = opt(opts)
