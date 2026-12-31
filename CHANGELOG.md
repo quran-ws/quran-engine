@@ -6,6 +6,8 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
 ### Changed
 
 - **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
@@ -1947,7 +1949,8 @@ gate, the engine and its 110-function C ABI, the web reference wrapper, and the 
 Flutter, React Native and iOS packages with demos. Page data published as the `v0.1.0`
 data release.
 
-[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/quran-ws/quran-engine/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/quran-ws/quran-engine/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/quran-ws/quran-engine/compare/v0.15.0...v1.0.0
 [0.11.0]: https://github.com/quran-ws/quran-engine/compare/v0.10.0...v0.11.0

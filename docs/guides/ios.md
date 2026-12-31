@@ -146,7 +146,7 @@ https://github.com/quran-ws/quran-engine.git
 Or add the package in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.1")
+.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.1.0")
 ```
 
 Then add the `QvpKit` product to the app target. SwiftPM downloads the published release's

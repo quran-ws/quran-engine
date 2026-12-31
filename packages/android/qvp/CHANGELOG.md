@@ -4,6 +4,8 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
 ### Changed
 
 - **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
