@@ -119,11 +119,15 @@ void main() {
   testWidgets('the clock a view ticks with does not restart with the view', (
     tester,
   ) async {
+    // its own page: the view leaves real time on the page's clock, and the shared cases tick
+    // the shared page from zero
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    addTearDown(p.dispose);
     Future<double> shown(Key key) async {
       await tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
-          child: QvpPageView(key: key, page: page),
+          child: QvpPageView(key: key, page: p),
         ),
       );
       final now = tester
