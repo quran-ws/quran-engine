@@ -1,22 +1,20 @@
 # Builds the showcase (web/demo) as a site and deploys it to engine.quran.ws.
 #
-# The flow is the one the other quran.ws sites deploy with, with one stage before it: the page
-# data is not in the repository, so the job converts it first.
+# The flow is the one the other quran.ws sites deploy with, with one stage before it:
 #
-#   by hand   -> convert 604 pages and their letter layers from quran-svg-elements
-#             -> fetch the latest tajweed schemes (scripts/sync-tajweed.sh)
+#   by hand   -> fetch the page data of the data release, as inputs of the build
+#             -> fetch the tajweed schemes, and check that the CDN has what the page reads
 #             -> build the wasm engine and the page (web/demo/build.py)
-#             -> build the image -> push to GHCR
-#             -> hand the image to the deployment, which serves it
+#             -> build the image, run it as production does, and test what it serves
+#             -> on main only: push to GHCR, and hand the image to the deployment
 #
-# The image is built on a GitHub runner: the job needs Rust, and nothing of the server.
-# A release of @quran.ws/tajweed-schemes reaches the site with the next build: run the
-# workflow by hand (workflow_dispatch) to take one.
+# Run from another branch, it does everything up to the push and deploys nothing.
 #
-# Requires (one-time, by a maintainer): the deployment's access, and a Quran Lab web key for
-# the site's origin. A web key is public by design: the page holds it, and it works on that
-# origin only. Without the access the job builds and pushes the image and deploys nothing;
-# without the key the page has no recitation by voice.
+# The page reads the page data and the tajweed schemes from cdn.quran.ws; the image holds
+# neither. Publish the engine's packages first, then the tajweed schemes, then this.
+#
+# Requires (one-time, by a maintainer): the deployment's access, INFRA_REPO_PAT. Without it a
+# run on main fails after the push. Reciting by voice is off (see web/demo/README.md).
 
 name: showcase
 
@@ -70,6 +68,7 @@ jobs:
             pages-letters
             index
           key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ vars.QVP_SVG_TAG || 'v5.0.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+      # the SVGs of the pages that the comparison measures
       - name: Fetch the page source
         env:
           QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
@@ -77,31 +76,47 @@ jobs:
           QVP_SYNC: letters
         run: scripts/sync-test-data.sh
 
-      # A letter layer attaches only to the page file it was built with, and no data release
-      # has the layers yet. So the pages and the layers are converted here, from one source.
-      - name: Convert the pages and the letter layers
-        run: |
-          cargo run -p qvp-convert --release -- batch pages dist/site-pages
-          cargo run -p qvp-convert --release -- letters pages-letters pages dist/site-letters
-
-      # The mushaf of 1405, its letter layers, the ornament sets and the decorated frames of the
-      # two opening pages, from the data release.
-      - name: Fetch the data of 1405
+      # The pages and letter layers of both mushafs, from the data release: the same files the
+      # CDN serves. The page reads them from the CDN; here they are inputs of the build (the
+      # still pictures, the pages the comparison of the prints offers, the sizes shown).
+      - name: Fetch the page data
         env:
           TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
         run: |
-          asset=quran-engine-pages-hafs-kfgqpc-1405.tar.gz
-          base="https://github.com/${{ github.repository }}/releases/download/$TAG"
-          mkdir -p dist/site-1405
-          curl --fail --location --retry 3 --silent --show-error "$base/$asset" --output "dist/$asset"
-          curl --fail --location --retry 3 --silent --show-error "$base/$asset.sha256" --output "dist/$asset.sha256"
-          (cd dist && sha256sum -c "$asset.sha256")
-          tar -xzf "dist/$asset" -C dist/site-1405 --strip-components=1
+          for m in 1441 1405; do
+            asset=quran-engine-pages-hafs-kfgqpc-$m.tar.gz
+            base="https://github.com/${{ github.repository }}/releases/download/$TAG"
+            mkdir -p dist/site-$m
+            curl --fail --location --retry 3 --silent --show-error "$base/$asset" --output "dist/$asset"
+            curl --fail --location --retry 3 --silent --show-error "$base/$asset.sha256" --output "dist/$asset.sha256"
+            (cd dist && sha256sum -c "$asset.sha256")
+            tar -xzf "dist/$asset" -C dist/site-$m --strip-components=1
+          done
+
+      # The text of pages 1 and 2 is placed by the engine at build time, from the files that the
+      # page will wear there.
+      - name: Fetch the frames of the first two pages
+        run: |
+          for m in 1441 1405; do
+            mkdir -p "dist/site-orn/hafs-kfgqpc-$m"
+            for f in all opening-frames; do
+              curl --fail --location --retry 3 --silent --show-error "https://cdn.quran.ws/qvp/v1.1.0/ornaments/hafs-kfgqpc-$m/$f.qvo" --output "dist/site-orn/hafs-kfgqpc-$m/$f.qvo"
+            done
+          done
 
       # The tajweed scene's schemes: the latest @quran.ws/tajweed-schemes, so the page has every
       # fix of quran-ws/quran-tajweed.
       - name: Fetch the tajweed schemes
+        env:
+          QVP_TAJWEED_VERSION: '0.6.0'
         run: scripts/sync-tajweed.sh
+
+      # The page names this release of the schemes on the CDN, so it is published first.
+      - name: Check that the CDN has what the page reads
+        run: |
+          for url in qvp/v1.1.0/hafs-kfgqpc-1441/604.qvp qvp/v1.1.0/hafs-kfgqpc-1405/604.qvl qvp/v1.1.0/ornaments/manifest.json qvp/v1.1.0/ornaments/hafs-kfgqpc-1441/all.qvo qvp/v1.1.0/ornaments/hafs-kfgqpc-1405/opening-frames.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
+            curl --fail --silent --show-error --head "https://cdn.quran.ws/$url" >/dev/null || { echo "not on the CDN: $url" >&2; exit 1; }
+          done
 
       - name: Build the wasm engine
         run: |
@@ -123,33 +138,31 @@ jobs:
           "$RUNNER_TEMP/fonttools/bin/pip" install -q fonttools==4.65.0 brotli==1.1.0 markdown-it-py==3.0.0
 
       - name: Build the page
-        env:
-          QURANLAB_WEB_KEY: ${{ secrets.QURANLAB_WEB_KEY }}
         run: |
           # The Hafs font for a word of the Quran outside the page: KFGQPC's, as quran-text ships it.
           curl -fsSL --retry 3 https://raw.githubusercontent.com/quran-ws/quran-text/93be069c9134a547824862e6f4ec66a8aeeab95d/data/fonts/UthmanicHafs-v-3.0.ttf -o "$RUNNER_TEMP/hafs.ttf"
           echo "5c47602425fb4190327ab9e1a2e8ed2f53dceaf595d8ccc29ac32b8b209ad398  $RUNNER_TEMP/hafs.ttf" | sha256sum -c -
           "$RUNNER_TEMP/fonttools/bin/fonttools" ttLib.woff2 compress -o "$RUNNER_TEMP/hafs.woff2" "$RUNNER_TEMP/hafs.ttf"
-          if [ -n "$QURANLAB_WEB_KEY" ]; then
-            printf 'window.QVP_DEMO = { quranlabKey: %s };\n' "$(python3 -c 'import json, os; print(json.dumps(os.environ["QURANLAB_WEB_KEY"]))')" > "$RUNNER_TEMP/config.js"
-          else
-            echo "::notice::QURANLAB_WEB_KEY is not set: the page has no recitation by voice"
-          fi
-          QVP_PAGES_DIR=dist/site-pages QVP_LETTERS_DIR=dist/site-letters \
-          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_DIR=dist/site-1405 QVP_SVG_DIR=dist/site-svg QVP_FONT_QPC=dist/site-qpc \
-          QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_CONFIG="$RUNNER_TEMP/config.js" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
+          # Reciting by voice is off: QVP_VOICE is not set, so no part of it and no key is in
+          # the page. It is turned on only when the privacy text is approved.
+          QVP_PAGES_DIR=dist/site-1441 QVP_LETTERS_DIR=dist/site-1441 \
+          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_SPLIT_DIR=dist/site-orn \
+          QVP_SVG_DIR=dist/site-svg QVP_FONT_QPC=dist/site-qpc QVP_DATA_ROOT=https://cdn.quran.ws/ \
+          QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
             "$RUNNER_TEMP/fonttools/bin/python" web/demo/build.py
           cp -r dist/site web/demo/site/public
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1441/604.qvp
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1441/604.qvl
-          test -f web/demo/site/public/tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1405/604.qvp
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1405/604.qvl
-          test -f web/demo/site/public/tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd
-          for m in 1441 1405; do
-            data="web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-$m"
-            test -f "$data/ornaments.qvo"
-            for style in 1405 1405-coloured 1414 1441; do test -f "$data/opening/opening-hafs-kfgqpc-$style.qvo"; done
+          public=web/demo/site/public
+          grep -q "window.QVP_CDN='https://cdn.quran.ws/'" "$public/index.html"
+          # nothing of reciting by voice, no key and no model file is published
+          if grep -qiE 'quranlab|tajweedformer' "$public/app.js" "$public/index.html"; then echo "::error::the page names reciting by voice"; exit 1; fi
+          test ! -s "$public/config.js"
+          if find "$public" -type f | grep -iE '\.(onnx|tflite|safetensors|pt|pth|ort|mlmodel|ckpt)$|config\.local'; then echo "::error::a model file or a local config is in the page"; exit 1; fi
+          test ! -e "$public/qvp"
+          test -f "$public/404.html"
+          for m in 1441 1405; do test -f "$public/openings/hafs-kfgqpc-$m-1-0.svg"; done
+          # nginx.conf labels these `br` from the request alone, so each must have its copy
+          for f in "$public/app.js" "$public/qvp.js" "$public/qvp_ffi.wasm" "$public"/openings/*.svg; do
+            test -s "$f.br" || { echo "::error::no brotli copy of $f"; exit 1; }
           done
           test -f web/demo/site/public/llms.txt
           test -f web/demo/site/public/docs/api/index.html
@@ -157,23 +170,91 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - uses: docker/build-push-action@v6
         with:
           context: web/demo/site
-          push: true
+          load: true
+          provenance: false
           tags: |
             ${{ steps.meta.outputs.image }}
             ghcr.io/${{ github.repository }}:latest
           platforms: linux/amd64
 
+      - name: Run the image as production does, and test what it serves
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          set -euo pipefail
+          public=web/demo/site/public
+          py="$RUNNER_TEMP/fonttools/bin/python"
+          t="$RUNNER_TEMP/served"
+          mkdir -p "$t"
+          site=http://127.0.0.1:8080
+          docker run -d --name site --read-only --tmpfs /tmp --tmpfs /var/run -p 8080:8080 "$IMAGE"
+
+          fail() { echo "::error::$*"; cat "$t/h" || true; docker logs site; exit 1; }
+          # get PATH [curl options]: the status in $status, the headers in $t/h, the body in $t/b
+          get() { status=$(curl -sS -D "$t/h" -o "$t/b" -w '%{http_code}' "${@:2}" "$site$1") || fail "$1: no answer"; }
+          header() { sed -n "s/^$1: *//Ip" "$t/h" | tr -d '\r'; }
+          is() { [ "$2" = "$3" ] || fail "$1: '$2', not '$3'"; }
+          same() { cmp -s "$2" "$3" || fail "$1: the body is not $3"; }
+
+          curl -sS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null "$site/healthz"
+          get /healthz
+          is /healthz "$status $(cat "$t/b")" '200 ok'
+          get /
+          is / "$status $(header content-type)" '200 text/html; charset=utf-8'
+          is '/ cache' "$(header cache-control)" no-cache
+          same / "$t/b" "$public/index.html"
+          get /no-such-page
+          is 'an unknown path' "$status" 404
+          same 'an unknown path' "$t/b" "$public/404.html"
+          get /docs
+          is 'a folder' "$status $(header location)" '301 /docs/'
+
+          # served PATH TYPE: asked with brotli and without
+          served() {
+            get "$1" -H 'Accept-Encoding: br'
+            is "$1 (br)" "$status $(header content-type) $(header content-encoding)" "200 $2 br"
+            is "$1 (br) vary" "$(header vary)" Accept-Encoding
+            is "$1 (br) cache" "$(header cache-control)" no-cache
+            "$py" -c 'import brotli, sys; sys.stdout.buffer.write(brotli.decompress(sys.stdin.buffer.read()))' < "$t/b" > "$t/d" || fail "$1: labelled br, and it is not brotli"
+            same "$1 (br)" "$t/d" "$public$1"
+            get "$1"
+            is "$1" "$status $(header content-type) $(header content-encoding)" "200 $2 "
+            same "$1" "$t/b" "$public$1"
+          }
+          served /app.js application/javascript
+          served /qvp.js application/javascript
+          served /qvp_ffi.wasm application/wasm
+          count=0
+          for f in "$public"/openings/*.svg; do
+            served "${f#"$public"}" image/svg+xml
+            count=$((count + 1))
+          done
+          # two mushafs, two pages, each alone and at the binding
+          is 'drawings of the first two pages' "$count" 8
+          docker rm -f site
+
+      - uses: docker/login-action@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # the image that was tested, and no other
+      - name: Push the image
+        if: github.ref == 'refs/heads/main'
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          docker push "$IMAGE"
+          docker push "ghcr.io/${{ github.repository }}:latest"
+
   bump:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Open an image-bump PR in the infra repo
@@ -184,8 +265,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GH_TOKEN}" ]; then
-            echo "::notice::INFRA_REPO_PAT is not set: the image is ${IMAGE}, and no PR was opened"
-            exit 0
+            echo "::error::INFRA_REPO_PAT is not set: ${IMAGE} is pushed and NOT deployed"
+            exit 1
           fi
 
           workdir="$(mktemp -d)"

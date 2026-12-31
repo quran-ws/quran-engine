@@ -1,11 +1,14 @@
-# The showcase
+# The site
 
-One page, in Arabic and English, that shows what the engine can do. Each scene is a live
-mushaf page that the engine draws: tajweed colours, a recitation player, memorisation by
-voice, zoom with reflow, ornaments, a comparison with other ways to show a page, and the
-platforms.
+The page at https://engine.quran.ws/, in Arabic and English. It shows what the engine does on
+live mushaf pages:
 
-It is live at https://engine.quran.ws/.
+- the opening: the page writes itself, and each word answers a tap;
+- a walkthrough that changes one page step by step;
+- the reader's own page, with every tool on it: customise, search and copy, tajweed, text size,
+  hidden words, recitation, passages and export, and the code of the present state;
+- the 604 pages, five ways to show a page measured on the reader's device, and the two prints;
+- the platforms, with an install line and a sample for each.
 
 ## Run it
 
@@ -15,87 +18,116 @@ cp target/wasm32-unknown-unknown/dist/qvp_ffi.wasm web/
 python3 web/demo/build.py && (cd dist/demo && python3 -m http.server 8771)
 ```
 
-Open http://localhost:8771/. Use `localhost`, not `127.0.0.1`: a development key of Quran
-Lab works only there.
+Open http://localhost:8771/.
 
 ## What the build takes
 
-The repository holds no data, no font and no key. `build.py` reads these variables:
+The repository holds no data, no font and no key. The head names, page numbers and margin words
+of the print of 1405, as far as they are drawn, are read from
+`https://cdn.quran.ws/engine/site/v1/labels-hafs-kfgqpc-1405.qvo` until the published ornament set
+holds them.
+
+`build.py` reads these variables. A mushaf
+with no pages is left out, and the page says so.
 
 | variable | what it names | without it |
 |---|---|---|
-| `QVP_PAGES_DIR`, `QVP_LETTERS_DIR` | pages and letter layers from the same build (`docs/internals/page-data.md`) | `dist/pages`, `dist/letters` |
-| `QVP_ORNAMENTS` | an ornament set (`.qvo`) | the set beside the pages |
-| `QVP_FONT_QURAN` | a `.woff2` font for a word of the Quran outside the page | a web font |
-| `QVP_FONT_QPC`, `QVP_SVG_DIR` | QPC page fonts and page SVGs, for the comparison | those two rows show no measure |
-| `QVP_TAJWEED_DIR` | the tajweed schemes (`<scheme>.qtd`) of the tajweed scene | `dist/tajweed`, from `scripts/sync-tajweed.sh` |
-| `QVP_DEMO_CONFIG`, `QVP_DEMO_OUT` | a config file and an output directory, for a build to share | `config.local.js`, `dist/demo` |
+| `QVP_PAGES_DIR`, `QVP_LETTERS_DIR` | pages and letter layers of the 1441 print, from one build | `dist/pages`, `dist/letters` |
+| `QVP_PAGES_DIR_1405`, `QVP_LETTERS_DIR_1405` | the same for the 1405 print | `dist/hafs-kfgqpc-1405/` |
+| `QVP_ORNAMENTS_DIR` | `ornaments.qvo` and the opening frames (`opening/`) | the files beside the pages |
+| `QVP_LABELS_1405` | the writing of 1405 the release does not hold yet (above), for a build with no CDN | `dist/labels-hafs-kfgqpc-1405.qvo` |
+| `QVP_TAJWEED_DIR` | the tajweed schemes (`<scheme>.qtd`), a folder for each mushaf | `dist/tajweed` (`scripts/sync-tajweed.sh`) |
+| `QVP_SVG_DIR`, `QVP_FONT_QPC`, `QVP_FONT_QURAN` | page SVGs, QPC page fonts and the Hafs font, for the comparison | those columns say they are not in the build |
+| `QVP_ABILITIES` | the test results of each platform | `conformance/abilities.json` |
+| `QVP_DEMO_COPY=1`, `QVP_DEMO_OUT` | copies in place of links, and the output directory | links, `dist/demo` |
 
-A build can hold some pages only. Then `pages/index.json` lists them, as `{"pages": [1, 3, 42]}`,
-and each scene stays inside the list.
-
-The tajweed scene offers the five schemes of `@quran.ws/tajweed-schemes` (`docs/guides/tajweed.md`), Dar al-Maʿrifa first. The build carries them: `scripts/sync-tajweed.sh` takes the
-latest release, so each build of the site has the fixes of quran-ws/quran-tajweed.
+The table of abilities shows only when every ability has a result on every platform and each
+result is `ran` or `absent`.
 
 The build also writes the documentation pages (`/docs/`), `llms.txt`, `llms-full.txt`,
-`robots.txt` and `sitemap.xml`. `docs.py` makes them from the repository's own documents and
-from `llms.txt`, so edit those. It needs `markdown-it-py`.
+`robots.txt` and `sitemap.xml`. `docs.py` makes them from the repository's own documents, so
+edit those. It needs `markdown-it-py`. The pictures for a reader with no scripts come from
+`stills.cjs`, which needs Node.
 
-At run time the page reads audio and timings from the MP3Quran API, and the text of the
-Quran from `text.quran.ws`.
+## The code on the page
 
-## The reader's voice
+Each sample comes from `snippets/`, which the tests of each platform compile or run. Do not
+write a sample in the page. A step or a tool with no sample says so.
 
-The memorisation scene listens with TajweedFormer V4 of Quran Lab. The model runs on the
-reader's device, in a frame that Quran Lab serves.
+## The files
 
-1. Make a web key at https://sdk.quranlab.ai.
-2. Copy `config.example.js` to `config.local.js` and put the key in the copy.
-3. Build again.
+| file | what it does |
+|---|---|
+| `css/theme.css` | every colour, face and measure: change the look here |
+| `js/core.js` | the state in the address, the words of the interface, loading |
+| `js/mushaf.js` | the one mushaf view that every tool acts on |
+| `js/walk.js`, `js/tools.js` | the walkthrough and the tools |
+| `js/words.js` | every read of the text of a word |
 
-A web key is public by design: it works only on the origins that you list for it. So give
-each address its own key, and do not allow `localhost` on a key that a public page uses.
-Git ignores `config.local.js`. Do not commit a key or any file of the model.
+The interface words are pairs of Arabic and English, in `js/core.js` or in the module that
+shows them.
 
-The model does not judge a recitation. `demo.js` does the rest:
+## Test it
 
-1. **Find the place.** It searches the whole Quran for the sounds that were heard, and opens
-   the page as soon as they are in one place only. The isti'adhah and the basmalah do not
-   count, because they come before every recitation.
-2. **Follow the words.** For each frame of the model's output it lines up the sounds that a
-   correct recitation of the page has (`model.reference`). A word shows in the frame where
-   its last sound is heard.
-3. **Mark a mistake.** When six sounds come with no step forward, the word that was
-   expected gets a sound and a red mark, and the reader can say it again.
+```sh
+node web/demo/smoke.test.mjs dist/demo
+```
 
-The SDK asks each reader whether to share recordings of their recitation with Quran Lab,
-and the choice is the reader's. A site that uses it must say so in its privacy policy.
+It drives a headless Chrome through the page: both languages, both mushafs, a desktop and a
+phone, the keyboard, the dark theme and reduced motion.
 
-It can be wrong, and it does not replace a qualified teacher. The model's licence (NPL-1.2)
-does not let anyone charge for a feature that it powers.
+## Recitation
 
-## The site
+The recitation tool plays MP3Quran's recitations, after the reader presses play, and follows
+them with MP3Quran's timings.
 
-`.github/workflows/showcase.yml` builds the showcase as an image. It runs by hand only
-(`workflow_dispatch`) until the owner has approved the site. The job converts all 604 pages and their letter layers from
-`quran-svg-elements`, builds the page, and makes an nginx image from `web/demo/site/`.
+With the words hidden, the reader can recite from memory, and each word shows as it is said.
+TajweedFormer V4 of Quran Lab hears it through Quran Lab's SDK, which loads the model from
+Quran Lab's own servers and runs it on the reader's device. The site asks for nothing of it
+before the reader presses the button. The model does not judge a recitation: `js/voice.js`
+finds the place, follows the words and marks one that did not come. It can be wrong.
 
-The build alone does not change `engine.quran.ws`. The site takes the new image when its
-`image:` line changes in the infrastructure repository. The workflow opens that pull request
-only when the secret `INFRA_REPO_PAT` is set. `docs/standards/RELEASING.md`, "The demo site",
-has the steps.
+It is off. The build leaves `js/voice.js` and the key out of the page unless `QVP_VOICE` is
+exactly `approved`; the deploy workflow does not set it. To turn it on, make a web key at https://sdk.quranlab.ai, put it in a copy of
+`config.example.js` named `config.local.js`, and build again, or name the file in
+`QVP_DEMO_CONFIG`, with `QVP_VOICE=approved`. A web key works only on the origins listed for it, so give each address its
+own key. Git ignores `config.local.js`. Do not commit a key or any file of the model. The SDK
+asks each reader whether to share a recording with Quran Lab, so the site's privacy policy
+must say so. The model's licence (NPL-1.2) lets nobody charge for a feature that it powers.
 
-The site's dress scene shows the ornaments of the Madinah mushafs. The job builds that
-set from a fixed commit of `quran-ws/quran-assets`, which the workflow names. The King Fahd
-Complex permits all use except printing inside Saudi Arabia (`docs/guides/data.md`).
+## After a deploy
 
-The buttons under "Around the text" need a lettering in the set. With a set that has none, the
-page shows these buttons disabled.
+`node web/demo/check-live.mjs` checks the published site: the addresses and section links of the
+site before it, both languages, the files that come from the CDN, the wasm's headers, and that no
+key or model file is there. It only reads.
 
-The site uses a Quran Lab web key that works only on the site's own origin.
+## Privacy text for reciting by voice (a draft for the owner)
 
-## Languages
+Read it before the voice is turned on. It is not on the site, and the voice stays off without a key.
 
-The page is written in Arabic. `en.js` maps each Arabic string to its English one, and
-`?lang=en` selects it. When you add or change a string, add its English to `en.js`: a
-string with no English stays Arabic and shows as a warning in the console.
+> **التسميع بالصوت**
+>
+> يعمل التسميع بالصوت بنموذج من Quran Lab. يُنزَّل النموذج من خوادم Quran Lab إلى متصفحك، ويعمل على جهازك.
+> لا يُطلب الميكروفون ولا يُنزَّل شيء قبل أن تضغط على الزر.
+> لا يحفظ هذا الموقع صوتك ولا يرسله.
+> تسألك مكتبة Quran Lab هل تشارك تسجيل تلاوتك مع Quran Lab. القرار لك، وتنطبق على التسجيلات المشارَكة سياسة الخصوصية لديهم.
+> لتنزيل النموذج يتصل متصفحك بخوادم Quran Lab. ولتشغيل التلاوة المسجّلة يتصل بخدمة MP3Quran، ولنص المصحف بخدمة text.quran.ws.
+> نتائج التعرّف الآلي قد تخطئ، ولا تغني عن معلّم متقن.
+
+> **Reciting by voice**
+>
+> Reciting by voice uses a model from Quran Lab. The model is downloaded from Quran Lab's servers to your browser and runs on your device.
+> The microphone is not asked for and nothing is downloaded before you press the button.
+> This site does not keep or send your voice.
+> Quran Lab's library asks whether to share a recording of your recitation with Quran Lab. The choice is yours, and their privacy policy covers what you share.
+> To get the model your browser connects to Quran Lab's servers. For the recorded recitation it connects to MP3Quran, and for the text of the Quran to text.quran.ws.
+> Recognition can be wrong and does not replace a qualified teacher.
+
+Before the text is published, confirm with Quran Lab what the SDK sends besides a shared recording,
+and link their privacy policy.
+
+## The site's image
+
+`.github/workflows/showcase.yml` builds the page as an nginx image from `site/`. It runs by hand
+only (`workflow_dispatch`) until the owner has approved the site.
+`docs/standards/RELEASING.md`, "The demo site", has the steps to release it.

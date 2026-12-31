@@ -3,372 +3,333 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-TP57T88PFY"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-TP57T88PFY');</script>
-<title>Quran Engine: عرض تفاعلي</title>
-<meta name="description" content="مكتبة مفتوحة المصدر ترسم صفحات مصحف المدينة كما طُبعت في تطبيقات الويب و Android و iOS و Flutter و React Native، وتتيح للتطبيق التعامل مع كل كلمة وحرف وعلامة.">
+<title>Quran Engine</title>
+<meta name="description" content="محرّك مفتوح المصدر لعرض صفحات المصحف في التطبيقات: كل كلمة وحرف وعلامة فيها قابلة للتحديد والتلوين والإخفاء.">
 <link rel="canonical" href="https://engine.quran.ws/">
 <link rel="alternate" type="text/markdown" href="/llms.txt" title="Quran Engine for AI agents">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://engine.quran.ws/">
 <meta property="og:title" content="Quran Engine">
-<meta property="og:description" content="An open-source library that draws the printed pages of the Madinah Mushaf in web, iOS, Android, Flutter and React Native apps.">
+<meta property="og:description" content="محرّك مفتوح المصدر لعرض صفحات المصحف في التطبيقات.">
 <meta property="og:image" content="https://engine.quran.ws/showcase.png">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">
-{ "@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "Quran Engine",
-  "description": "An open-source library that draws the 604 pages of the printed Madinah Mushaf (Hafs) as vectors. An app can highlight, colour, hide and hit-test each word, letter and mark.",
-  "url": "https://engine.quran.ws/", "codeRepository": "https://github.com/quran-ws/quran-engine",
-  "license": "https://opensource.org/licenses/MIT", "programmingLanguage": ["Rust", "JavaScript", "Swift", "Kotlin", "Dart"],
-  "runtimePlatform": ["Web", "iOS", "macOS", "Android", "Flutter", "React Native"],
-  "keywords": "quran, mushaf, madinah mushaf, tajweed, recitation, memorisation" }
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Quran Engine","url":"https://engine.quran.ws/","codeRepository":"https://github.com/quran-ws/quran-engine","programmingLanguage":["Rust","JavaScript","Kotlin","Swift","Dart"],"license":"https://opensource.org/license/mit"}</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-TP57T88PFY"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-TP57T88PFY');</script>
+<script>
+// The files of the first pages are asked for at once and side by side, before the scripts.
+window.QVP_CDN='';
+window.QVP_DATA=QVP_CDN+'qvp/v1.1.0/';
+window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
+(function(){
+  var q=new URLSearchParams(location.search),k=null;try{k=localStorage.getItem('qvp.site.mushaf')}catch(e){}
+  var m=[q.get('m'),k].filter(function(v){return v==='1405'||v==='1441'})[0]||'1441',n=+q.get('page')||41;
+  if(!(n>=1&&n<=604))n=41;
+  var pair=innerWidth>=1200?[n%2?n:n-1,n%2?n+1:n]:[n],at=QVP_DATA+'hafs-kfgqpc-'+m+'/',files=['qvp_ffi.wasm'];
+  pair.forEach(function(p){var f=at+('00'+p).slice(-3);files.push(f+'.qvp',f+'.qvl')});
+  if(!q.get('frame')&&!q.get('head')&&!q.get('mark')){
+    var orn=QVP_ORN+'hafs-kfgqpc-'+m+'/';
+    (m==='1441'?['all']:['page-frames','surah-headers','ayah-markers','margin-frames']).forEach(function(k){files.push(orn+k+'.qvo')});
+    if(pair[0]<=2)files.push(orn+'opening-frames.qvo');
+    pair.forEach(function(p){if(p<=2)files.push('openings/hafs-kfgqpc-'+m+'-'+p+'-'+(pair.length>1?1:0)+'.svg')});
+  }
+  files.push('site.json');
+  files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;if(f.indexOf('opening-frames')>0)l.fetchPriority='low';document.head.appendChild(l)});
+})();
 </script>
+<script>
+// The engine is one wasm instance: after a trap in it, or when it does not load, no page can
+// be drawn again. The reader is told, and offered the same page without the other settings.
+(function () {
+  let shown;
+  function failed(err, sure) {
+    if (shown || !(sure || window.WebAssembly && (err instanceof WebAssembly.RuntimeError || err instanceof WebAssembly.CompileError || /qvp_ffi|wasm/i.test(err && err.message)))) return;
+    shown = true;
+    const en = document.documentElement.lang === 'en', box = document.createElement('div'), text = document.createElement('p'), again = document.createElement('button');
+    box.className = 'failed'; box.setAttribute('role', 'alert');
+    text.textContent = en ? 'The page could not be shown.' : 'تعذّر عرض الصفحة.';
+    again.type = 'button'; again.textContent = en ? 'Reload' : 'إعادة التحميل';
+    again.onclick = () => {
+      const now = new URLSearchParams(location.search), keep = new URLSearchParams();
+      for (const k of ['lang', 'theme', 'm', 'page']) if (now.has(k)) keep.set(k, now.get(k));
+      const to = location.pathname + (keep.size ? '?' + keep : '');
+      if (to === location.pathname + location.search) location.reload(); else location.replace(to);
+    };
+    box.append(text, again); (document.body || document.documentElement).append(box); again.focus();
+  }
+  addEventListener('error', e => failed(e.error));
+  addEventListener('unhandledrejection', e => failed(e.reason));
+  window.FAILED = failed;
+})();
+</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<style>
-  /* One font comes from the build (build.py, QVP_FONT_QURAN). It is not in the repository.
-     When the file is not there, the next family of the list is used. */
-  @font-face { font-family:'Demo Quran'; src:url('fonts/quran.woff2') format('woff2'); font-display:swap }
-  /* The mushaf's own world: the deep green of its cover, the gold of its tooling, the paper of its page. */
-  :root {
-    --night:#0b2022; --night-2:#102b2c; --night-3:#173a39; --line:#24504d;
-    --mist:#e3ece8; --muted:#8eaaa3; --gold:#c9a44c; --gold-soft:rgba(201,164,76,.16);
-    --paper:#fff; --ink:#231f20; --hover:rgba(201,164,76,.22);
-    --display:'IBM Plex Sans Arabic','IBM Plex Sans',system-ui,sans-serif; --quran:'Demo Quran','KFGQPC Uthmanic Script HAFS','Amiri','Scheherazade New',serif; --body:'IBM Plex Sans Arabic','IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
-  }
-  * { box-sizing:border-box }
-  html { scroll-behavior:smooth; scroll-snap-type:y proximity }
-  body { margin:0; background:var(--night); color:var(--mist); font:16px/1.8 var(--body); -webkit-font-smoothing:antialiased }
-  :focus-visible { outline:2px solid var(--gold); outline-offset:2px; border-radius:6px }
-  a { color:var(--gold) }
-  /* Latin text sits tighter than Arabic, and its titles are smaller for the same weight */
-  html[lang=en] body { line-height:1.6 }
-  html[lang=en] { --body:'IBM Plex Sans','IBM Plex Sans Arabic',system-ui,sans-serif }
-  html[lang=en] h1 { font-size:clamp(34px,4.4vw,58px); line-height:1.15 }
-  html[lang=en] h2 { font-size:clamp(26px,2.9vw,38px); line-height:1.2 }
-
-  /* the bar at the top: the name, and where the reader is among the scenes */
-  .top { position:fixed; inset:0 0 auto 0; z-index:20; display:flex; align-items:center; gap:18px; padding:10px 22px; background:linear-gradient(var(--night) 55%,transparent); pointer-events:none }
-  .top > * { pointer-events:auto }
-  .brand { font:700 22px/1 var(--display); color:var(--gold); text-decoration:none; white-space:nowrap }
-  .rail { display:flex; gap:2px; margin-inline:auto; padding:4px; background:rgba(16,43,44,.86); border:1px solid var(--line); border-radius:999px; backdrop-filter:blur(8px) }
-  .rail a { padding:3px 13px; border-radius:999px; font-size:13px; color:var(--muted); text-decoration:none; white-space:nowrap; transition:color .2s,background .2s }
-  .rail a:hover { color:var(--mist) }
-  .rail a.on { background:var(--gold); color:var(--night); font-weight:600 }
-  .top .tools { display:flex; gap:8px; align-items:center }
-  .top .tools a { text-decoration:none; font-size:13px; padding:5px 14px; border-radius:999px; border:1px solid var(--line); color:var(--mist); background:rgba(16,43,44,.86); white-space:nowrap }
-  .top .tools a:hover { border-color:var(--gold) }
-  .top .tools a.cta, a.cta { background:var(--gold); color:var(--night); border-color:var(--gold); font-weight:600 }
-  a.btn { display:inline-block; text-decoration:none; font-size:14px; color:var(--mist); border:1px solid var(--line); border-radius:999px; padding:8px 24px; transition:border-color .15s }
-  a.btn:hover { border-color:var(--gold) }
-  a.btn.cta { color:var(--night); font-size:15px; padding:10px 28px }
-  a.btn.cta:hover { filter:brightness(1.08) }
-  /* the platforms: one card for each package */
-  .plat { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-bottom:26px }
-  .plat .cell h4 { font-size:19px }
-  .plat .cell code { display:block; margin:8px 0 6px; font-size:12.5px; word-break:break-all; text-align:start }
-  .plat .cell p { font-size:13px }
-  .plat .cell a { display:inline-block; margin-top:8px; font-size:13px }
-
-  /* a scene: words on one side, a live page on the other */
-  .scene { min-height:100vh; display:grid; grid-template-columns:minmax(300px,400px) minmax(0,1fr); gap:clamp(20px,4vw,64px); align-items:center; padding:84px clamp(18px,5vw,72px) 36px; scroll-snap-align:start; border-bottom:1px solid var(--night-2) }
-  .scene:nth-of-type(even) { background:var(--night-2) }
-  .say { display:flex; flex-direction:column; gap:14px }
-  .kicker { font:500 13px/1 var(--body); color:var(--gold); letter-spacing:.02em }
-  h1, h2 { font-family:var(--display); font-weight:700; color:#fff; margin:0; line-height:1.35 }
-  h1 { font-size:clamp(34px,4vw,54px) }
-  h2 { font-size:clamp(26px,2.7vw,38px) }
-  .say p { margin:0; color:var(--mist); font-weight:300; max-width:36ch }
-  .say .fine { font-size:13px; color:var(--muted); max-width:44ch }
-  code { font:13px var(--mono); color:var(--gold); direction:ltr; unicode-bidi:isolate }
-
-  /* controls */
-  .ctl { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
-  .ctl .lab { font-size:13px; color:var(--muted); min-width:4.5em }
-  button, select { font:inherit; font-size:14px; color:var(--mist); background:transparent; border:1px solid var(--line); border-radius:999px; padding:5px 16px; cursor:pointer; transition:border-color .15s,background .15s,color .15s }
-  button:hover:not(:disabled) { border-color:var(--gold) }
-  button.on { background:var(--gold); color:var(--night); border-color:var(--gold); font-weight:600 }
-  button.go { background:var(--gold); color:var(--night); border-color:var(--gold); font-weight:600; padding:8px 24px }
-  button:disabled { opacity:.4; cursor:not-allowed }
-  select { background:var(--night-2); padding-inline-end:28px }
-  input[type=range] { accent-color:var(--gold); flex:1; min-width:120px }
-  .chips { display:flex; flex-wrap:wrap; gap:6px }
-  .chip { display:inline-flex; align-items:center; gap:7px; font-size:13px; padding:3px 12px 3px 10px; border:1px solid var(--line); border-radius:999px; cursor:pointer; user-select:none; color:var(--mist); background:transparent }
-  .chip i { width:10px; height:10px; border-radius:50%; flex:none }
-  .chip.off { opacity:.38 }
-  .card { border:1px solid var(--line); border-radius:14px; padding:12px 16px; background:rgba(11,32,34,.5); min-height:64px }
-  /* a word of the Quran outside the page is set in the mushaf's own typeface */
-  .card .big, .q { font-family:var(--quran); font-weight:400; color:#fff }
-  .card .big { font-size:34px; line-height:1.9 }
-  .q { font-size:1.35em; line-height:1 }
-  .card .sub { font-size:13px; color:var(--muted) }
-  .card .name { font:700 24px/1.6 var(--display); color:#fff }
-  .card b { color:var(--gold); font-weight:600 }
-  .time { font:13px var(--mono); color:var(--muted); direction:ltr; min-width:9ch; text-align:center }
-
-  /* the lectern: where a page lives */
-  .stage { position:relative; height:min(84vh,900px); min-height:420px; border-radius:22px; background:radial-gradient(120% 90% at 50% 0%,var(--night-3),var(--night) 78%); border:1px solid var(--line); overflow:hidden; touch-action:pan-y; cursor:default }
-  .scene:nth-of-type(even) .stage { background:radial-gradient(120% 90% at 50% 0%,var(--night-3),var(--night-2) 78%) }
-  .stage .bed { position:absolute; inset:22px; touch-action:pan-y }
-  .stage canvas { position:absolute; inset:0; display:block }
-  .stage .paper { position:absolute; background:var(--paper); border-radius:5px; box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(201,164,76,.25); pointer-events:none; transition:background .3s }
-  .stage.zoomed .bed { cursor:grab } .stage .bed.dragging { cursor:grabbing }
-  .zoom { position:absolute; bottom:12px; inset-inline-end:12px; z-index:3; display:flex; gap:2px; padding:3px; background:rgba(11,32,34,.82); border:1px solid var(--line); border-radius:999px; backdrop-filter:blur(6px) }
-  .zoom button { border:0; width:34px; height:30px; padding:0; font:500 17px/1 var(--mono); border-radius:999px }
-  .zoom button:hover:not(:disabled) { background:var(--gold-soft) }
-  .stage .note { position:absolute; inset:auto 0 50% 0; text-align:center; color:var(--muted); font-size:14px; padding:0 20px }
-  .stage .hint { position:absolute; top:12px; inset-inline-start:14px; z-index:3; font-size:12px; color:var(--muted); background:rgba(11,32,34,.7); padding:2px 12px; border-radius:999px }
-
-  /* the comparison: one column for each way to show a page of the mushaf */
-  .wide { display:block; min-height:0; padding-bottom:64px }
-  .wide .say { max-width:760px; margin-bottom:26px }
-  .wide .say p { max-width:60ch }
-  .tblwrap { overflow-x:auto; border:1px solid var(--line); border-radius:16px; background:rgba(11,32,34,.5) }
-  table.cmp { width:100%; border-collapse:collapse; font-size:14px; min-width:880px }
-  .cmp th, .cmp td { padding:11px 14px; text-align:start; vertical-align:top; border-bottom:1px solid var(--line); line-height:1.6 }
-  .cmp tr:last-child td { border-bottom:0 }
-  .cmp thead th { font:700 17px var(--display); color:#fff; white-space:nowrap }
-  .cmp thead th small { display:block; font:300 12px var(--body); color:var(--muted) }
-  .cmp tbody th { font-weight:500; color:var(--muted); white-space:nowrap; width:1% }
-  .cmp td:nth-child(2), .cmp thead th:nth-child(2) { background:var(--gold-soft) }
-  .cmp thead th:nth-child(2) { color:var(--gold) }
-  .cmp .y { color:#7fd49a } .cmp .n { color:#f08a8a } .cmp .h { color:#e6c268 }
-  .cmp .num { font:500 14px var(--mono); direction:ltr; unicode-bidi:isolate; color:#fff }
-  .cmp td small { display:block; color:var(--muted); font-size:12px }
-  .bench { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:22px 0 10px }
-  .cells { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px }
-  .cell { border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:rgba(11,32,34,.5) }
-  .cell h4 { margin:0 0 6px; font:700 17px var(--display); color:#fff }
-  .cell .v { font:500 22px var(--mono); color:var(--gold); direction:ltr; text-align:end }
-  .cell .v small { font-size:12px; color:var(--muted) }
-  .cell p { margin:4px 0 0; font-size:12px; color:var(--muted); line-height:1.6 }
-  details.how { margin-top:18px; font-size:13px; color:var(--muted); max-width:860px }
-  details.how summary { cursor:pointer; color:var(--mist) }
-  details.how li { margin:4px 0 }
-
-  .foot { padding:48px clamp(18px,5vw,72px) 64px; color:var(--muted); font-size:14px; display:grid; gap:8px; max-width:900px }
-  .foot h3 { font:700 24px var(--display); color:var(--gold); margin:0 0 4px }
-
-  /* A phone or a narrow window. The header has two rows: the name and the buttons, then the
-     sections as a strip that moves sideways. In a scene the page comes right after the
-     heading, and the controls follow it, so the reader sees the page first. */
-  @media (max-width:900px) {
-    html { scroll-snap-type:none; scroll-padding-top:98px }
-    .top { flex-wrap:wrap; gap:8px 10px; padding:8px 12px 10px; background:var(--night); border-bottom:1px solid var(--night-3) }
-    .brand { font-size:18px; margin-inline-end:auto }
-    .top .tools a { padding:6px 12px; font-size:13px }
-    .rail { order:3; flex:0 0 100%; margin:0; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; backdrop-filter:none }
-    .rail::-webkit-scrollbar { display:none }
-    .rail a { padding:7px 14px; font-size:13px }
-    .scene { min-height:0; grid-template-columns:minmax(0,1fr); gap:14px; padding:28px 16px 40px; align-items:start }
-    #hero { padding-top:124px }
-    .scene:not(.wide) > .say { display:contents }
-    .scene:not(.wide) > .say > * { order:2 }
-    .scene:not(.wide) > .say > .kicker, .scene:not(.wide) > .say > h1, .scene:not(.wide) > .say > h2,
-    .scene:not(.wide) > .say > p:not(.fine), .scene:not(.wide) > .say > .ctl:has(.cta) { order:0 }
-    .scene:not(.wide) > .say > p { max-width:none }
-    .stage { order:1; height:auto; min-height:0; aspect-ratio:5 / 7.7; max-height:78vh; width:100%; justify-self:center; border-radius:16px }
-    .stage .bed { inset:10px }
-    .stage .hint { top:auto; bottom:12px; max-width:calc(100% - 150px); line-height:1.5; padding:4px 12px; border-radius:12px; color:var(--mist); background:rgba(11,32,34,.88) }
-    h1 { font-size:32px } h2 { font-size:25px }
-    .ctl { gap:8px }
-    .ctl button, .ctl .btn, .ctl select { min-height:42px }
-    .cmp th, .cmp td { padding:10px 11px }
-    table.cmp { font-size:13px; min-width:760px }
-    /* the names of the rows stay in view while the table moves sideways */
-    .cmp tbody th, .cmp thead th:first-child { position:sticky; inset-inline-start:0; z-index:1; background:var(--night-2); white-space:normal; width:auto; min-width:104px; max-width:124px }
-    .foot { padding:36px 16px 48px }
-  }
-  @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } * { transition:none !important } }
-</style>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fustat:wght@600..800&family=IBM+Plex+Mono&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/theme.css?v=BUILD">
+<link rel="stylesheet" href="css/site.css?v=BUILD">
+<noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>
 </head>
 <body>
+<a class="skip" href="#main" data-t="skipMain">الانتقال إلى المحتوى</a>
 <header class="top">
-  <a class="brand" href="#hero">Quran Engine</a>
-  <nav class="rail" id="rail" aria-label="أقسام العرض">
-    <a href="#hero">مقدمة</a><a href="#tajweed">التجويد</a><a href="#listen">التلاوة</a><a href="#hifz">الحفظ</a><a href="#read">القراءة</a><a href="#dress">الزخرفة</a><a href="#compare">المقارنة</a><a href="#platforms">المنصات</a>
+  <a class="brand" href="#intro">Quran Engine</a>
+  <button type="button" class="plain" data-toggle="theme">داكن</button>
+  <button type="button" class="plain" data-toggle="lang" lang="en">English</button>
+  <a class="plain gh" href="https://github.com/quran-ws/quran-engine">GitHub</a>
+  <nav class="rail" id="rail" data-t-label="sections">
+    <a href="#intro" data-t="navPage">المصحف</a><a href="#walk" data-t="walk">الجولة</a><a href="#prints" data-t="navTwin">الطبعتان</a><a href="#yours" data-t="yoursTitle">صفحتك الآن</a><a href="#pages" data-t="navWall">604 صفحات</a><a href="#compare" data-t="navCompare">المقارنة</a><a href="#platforms" data-t="navPlatforms">التحميل</a>
   </nav>
-  <div class="tools">
-    <a id="langSwitch" href="?lang=en" lang="en" dir="ltr">English</a>
-    <a class="cta" href="https://github.com/quran-ws/quran-engine#platforms">البدء بالاستخدام</a>
-  </div>
 </header>
 
-<section class="scene" id="hero">
-  <div class="say">
-    <span class="kicker">عرض تفاعلي</span>
-    <h1>محرّك عرض صفحات المصحف</h1>
-    <p>يرسم المحرّك صفحات مصحف المدينة من نسخته الأصلية، ويحدّد كل كلمة وحرف وعلامة فيها. الصفحات في هذا العرض يرسمها المحرّك في متصفحك.</p>
-    <div class="ctl"><a class="btn cta" href="https://github.com/quran-ws/quran-engine#platforms">البدء بالاستخدام</a><a class="btn" href="#tajweed">بدء الجولة</a></div>
-    <div class="ctl"><button id="heroWrite">إعادة رسم الصفحة</button></div>
-    <div class="card" id="heroCard"><div class="sub">اضغط على كلمة لعرض بياناتها.</div></div>
-    <p class="fine">للتكبير: استخدم إصبعين، أو أزرار التكبير، أو Ctrl مع عجلة الفأرة.</p>
-  </div>
-  <div class="stage" id="heroStage"></div>
+<main id="main">
+<div class="home" id="home">
+<section class="opening" id="intro">
+  <h1>Quran Engine</h1>
+  <p class="say" data-t="what">مكتبة مفتوحة المصدر لعرض صفحات المصحف في التطبيقات.</p>
+  <p class="row"><a class="btn primary" id="startTour" href="#step-word" data-t="tourStart">بدء الجولة</a><a class="btn" id="goInstall" href="#yours" data-t="install">التثبيت</a></p>
+  <p class="row"><button type="button" class="plain" id="rewrite" data-t="rewrite" hidden>كتابة الصفحة من جديد</button></p>
 </section>
-
-<section class="scene" id="tajweed">
-  <div class="say">
-    <span class="kicker">التجويد</span>
-    <h2>ألوان مصاحف التجويد</h2>
-    <p>يلوّن المحرّك الحروف كما يلوّنها مصحف تجويد مطبوع. اختر المصحف:</p>
-    <div class="chips" id="tjSchemes"></div>
-    <div class="chips" id="tjLegend"></div>
-    <div class="ctl"><button id="tjAll">إظهار الكل</button><button id="tjNone">إخفاء الكل</button></div>
-    <div class="card" id="tjCard"><div class="sub">اضغط على حرف ملوّن لعرض حكمه.</div></div>
-    <p class="fine">المصحف: <span id="tjSource"></span>. الأحكام والألوان من مشروع <a href="https://github.com/quran-ws/quran-tajweed">quran-tajweed</a>، وكل لون مطابق لمصحفه المطبوع.</p>
+<div class="stagecol" id="stagecol">
+  <nav class="dots" id="dots" data-t-label="walk"></nav>
+  <div class="mswitch" id="mswitch" role="radiogroup" aria-labelledby="mswitchLabel"><span id="mswitchLabel" data-t="msLabel">المصحف</span><span class="two"><button type="button" role="radio" data-mushaf="1441" data-t-label="y1441">1441</button><button type="button" role="radio" data-mushaf="1405" data-t-label="y1405">1405</button></span></div>
+  <div class="stagebox" id="stagebox">
+    <div class="book" id="book"><div class="leaf mpage framed"></div><div class="leaf mpage framed"></div></div>
+    <div class="pen" id="pen" hidden></div>
   </div>
-  <div class="stage" id="tjStage"></div>
-</section>
-
-<section class="scene" id="listen">
-  <div class="say">
-    <span class="kicker">التلاوة</span>
-    <h2>متابعة التلاوة بالكلمة والحرف</h2>
-    <p>يميّز المحرّك الكلمة التي يقرؤها القارئ، وينتقل إلى الصفحة التالية تلقائيًا. اضغط على كلمة لبدء التلاوة منها.</p>
-    <div class="ctl"><span class="lab">القارئ</span><select id="plReciter" aria-label="القارئ"></select></div>
-    <div class="ctl">
-      <button class="go" id="plPlay">▶ تشغيل</button>
-      <span class="time" id="plTime">0:00</span>
-      <input type="range" id="plSeek" min="0" max="1000" value="0" aria-label="موضع التلاوة">
+</div>
+<section class="walk" id="walk">
+  <h2 class="sr" data-t="walk">الجولة</h2>
+  <article class="step" id="step-word" data-step="word" aria-labelledby="h-word">
+    <div class="card">
+      <p class="count">1 / 8</p>
+      <h3 id="h-word" data-t="st_word">كل كلمة لها موضعها</h3>
+      <p data-t="say_word">يعرف المحرّك سطر كل كلمة ورقمها وحروفها.</p>
+      <p class="do" data-t="do_word">اضغط على كلمة في الصفحة.</p>
+      <div class="still"><noscript><img src="stills/word.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
     </div>
-    <div class="ctl"><span class="lab">التمييز</span><button id="plByWord" class="on">بالكلمة</button><button id="plByLetter">بالحرف</button><button id="plRepeat">تكرار الآية</button></div>
-    <div class="card" id="plCard"><div class="sub">سورة يس.</div></div>
-    <p class="fine">مصدر الصوت وتوقيت الكلمات والحروف: <a href="https://docs.mp3quran.net/">واجهة MP3Quran</a>.</p>
+  </article>
+  <article class="step tall" id="step-pen" data-step="pen" aria-labelledby="h-pen">
+    <div class="card">
+      <p class="count">2 / 8</p>
+      <h3 id="h-pen" data-t="st_pen">من الصفحة إلى القلم</h3>
+      <p data-t="say_pen">يرسم المحرّك الصفحة من ملفها في كل خطوة، فتبقى حادّة حتى حافة الحرف.</p>
+      <p class="do" data-t="do_pen">مرّر لتقريب الكلمة التي اخترتها.</p>
+      <div class="still"><noscript><img src="stills/pen.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-orn" data-step="orn" aria-labelledby="h-orn">
+    <div class="card">
+      <p class="count">3 / 8</p>
+      <h3 id="h-orn" data-t="st_orn">الزخارف</h3>
+      <p data-t="say_orn">الإطار ورأس السورة وعلامة الآية تُختار وحدها، ونص الصفحة كما هو.</p>
+      <p class="do" data-t="do_orn">اختر إطارًا.</p>
+      <div class="still"><noscript><img src="stills/orn.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-col" data-step="col" aria-labelledby="h-col">
+    <div class="card">
+      <p class="count">4 / 8</p>
+      <h3 id="h-col" data-t="st_col">الورق والحبر</h3>
+      <p data-t="say_col">لون الحبر ولون الورق يختارهما التطبيق.</p>
+      <p class="do" data-t="do_col">اختر لونًا.</p>
+      <div class="still"><noscript><img src="stills/col.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-tj" data-step="tj" aria-labelledby="h-tj">
+    <div class="card">
+      <p class="count">5 / 8</p>
+      <h3 id="h-tj" data-t="st_tj">التجويد</h3>
+      <p data-t="say_tj">تُلوّن الحروف كما في مصحف تجويد مطبوع.</p>
+      <p class="do" data-t="do_tj">اختر مصحف تجويد.</p>
+      <div class="still"><noscript><img src="stills/tj.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-hide" data-step="hide" aria-labelledby="h-hide">
+    <div class="card">
+      <p class="count">6 / 8</p>
+      <h3 id="h-hide" data-t="st_hide">الإخفاء للحفظ</h3>
+      <p data-t="say_hide">تُخفى الكلمات وتبقى مواضعها.</p>
+      <p class="do" data-t="do_hide">اكشف كلمة، أو اضغط عليها في الصفحة.</p>
+      <div class="still"><noscript><img src="stills/hide.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-recite" data-step="recite" aria-labelledby="h-recite">
+    <div class="card">
+      <p class="count">7 / 8</p>
+      <h3 id="h-recite" data-t="st_recite">متابعة التلاوة</h3>
+      <p data-t="say_recite">تتحرك العلامة على الكلمة المقروءة، وتنقلب الصفحة معها.</p>
+      <p class="do" data-t="do_recite">شغّل التلاوة.</p>
+      <div class="still"><noscript><img src="stills/recite.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-zoom" data-step="zoom" aria-labelledby="h-zoom">
+    <div class="card">
+      <p class="count">8 / 8</p>
+      <h3 id="h-zoom" data-t="st_zoom">تكبير النص</h3>
+      <p data-t="say_zoom">تنتقل الكلمات إلى سطور جديدة، وتبقى كل كلمة برسمها.</p>
+      <p class="do" data-t="do_zoom">اختر حجمًا.</p>
+      <div class="still"><noscript><img src="stills/zoom.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+</section>
+<section class="scene" id="prints">
+  <div class="head"><h2 data-t="twinTitle"></h2><p class="lead" data-t="twinLead"></p></div>
+  <div class="twin">
+    <div class="folio"><div class="over" id="over"><div class="mpage" id="twinLower"></div><div class="mpage upper" id="twinUpper" aria-hidden="true"></div><i class="edge" id="twinEdge"></i></div></div>
+    <div class="side">
+      <div><input type="range" id="twinRange" min="0" max="1000" value="0" dir="ltr" data-t-label="slider"><p class="fine" data-t="sides"></p><p class="fine" data-t="twinMoved"></p></div>
+      <label class="field"><span data-t="goPageShort"></span><select id="twinPage"></select></label>
+      <p class="fine" id="twinCount"></p>
+      <p class="note" id="twinNote" hidden></p>
+      <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
+    </div>
   </div>
-  <div class="stage" id="plStage"></div>
+</section>
+<section class="yours" id="yours" aria-labelledby="yoursTitle">
+  <h2 id="yoursTitle" data-t="yoursTitle">صفحتك الآن</h2>
+  <p class="say" data-t="yoursSay">كل الأدوات على الصفحة نفسها، بما اخترته في الجولة. العنوان في المتصفح يحمل هذه الحالة.</p>
+  <div class="toolbar" id="toolbar" role="toolbar" data-t-label="tools">
+    <div class="group">
+      <button type="button" class="btn" data-tool="custom" aria-expanded="false" aria-controls="panel" data-t="tool_custom"></button>
+      <button type="button" class="btn" data-tool="find" aria-expanded="false" aria-controls="panel" data-t="tool_find"></button>
+      <button type="button" class="btn" data-tool="tajweed" aria-expanded="false" aria-controls="panel" data-t="tool_tajweed"></button>
+      <button type="button" class="btn" data-tool="hide" aria-expanded="false" aria-controls="panel" data-t="tool_hide"></button>
+      <button type="button" class="btn" data-tool="recite" aria-expanded="false" aria-controls="panel" data-t="tool_recite"></button>
+      <button type="button" class="btn" data-tool="passage" aria-expanded="false" aria-controls="panel" data-t="tool_passage"></button>
+      <button type="button" class="btn" data-tool="code" aria-expanded="false" aria-controls="panel" data-t="tool_code"></button>
+      <button type="button" class="btn" data-tool="zoom" aria-expanded="false" aria-controls="panel" data-t="tool_zoom"></button>
+    </div>
+    <div class="group"><button type="button" class="plain" id="plainAll" data-t="plainAll"></button></div>
+  </div>
+  <div class="main" id="main1">
+    <section class="panel" id="panel" hidden></section>
+      <div class="move">
+        <button type="button" class="btn" id="prevPage" data-t="prev"></button>
+        <label><span data-t="goSurah"></span><select id="goSurah"></select></label>
+        <label><span data-t="goAyah"></span><input id="goAyah" type="number" min="1" inputmode="numeric"></label>
+        <label><span data-t="goJuz"></span><select id="goJuz"></select></label>
+        <label><span data-t="goPageShort"></span><input id="goPage" type="number" min="1" max="604" inputmode="numeric"></label>
+        <button type="button" class="btn" id="nextPage" data-t="next"></button>
+      </div>
+      <p class="note" id="say" aria-live="polite"></p>
+      <div class="words">
+        <h3 data-t="wordPanel"></h3>
+        <p id="ref" aria-live="polite"></p>
+        <ol class="steps">
+          <li><h3 data-t="line"></h3><div id="lvline" class="stage"></div></li>
+          <li><h3 data-t="wordLabel"></h3><div id="lvword" class="stage"></div></li>
+          <li><h3 data-t="letters"></h3><div id="lvletters" class="letters"></div></li>
+        </ol>
+      </div>
+  </div>
+</section>
+</div>
+
+<section class="scene" id="pages">
+  <div class="head"><h2 data-t="wallTitle"></h2><p class="lead"><span data-t="wallLead"></span> <span data-t="drawn"></span> <output id="drawnCount">0</output> <span data-t="of604"></span>.</p></div>
+  <div class="pick-page">
+    <label><span data-t="goSurah"></span><select id="wallSurah"></select></label>
+    <label><span data-t="goJuz"></span><select id="wallJuz"></select></label>
+    <label><span data-t="goPageShort"></span><input id="wallGo" type="number" min="1" max="604" inputmode="numeric"></label>
+  </div>
+  <div class="strip" id="strip" dir="rtl" role="group" data-t-label="stripAria"></div>
+  <p class="row centred"><button type="button" class="btn" id="stripBack" data-t="prev"></button><button type="button" class="btn" id="stripOn" data-t="next"></button></p>
+  <p class="row centred"><button type="button" class="btn primary" id="openAll" data-t="openAll"></button><button type="button" class="btn" data-code data-t="openCode"></button></p>
+  <p class="note" id="wallNote" hidden></p>
+</section>
+<dialog id="allPages" class="all" aria-labelledby="allTitle">
+  <div class="allbar">
+    <h2 id="allTitle" data-t="wallTitle"></h2>
+    <p class="fine"><span data-t="drawn"></span> <output id="allCount">0</output> <span data-t="of604"></span> · <span data-t="drawTime"></span> <output id="drawTime" dir="ltr">—</output></p>
+    <button type="button" class="btn" id="allClose" data-t="close"></button>
+  </div>
+  <div class="wall" id="wall" data-t-label="wallAria" role="group"></div>
+</dialog>
+
+<section class="scene" id="compare" aria-labelledby="cmpTitle">
+  <div class="head"><h2 id="cmpTitle" data-t="cmpTitle"></h2><p class="lead" data-t="cmpLead"></p></div>
+  <div class="tblwrap" tabindex="0" role="region" data-t-label="cmpTitle"><table class="cmp" id="cmpTable"></table></div>
+  <div class="row bench"><button type="button" class="btn primary" id="cmpRun" data-t="cmpRun"></button>
+    <select id="cmpPages" data-t-label="cmpCount"></select>
+    <span class="fine" id="cmpNote" role="status"></span></div>
+  <p class="fine" id="cmpWhole"></p>
+  <details class="how"><summary data-t="cmpHow"></summary><ul id="cmpHowList"></ul></details>
 </section>
 
-<section class="scene" id="hifz">
-  <div class="say">
-    <span class="kicker">الحفظ</span>
-    <h2>إخفاء الآيات وكشفها</h2>
-    <p>يخفي المحرّك كلمات الصفحة لاختبار الحفظ، ويحافظ على مواضعها. اكشف الكلمات واحدة تلو الأخرى، أو اقرأ بصوتك من أي موضع في المصحف: يفتح العرض صفحة ما سمعه، وتظهر كل كلمة عند نطقها.</p>
-    <div class="ctl"><span class="lab">الطريقة</span><button id="hzHide" class="on" data-en="Hide">إخفاء</button><button id="hzBlock">تغطية</button></div>
-    <div class="ctl"><button class="go" id="hzNext">كشف كلمة</button><button id="hzBack">إخفاء كلمة</button><button id="hzReset">إعادة</button><button id="hzShow">إظهار الصفحة</button></div>
-    <div class="ctl"><button id="hzListen" disabled>القراءة بالصوت</button><button id="hzClip" disabled>تجربة بتلاوة مسجّلة</button></div>
-    <div class="card" id="hzCard"><div class="sub">سورة الفاتحة.</div></div>
-    <p class="fine" id="hzFine">تعمل القراءة بالصوت بنموذج TajweedFormer V4 من <a href="https://sdk.quranlab.ai/overview">Quran Lab</a> على جهازك مباشرة. نتائج التعرّف الآلي قد تخطئ، ولا تغني عن معلّم متقن.</p>
-  </div>
-  <div class="stage" id="hzStage"></div>
+<section class="scene" id="platforms" aria-labelledby="platTitle">
+  <div class="head"><h2 id="platTitle" data-t="platTitle"></h2><p class="lead" data-t="platLead"></p></div>
+  <ul class="dl" id="dlList"></ul>
+  <div class="dl data" id="dlData"></div>
+  <div id="abilities" hidden><h3 data-t="abTitle"></h3><div class="tblwrap" tabindex="0" role="region" data-t-label="abTitle"><table class="cmp" id="abTable"></table></div></div>
 </section>
+</main>
 
-<section class="scene" id="read">
-  <div class="say">
-    <span class="kicker">القراءة</span>
-    <h2>تكبير الخط مع إعادة توزيع السطور</h2>
-    <p>عند التكبير يعيد المحرّك توزيع الكلمات على السطور ضمن عرض الشاشة، وتحتفظ كل كلمة برسمها المطبوع.</p>
-    <div class="ctl"><span class="lab">الحجم</span><button data-step="0" class="on">المطبوع</button><button data-step="1">2</button><button data-step="2">3</button><button data-step="3">4</button></div>
-    <div class="ctl"><span class="lab">التكبير</span><button data-zmode="stepped" class="on">درجات</button><button data-zmode="continuous">حر</button><button data-zmode="magnify">عدسة</button></div>
-    <div class="ctl"><span class="lab">الورق</span><button data-theme="light" class="on">فاتح</button><button data-theme="sepia">عاجي</button><button data-theme="dark">داكن</button></div>
-    <div class="card" id="rdCard"><div class="sub">الحجم المطبوع: السطور كما في المصحف.</div></div>
-    <p class="fine">«درجات»: يتوقف التكبير عند أحجام محددة تتوازن فيها السطور. «حر»: تكبير مستمر مع إعادة توزيع السطور. «عدسة»: تكبير الصفحة المطبوعة دون تغيير سطورها.</p>
-  </div>
-  <div class="stage" id="rdStage"></div>
-</section>
-
-<section class="scene" id="dress">
-  <div class="say">
-    <span class="kicker">الزخرفة</span>
-    <h2>تغيير زخارف الصفحة</h2>
-    <p id="drSay">يستخدم المحرّك زخارف مصحف آخر من مصاحف مجمع الملك فهد مع نص مصحف المدينة: الإطار ورأس السورة وعلامات الآيات، ويضع كل زخرفة في موضعها. ويضيف حول النص ما تختاره: اسم السورة ورقمها، والجزء، ورقم الصفحة، وعلامات الهامش.</p>
-    <div class="chips" id="drStyles"></div>
-    <div class="ctl"><span class="lab">حول النص</span><button data-label="surah_name" class="on">اسم السورة</button><button data-label="surah_number">رقم السورة</button><button data-label="juz" class="on">الجزء</button><button data-label="page_number" class="on">رقم الصفحة</button><button data-label="margin_mark">علامات الهامش</button></div>
-    <div class="ctl"><span class="lab">الورق</span><button data-theme="light" class="on">فاتح</button><button data-theme="sepia">عاجي</button><button data-theme="dark">داكن</button></div>
-    <div class="ctl"><span class="lab">الرسم</span><button id="drLine">خطوط فقط</button><button id="drPlain">الزخارف المطبوعة</button></div>
-    <div class="card" id="drCard"><div class="sub">اختر مصحفًا.</div></div>
-    <p class="fine" id="drFine"></p>
-  </div>
-  <div class="stage" id="drStage"></div>
-</section>
-
-<section class="scene wide" id="compare">
-  <div class="say">
-    <span class="kicker">المقارنة</span>
-    <h2>مقارنة طرق عرض صفحة المصحف</h2>
-    <p>يقارن الجدول بين خمس طرق في الحجم والإمكانات وزمن الفتح. الأحجام محسوبة للمصحف كاملًا.</p>
-  </div>
-  <div class="tblwrap">
-    <table class="cmp">
-      <thead><tr>
-        <th></th>
-        <th>Quran Engine<small>ملف لكل صفحة</small></th>
-        <th>SVG<small>ملف لكل صفحة</small></th>
-        <th>صور<small>ملف PNG لكل صفحة</small></th>
-        <th>خطوط الصفحات<small>خط لكل صفحة (QPC)</small></th>
-        <th>خط حفص مع النص<small>خط واحد ونص المصحف</small></th>
-      </tr></thead>
-      <tbody>
-        <tr><th>حجم المصحف كاملًا</th>
-          <td><span class="num">92.6 MB</span><small>مضغوطًا: <span class="num">41.8 MB</span>. المحرّك: <span class="num">0.6 MB</span></small></td>
-          <td><span class="num">441 MB</span><small>مضغوطًا: <span class="num">109 MB</span></small></td>
-          <td><span class="num" id="cmpPng">—</span><small>تقدير من القياس على جهازك، بعرض 1080 بكسل</small></td>
-          <td><span class="num">50.9 MB</span><small>604 خطوط مضغوطة (نسخة التجويد الملوّنة)</small></td>
-          <td><span class="num">4.5 MB</span><small>الخط: <span class="num">0.1 MB</span>. النص: <span class="num">4.4 MB</span> (مضغوطًا: <span class="num">0.6 MB</span>)</small></td></tr>
-        <tr><th>مطابقة الصفحة المطبوعة</th>
-          <td class="y">نعم</td><td class="y">نعم</td><td class="y">نعم</td><td class="y">نعم</td><td class="n">لا، تختلف السطور والمسافات</td></tr>
-        <tr><th>الوضوح عند التكبير</th>
-          <td class="y">نعم</td><td class="y">نعم</td><td class="n">لا، تتغبّش الصورة بعد حدّ دقتها</td><td class="y">نعم</td><td class="y">نعم</td></tr>
-        <tr><th>تحديد الكلمة عند الضغط</th>
-          <td class="y">نعم، حتى بين الكلمات</td><td class="h">نعم، عبر عناصر الصفحة</td><td class="n">لا، يحتاج إلى إحداثيات معدّة مسبقًا</td><td class="y">نعم، كل كلمة محرف</td><td class="y">نعم، من النص</td></tr>
-        <tr><th>تلوين حرف أو علامة</th>
-          <td class="y">نعم، بطبقة الحروف</td><td class="h">ممكن، بآلاف العناصر في الصفحة</td><td class="n">لا</td><td class="n">لا، الكلمة محرف واحد</td><td class="h">جزئيًا، وقد ينقطع اتصال الحروف</td></tr>
-        <tr><th>إعادة توزيع السطور عند التكبير</th>
-          <td class="y">نعم، مع بقاء رسم الكلمة المطبوع</td><td class="n">لا</td><td class="n">لا</td><td class="n">لا</td><td class="h">نعم، برسم يختلف عن المطبوع</td></tr>
-        <tr><th>الحفظ ومتابعة التلاوة</th>
-          <td class="y">متوفران في المحرّك</td><td class="h">يبنيهما المطوّر</td><td class="n">تغطية بمستطيلات فقط</td><td class="h">يبنيهما المطوّر</td><td class="h">يبنيهما المطوّر</td></tr>
-        <tr><th>تطبيقات الجوال دون متصفح</th>
-          <td class="y">نعم: Android و iOS و Flutter و React Native</td><td class="n">لا، يحتاج إلى متصفح داخل التطبيق</td><td class="y">نعم</td><td class="y">نعم</td><td class="y">نعم</td></tr>
-        <tr><th>متوسط زمن فتح الصفحة ورسمها</th>
-          <td><span class="num" id="cmpQvp">—</span></td><td><span class="num" id="cmpSvg">—</span></td><td><span class="num" id="cmpImg">—</span></td><td><span class="num" id="cmpQpc">—</span></td><td><span class="num" id="cmpHafs">—</span></td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="bench"><button class="go" id="cmpRun">بدء القياس</button>
-    <select id="cmpPages" aria-label="عدد الصفحات"><option value="1">صفحة واحدة</option><option value="10" selected>10 صفحات</option><option value="50">50 صفحة</option></select>
-    <span class="fine" id="cmpNote">يفتح الصفحات بالطرق الخمس على جهازك، ويقيس الحجم والزمن والذاكرة.</span></div>
-  <div class="cells" id="cmpCells"></div>
-  <details class="how"><summary>طريقة القياس</summary>
-    <ul>
-      <li>Quran Engine: 604 ملفات للصفحات مع نصوصها من إصدار البيانات. المصدر: ملف README في المستودع.</li>
-      <li>SVG: 604 ملفات من أرشيف الكلمات في quran-svg-elements، الإصدار 2.0.0. الحجم المضغوط هو حجم الأرشيف.</li>
-      <li>الصور: لا توجد مجموعة صور مرجعية. الرقم تقدير: متوسط حجم صورة PNG التي يرسمها متصفحك بعرض 1080 بكسل، مضروبًا في 604.</li>
-      <li>خطوط الصفحات: 604 خطوط بصيغة woff2 من نسخة التجويد الملوّنة (V4). النسختان V1 و V2 غير مقيستين.</li>
-      <li>خط حفص: خط KFGQPC بصيغة woff2، مع ملف نص المصحف من quran-text.</li>
-      <li>الزمن: يُقاس على جهازك لجميع الصفحات، ويعرض الجدول متوسط الصفحة. يشمل للمحرّك فك الملف وبناء المسارات والرسم، ولـ SVG القراءة والإضافة إلى الصفحة، وللصور فك الضغط والرسم، وللخطوط فك الخط وعرض نص الصفحة به. يُستخدم مؤقّت واحد للطرق الخمس، ويشمل ترتيب المتصفح للصفحة ورسمها. لا يشمل زمن التحميل من الشبكة، ولا انتظار المتصفح للإطار التالي.</li>
-      <li>أزمنة الطرق الخمس حدّ أدنى، لأنها لا تشمل تحويل الرسم إلى بكسلات خارج مسار الصفحة الرئيسي.</li>
-      <li>الذاكرة: للمحرّك مقدار الزيادة في ذاكرته والصفحات مفتوحة، مع بكسلات الرسم. للصور حجمها بعد فك ضغطها. لا يتيح المتصفح قياس ذاكرة SVG والخطوط من داخل الصفحة.</li>
-      <li>كل قياس يقرأ ملفاته من الخادم دون ذاكرة مؤقتة، ولا يعيد استخدام نتائج قياس سابق. تبقى الصفحات كلها مفتوحة حتى نهاية القياس.</li>
-      <li>خط الصفحة يعرض كلمات الصفحة كلها في سطور تختلف عن سطور المصحف.</li>
-    </ul>
-  </details>
-</section>
-
-<section class="scene wide" id="platforms">
-  <div class="say">
-    <span class="kicker">المنصات</span>
-    <h2>المنصات المدعومة</h2>
-    <p>المحرّك مكتوب بلغة Rust، وله حزمة لكل منصة. تعرض الحزم كلها الصفحة نفسها بالنتيجة نفسها.</p>
-  </div>
-  <div class="plat">
-    <div class="cell"><h4>الويب</h4><code dir="ltr">npm install @quran.ws/engine</code><p>JavaScript و WebAssembly. يعمل في المتصفح وفي Node.</p><a href="https://www.npmjs.com/package/@quran.ws/engine">الحزمة على npm</a></div>
-    <div class="cell"><h4>Android</h4><code dir="ltr">ws.quran:qvp-android</code><p>مكتبة Kotlin من Maven Central، مع عنصر عرض جاهز.</p><a href="https://central.sonatype.com/artifact/ws.quran/qvp-android">الحزمة على Maven Central</a></div>
-    <div class="cell"><h4>iOS و macOS</h4><code dir="ltr">github.com/quran-ws/quran-engine</code><p>حزمة QvpKit عبر Swift Package Manager، لـ UIKit و SwiftUI.</p><a href="https://github.com/quran-ws/quran-engine/tree/main/packages/ios/QvpKit">الحزمة على GitHub</a></div>
-    <div class="cell"><h4>Flutter</h4><code dir="ltr">qvp_flutter</code><p>من pub.dev. يعمل على Android و iOS و macOS و Windows و Linux والويب.</p><a href="https://pub.dev/packages/qvp_flutter">الحزمة على pub.dev</a></div>
-    <div class="cell"><h4>React Native</h4><code dir="ltr">npm install @quran.ws/qvp-react-native</code><p>يعمل على Android و iOS.</p><a href="https://www.npmjs.com/package/@quran.ws/qvp-react-native">الحزمة على npm</a></div>
-  </div>
-  <div class="ctl"><a class="btn cta" href="https://github.com/quran-ws/quran-engine#platforms">البدء بالاستخدام</a><a class="btn" href="https://github.com/quran-ws/quran-engine">المستودع على GitHub</a><a class="btn" href="/docs/api/">مرجع الواجهة البرمجية</a></div>
-</section>
-
-<footer class="foot">
-  <h3>عن المحرّك</h3>
-  <div>Quran Engine مكتبة مفتوحة المصدر للويب و Android و iOS و Flutter و React Native: <a href="https://github.com/quran-ws/quran-engine">github.com/quran-ws/quran-engine</a></div>
-  <div>مصدر صفحات المصحف: <a href="https://github.com/quran-ws/quran-svg-elements">quran-svg-elements</a>، عن خط مجمع الملك فهد لطباعة المصحف الشريف.</div>
+<footer>
+  <p data-t="foot"></p>
+  <p><a href="/docs/" data-t="docs"></a> · <a href="/docs/api/" data-t="api"></a> · <a href="https://github.com/quran-ws/quran-engine">GitHub</a></p>
 </footer>
 
-<script src="en.js"></script>
-<script src="qvp.js"></script>
-<script src="config.local.js" onerror="this.remove()"></script>
-<script src="demo.js"></script>
+<dialog id="viewer" aria-labelledby="viewerTitle">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px"><strong id="viewerTitle"></strong><button type="button" class="btn" id="viewerClose" data-t="close"></button></div>
+  <div class="mpage" id="viewerPage"></div>
+  <div class="pager" id="viewerPager" style="justify-content:center;margin-top:8px"></div>
+</dialog>
+
+<div class="dock" id="dock">
+  <button type="button" class="btn fold" id="dockFold" aria-expanded="false" aria-controls="dockPanel" data-t="install"></button>
+  <div class="dockbody" id="dockPanel"><strong data-t="install"></strong><select id="pick" data-t-label="platform" dir="ltr"></select><div class="install" id="install"></div><a class="btn" href="#platforms" data-t="navPlatforms"></a></div>
+</div>
+
+<script src="qvp.js?v=BUILD"></script>
+<script src="config.js?v=BUILD"></script>
+<script src="snippets.js?v=BUILD"></script>
+<script src="abilities.js?v=BUILD"></script>
+<script src="js/words.js?v=BUILD"></script>
+<script src="js/core.js?v=BUILD"></script>
+<script src="js/page.js?v=BUILD"></script>
+<script src="js/code.js?v=BUILD"></script>
+<script src="js/motion.js?v=BUILD"></script>
+<script src="js/mushaf.js?v=BUILD"></script>
+<script src="js/pen.js?v=BUILD"></script>
+<script src="js/recite.js?v=BUILD"></script>
+<script src="js/thumbs.js?v=BUILD"></script>
+<script src="js/zoom.js?v=BUILD"></script>
+<script src="js/custom.js?v=BUILD"></script>
+<script src="js/find.js?v=BUILD"></script>
+<script src="js/passage.js?v=BUILD"></script>
+<script src="js/voice.js?v=BUILD"></script>
+<script src="js/tools.js?v=BUILD"></script>
+<script src="js/walk.js?v=BUILD"></script>
+<script src="js/wall.js?v=BUILD"></script>
+<script src="js/aligned.js?v=BUILD"></script>
+<script src="js/twin.js?v=BUILD"></script>
+<script src="js/compare.js?v=BUILD"></script>
+<script src="js/platforms.js?v=BUILD"></script>
+<script src="js/main.js?v=BUILD"></script>
 </body>
 </html>

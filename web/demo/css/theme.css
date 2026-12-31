@@ -1,0 +1,18 @@
+/* Every colour, face and measure of the site. A change of taste is made here. */
+:root {
+  --bg:#f3f5f4; --surface:#fff; --text:#121a19; --soft:#53615f; --line:#d5ddda;
+  --accent:#146349; --mark:#b0232c; --on-accent:#fff; --paper:#fff; --ink:#231f20; --band:#c9a44c52; --select:#2a6fdb3d; --focus:#146349;
+  --bar:#0f2a23; --bar-surface:#173a31; --bar-text:#eef4f1; --bar-line:#2f5b4e; --bar-focus:#8fe0c0;
+  --code-comment:#5d6d69; --code-string:#146349; --code-key:#a11f27;
+  --head:Fustat,"IBM Plex Sans Arabic",system-ui,sans-serif;
+  --body:"IBM Plex Sans Arabic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"DejaVu Sans Mono","Courier New",monospace;
+  --gap:clamp(16px,3vw,40px); --pad:clamp(12px,3vw,32px); --radius:10px; --section:clamp(36px,6vw,72px);
+  color-scheme:light;
+}
+:root[data-theme=dark] {
+  --bg:#101413; --surface:#191f1e; --text:#eaefed; --soft:#a4b2ae; --line:#303a37;
+  --accent:#79d0b0; --mark:#ff8d8d; --on-accent:#0b1c17; --paper:#edece7; --focus:#79d0b0;
+  --code-comment:#8b9995; --code-string:#79d0b0; --code-key:#ff9a9a;
+  color-scheme:dark;
+}
