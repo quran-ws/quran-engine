@@ -87,6 +87,7 @@ for check in "$@"; do
       # --check compares docs/API-PARITY.md with the sources and writes nothing. After an
       # API change, regenerate the table with `python3 scripts/check-parity.py`.
       python3 scripts/test_check_parity.py
+      python3 scripts/test_pack.py
       python3 scripts/gen-defaults.py --check
       python3 scripts/check-parity.py --check
       python3 scripts/snippets.py --check

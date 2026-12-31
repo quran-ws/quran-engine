@@ -145,16 +145,15 @@ done
 #     11 over the complete data tree takes a few minutes.
 BUNDLE="$MUSHAF.tar.br"
 echo "== building $BUNDLE (solid brotli, this takes a few minutes)"
-# COPYFILE_DISABLE: macOS tar otherwise stores extended attributes as AppleDouble "._name"
-# members. `tar tf` on macOS hides them, but Linux, iOS and every JS untar see them — the
-# archive would contain one junk twin for every real file and differ from a CI build.
-# --format ustar keeps it to the portable header, with no pax extensions to parse.
+# pack.py writes a portable ustar with no owner, host date or extended attributes, so the
+# archive is the same from any machine.
+PACK="$PWD/scripts/pack.py"
 (
   cd "$SRC"
   files=( *.qvp atlas.qva atlas.json VERSION.json surah-names/qvp/*.qvp surah-names/svg/*.svg surah-names/surah-names.woff2 surah-names/surah-names.css surah-names/map.json )
   [ -f ornaments.qvo ] && files+=( ornaments.qvo )
   for f in $extras; do files+=("$f"); done
-  COPYFILE_DISABLE=1 tar --format ustar -cf - "${files[@]}"
+  python3 "$PACK" tar - . "${files[@]}"
 ) | brotli -q 11 -c > "$STAGE/$BUNDLE"
 bundle_bytes=$(wc -c < "$STAGE/$BUNDLE" | tr -d ' ')
 bundle_sha=$(sha256 "$STAGE/$BUNDLE")
@@ -162,6 +161,7 @@ bundle_sha=$(sha256 "$STAGE/$BUNDLE")
 brotli -dc "$STAGE/$BUNDLE" > "$STAGE/.tar.tmp"
 tar_bytes=$(wc -c < "$STAGE/.tar.tmp" | tr -d ' ')
 tar_sha=$(sha256 "$STAGE/.tar.tmp")
+python3 "$PACK" check "$STAGE/.tar.tmp"
 rm -f "$STAGE/.tar.tmp"
 echo "   $(echo "scale=1; $bundle_bytes/1048576" | bc) MB"
 

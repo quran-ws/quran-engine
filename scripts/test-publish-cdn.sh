@@ -10,7 +10,7 @@ trap 'rm -rf "$tree"' EXIT
 . "$repo/scripts/mushafs.sh"
 
 mkdir -p "$tree/scripts" "$tree/bin"
-cp "$repo/scripts/publish-cdn.sh" "$repo/scripts/cdn-put.sh" "$repo/scripts/mushafs.sh" "$tree/scripts/"
+cp "$repo/scripts/publish-cdn.sh" "$repo/scripts/cdn-put.sh" "$repo/scripts/mushafs.sh" "$repo/scripts/pack.py" "$tree/scripts/"
 
 # the CDN: nothing is published yet, and every upload succeeds
 cat > "$tree/bin/curl" <<'SH'

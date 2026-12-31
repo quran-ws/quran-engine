@@ -108,8 +108,10 @@ cp "$pages"/*.qvp "$pages"/atlas.qva "$pages"/atlas.json "$stage/"
 cp -R "$pages"/surah-names/. "$stage/surah-names/"
 if [ "$letters" = 604 ]; then cp "$layers"/[0-9][0-9][0-9].qvl "$stage/"; fi
 if [ "${#opening[@]}" != 0 ]; then mkdir "$stage/opening"; cp "${opening[@]}" "$stage/opening/"; fi
+# every date the package holds is the commit's, so a rebuild from it gives the same bytes
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 python3 - "$stage" "$v" "$(cat "$tagfile" 2>/dev/null || echo unknown)" "$(git rev-parse HEAD)" "$ornaments_commit" "$name" "$mushaf" "$QURAN_TEXT_COMMIT" <<'PY'
-import hashlib, json, pathlib, sys, datetime
+import hashlib, json, os, pathlib, sys, datetime
 stage, v, svg_tag, commit, assets_commit, name, mushaf, text_commit = sys.argv[1:9]
 root = pathlib.Path(stage)
 files = sorted(p for p in root.rglob("*") if p.is_file())
@@ -118,7 +120,7 @@ version = {
     "source": "quran-ws/quran-svg-elements", "source_version": svg_tag,
     "engine_commit": commit, "format_version": 2,
     "text": {"source": "quran-ws/quran-text", "commit": text_commit},
-    "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "generated_at": datetime.datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "pages": sum(1 for p in files if p.parent == root and p.suffix == ".qvp"),
     "surah_names": sum(1 for p in files if p.parent.name == "qvp" and p.stem.isdigit() and p.suffix == ".qvp"),
     "surah_name_formats": ["qvp", "svg", "woff2"],
@@ -168,7 +170,8 @@ Complex's. Name the Complex and Quran.ws.
 TXT
 fi
 mkdir -p dist
-tar -czf "dist/$name.tar.gz" -C "$(dirname "$stage")" "$name"
+python3 scripts/pack.py tar "dist/$name.tar.gz" "$(dirname "$stage")" "$name"
+python3 scripts/pack.py check "dist/$name.tar.gz"
 (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
 extra=""; [ -n "$ornaments" ] && [ -f "$ornaments" ] && extra=" $ornaments"
 echo "packaged dist/$name.tar.gz ($letters letter layers, $count pages, $surah_names surah names, data version $v); next: gh release create data-v$v dist/$name.tar.gz dist/$name.tar.gz.sha256$extra"

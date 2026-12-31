@@ -32,5 +32,6 @@ cp docs/guides/ios.md "$STAGE/docs/guides/ios.md"
 
 OUT=$PWD/dist/qvp-ios-demo.zip
 mkdir -p dist; rm -f "$OUT"
-(cd "$(dirname "$STAGE")" && zip -qr "$OUT" qvp-ios-demo)
+python3 scripts/pack.py zip "$OUT" "$(dirname "$STAGE")" qvp-ios-demo
+python3 scripts/pack.py check "$OUT"
 echo "packaged: dist/qvp-ios-demo.zip ($(du -h "$OUT" | cut -f1)) — $(find "$STAGE/example/pages" -name '*.qvp' | wc -l | tr -d ' ') pages, engine + SDK + docs"
