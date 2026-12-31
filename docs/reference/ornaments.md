@@ -204,7 +204,7 @@ page.dress(set, { style: 'hafs-kfgqpc-1441' });   // pages 1 and 2 wear the deco
 ```
 
 The same drawing is `ornaments/<style>/opening-frames.qvo` among the
-[small files](../guides/ornaments.md#small-files).
+[small files](../guides/ornaments.md#dress-a-page).
 
 The file is large: 0.8 MB to 2 MB, 0.55 MB to 1.1 MB gzipped (the 1441 style is the largest).
 Load it only when the reader wants that style, and only for an app that shows pages 1 and 2. A
