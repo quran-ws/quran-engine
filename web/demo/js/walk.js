@@ -10,7 +10,7 @@
   const KEYS = steps.map(s => s.dataset.step), N = KEYS.length, YOURS = N;
   // what each step sets when the reader comes to it
   const SET = {
-    orn: { frame: 'hafs-kfgqpc-1414', header: 'hafs-kfgqpc-1414', marker: 'hafs-kfgqpc-1414' }, col: { paper: '#f3e7cf', ink: '#3b2a14' }, tj: { tajweed: 'dar-al-maarifa' },
+    orn: { frame: 'hafs-kfgqpc-1414', header: 'hafs-kfgqpc-1414', marker: 'hafs-kfgqpc-1414' }, col: { paper: '#faf6ed', ink: '#2b241b' }, tj: { tajweed: 'dar-al-maarifa' },
     hide: { hide: 'hide' }, recite: { hide: null }, zoom: { zoom: 1.6 },
   };
   const snap = [];

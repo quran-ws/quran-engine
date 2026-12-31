@@ -338,7 +338,7 @@
       }
       this.refused = refused;
       // a change the reader asked for shows as a change: the old drawing fades over the new one
-      const faded = change && !change.includes('zoom') && !change.includes('tajweed') ? window.MOTION.fade(this.el, this.canvas) : null;
+      const faded = change && !change.includes('zoom') && !change.includes('tajweed') ? window.MOTION.fade(this.el, this.canvas, change.includes('paper') ? 400 : 220) : null;
       clearTimeout(this.rules);
       p.clearStyles(); p.removeMask(); p.undress(); this.dims = [];
       p.setDefaultColor(inkOf());

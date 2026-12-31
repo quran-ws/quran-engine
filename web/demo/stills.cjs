@@ -29,7 +29,7 @@ const [page, letters, out, scheme] = process.argv.slice(2);
   mark(); save('word', line);
   save('pen', key);
   save('orn', line);
-  p.setDefaultColor('#3b2a14'); save('col', line, '#f3e7cf'); p.setDefaultColor(INK);
+  p.setDefaultColor('#2b241b'); save('col', line, '#faf6ed'); p.setDefaultColor(INK);
   if (scheme) p.styleTajweed(engine.loadTajweed(readFileSync(scheme)));
   save('tj', line);
   save('zoom', key);
