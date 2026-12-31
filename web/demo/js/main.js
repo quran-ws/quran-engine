@@ -5,6 +5,9 @@
   const { state, set, on, t, el, apply, pagesOf } = window.SITE;
   const $ = id => document.getElementById(id);
   apply();
+  // the sections of the page before this one, so that an old address still arrives
+  const OLD = { '#hero': '#intro', '#tajweed': '#step-tj', '#listen': '#step-recite', '#hifz': '#step-hide', '#read': '#step-zoom', '#dress': '#step-orn' };
+  if (OLD[location.hash]) history.replaceState(null, '', location.pathname + location.search + OLD[location.hash]);
 
   // the install line of the reader's platform, at hand once the reader is past the opening
   const { PLATFORMS, copyButton } = window.CODE;

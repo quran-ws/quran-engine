@@ -33,6 +33,8 @@ out = env('QVP_DEMO_OUT', os.path.join(dist, 'demo'))
 tajweed_dir = env('QVP_TAJWEED_DIR', os.path.join(dist, 'tajweed'))
 ornaments_dir = os.environ.get('QVP_ORNAMENTS_DIR')
 copy = bool(os.environ.get('QVP_DEMO_COPY'))
+# the published site reads the page data and the tajweed schemes from here, and holds no copy
+CDN = os.environ.get('QVP_DATA_ROOT', '')
 DATA_VERSION, TAJWEED_VERSION = 'v1.0.0', 'v0.6.0'
 SOURCES = {
     'hafs-kfgqpc-1441': (env('QVP_PAGES_DIR', os.path.join(dist, 'pages')), env('QVP_LETTERS_DIR', os.path.join(dist, 'letters'))),
@@ -178,8 +180,11 @@ with open(os.path.join(out, 'abilities.js'), 'w', encoding='utf-8') as f:
 # The key of Quran Lab that turns on reciting by voice: a web key, public by design and bound to
 # the origins listed for it. It comes from a file outside the repository (config.example.js) and
 # goes into the build only; without one the site says that the voice is off.
+# The one switch of reciting by voice. Without QVP_VOICE=approved the page holds no part of it:
+# js/voice.js and the key stay out, whatever key files or variables are there.
+VOICE = os.environ.get('QVP_VOICE') == 'approved'
 local = os.path.abspath(os.environ.get('QVP_DEMO_CONFIG') or os.path.join(demo, 'config.local.js'))
-if os.path.exists(local):
+if VOICE and os.path.exists(local):
     shutil.copy(local, os.path.join(out, 'config.js'))
 else:
     open(os.path.join(out, 'config.js'), 'w').close()
@@ -192,9 +197,13 @@ for sub in ('css',):
     shutil.copytree(os.path.join(demo, sub), os.path.join(out, sub))
 # The page's own scripts go out as one file: thirty requests in a row cost a slow line seconds.
 page = open(os.path.join(demo, 'index.html'), encoding='utf-8').read()
+if CDN:
+    page = page.replace("window.QVP_CDN='';", f"window.QVP_CDN='{CDN}';")
+    page = page.replace('<link rel="preconnect" href="https://fonts.googleapis.com">', f'<link rel="preconnect" href="{CDN.rstrip("/")}" crossorigin>\n<link rel="preconnect" href="https://fonts.googleapis.com">')
 tags = re.findall(r'<script src="(js/[\w.-]+\.js)\?v=BUILD"></script>\n', page)
 with open(os.path.join(out, 'app.js'), 'w', encoding='utf-8') as f:
-    f.write(';\n'.join(open(os.path.join(demo, t), encoding='utf-8').read() for t in tags))
+    parts = [open(os.path.join(demo, t), encoding='utf-8').read() if VOICE or t != 'js/voice.js' else 'window.VOICE={panel(){},stop(){}};' for t in tags]
+    f.write(';\n'.join(parts))
 for t in tags[1:]:
     page = page.replace(f'<script src="{t}?v=BUILD"></script>\n', '')
 page = page.replace(f'{tags[0]}?v=BUILD', 'app.js?v=BUILD')
@@ -212,4 +221,19 @@ try:
     docs.write(root, out)
 except ImportError:
     print('skipped  the documentation pages: markdown-it-py is not installed (pip install markdown-it-py==3.0.0)')
+if CDN:
+    for folder in ('qvp', 'tajweed'):
+        shutil.rmtree(os.path.join(out, folder), ignore_errors=True)
+# brotli copies of what the first screen reads, for a server that hands them out as they are
+try:
+    import brotli
+    for name in ['app.js', 'qvp.js', 'qvp_ffi.wasm'] + [f'orn/{m}.qvo' for m in manifest['mushafs']]:
+        at = os.path.join(out, name)
+        if os.path.exists(at):
+            with open(at, 'rb') as f, open(at + '.br', 'wb') as g:
+                g.write(brotli.compress(f.read(), quality=11))
+except ImportError:
+    print('skipped  the brotli copies (pip install brotli)')
+shutil.copy(os.path.join(demo, 'favicon.svg'), out)
+shutil.copy(os.path.join(demo, '404.html'), out)
 print(f'{out} written: ' + ', '.join(f'{m} {v["pages"] if v["pages"] == 604 else len(v["pages"])} pages' for m, v in manifest['mushafs'].items()))

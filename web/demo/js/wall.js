@@ -93,7 +93,8 @@
       row = have.map((n, i) => {
         const s = slot(); s.n = n; s.b.dataset.i = i; s.label.textContent = n; s.b.tabIndex = -1;
         s.b.setAttribute('aria-label', t('openPage', n));
-        s.b.onclick = () => open(n);
+        // a neighbour comes to the middle first; the page in the middle opens
+        s.b.onclick = () => (i === now ? open(n) : go(i, false, true));
         s.b.onfocus = () => chosen(i);
         strip.append(s.b); near.observe(s.b);
         return s;
@@ -101,9 +102,9 @@
     }
     // the page in the middle of the row: the one the Tab key reaches, and the pickers name it
     async function chosen(i) {
-      if (row[now]) row[now].b.tabIndex = -1;
+      if (row[now]) { row[now].b.tabIndex = -1; row[now].b.classList.remove('now'); }
       now = i; if (!row[i]) return;
-      row[i].b.tabIndex = 0;
+      row[i].b.tabIndex = 0; row[i].b.classList.add('now');
       const n = row[i].n;
       if (document.activeElement !== $('wallGo')) $('wallGo').value = n;
       const atlas = await M.atlas(state.mushaf), r = atlas.pageRange(n);
@@ -210,7 +211,8 @@
     async function start() {
       have = await pagesOf(state.mushaf);
       drawn.clear(); ms = 0; count = 0; meter(); short();
-      const at = now;
+      // the row opens at the page the reader has, then keeps its own place
+      const at = row.length ? now : Math.max(0, have.indexOf(M.view.page));
       build(); measure();
       await names(); go(at);
     }

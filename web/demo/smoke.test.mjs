@@ -83,7 +83,7 @@ async function open(query, w, h, { slow = 1, motion = false } = {}) {
 }
 const ready = `window.MUSHAF?.book && [...document.querySelectorAll('.leaf')].filter(e=>!e.hidden).every(e=>e.dataset.ready) && document.querySelector('#lvletters .crop')`;
 // ink pixels of the leaves: a blank page is a failure
-const ink = `[...document.querySelectorAll('.leaf:not([hidden]) canvas')].map(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>100)n++;return n})`;
+const ink = `[...document.querySelectorAll('.leaf:not([hidden]) canvas:not(.ghost)')].map(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>100)n++;return n})`;
 
 const toYours = async p => { await p.run(`WALK.go(8);`); await p.until(`WALK.at === 8`, 'the tools'); await sleep(900); };
 // the walkthrough: each step sets the view, going back takes it away, and the address waits
@@ -205,8 +205,8 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     await p.until(`PASSAGE.held && PASSAGE.held.numbers.length && document.querySelector('.passage canvas')?.width > 300`, 'the passage');
     await p.settle();
     check(await p.run(`const c = document.querySelector('.passage canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] + d[i+1] + d[i+2] < 300) n++; return n > 100 && location.search.includes('pa=') && PASSAGE.text({ surah: 2, from: 255, to: 256 }).length > 100`), `${name}: the passage is blank, has no text or is not in the address`);
-    await p.run(`TOOLS.open('hide')`); await p.until(`document.querySelector('#panel h3')`, 'the voice part');
-    check(await p.run(`return !window.QVP_DEMO && !document.querySelector('[data-voice]') && !window.QuranLab`), `${name}: the voice is on with no key`);
+    await p.run(`TOOLS.open('hide')`); await p.until(`document.querySelector('#panel [data-hide]')`, 'the hiding tool');
+    check(await p.run(`return !window.QVP_DEMO && !document.querySelector('[data-voice]') && !document.querySelector('#panel h3') && !window.QuranLab`), `${name}: reciting by voice is on the page`);
     await p.run(`TOOLS.open(null)`);
     await p.run(`document.getElementById('compare').scrollIntoView();`);
     await p.until(`document.querySelectorAll('#cmpTable tr').length === 10`, 'the comparison');

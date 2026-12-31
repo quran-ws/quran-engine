@@ -1,22 +1,19 @@
 # Builds the showcase (web/demo) as a site and deploys it to engine.quran.ws.
 #
-# The flow is the one the other quran.ws sites deploy with, with one stage before it: the page
-# data is not in the repository, so the job converts it first.
+# The flow is the one the other quran.ws sites deploy with, with one stage before it:
 #
-#   by hand   -> convert 604 pages and their letter layers from quran-svg-elements
-#             -> fetch the latest tajweed schemes (scripts/sync-tajweed.sh)
+#   by hand   -> fetch the page data of the data release, as inputs of the build
+#             -> cut the ornament sets of the first screen from quran-assets
+#             -> fetch the tajweed schemes, and check that the CDN has what the page reads
 #             -> build the wasm engine and the page (web/demo/build.py)
 #             -> build the image -> push to GHCR
 #             -> hand the image to the deployment, which serves it
 #
-# The image is built on a GitHub runner: the job needs Rust, and nothing of the server.
-# A release of @quran.ws/tajweed-schemes reaches the site with the next build: run the
-# workflow by hand (workflow_dispatch) to take one.
+# The page reads the page data and the tajweed schemes from cdn.quran.ws; the image holds
+# neither. Publish the engine's packages first, then the tajweed schemes, then this.
 #
-# Requires (one-time, by a maintainer): the deployment's access, and a Quran Lab web key for
-# the site's origin. A web key is public by design: the page holds it, and it works on that
-# origin only. Without the access the job builds and pushes the image and deploys nothing;
-# without the key the page has no recitation by voice.
+# Requires (one-time, by a maintainer): the deployment's access. Without it the job builds and
+# pushes the image and deploys nothing. Reciting by voice is off (see web/demo/README.md).
 
 name: showcase
 
@@ -70,6 +67,7 @@ jobs:
             pages-letters
             index
           key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ vars.QVP_SVG_TAG || 'v5.0.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+      # the SVGs of the pages that the comparison measures
       - name: Fetch the page source
         env:
           QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
@@ -77,31 +75,48 @@ jobs:
           QVP_SYNC: letters
         run: scripts/sync-test-data.sh
 
-      # A letter layer attaches only to the page file it was built with, and no data release
-      # has the layers yet. So the pages and the layers are converted here, from one source.
-      - name: Convert the pages and the letter layers
-        run: |
-          cargo run -p qvp-convert --release -- batch pages dist/site-pages
-          cargo run -p qvp-convert --release -- letters pages-letters pages dist/site-letters
-
-      # The mushaf of 1405, its letter layers, the ornament sets and the decorated frames of the
-      # two opening pages, from the data release.
-      - name: Fetch the data of 1405
+      # The pages and letter layers of both mushafs, from the data release: the same files the
+      # CDN serves. The page reads them from the CDN; here they are inputs of the build (the
+      # still pictures, the pages the comparison of the prints offers, the sizes shown).
+      - name: Fetch the page data
         env:
           TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
         run: |
-          asset=quran-engine-pages-hafs-kfgqpc-1405.tar.gz
-          base="https://github.com/${{ github.repository }}/releases/download/$TAG"
-          mkdir -p dist/site-1405
-          curl --fail --location --retry 3 --silent --show-error "$base/$asset" --output "dist/$asset"
-          curl --fail --location --retry 3 --silent --show-error "$base/$asset.sha256" --output "dist/$asset.sha256"
-          (cd dist && sha256sum -c "$asset.sha256")
-          tar -xzf "dist/$asset" -C dist/site-1405 --strip-components=1
+          for m in 1441 1405; do
+            asset=quran-engine-pages-hafs-kfgqpc-$m.tar.gz
+            base="https://github.com/${{ github.repository }}/releases/download/$TAG"
+            mkdir -p dist/site-$m
+            curl --fail --location --retry 3 --silent --show-error "$base/$asset" --output "dist/$asset"
+            curl --fail --location --retry 3 --silent --show-error "$base/$asset.sha256" --output "dist/$asset.sha256"
+            (cd dist && sha256sum -c "$asset.sha256")
+            tar -xzf "dist/$asset" -C dist/site-$m --strip-components=1
+          done
+
+      # The first screen reads only the ornaments of the print on it: a set cut by the
+      # converter from the commit of quran-assets that the data release was built from.
+      - name: Cut the ornament sets of the first screen
+        env:
+          ASSETS_COMMIT: ee8934ad8b082bdfcff5fae385ee2c2bc4564f09
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets" dist/site-orn
+          curl --fail --location --retry 3 --silent --show-error "https://github.com/quran-ws/quran-assets/archive/$ASSETS_COMMIT.tar.gz" | tar -xz -C "$RUNNER_TEMP/assets" --strip-components=1
+          for m in 1441 1405; do
+            cargo run -p qvp-convert --release -- ornaments "$RUNNER_TEMP/assets" "dist/site-orn/hafs-kfgqpc-$m.qvo" --redistributable --style "hafs-kfgqpc-$m"
+          done
 
       # The tajweed scene's schemes: the latest @quran.ws/tajweed-schemes, so the page has every
       # fix of quran-ws/quran-tajweed.
       - name: Fetch the tajweed schemes
+        env:
+          QVP_TAJWEED_VERSION: '0.6.0'
         run: scripts/sync-tajweed.sh
+
+      # The page names this release of the schemes on the CDN, so it is published first.
+      - name: Check that the CDN has what the page reads
+        run: |
+          for url in qvp/v1.0.0/hafs-kfgqpc-1441/604.qvp qvp/v1.0.0/hafs-kfgqpc-1405/604.qvl qvp/v1.0.0/hafs-kfgqpc-1441/ornaments.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
+            curl --fail --silent --show-error --head "https://cdn.quran.ws/$url" >/dev/null || { echo "not on the CDN: $url" >&2; exit 1; }
+          done
 
       - name: Build the wasm engine
         run: |
@@ -123,34 +138,28 @@ jobs:
           "$RUNNER_TEMP/fonttools/bin/pip" install -q fonttools==4.65.0 brotli==1.1.0 markdown-it-py==3.0.0
 
       - name: Build the page
-        env:
-          QURANLAB_WEB_KEY: ${{ secrets.QURANLAB_WEB_KEY }}
         run: |
           # The Hafs font for a word of the Quran outside the page: KFGQPC's, as quran-text ships it.
           curl -fsSL --retry 3 https://raw.githubusercontent.com/quran-ws/quran-text/93be069c9134a547824862e6f4ec66a8aeeab95d/data/fonts/UthmanicHafs-v-3.0.ttf -o "$RUNNER_TEMP/hafs.ttf"
           echo "5c47602425fb4190327ab9e1a2e8ed2f53dceaf595d8ccc29ac32b8b209ad398  $RUNNER_TEMP/hafs.ttf" | sha256sum -c -
           "$RUNNER_TEMP/fonttools/bin/fonttools" ttLib.woff2 compress -o "$RUNNER_TEMP/hafs.woff2" "$RUNNER_TEMP/hafs.ttf"
-          if [ -n "$QURANLAB_WEB_KEY" ]; then
-            printf 'window.QVP_DEMO = { quranlabKey: %s };\n' "$(python3 -c 'import json, os; print(json.dumps(os.environ["QURANLAB_WEB_KEY"]))')" > "$RUNNER_TEMP/config.js"
-          else
-            echo "::notice::QURANLAB_WEB_KEY is not set: the page has no recitation by voice"
-          fi
-          QVP_PAGES_DIR=dist/site-pages QVP_LETTERS_DIR=dist/site-letters \
-          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_DIR=dist/site-1405 QVP_SVG_DIR=dist/site-svg QVP_FONT_QPC=dist/site-qpc \
-          QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_CONFIG="$RUNNER_TEMP/config.js" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
+          # Reciting by voice is off: QVP_VOICE is not set, so no part of it and no key is in
+          # the page. It is turned on only when the privacy text is approved.
+          QVP_PAGES_DIR=dist/site-1441 QVP_LETTERS_DIR=dist/site-1441 \
+          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_DIR=dist/site-1405 QVP_ORNAMENTS_OWN_DIR=dist/site-orn \
+          QVP_SVG_DIR=dist/site-svg QVP_FONT_QPC=dist/site-qpc QVP_DATA_ROOT=https://cdn.quran.ws/ \
+          QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
             "$RUNNER_TEMP/fonttools/bin/python" web/demo/build.py
           cp -r dist/site web/demo/site/public
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1441/604.qvp
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1441/604.qvl
-          test -f web/demo/site/public/tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1405/604.qvp
-          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1405/604.qvl
-          test -f web/demo/site/public/tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd
-          for m in 1441 1405; do
-            data="web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-$m"
-            test -f "$data/ornaments.qvo"
-            for style in 1405 1405-coloured 1414 1441; do test -f "$data/opening/opening-hafs-kfgqpc-$style.qvo"; done
-          done
+          public=web/demo/site/public
+          for m in 1441 1405; do test -f "$public/orn/hafs-kfgqpc-$m.qvo"; done
+          grep -q "window.QVP_CDN='https://cdn.quran.ws/'" "$public/index.html"
+          # nothing of reciting by voice, no key and no model file is published
+          ! grep -rqiE 'quranlab|tajweedformer' "$public/app.js" "$public/index.html"
+          test ! -s "$public/config.js"
+          ! find "$public" -type f | grep -iE '\.(onnx|tflite|safetensors|pt|pth|ort|mlmodel|ckpt)$|config\.local'
+          test ! -e "$public/qvp"
+          test -f "$public/404.html"
           test -f web/demo/site/public/llms.txt
           test -f web/demo/site/public/docs/api/index.html
           du -sh web/demo/site/public

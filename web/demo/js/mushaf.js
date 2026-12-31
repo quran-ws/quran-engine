@@ -80,7 +80,7 @@
     return once(sets, m + '/own', () => load(`orn/${id(m)}.qvo`).catch(() => whole(m)));
   };
   const atlas = m => once(atlases, m, async () => (await engine()).loadAtlas(await file(base(m) + 'atlas.qva')));
-  const scheme = (m, s) => once(schemes, m + '/' + s, async () => (await engine()).loadTajweed(await file(`tajweed/v0.6.0/${id(m)}/${s}.qtd`)));
+  const scheme = (m, s) => once(schemes, m + '/' + s, async () => (await engine()).loadTajweed(await file(`${window.QVP_CDN || ''}tajweed/v0.6.0/${id(m)}/${s}.qtd`)));
   // the decorated frame of pages 1 and 2 is a file of its own, read when it is first worn
   const openings = new WeakMap();
   async function opening(set, m, style) {
@@ -430,7 +430,8 @@
       const todo = [...want.keys()].filter(i => again || this.leaves[i].n !== want[i] || !this.leaves[i].page || this.leaves[i].m !== site.mushaf);
       const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first ? 3000 : 0)));
       if (turn !== this.turn) { for (const x of ready) x.page?.free(); return this.showing; }
-      const faded = !first && again ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
+      // another mushaf fades in over the one it replaces
+      const faded = !first && todo.some(i => this.leaves[i].page && this.leaves[i].m !== site.mushaf) ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
       todo.forEach((i, k) => this.leaves[i].adopt(ready[k]));
       for (const f of faded) f?.();
       this.host.dataset.shown = '1';

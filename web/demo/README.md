@@ -81,9 +81,10 @@ Quran Lab's own servers and runs it on the reader's device. The site asks for no
 before the reader presses the button. The model does not judge a recitation: `js/voice.js`
 finds the place, follows the words and marks one that did not come. It can be wrong.
 
-To turn it on, make a web key at https://sdk.quranlab.ai, put it in a copy of
+It is off. The build leaves `js/voice.js` and the key out of the page unless `QVP_VOICE` is
+exactly `approved`; the deploy workflow does not set it. To turn it on, make a web key at https://sdk.quranlab.ai, put it in a copy of
 `config.example.js` named `config.local.js`, and build again, or name the file in
-`QVP_DEMO_CONFIG`. A web key works only on the origins listed for it, so give each address its
+`QVP_DEMO_CONFIG`, with `QVP_VOICE=approved`. A web key works only on the origins listed for it, so give each address its
 own key. Git ignores `config.local.js`. Do not commit a key or any file of the model. The SDK
 asks each reader whether to share a recording with Quran Lab, so the site's privacy policy
 must say so. The model's licence (NPL-1.2) lets nobody charge for a feature that it powers.
