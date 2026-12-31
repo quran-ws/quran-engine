@@ -79,6 +79,13 @@
         const b = press('', M.view.frame === value, { frame: value, header: value === 'own' || s.surahHeader ? value : 'own', marker: value === 'own' || s.ayahMark ? value : 'own' });
         b.className = 'pick'; b.dataset.value = value; b.append(window.THUMB('page_frame', value === 'own' ? own : value), el('span', '', text)); row.append(b);
       }
+      // on a phone the row swipes: the chosen frame stays in sight when the row is made again
+      requestAnimationFrame(() => {
+        const on = row.querySelector('[aria-pressed=true]');
+        if (!on || row.scrollWidth <= row.clientWidth) return;
+        const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+        if (b.left < r.left) row.scrollLeft += b.left - r.left - 40; else if (b.right > r.right) row.scrollLeft += b.right - r.right + 40;
+      });
     },
     col: box => {
       const row = el('div', 'row');
