@@ -16,6 +16,26 @@ specific selector, then the newest rule. Every rule carries a `transitionMs` tra
 fade on the engine clock. Precedence around rules: masked words are hidden above
 everything; the greyed-page reveal sits below rules and above the default ink.
 
+## Transitions
+
+A change of paint runs at the longer of the old and the new duration. This is deliberate: a rule
+with a transition fades back when you remove it, and a reveal fades back too. So a new rule with
+no `transitionMs`, added over a rule that has one, fades in over the old rule's duration. It does
+this even when the old fade is over.
+
+To change at once, first give the old rule no duration, call `tick`, then add the new rule:
+
+```js
+page.recolorStyle(oldRule, oldColour, 0);   // the same colour, no duration
+page.tick(now);                             // apply it before the next change
+page.style(Sel.letter(w, 0), '#00ff00', {layer: LAYER.TOP});
+page.tick(now);
+```
+
+The tick between the two changes is needed. A tick past the end of the old fade is not enough.
+`cropSvg`, `colors()` and the other reads apply a pending change at the time of the last tick, so
+call `tick` with the time now before you read.
+
 ## Clock and display list
 
 ```js

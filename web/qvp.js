@@ -1276,6 +1276,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     wordBoundsView(i) { this.e.ex.qvp_word_bounds_view(this.h, i, this.e.scratch); const f = new Float32Array(this.e.mem.buffer, this.e.scratch, 4); return { x0: f[0], y0: f[1], x1: f[2], y1: f[3] }; }
 
     // ── styles (handles undo exactly) ──
+    // A change of paint runs at the longer of the old and the new transition time (docs/reference/styles.md);
+    // call tick() before a read such as cropSvg().
     style(sel, color, { transitionMs = 0, layer = LAYER.BASE } = {}) { return this.e.ex.qvp_style_add(this.h, layer, writeSel(this.e, this.e.scratch2 + 12288, sel), rgba(color), transitionMs); }
     styleTarget(target, color, { transitionMs = 0, layer = LAYER.BASE } = {}) { return this.e._withInputs(() => this.e.ex.qvp_style_add_target(this.h, layer, this._target(target), rgba(color), transitionMs)); }
     removeStyle(handle) { return this.e.ex.qvp_style_remove(this.h, handle); }

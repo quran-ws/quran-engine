@@ -117,10 +117,11 @@ A published data version is never rewritten. Cut a new one.
 
 ## The demo site (engine.quran.ws)
 
-A release does not update the demo site by itself. A push to `main` that changes the engine, the
-page or a document starts `showcase.yml`, which builds the image of the site: the demo and the
-pages under `/docs/`. The site changes when its `image:` line changes in the infrastructure
-repository (`INFRA_REPO` in the workflow).
+A release does not update the demo site by itself, and a push does not either: `showcase.yml`
+runs by hand only (`workflow_dispatch`), until the owner approves the new site. It reads the data
+release `data-v1.0.0`, so run it after that release is public. It builds the image of the site:
+the demo and the pages under `/docs/`. The site changes when its `image:` line changes in the
+infrastructure repository (`INFRA_REPO` in the workflow).
 
 - With the repository secret `INFRA_REPO_PAT`, the workflow opens the pull request for that line.
 - Without the secret, the run is green all the same. It prints a notice with the name of the new

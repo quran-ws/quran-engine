@@ -429,6 +429,9 @@ public final class QvpPage {
 
     // ── styles (handles undo exactly) ──
     /// Colour the paths `sel` selects on `layer`. The handle undoes it.
+    /// A change of paint runs at the longer of the old and the new transition time, so a rule with none fades in
+    /// over one that has one; `docs/reference/styles.md` shows how to change at once. Call `tick` before a read
+    /// such as `cropSvg`.
     @discardableResult public func style(_ sel: Selector, _ rgba: UInt32, transitionMs: Int = 0, layer: Int = QvpLayer.BASE) -> Int { var s = sel.c; return Int(qvp_style_add(p, Int32(truncatingIfNeeded: layer), &s, rgba, UInt32(truncatingIfNeeded: transitionMs))) }
     /// Colour the words a target resolves to on `layer`. The handle undoes it.
     @discardableResult public func styleTarget(_ t: Target, _ rgba: UInt32, transitionMs: Int = 0, layer: Int = QvpLayer.BASE) -> Int { t.withC { Int(qvp_style_add_target(p, Int32(truncatingIfNeeded: layer), $0, rgba, UInt32(truncatingIfNeeded: transitionMs))) } }

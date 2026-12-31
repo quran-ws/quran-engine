@@ -70,3 +70,25 @@ console.log('core conformance: ok');
   assert.throws(() => closed.loadPage(hex(read('qvp1-letters.hex'))), /QvpEngine was freed/);
   console.log('ok  freed objects and indexes past the end');
 }
+
+// A change of paint runs at the longer of the old and the new duration (docs/reference/styles.md),
+// so a rule with no transition fades in over one that has a transition. To change at once, give
+// the old rule no duration and tick before adding the new one.
+{
+  const p = engine.loadPage(hex(read('qvp1-letters.hex')));
+  const color = () => p.colorOf(0) >>> 0;
+  const fading = p.style(QVP.Sel.path(0), '#ff0000', { transitionMs: 200 });
+  p.tick(1000); p.tick(2000);
+  const over = p.style(QVP.Sel.path(0), '#00ff00', { layer: QVP.LAYER.TOP });
+  p.tick(2000);
+  assert.equal(color(), 0xff0000ff, 'the new rule waits for the old duration, even after the old fade is over');
+  p.tick(2200);
+  assert.equal(color(), 0x00ff00ff);
+  p.removeStyle(over); p.tick(2200); p.tick(3000);
+  p.recolorStyle(fading, '#ff0000', 0);
+  p.tick(3000);
+  p.style(QVP.Sel.path(0), '#0000ff', { layer: QVP.LAYER.TOP });
+  p.tick(3000);
+  assert.equal(color(), 0x0000ffff, 'with the old duration at 0 the change is at once');
+  p.free();
+}

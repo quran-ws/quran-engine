@@ -58,6 +58,11 @@ and `qvp_hit_test(...)` in C.
   platform's ordinary error with the object's name (`Error` in JavaScript, a rejected promise in
   React Native, `IllegalStateException` in Kotlin, `StateError` in Dart in every build mode, a
   fatal error in Swift, whose calls do not throw), and no wrapper passes a null handle to the engine.
+  In Swift this is deliberate: a use after `close()` is a programming error, as an index past
+  the end of an array is, so it stops the program with a message that names the object.
+- **An index the page does not have.** `colorOf` answers 0, which is no colour, and `wordLabel`
+  and `ayahLabel` answer an empty string. This is the engine's answer, the same on every
+  platform.
 - **Free twice.** A second `free`, `close` or `dispose` does nothing, and the Kotlin handle is
   atomic, so two threads that close the same object free it once.
 - **Array results.** Every array getter reads the total count the engine returns and asks again

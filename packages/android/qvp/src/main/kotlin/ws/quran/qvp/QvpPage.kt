@@ -447,6 +447,11 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun wordBoundsView(i: Int): FloatArray? = QvpNative.wordBoundsView(h, i)
 
     // ── styles (handles undo exactly) ──
+    /**
+     * Colour the paths [sel] selects on [layer]; the handle undoes it. A change of paint runs at the longer of
+     * the old and the new transition time, so a rule with none fades in over one that has one;
+     * `docs/reference/styles.md` shows how to change at once. Call [tick] before a read such as [cropSvg].
+     */
     fun style(sel: Selector, rgba: Int, transitionMs: Int = 0, layer: Int = QvpLayer.BASE): Int = QvpNative.styleAdd(h, layer, sel.arr, rgba, transitionMs).also { touch() }
     fun styleTarget(t: Target, rgba: Int, transitionMs: Int = 0, layer: Int = QvpLayer.BASE): Int = QvpNative.styleAddTarget(h, layer, t.arr, rgba, transitionMs).also { touch() }
     /** One rule for the letters the query finds, and the query's part of each. The scope resolves

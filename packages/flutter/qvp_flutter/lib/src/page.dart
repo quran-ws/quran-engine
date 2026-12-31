@@ -778,6 +778,10 @@ class QvpPage extends ChangeNotifier {
   // ── Styles ──
 
   /// Adds a style rule → handle (0 = bad selector).
+  ///
+  /// A change of paint runs at the longer of the old and the new transition time, so a rule with none fades in
+  /// over one that has one; `docs/reference/styles.md` shows how to change at once. Call [tick] before a read
+  /// such as [cropSvg].
   int style(
     QvpSelector sel,
     Object color, {

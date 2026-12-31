@@ -76,8 +76,8 @@ does not let anyone charge for a feature that it powers.
 
 ## The site
 
-`.github/workflows/showcase.yml` builds the showcase as an image, on each push to `main` that
-changes the engine or the page. The job converts all 604 pages and their letter layers from
+`.github/workflows/showcase.yml` builds the showcase as an image. It runs by hand only
+(`workflow_dispatch`) until the owner has approved the site. The job converts all 604 pages and their letter layers from
 `quran-svg-elements`, builds the page, and makes an nginx image from `web/demo/site/`.
 
 The build alone does not change `engine.quran.ws`. The site takes the new image when its
