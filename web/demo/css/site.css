@@ -166,11 +166,21 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .main{display:flex;flex-direction:column;gap:12px;min-width:0}
 .book{display:flex;direction:rtl;justify-content:center;width:100%;--leaf-h:calc(100svh - 185px)}
 .leaf{width:min(100%,calc(var(--leaf-h) * .627));height:auto;cursor:pointer;touch-action:pan-y}
-.leaf.framed{aspect-ratio:1000/1449}
-.leaf.framed{width:min(100%,calc(var(--leaf-h) * .69))}
+.leaf.framed{aspect-ratio:1000/1405}
+.leaf.framed{width:min(100%,calc(var(--leaf-h) * .712))}
 .book.spread .leaf{width:min(50%,calc(var(--leaf-h) * .627));box-shadow:0 0 0 1px var(--line)}
-.book.spread .leaf.framed{width:min(50%,calc(var(--leaf-h) * .69))}
+.book.spread .leaf.framed{width:min(50%,calc(var(--leaf-h) * .712))}
 .leaf.scrolls{touch-action:none;cursor:grab}
+/* The open book ("شكل الكتاب"), after an open printed mushaf: the paper turns into the fold as a
+   soft shade in the inner margin, which ends before the frame; the pages behind stand at the outer
+   sides, over the edge of the cover. A leaf's shadows are cut at the fold, not to fall on the other */
+#book.look .leaf{--edge:color-mix(in srgb,var(--leaf,var(--paper)) 70%,#96783f);--cover:#27322f;box-shadow:var(--sheets,0 0 0 0 transparent),0 16px 28px -10px rgba(0,0,0,.4);clip-path:inset(-40px 0 -40px -40px)}
+#book.look .leaf.odd{clip-path:inset(-40px -40px -40px 0)}
+#book.look .leaf:focus-visible{outline-offset:-3px}
+#book.look.spread .leaf{width:min(calc(50% - 14px),calc(var(--leaf-h) * .627))}
+#book.look.spread .leaf.framed{width:min(calc(50% - 14px),calc(var(--leaf-h) * .712))}
+#book.look.spread .leaf:not(.odd){background-image:linear-gradient(to left,rgba(80,58,24,.22),rgba(80,58,24,.08) 1.6%,transparent 4%)}
+#book.look.spread .leaf.odd{background-image:linear-gradient(to right,rgba(80,58,24,.16),rgba(80,58,24,.05) 1.6%,transparent 3.6%)}
 .leaf[hidden]{display:none}
 .move{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center;font-size:13px}
 .move label{display:flex;gap:5px;align-items:center}
@@ -291,7 +301,7 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .stagecol .dots{min-height:32px}
 /* before the scripts measure, the same two pages in the same room */
 @container (min-width:760px){
-  #book:not(.measured) .leaf.framed{width:min(50%,calc(var(--leaf-h) * .69));box-shadow:0 0 0 1px var(--line)}
+  #book:not(.measured) .leaf.framed{width:min(calc(50% - 14px),calc(var(--leaf-h) * .712));box-shadow:0 0 0 1px var(--line)}
   #book:not(.measured) .leaf+.leaf{display:block}
 }
 /* the opening spread is drawn unseen and comes in whole */
@@ -498,8 +508,8 @@ html[dir=ltr] .zoomer .slide,html[dir=ltr] .fine-zoom .field input[type=range]{d
 .stagenote p{margin:0;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:13px;pointer-events:auto}
 /* the text of the first two pages while their frame is still coming: placed as the frame's box,
    on the paper where margins() of js/mushaf.js puts it (the shares of the width, here of each side) */
-.still-text{position:absolute;inset:8.97% 4% 7.25% 12.5%;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
-.leaf.odd>.still-text{left:4%;right:12.5%}
+.still-text{position:absolute;inset:8.54% 5% 9.04% 15.5%;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.leaf.odd>.still-text{left:5%;right:15.5%}
 @media (max-width:699px){
   .still-text{inset:3.94% .87% 3.94% 12.3%}
   .leaf.odd>.still-text{left:.87%;right:12.3%}

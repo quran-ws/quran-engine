@@ -192,8 +192,14 @@ own = [os.path.join(demo, 'index.html')] + files(os.path.join(demo, 'css'), '.cs
 # The scripts carry a digest of this build in their address, so a browser that kept an older
 # script asks for the new one.
 build = hashlib.sha256((''.join(open(f, encoding='utf-8').read() for f in own) + json.dumps(code)).encode()).hexdigest()[:10]
-for sub in ('css',):
-    shutil.copytree(os.path.join(demo, sub), os.path.join(out, sub))
+shutil.copytree(os.path.join(demo, 'css'), os.path.join(out, 'css'))
+# The one ornament file the release does not hold yet (OWN_LABELS in js/mushaf.js). The published
+# site reads it from the CDN; a local build takes a copy from outside the repository.
+own_labels = env('QVP_LABELS_1405', os.path.join(dist, 'labels-hafs-kfgqpc-1405.qvo'))
+if not CDN and os.path.exists(own_labels):
+    put(own_labels, os.path.join(out, 'engine', 'site', 'v1'), 'labels-hafs-kfgqpc-1405.qvo')
+elif not CDN:
+    print(f'skipped  the head names and page numbers of 1405: no {own_labels}')
 # The page's own scripts go out as one file: thirty requests in a row cost a slow line seconds.
 page = open(os.path.join(demo, 'index.html'), encoding='utf-8').read()
 if CDN:

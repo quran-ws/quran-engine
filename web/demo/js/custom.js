@@ -154,7 +154,7 @@
       if (M.worn('marker')) box.append(steps(t('size'), 'markScale', [1.2, 0, 1.8], ['smaller', 'usual', 'larger']));
     },
     head: box => labelPart(box, 'head'), number: box => labelPart(box, 'number'),
-    async margin(box) { labelPart(box, 'margin'); if (M.labelsFor(state.mushaf).length && M.view.margin) await ornament(box, 'margin'); },
+    async margin(box) { labelPart(box, 'margin'); if (M.view.margin) await ornament(box, 'margin'); },
     paper(box) {
       box.append(colour(t('paper'), M.paperOf(), v => M.set({ paper: v })), el('p', 'fine', t('paperSay')));
       contrast(box);
@@ -188,14 +188,12 @@
     waqf: box => box.append(...hideOrColour(M.view.waqf, v => M.set({ waqf: v }))),
   };
   function labelPart(box, k) {
-    const can = M.labelsFor(state.mushaf).length > 0;
     const row = el('div', 'row');
     for (const [v, label] of [[true, 'show'], [false, 'hideWords']]) {
-      const b = UI().button(t(label), can && M.view[k] === v, () => M.set({ [k]: v })); b.disabled = !can; b.dataset.key = k; b.dataset.value = v; row.append(b);
+      const b = UI().button(t(label), M.view[k] === v, () => M.set({ [k]: v })); b.dataset.key = k; b.dataset.value = v; row.append(b);
     }
     box.append(row);
-    if (!can) box.append(UI().note('noLabels1405'));
-    else if (M.view[k]) box.append(steps(t('size'), 'labelScale', [0.8, 0, 1.2], ['smaller', 'usual', 'larger']), el('p', 'fine', t('labelsTogether')));
+    if (M.view[k]) box.append(steps(t('size'), 'labelScale', [0.8, 0, 1.2], ['smaller', 'usual', 'larger']), el('p', 'fine', t('labelsTogether')));
   }
   function contrast(box) { if (M.contrast() < 4.5) { const n = UI().note('lowContrast'); n.setAttribute('role', 'alert'); box.append(n); } }
 
@@ -219,7 +217,8 @@
       one.append(code);
     } else if (part !== 'paper' && changedPart(part)) one.append(el('p', 'note', t(state.platform === 'web' ? 'noPartSnippet' : 'noStepSnippet')));
     before = { part, text };
-    box.append(el('h3', '', t('looks')), looks, el('h3', '', t('parts')), el('p', 'fine', t('partsSay')), list, one);
+    const book = el('div', 'row'); book.append(UI().button(t('bookLook'), M.view.book, () => M.set({ book: !M.view.book })));
+    box.append(el('h3', '', t('looks')), looks, book, el('h3', '', t('parts')), el('p', 'fine', t('partsSay')), list, one);
   }
 
   // ── the parts on the page ──

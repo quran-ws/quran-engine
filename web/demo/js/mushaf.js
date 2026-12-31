@@ -17,20 +17,20 @@
     lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
     paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
     wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null, passage: null,
-    zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false, padTop: 0, padBottom: 0, opening: null,
+    zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false, padTop: 0, padBottom: 0, opening: null, book: true,
   };
   const PARAMS = {
     frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
     frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
     dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel', passage: 'pa',
-    zmode: 'zm', fill: 'zf', gaps: 'zg', breaks: 'zb', wgap: 'wg', relax: 'zr', stretch: 'zs', lead: 'ld', fillH: 'fh', padTop: 'pt', padBottom: 'pb', opening: 'op',
+    zmode: 'zm', fill: 'zf', gaps: 'zg', breaks: 'zb', wgap: 'wg', relax: 'zr', stretch: 'zs', lead: 'ld', fillH: 'fh', padTop: 'pt', padBottom: 'pb', opening: 'op', book: 'bk',
   };
   const KINDS = { frame: 'page_frame', header: 'surah_header', marker: 'ayah_mark', margin: 'margin_frame' };
   const flag = v => v !== '0', part = v => (v === 'hide' ? v : hex(v));
   const dotted = v => v.split('.');
   // how a value is written in the address, and read back from it
   const write = {
-    lines: v => v.join('.'), off: v => v.join('.'), fillH: v => String(+v), head: v => String(+v), number: v => String(+v), margin: v => String(+v),
+    lines: v => v.join('.'), off: v => v.join('.'), fillH: v => String(+v), head: v => String(+v), number: v => String(+v), margin: v => String(+v), book: v => String(+v),
     tint: v => Object.entries(v).flatMap(([k, parts]) => Object.entries(parts).map(([n, c]) => `${k}.${n}.${c.slice(1)}`)).join('~'),
     sel: v => v.join('~'), q: v => v, passage: v => v,
     wordFx: v => `${v.key}.${v.value.replace('#', '')}`, letterFx: v => `${v.key}.${v.index}.${v.value.replace('#', '')}`,
@@ -39,7 +39,7 @@
     opening: v => (v === 'coloured' ? v : null),
     passage: v => (/^\d+:\d+-\d+$/.test(v) ? v : null),
     q: v => v.slice(0, 60), sel: v => { const k = v.split('~'); return k.length === 2 && k.every(x => /^\d+:\d+:\d+$/.test(x)) ? k : null; },
-    frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag,
+    frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag, book: flag,
     lines: v => dotted(v).filter(k => k in KINDS),
     tint: v => v.split('~').reduce((out, s) => { const [k, n, c] = dotted(s); if (k in KINDS && /^\d+$/.test(n) && hex(c)) (out[k] ||= {})[n] = hex(c); return out; }, {}),
     frameScale: v => num(v, 0, 2, 0), frameGap: v => num(v, 0, 40, 0), bandGap: v => num(v, 0, 20, 0), markScale: v => num(v, 0, 2, 0), labelScale: v => num(v, 0, 2, 0),
@@ -76,7 +76,13 @@
   // file at a time, by what is worn or pictured later. ornaments() is the one place that reads them.
   const KIND = { pageFrame: 'page-frames', surahHeader: 'surah-headers', ayahMark: 'ayah-markers', marginFrame: 'margin-frames' };
   const sheets = new Map();
-  const sheet = name => once(sheets, name, () => bytes(`${window.QVP_ORN}${name}.qvo`));
+  // The head names, page numbers and margin words of the print of 1405 are not in the release
+  // yet, which takes a mushaf's writing only when it is whole. Until then the site serves the
+  // pieces that are drawn, and the places of the others stay empty. Delete the entry when the
+  // release holds them.
+  const OWN_LABELS = { 'hafs-kfgqpc-1405/labels': 'engine/site/v1/labels-hafs-kfgqpc-1405.qvo' };
+  const ownLabels = style => `${style}/labels` in OWN_LABELS;
+  const sheet = name => once(sheets, name, () => bytes(OWN_LABELS[name] ? (window.QVP_CDN || '') + OWN_LABELS[name] : `${window.QVP_ORN}${name}.qvo`));
   let listed = null;
   // what the release holds: a Map of '<mushaf>/<kind>' to its size in bytes
   const ornamentFiles = () => listed || (listed = bytes(window.QVP_ORN + 'manifest.json')
@@ -86,11 +92,10 @@
   function wornFiles(m, spec) {
     const of = new Map(), want = (style, kind) => (of.get(style) || of.set(style, []).get(style)).push(kind);
     for (const [part, kind] of Object.entries(KIND)) if (spec[part]) want(spec[part], kind);
-    // the labels are lettered in the hand of the border
-    if (spec.labels?.length) want(spec.pageFrame || id(m), 'labels');
-    return [...of].flatMap(([style, kinds]) => (kinds.length === 5 ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
+    if (spec.lettering) want(spec.lettering, 'labels');
+    return [...of].flatMap(([style, kinds]) => (kinds.length === 5 && !ownLabels(style) ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
   }
-  const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && s.has.has(n.replace(/[^/]+$/, 'all')));
+  const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && !(n in OWN_LABELS) && s.has.has(n.replace(/[^/]+$/, 'all')));
   function hold(m, names, key = m) {
     const s = sets.get(key) || sets.set(key, { set: null, has: new Set(), turn: Promise.resolve() }).get(m);
     const held = n => holds(s, n);
@@ -133,18 +138,21 @@
   const opening = async (m, style) => { if (OPENINGS.includes(style)) await hold(m, [`${style}/opening-frames`]); };
   // the names the engine takes for each kind: 'own' is the mushaf's own, '' is the printed one
   const worn = k => { const v = view[k]; return v === 'own' ? id(site.mushaf) : v; };
-  // The head of a page and its margin words are published for the mushaf of 1441 only.
-  const labelsFor = m => (m === '1441' ? ['surah_name', 'juz', 'page_number', 'margin_mark'] : []);
+  // the head of a page, its number and its margin words
+  const LABELS = ['surah_name', 'juz', 'page_number', 'margin_mark'];
+  // In the hand of the border, but a page of one print of al-Madinah never wears the other's
+  // writing: a mushaf of 1405 keeps its own in any border, and none lends it its own.
+  const hand = (m, frame) => (m === '1405' || !frame || frame === id('1405') ? id(m) : frame);
   const wants = { surah_name: 'head', juz: 'head', page_number: 'number', margin_mark: 'margin' };
   function dressSpec(spread) {
     const frame = worn('frame'), header = worn('header'), marker = worn('marker');
-    const labels = labelsFor(site.mushaf).filter(l => view[wants[l]]);
+    const labels = LABELS.filter(l => view[wants[l]]);
     if (!frame && !header && !marker && !labels.length) return null;
     const spec = {};
     if (frame) spec.pageFrame = frame;
     if (header) spec.surahHeader = header;
     if (marker) spec.ayahMark = marker;
-    if (labels.length) { spec.labels = labels; spec.marginFrame = frame || id(site.mushaf); }
+    if (labels.length) { spec.labels = labels; spec.lettering = hand(site.mushaf, frame); spec.marginFrame = frame || id(site.mushaf); }
     if (frame && view.frameScale) spec.pageFrameScale = view.frameScale;
     if (frame && view.frameGap) spec.gap = view.frameGap;
     if (header && view.bandGap) spec.bandGap = view.bandGap;
@@ -157,12 +165,11 @@
     return spec;
   }
 
-  // The paper around the frame, as shares of the page's width, measured on the printed mushaf of
-  // 1405 (six pages): the side away from the fold holds the signs, the top the head names and the
-  // foot the page number, so a page stands the same with them and without. The mushaf of 1441
-  // wears them too: its inner margin is the print of 1405's, as its own PDF has single pages
-  // centred on the sheet, with no fold.
-  const PAPER = { outer: 0.125, inner: 0.04, top: 0.13, bottom: 0.105 };
+  // The paper around the frame, as shares of the page's width, measured on an open printed mushaf of
+  // 1406, the format of 1405: the side away from the fold holds the signs, the top the head names and
+  // the foot the page number, so a page stands the same with them and without. The mushaf of 1441
+  // wears them too: it is of the same format, and its PDF has single pages with no fold.
+  const PAPER = { outer: 0.155, inner: 0.05, top: 0.12, bottom: 0.127 };
   // On a phone the paper is only what the signs, the head names and the number take, as shares of
   // the frame's width: print margins would make the text smaller there.
   const TIGHT = { outer: 0.142, inner: 0.01, top: 0.062, bottom: 0.062 };
@@ -289,7 +296,7 @@
       this.still = this.el.appendChild(el('div', 'still-text'));
       this.still.setAttribute('aria-hidden', 'true');
       this.still.style.cssText = `background:${inkOf()};-webkit-mask-image:url(${url});mask-image:url(${url})`;
-      this.el.style.background = paperOf(); this.el.classList.add('framed');
+      this.paint(); this.el.classList.add('framed');
       this.canvas.style.visibility = 'hidden';
       this.el.dataset.page = this.n;
       this.name();
@@ -326,7 +333,7 @@
       clearTimeout(this.rules);
       p.clearStyles(); p.removeMask(); p.undress(); this.dims = [];
       p.setDefaultColor(inkOf());
-      this.el.style.background = paperOf();
+      this.paint();
       this.el.classList.toggle('framed', !!(spec && spec.pageFrame));
       this.spec = spec; this.tj = tj;
       this.fit();
@@ -391,6 +398,19 @@
       }
       if (word < 0 && scrolled) { const q = p.viewToLayout(this.view, x, y), hit = p.hitTestView(q.x, q.y, { maxDistance: 80 }); word = hit ? hit.word : -1; }
       return word < 0 ? null : { word, x, y };
+    }
+    // the leaf's paper; the fold's shade lies over its colour, and the page edges take it
+    paint() { this.el.style.backgroundColor = paperOf(); this.el.style.setProperty('--leaf', paperOf()); }
+    // The pages behind this one, at its outer side: thin where few, by the page's place in the
+    // mushaf. The book is read from the right, so what is read lies there.
+    edges3d() {
+      if (!this.n) return;
+      const side = this.n % 2 ? 1 : -1, behind = side > 0 ? this.n / 604 : (604 - this.n) / 604;
+      const sheets = 2 + Math.round(4 * behind), wide = 1.5 * sheets, low = sheets + 1.6;
+      const lines = Array.from({ length: sheets }, (_, i) => `${side * (1.5 * i + 0.8)}px ${i + 1}px 0 0 var(--leaf),${side * 1.5 * (i + 1)}px ${i + 1.6}px 0 0 var(--edge)`);
+      // under the last sheet the cover, a thin edge all round
+      lines.push('0 0 0 3px var(--cover)', `${side * wide}px ${low}px 0 3px var(--cover)`);
+      this.el.style.setProperty('--sheets', lines.join(','));
     }
     fit(keep = false) {
       const p = this.page; if (!p || this.still) return;
@@ -566,7 +586,10 @@
       this.spread = this.host.parentElement.clientWidth >= 760 && view.zoom <= 1;
       this.host.classList.toggle('spread', this.spread);
       this.host.classList.add('measured');
+      this.look();
     }
+    // the open book around the pages: the reader's choice, put away while the text is enlarged
+    look() { this.host.classList.toggle('look', view.book && view.zoom <= 1); }
     show(n, again = false) { return (this.showing = this.turnTo(n, again)); }
     async turnTo(n, again) {
       const have = await pagesOf(site.mushaf);
@@ -585,6 +608,7 @@
       const faded = !first && todo.some(i => this.leaves[i].page && this.leaves[i].m !== site.mushaf) ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
       todo.forEach((i, k) => this.leaves[i].adopt(ready[k]));
       for (const f of faded) f?.();
+      for (const l of this.leaves) l.edges3d();
       this.host.dataset.shown = '1';
       this.leaves[0].el.classList.toggle('lone', this.spread && !want[1]);
       // the word panel is never empty: a word of a middle line, four letters or more
@@ -655,6 +679,8 @@
     Object.assign(view, patch);
     changed(keys);
     if (!book) return;
+    book.look();
+    if (keys.length === 1 && keys[0] === 'book') { for (const l of book.leaves) l.fit(true); return; }
     if (keys.every(k => window.ZOOM.KEYS.includes(k) && k !== 'markScale')) {
       const moving = window.ZOOM.dragging ? null : window.MOTION.places(book.leaves);
       const was = book.spread; book.measure();
@@ -680,7 +706,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
+    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),
