@@ -9,8 +9,8 @@
     { id: 'web', name: 'Web', install: 'npm install @quran.ws/engine' },
     { id: 'rn', name: 'React Native', install: 'npm install @quran.ws/qvp-react-native' },
     { id: 'flutter', name: 'Flutter', install: 'flutter pub add qvp_flutter' },
-    { id: 'android', name: 'Android', install: 'implementation("ws.quran:qvp-android:1.0.0")' },
-    { id: 'ios', name: 'iOS', install: '.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.0")' },
+    { id: 'android', name: 'Android', install: 'implementation("ws.quran:qvp-android:1.0.1")' },
+    { id: 'ios', name: 'iOS', install: '.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.1")' },
   ];
 
   function paint(box, code) {

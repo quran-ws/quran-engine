@@ -30,7 +30,7 @@ end
 
 Pod::Spec.new do |s|
   s.name             = 'qvp_flutter'
-  s.version          = '1.0.0'
+  s.version          = '1.0.1'
   s.summary          = 'Flutter wrapper for the QVP vector mushaf engine'
   s.description      = <<-DESC
 Flutter wrapper for the QVP vector mushaf engine (dart:ffi over libqvp_ffi).

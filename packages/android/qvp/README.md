@@ -7,7 +7,7 @@ or letter the reader touches. The minimum Android API is 24.
 
 ```kotlin
 dependencies {
-    implementation("ws.quran:qvp-android:1.0.0")
+    implementation("ws.quran:qvp-android:1.0.1")
 }
 ```
 

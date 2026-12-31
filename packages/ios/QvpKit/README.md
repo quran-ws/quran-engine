@@ -9,7 +9,7 @@ In Xcode, choose **File > Add Package Dependencies**, or add the package in `Pac
 then add the product `QvpKit` to the app target:
 
 ```swift
-.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.0")
+.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.1")
 ```
 
 ## Show a page

@@ -110,7 +110,7 @@ Next: the [Flutter guide](flutter.md).
 ## Android
 
 ```kotlin
-implementation("ws.quran:qvp-android:1.0.0")
+implementation("ws.quran:qvp-android:1.0.1")
 ```
 
 The app needs the `INTERNET` permission.
@@ -158,7 +158,7 @@ Next: the [Android guide](android.md).
 ## iOS
 
 ```swift
-.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.0")
+.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.1")
 ```
 
 Add the product `QvpKit` to the app target.
