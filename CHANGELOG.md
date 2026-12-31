@@ -36,6 +36,13 @@ All notable changes to the engine and its packages. The format follows
 - Flutter web: a file that the server refuses is an error that names it and its status, and the
   next address is tried.
 
+### Data
+
+- **`data-v1.1.1`: the letters of `hafs-kfgqpc-1405` follow quran-svg-elements v5.0.1.** A haa in
+  the open form has its whole stroke: before, the letter before it held part of it. The change is in
+  534 letter layers (2,201 words). Page files, text, ornaments and `hafs-kfgqpc-1441` are those of
+  `data-v1.1.0`. Engine 1.0.0 reads it.
+
 ## [1.0.1] - 2026-12-31
 
 This release changes the packaging only. The engine and its calls are those of 1.0.0.
