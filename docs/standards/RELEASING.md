@@ -95,7 +95,7 @@ on 2029-09-13 and must be replaced in GitHub before then.
    `cargo run -p qvp-convert --release -- ornaments <checkout> dist/pages/ornaments.qvo --redistributable`.
    Then set `QVP_ASSETS_COMMIT` to the commit of the checkout. With that variable set,
    `scripts/sync-test-data.sh` builds the same set too. The packaging script refuses a set that
-   has an ornament whose licence is not confirmed. In step 5, upload the same file as a separate
+   has an ornament whose licence is not confirmed. In step 6, upload the same file as a separate
    asset beside the tarball, for users who fetch the set on its own.
    The decorated frames of pages 1 and 2 are one file a style, built from the same checkout:
    `cargo run -p qvp-convert --release -- ornaments <checkout> dist/opening/opening-<style>.qvo --opening --style <style>`,
@@ -107,8 +107,13 @@ on 2029-09-13 and must be replaced in GitHub before then.
    The mushaf of 1405 AH is a second tarball of the same release. Build its pages and letter
    layers with the same two commands into `dist/hafs-kfgqpc-1405/pages` and `dist/hafs-kfgqpc-1405/letters`,
    write the quran-svg-elements release of its archives to `dist/hafs-kfgqpc-1405/source.tag`, and run
-   `scripts/package-data.sh X.Y.Z hafs-kfgqpc-1405`. Attach both tarballs and both checksums in step 5.
-5. `gh release create data-vX.Y.Z` with the tarball, the checksum, a sample page and, when
+   `scripts/package-data.sh X.Y.Z hafs-kfgqpc-1405`. Attach both tarballs and both checksums in step 6.
+5. With an ornament set, package the small ornament files too:
+   `QVP_ASSETS_COMMIT=<commit> scripts/package-ornaments.sh X.Y.Z <checkout>`. It writes
+   `dist/ornaments/` and `dist/quran-engine-ornaments.tar.gz` with its `.sha256`. Check that they
+   draw what the whole set draws:
+   `QVP_ORNAMENT_FILES=$PWD/dist/ornaments cargo test -p qvp-core --release --test small_files`.
+6. `gh release create data-vX.Y.Z` with the tarballs, the checksums, a sample page and, when
    there is one, `dist/pages/ornaments.qvo`.
    `publish-cdn.yml` mirrors each mushaf to `cdn.quran.ws/qvp/<version>/<mushaf>/`, immutable. If its last
    step fails, read `docs/internals/publishing-data.md` first: the files can all be in place.

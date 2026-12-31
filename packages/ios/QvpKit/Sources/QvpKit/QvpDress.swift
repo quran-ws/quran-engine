@@ -86,9 +86,12 @@ public final class QvpOrnaments {
         guard let h else { throw QvpError.badOrnaments }
         read(h)
     }
-    /// Add the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated
-    /// frame pages 1 and 2 wear with that style's page frame. Add before the set is worn. Throws
-    /// when the bytes are refused; `list` then stays as it was.
+    /// Add the ornaments of another file, at any time: the small files of a mushaf, one kind each,
+    /// or a style's `opening-<style>.qvo`, the decorated frame of its pages 1 and 2. An ornament
+    /// the set has already is left as it is, and no index changes. A page that wears the set keeps
+    /// its look until it is dressed again. Call it on the thread that dresses pages with the set,
+    /// which in an app is the main thread; pages that wear the set can draw on other threads
+    /// meanwhile. Throws when the bytes are refused; the set then stays as it was.
     public func add(bytes: Data) throws {
         let s = p
         let ok = bytes.withUnsafeBytes { qvp_ornaments_add(s, $0.bindMemory(to: UInt8.self).baseAddress, $0.count) }

@@ -7,9 +7,11 @@ signed tarball, never from a working tree:
 scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1441   # verify sha256, extract, stage, upload
 scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1405
 scripts/publish-cdn.sh v1.0.0 --from-release --stage-only             # stage, upload nothing
+scripts/publish-cdn.sh v1.1.0 --from-release --ornaments              # the small ornament files
 ```
 
-`.github/workflows/publish-cdn.yml` runs the first form when a release is published, then
+`.github/workflows/publish-cdn.yml` runs the first form, and the last one when the release has
+`quran-engine-ornaments.tar.gz`, when a release is published, then
 checks a page against its manifest digest before the run is allowed to pass.
 
 That check can fail with every file in place. It reads the public address, and the CDN keeps a

@@ -2121,6 +2121,65 @@ void main() {
     p.dispose();
   });
 
+  // The small files of a mushaf join a set that pages already wear: page 42 in its border, page
+  // 1 in the decorated frame, and page 42 again.
+  testWidgets('a set takes a decorated frame while a view wears it', (
+    tester,
+  ) async {
+    final files = [
+      File('$repo/dist/pages/ornaments.qvo'),
+      File('$repo/dist/pages/opening/opening-hafs-kfgqpc-1441.qvo'),
+      File('$repo/dist/pages/001.qvp'),
+    ];
+    if (files.any((f) => !f.existsSync())) {
+      markTestSkipped('needs ornaments.qvo, the opening frame and page 1');
+      return;
+    }
+    final set = engine.loadOrnaments(files[0].readAsBytesSync());
+    final turned = [engine.loadPage(File(pagePath).readAsBytesSync())];
+    turned.add(engine.loadPage(files[2].readAsBytesSync()));
+    final [many, first] = turned;
+    const spec = QvpDressSpec(style: 'hafs-kfgqpc-1441');
+    Future<int> shown(QvpPage p) async {
+      expect(p.dress(set, spec), isNotNull);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox(
+              width: 400,
+              height: 700,
+              child: QvpPageView(page: p),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      return p.dressDrawList().length;
+    }
+
+    final bordered = await shown(many);
+    final ordinary = await shown(first);
+    final count = set.count;
+    set.add(files[1].readAsBytesSync());
+    expect(set.count, count + 1);
+    expect(set.list.last.kind, QvpOrnamentKind.openingFrame);
+    final decorated = await shown(first);
+    expect(decorated, isNot(ordinary));
+    expect(await shown(many), bordered);
+    set.add(files[1].readAsBytesSync());
+    expect(set.count, count + 1);
+    expect(() => set.add(Uint8List(8)), throwsFormatException);
+    expect(set.count, count + 1);
+
+    await tester.pumpWidget(const SizedBox());
+    for (final p in turned) {
+      p.dispose();
+    }
+    set.dispose();
+  });
+
   // last: a view's clock is one for every view, and the cases above tick pages by hand
   testWidgets('a transition started before the view had the page still runs', (
     tester,

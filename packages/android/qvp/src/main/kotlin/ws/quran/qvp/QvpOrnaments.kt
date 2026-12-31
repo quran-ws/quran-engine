@@ -41,9 +41,13 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     }
         private set
 
-    /** Add the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated
-     * frame pages 1 and 2 wear with that style's page frame. Add before the set is worn. Throws
-     * [IllegalStateException] with the engine's reason when the bytes are refused. */
+    /** Add the ornaments of another file, at any time: the small files of a mushaf, one kind each,
+     * or a style's `opening-<style>.qvo`, the decorated frame of its pages 1 and 2. An ornament the
+     * set has already is left as it is, and no index changes. A page that wears the set keeps its
+     * look until it is dressed again; dress it, then call the view's `resetView()`. Call it on the
+     * thread that dresses pages with the set, which in an app is the main thread; pages that wear
+     * the set can draw on other threads meanwhile. Throws [IllegalStateException] with the
+     * engine's reason when the bytes are refused; the set then stays as it was. */
     fun add(bytes: ByteArray) {
         check(QvpNative.ornamentsAdd(h, bytes) != 0) { "qvp_ornaments_add failed: ${QvpNative.lastError()}" }
         count = QvpNative.ornamentCount(h)

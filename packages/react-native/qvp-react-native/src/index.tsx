@@ -849,13 +849,16 @@ export class QvpAtlas {
 export class QvpOrnaments {
   /** How many ornaments the set holds. */
   count: number;
-  private constructor(public readonly id: number, public list: Ornament[], private readonly allStyles: OrnamentStyle[]) { this.count = list.length; }
-  /** Add the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated frame pages 1 and 2
-   * wear with that style's page frame. Add before the set is worn. Rejects when the file is refused. */
+  private constructor(public readonly id: number, public list: Ornament[], private allStyles: OrnamentStyle[]) { this.count = list.length; }
+  /** Add the ornaments of another file, at any time: the small files of a mushaf, one kind each, or a style's
+   * `opening-<style>.qvo`, the decorated frame of its pages 1 and 2. `uri` takes the same schemes as `load`: a file
+   * of the app or of its storage, not `https:`. An ornament the set has already is left as it is, and no index
+   * changes. A page that wears the set keeps its look until it is dressed again. The native module runs the call on
+   * the UI thread, so no drawing sees a set half added. Rejects when the file is refused; the set stays as it was. */
   async add(uri: string): Promise<void> {
     if (this.freed) throw new Error('QvpOrnaments was freed');
     await Qvp.addOrnaments(this.id, uri);
-    this.list = await Qvp.ornamentList(this.id);
+    [this.list, this.allStyles] = await Promise.all([Qvp.ornamentList(this.id), Qvp.ornamentStyles(this.id)]);
     this.count = this.list.length;
   }
   private freed = false;

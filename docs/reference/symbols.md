@@ -154,7 +154,7 @@ function in the header has no row here, or a row names a function the header lac
 | crop | `qvp_crop_bounds` | `page.cropBounds(target, options)` | Return the crop rectangle of a target with padding, and whether the ayah mark is inside it. |
 | crop | `qvp_crop_svg` | `page.cropSvg(target, options)` | Return a standalone SVG of a target with the current colours applied. |
 | dress | `qvp_ornaments_load` | `engine.loadOrnaments(bytes)` | Decode an ornament set; null on a malformed file; the bytes are copied. |
-| dress | `qvp_ornaments_add` | `set.add(bytes)` | Add the ornaments of another file, such as a style's decorated opening frame, to a set that nothing wears yet. 0 for a file it refuses or a worn set. |
+| dress | `qvp_ornaments_add` | `set.add(bytes)` | Add the ornaments of another file, such as one kind of a mushaf or a style's decorated opening frame, to a set, at any time. What the set has already is left as it is. 0 for a file it refuses. |
 | dress | `qvp_ornaments_free` | `set.free()` | Free the ornament set. |
 | dress | `qvp_ornament_count` | `set.count` | Return how many ornaments the set holds. |
 | dress | `qvp_ornament_info` | `set.list[i]` | Return one ornament: kind, lineage, style, riwayah, licence, part count, and whether it holds labels inside itself. |

@@ -119,6 +119,11 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Added
 
+- **Small ornament files.** A data release can hold one file for each kind of each style
+  (`ornaments/<style>/<kind>.qvo`) and a manifest, beside the mushaf folders. An app loads what its
+  page wears and adds the rest later. `scripts/package-ornaments.sh` writes them, and
+  `qvp-convert ornaments` has `--kind`.
+
 - **Web, `CanvasRenderer.draw(page)`:** with no view, the call sizes the canvas to its CSS size
   times the pixel ratio, lays the page out again only when that size changed, keeps the rest of the
   last layout spec (padding, reflow), and draws the page fitted. A canvas with no size is an error.
@@ -182,6 +187,13 @@ The other breaking changes, the names among them, are under "Changed".
   React Native: a hide can fade on every platform. Before, only iOS had it.
 
 ### Fixed
+
+- **A set that a page had worn refused to take more ornaments**, so a decorated opening frame
+  added after page 42 wore its border was refused and pages 1 and 2 kept the ordinary one.
+  `add` now works at any time, in every wrapper. An ornament the set has already is left as it
+  is, and no index changes. In React Native, `styles()` also answers what was added.
+- **The web example showed the ordinary border on pages 1 and 2 without saying why** when the
+  decorated frame did not load. It says so on the page now, and asks again.
 
 - **A C call that panicked could answer success.** `qvp_dress` answered -1, which every wrapper
   read as dressed, over a page that had lost its layout. After a panic every call now answers its

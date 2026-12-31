@@ -150,6 +150,46 @@ try {
     await page.evaluate(() => window.__turn);
     if (await page.evaluate(() => window.__qvp.S.n !== 2 || window.__qvp.S.page.dressInfo()?.pageFrame == null)) throw new Error('page 2 did not arrive dressed');
     console.log('ok  the page in view keeps its dress until page 2 arrives with its own');
+    await page.unroute('**/opening-*.qvo');
+
+    // the reader's way: a page with its border, page 1 in its decorated frame, and back again. The
+    // set takes the frame's file while it is worn
+    const style = 'hafs-kfgqpc-1441';
+    if (existsSync(join(root, `qvp/v1.0.0/hafs-kfgqpc-1441/opening/opening-${style}.qvo`))) {
+      const worn = () => page.evaluate(() => {
+        const { page } = window.__qvp.S, info = page.dressInfo();
+        return { page: window.__qvp.S.n, frame: info?.pageFrame, opening: page.dressDrawList().filter(d => d.kind === 'opening_frame').length, notice: !document.getElementById('dressNotice').hidden };
+      });
+      const turn = async n => { await page.evaluate(n => window.__qvp.loadPage(n), n); return worn(); };
+      await page.reload();
+      await page.waitForFunction(() => window.__qvp?.S.page, null, { timeout: 30000 });
+      await page.evaluate(style => {
+        const select = document.getElementById('dressStyle');
+        select.value = style;
+        select.dispatchEvent(new Event('change'));
+      }, style);
+      const first = await turn(42), one = await turn(1), back = await turn(42);
+      if (first.frame == null || first.opening || !one.opening || back.frame !== first.frame || back.opening || one.notice)
+        throw new Error(`page 42, page 1 and back: ${JSON.stringify([first, one, back])}`);
+      console.log('ok  page 42 in a border, page 1 in the decorated frame, and page 42 again');
+
+      // a frame that does not come is said on the page, and asked for again
+      await page.route('**/opening-*.qvo', route => route.abort());
+      await page.reload();
+      await page.waitForFunction(() => window.__qvp?.S.page, null, { timeout: 30000 });
+      await page.evaluate(style => {
+        const select = document.getElementById('dressStyle');
+        select.value = style;
+        select.dispatchEvent(new Event('change'));
+      }, style);
+      const missing = await turn(1);
+      if (!missing.notice || missing.opening) throw new Error(`a frame that did not load is not said: ${JSON.stringify(missing)}`);
+      await page.unroute('**/opening-*.qvo');
+      await turn(42);
+      const again = await turn(1);
+      if (again.notice || !again.opening) throw new Error(`the frame is not asked for again: ${JSON.stringify(again)}`);
+      console.log('ok  a decorated frame that does not load is said on the page');
+    }
   }
 
   await page.goto(`${base}?base=${encodeURIComponent(base + 'nothing-here')}`);

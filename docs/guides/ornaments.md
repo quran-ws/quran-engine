@@ -15,6 +15,22 @@ page.dress(ornaments, { style: 'hafs-kfgqpc-1441', labels: ['surah_name', 'juz',
 
 The page lays out again after a dress. [Dress](../reference/ornaments.md) has every option.
 
+## Small files
+
+A data release from `v1.1.0` on also has one file for each kind of each style, in the folder
+`ornaments/` beside the mushaf folders ([cdn.quran.ws](cdn.md#the-mushafs)). Load what the page
+wears into one set, and fetch the files with the first page:
+
+```js
+const ornaments = engine.loadOrnaments(await bytes(`${small}/hafs-kfgqpc-1441/page-frames.qvo`))
+ornaments.add(await bytes(`${small}/hafs-kfgqpc-1441/labels.qvo`))
+```
+
+Take the whole `ornaments.qvo` instead when the reader can pick any style without a wait. A set
+takes a file at any time; a page takes what was added when it is dressed again. When no page
+frame is worn to name the lettering of the labels, name it in the dress, or the first lettering
+of the set is taken.
+
 ## The opening pages
 
 Pages 1 and 2 can wear the decorated frame of their style. That frame is a file of its own,

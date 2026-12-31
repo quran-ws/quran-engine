@@ -31,6 +31,29 @@ https://cdn.quran.ws/qvp/<version>/<mushaf>/surah-names/map.json
 https://cdn.quran.ws/qvp/<version>/<mushaf>/<mushaf>.tar.br
 ```
 
+Beside the mushaf folders, a version from `v1.1.0` on has one folder of small ornament files,
+with a manifest of its own:
+
+```
+https://cdn.quran.ws/qvp/<version>/ornaments/manifest.json
+https://cdn.quran.ws/qvp/<version>/ornaments/<style>/surah-headers.qvo
+https://cdn.quran.ws/qvp/<version>/ornaments/<style>/page-frames.qvo
+https://cdn.quran.ws/qvp/<version>/ornaments/<style>/margin-frames.qvo
+https://cdn.quran.ws/qvp/<version>/ornaments/<style>/ayah-markers.qvo
+https://cdn.quran.ws/qvp/<version>/ornaments/<style>/labels.qvo
+https://cdn.quran.ws/qvp/<version>/ornaments/<style>/all.qvo
+```
+
+Load what the page wears, one file a kind, into one set (`add`), and fetch those files with the
+first page. Take the whole `ornaments.qvo` of the mushaf folder instead when the reader can pick
+any style, offline or without a wait. A style has the files of the kinds it has. `labels.qvo` in
+the folder of a page frame holds the lettering that frame is printed with, so a page with a
+border and labels needs `page-frames.qvo` and `labels.qvo`. `all.qvo` is everything of the style
+but the decorated frames of pages 1 and 2, which stay in the mushaf folders under `opening/`.
+The manifest gives the data version, the ornament format (`QVO2`), the older style ids
+(`aliases`), and for each file its size, its sha256 and what it holds. A file of another format
+than the one your engine reads is refused by `loadOrnaments` and `add`.
+
 Each mushaf names its newest version in a file of its own,
 `https://cdn.quran.ws/qvp/<mushaf>/latest.json`. Each manifest states its mushaf under
 `mushaf`. Do not mix files of two mushafs: an atlas and a letter layer belong to
@@ -106,7 +129,8 @@ release can hold a file that an older engine does not read. For example, `orname
 (["Which engine reads which set"](ornaments.md#which-engine-reads-which-set)).
 
 Data releases before 1.0 have one mushaf, of 1441 AH, directly in `qvp/vX.Y.Z/`. Their
-versions are named in `qvp/latest.json`, which the publish script no longer writes.
+versions are named in `qvp/latest.json`, which the publish script no longer writes. It stays at
+`v0.9.0` and never names data of format 2, which an engine before 1.0 cannot read.
 
 A data release is tagged `data-vX.Y.Z` and publishes to `qvp/vX.Y.Z/`: the tag says which of
 this repository's two release lines produced it, and the URL says the version alone. The engine

@@ -28,7 +28,8 @@
   const src = {
     wasm: async () => EMB ? b64(EMB.wasm) : read('qvp_ffi.wasm'),
     ornaments: async () => EMB ? (EMB.ornaments ? b64(EMB.ornaments) : null) : optional(dataUrl('ornaments.qvo')),
-    opening: style => EMB ? null : optional(dataUrl(`opening/opening-${style}.qvo`)),
+    // not optional: a frame that does not load is said on the page
+    opening: async style => EMB ? null : read(dataUrl(`opening/opening-${style}.qvo`)),
     atlas: async () => EMB ? (EMB.atlas ? b64(EMB.atlas) : null) : optional(dataUrl('atlas.qva')),
     pages: EMB ? Object.keys(EMB.pages).map(Number).sort((a, b) => a - b) : Array.from({ length: 604 }, (_, i) => i + 1),
     page: async n => EMB ? b64(EMB.pages[pad(n)]) : read(dataUrl(`${pad(n)}.qvp`)),
@@ -651,20 +652,30 @@
   // ── dress: another mushaf's ornaments. The engine places everything; this panel only
   // says which ornaments, and the readout is the engine's. ──
   // pages 1 and 2 wear the decorated frame of the worn style, a large file of its own that is
-  // read the first time one of them shows. A set takes it only while nothing wears the set.
+  // read the first time one of them shows. It joins the set, and the page takes it when dressed.
   async function addOpening(n = S.n) {
+    openingNote = '';
     if (!ornaments || n > 2 || S.dress.pageFrame === null) return;
     const style = ornaments.list[S.dress.pageFrame].style;
     if (!openings.has(style)) {
       openings.set(style, (async () => {
         const set = ornaments, bytes = await src.opening(style);
-        if (!bytes) return `no decorated frame for pages 1 and 2 (opening-${style}.qvo)`;
-        S.page?.undress();
-        try { set.add(bytes); } catch (e) { return `decorated frame refused: ${e.message}`; }
+        if (!bytes) return `no decorated frame for pages 1 and 2 in this build (opening-${style}.qvo)`;
+        set.add(bytes);
         return '';
       })());
     }
-    openingNote = await openings.get(style);
+    try { openingNote = await openings.get(style); }
+    catch (e) {
+      openings.delete(style);   // asked again the next time one of the two pages shows
+      openingNote = `The decorated frame of pages 1 and 2 did not load, so the page wears the ordinary border. ${e.message}`;
+      console.error(openingNote);
+    }
+  }
+  function sayDressNotice() {
+    const failed = openingNote.startsWith('The decorated') && S.n <= 2 && S.dress.pageFrame !== null;
+    $('dressNotice').textContent = failed ? openingNote : '';
+    $('dressNotice').hidden = !failed;
   }
   async function applyDressNow() { await addOpening(); applyDress(); }
   function applyDress(redraw = true) {
@@ -688,6 +699,7 @@
         : 'the engine refused that dress';
       if (openingNote && S.n <= 2) $('dressInfo').textContent += '\n' + openingNote;
     }
+    sayDressNotice();
     renderer.baseKey = '';   // the dress hid or restored printed ink
     fit(redraw);
   }

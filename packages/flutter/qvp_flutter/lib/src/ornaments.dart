@@ -26,9 +26,11 @@ class QvpOrnaments {
   /// Every ornament of the set, in order.
   List<QvpOrnament> get list => _list;
 
-  /// Adds the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated
-  /// frame pages 1 and 2 wear with that style's page frame. Add before the set is worn. Throws
-  /// a [FormatException] when the bytes are refused; [list] then stays as it was.
+  /// Adds the ornaments of another file, at any time: the small files of a mushaf, one kind each,
+  /// or a style's `opening-<style>.qvo`, the decorated frame of its pages 1 and 2. An ornament the
+  /// set has already is left as it is, and no index changes. A page that wears the set keeps its
+  /// look until it is dressed again. Call it from the isolate that loaded the set. Throws a
+  /// [FormatException] when the bytes are refused; the set then stays as it was.
   void add(Uint8List bytes) => _list = _backend.ornamentsAdd(handle, bytes);
 
   /// Throws a [StateError] once the set is disposed, in every build mode.

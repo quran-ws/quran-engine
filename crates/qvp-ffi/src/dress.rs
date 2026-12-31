@@ -155,9 +155,8 @@ pub unsafe extern "C" fn qvp_ornaments_load(bytes: *const u8, len: usize) -> *mu
         loaded(qvp_core::Ornaments::load(std::slice::from_raw_parts(bytes, len)).map(std::sync::Arc::new))
     })
 }
-/// Add the ornaments of another file to a set, such as a style's decorated opening frame. The
-/// set has not been worn yet. 0 and a reason in `qvp_last_error` when the bytes are no ornament
-/// file or a page or passage already wears the set.
+/// Add the ornaments of another file to a set, at any time: see `qvp.h`. 0 and a reason in
+/// `qvp_last_error` when the bytes are no ornament file, and the set then stays as it was.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ornaments_add(s: *mut Ornaments, bytes: *const u8, len: usize) -> i32 {
     loading();
@@ -166,12 +165,14 @@ pub unsafe extern "C" fn qvp_ornaments_add(s: *mut Ornaments, bytes: *const u8, 
             failed("no bytes");
             return 0;
         }
-        let Some(set) = std::sync::Arc::get_mut(&mut *s) else {
-            failed("the ornament set is worn already: add to it before wearing it");
-            return 0;
-        };
-        match set.add(std::slice::from_raw_parts(bytes, len)) {
-            Ok(()) => 1,
+        // A page that wears the set keeps the one it was dressed with, and draws it unchanged.
+        match (**s).with(std::slice::from_raw_parts(bytes, len)) {
+            Ok(larger) => {
+                if let Some(larger) = larger {
+                    *s = std::sync::Arc::new(larger);
+                }
+                1
+            }
             Err(e) => {
                 failed(&e.to_string());
                 0
@@ -486,4 +487,77 @@ pub unsafe extern "C" fn qvp_ornament_style(s: *const Ornaments, i: u32, out: *m
         };
         1
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page::{qvp_page_free, qvp_page_load};
+    use qvp_core::qvp_format::ornaments::{OrnamentKind, OrnamentSet};
+    use qvp_core::qvp_format::testing::{ornament_set, PAGE_FRAME};
+
+    /// A page that wears a set draws on its own thread while the set takes more files: it reads
+    /// the ornaments it was dressed with, never a set half added.
+    #[test]
+    fn a_page_draws_on_another_thread_while_its_set_grows() {
+        let Ok(bytes) = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../dist/pages/042.qvp")) else {
+            assert!(std::env::var_os("QVP_REQUIRE_DATA").is_none(), "dist/pages/042.qvp is missing");
+            return;
+        };
+        let part = |kind| {
+            let mut set: OrnamentSet = ornament_set();
+            set.ornaments.retain(|o| o.kind == kind);
+            set.encode()
+        };
+        let frame = part(OrnamentKind::PageFrame);
+        let others =
+            [OrnamentKind::AyahMark, OrnamentKind::SurahHeader, OrnamentKind::MarginFrame, OrnamentKind::Lettering]
+                .map(part);
+        assert_eq!(PAGE_FRAME, 2);
+        // SAFETY: the handles are those the loads answer; the page is used by one thread only, and
+        // the set handle by this thread only
+        unsafe {
+            let page = qvp_page_load(bytes.as_ptr(), bytes.len());
+            let set = qvp_ornaments_load(frame.as_ptr(), frame.len());
+            let mut spec: QvpDressSpec = std::mem::zeroed();
+            spec.struct_size = std::mem::size_of::<QvpDressSpec>() as u32;
+            assert_eq!(crate::defaults::qvp_dress_spec_default(&mut spec), 1);
+            spec.page_frame = 0;
+            assert_eq!(qvp_dress(page, set, &spec), 1);
+            let address = page as usize;
+            let drawn = move || {
+                let page = address as *const Page;
+                let mut draws: QvpDressDraws = std::mem::zeroed();
+                qvp_dress_draw_list(page, &mut draws);
+                std::slice::from_raw_parts(draws.draws, draws.n_draws as usize)
+                    .iter()
+                    .map(|d| {
+                        let mut o: QvpOutline = std::mem::zeroed();
+                        assert_eq!(qvp_dress_outline(page, d.outline, &mut o), 1);
+                        (d.outline, std::slice::from_raw_parts(o.pts, o.pts_len as usize).to_vec())
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let before = drawn();
+            assert!(!before.is_empty());
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                let drawing = scope.spawn(|| {
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        assert_eq!(drawn(), before);
+                    }
+                });
+                for other in &others {
+                    assert_eq!(qvp_ornaments_add(set, other.as_ptr(), other.len()), 1);
+                    std::thread::yield_now();
+                }
+                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                drawing.join().unwrap();
+            });
+            assert_eq!(qvp_ornament_count(set) as usize, ornament_set().ornaments.len());
+            assert_eq!(drawn(), before, "the page keeps its look until it is dressed again");
+            qvp_page_free(page);
+            qvp_ornaments_free(set);
+        }
+    }
 }

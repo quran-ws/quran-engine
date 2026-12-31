@@ -189,7 +189,8 @@ page 3 stands, the hit tests, highlights, selection, ayah bands, tajweed colours
 animation follow the words, and without a page frame the pages stay as printed.
 
 **The decorated frame.** Each style can have a file of its own, `opening-<style>.qvo`. Add it to
-the set before the set is worn, and the style's page frame brings it:
+the set, and the style's page frame brings it. A page dressed before takes it when it is dressed
+again:
 
 ```js
 const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));

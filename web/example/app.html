@@ -29,6 +29,8 @@
   #stage { position:relative; flex:1; min-height:0; overflow:hidden; touch-action:none; cursor:grab }
   #pageError { position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; background:var(--panel); text-align:center; overflow-wrap:anywhere }
   #pageError[hidden] { display:none }
+  #dressNotice { position:absolute; left:8px; right:8px; bottom:8px; z-index:2; margin:0; padding:8px 12px; background:var(--panel); border:1px solid currentColor; border-radius:6px; overflow-wrap:anywhere }
+  #dressNotice[hidden] { display:none }
   #stage.dragging { cursor:grabbing } #stage.selecting { cursor:text }
   canvas { display:block; position:absolute; inset:0 }
   #paper { position:absolute; background:var(--paper); box-shadow:0 8px 30px rgba(0,0,0,.12); border-radius:4px; pointer-events:none }
@@ -127,6 +129,7 @@
   <div class="work">
     <div id="stage">
       <div id="paper"></div><canvas id="cv"></canvas>
+      <p id="dressNotice" role="alert" hidden></p>
       <div id="pageError" role="alert" hidden><p id="pageErrorText"></p><button id="pageErrorRetry">Try again</button></div>
       <div class="tapbar" id="tapbar" title="What a tap on the page selects">
         <span>tap selects</span>

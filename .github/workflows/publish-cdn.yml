@@ -51,6 +51,10 @@ jobs:
             fi
           done
           [ -s /tmp/published ] || { echo "nothing was published"; exit 1; }
+          if gh release view "$VERSION" --repo quran-ws/quran-engine --json assets \
+               --jq '.assets[].name' | grep -qx quran-engine-ornaments.tar.gz; then
+            ./scripts/publish-cdn.sh "$VERSION" --from-release --ornaments
+          fi
 
       - name: Check it is live
         env:

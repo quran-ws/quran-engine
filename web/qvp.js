@@ -1528,9 +1528,11 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     /** the engine's handle; a freed set has none */
     get h() { if (!this._h) throw new Error('QvpOrnaments was freed'); return this._h; }
-    /** Add the ornaments of another file, such as a style's `opening-<style>.qvo`, the decorated
-     * frame pages 1 and 2 wear with that style's page frame. Add before the set is worn. Throws
-     * with the engine's reason when the bytes are refused; `list` then stays as it was. */
+    /** Add the ornaments of another file, at any time: the small files of a mushaf, one kind each,
+     * or a style's `opening-<style>.qvo`, the decorated frame of its pages 1 and 2. An ornament the
+     * set has already is left as it is, and no index changes. A page that wears the set keeps its
+     * look until it is dressed again. Throws with the engine's reason when the bytes are refused;
+     * the set then stays as it was. */
     add(bytes) {
       const ex = this.e.ex, p = ex.qvp_alloc(bytes.length);
       new Uint8Array(this.e.mem.buffer, p, bytes.length).set(bytes);

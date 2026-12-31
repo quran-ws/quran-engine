@@ -3,11 +3,24 @@ use rayon::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use qvp_format::ornaments::OrnamentKind;
+
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--opening] [--style NAME]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
+        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--opening] [--style NAME]... [--kind KIND]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\n--kind keeps one kind: surah-headers, page-frames, margin-frames, ayah-markers, labels (the\nletterings the page frames of the styles name) or opening-frames.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
     );
     std::process::exit(2)
+}
+
+/// The kind `--kind` names: the catalogue's name for it, and `labels` for the lettering.
+fn kind_named(name: &str) -> Option<OrnamentKind> {
+    OrnamentKind::ALL.into_iter().find(|k| {
+        if *k == OrnamentKind::Lettering {
+            name == "labels"
+        } else {
+            name == k.catalog_type()
+        }
+    })
 }
 
 struct Done {
@@ -314,6 +327,13 @@ fn main() {
                 match a.as_str() {
                     "--redistributable" => opts.redistributable_only = true,
                     "--opening" => opts.opening = true,
+                    "--kind" => match rest.next().and_then(|k| kind_named(k)) {
+                        Some(k) => {
+                            opts.opening |= k == OrnamentKind::OpeningFrame;
+                            opts.kinds.push(k)
+                        }
+                        None => usage(),
+                    },
                     "--style" => match rest.next() {
                         Some(s) => opts.styles.push(s.clone()),
                         None => usage(),

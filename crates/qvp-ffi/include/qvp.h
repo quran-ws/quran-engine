@@ -545,9 +545,13 @@ int      qvp_crop_svg(QvpPage*, const QvpTarget*, float pad, uint8_t keep_ayah_m
 
 /* dress: another mushaf's ornaments (ornaments.qvo from the converter) ------------------- */
 QvpOrnaments* qvp_ornaments_load(const uint8_t* bytes, size_t len);   /* NULL on error; the bytes are copied */
-/* Add the ornaments of another file, such as a style's opening-<style>.qvo, to a set nothing wears
-   yet: its pages 1 and 2 then wear that frame when they wear the style's page frame. 0 and a reason
-   in qvp_last_error when refused. */
+/* Add the ornaments of another file to a set, at any time: the small files of one mushaf, one kind
+   each, or a style's opening-<style>.qvo. An ornament the set has already, of the same kind and style,
+   is left as it is. No ornament and no outline of the set changes its number. A page or passage that
+   wears the set keeps what it wears, and takes the new ornaments when it is dressed again. Strings the
+   set gave before are good until this call. Run it beside no other call on the same set; pages that
+   wear it can be drawn on other threads meanwhile. 0 and a reason in qvp_last_error when the bytes are
+   no ornament file, and the set then stays as it was. */
 int       qvp_ornaments_add(QvpOrnaments*, const uint8_t* bytes, size_t len);
 void      qvp_ornaments_free(QvpOrnaments*);
 uint32_t  qvp_ornament_count(const QvpOrnaments*);

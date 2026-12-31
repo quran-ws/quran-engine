@@ -78,6 +78,35 @@ final class QvpPageCacheTests: XCTestCase {
         XCTAssertEqual(controller.viewScale, zoomed)
     }
 
+    /// The small files of a mushaf join a set that pages already wear: page 42 in its border,
+    /// page 1 in the decorated frame, and page 42 again.
+    @MainActor func testASetTakesADecoratedFrameWhileAPageWearsIt() throws {
+        let pages = QvpKitTests.pages
+        let files = ["ornaments.qvo", "opening/opening-hafs-kfgqpc-1441.qvo", "001.qvp"].map { pages.appendingPathComponent($0) }
+        try XCTSkipUnless(files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }, "needs ornaments.qvo, the opening frame and page 1")
+        let set = try QvpOrnaments(bytes: Data(contentsOf: files[0]))
+        let many = try QvpPage(bytes: Data(contentsOf: pages.appendingPathComponent("042.qvp")))
+        let first = try QvpPage(bytes: Data(contentsOf: files[2]))
+        for page in [many, first] { page.layout(QvpLayoutSpec(viewportW: 393, viewportH: 700)) }
+        func shown(_ page: QvpPage) throws -> Int {
+            XCTAssertNotNil(page.dress(set, DressSpec(style: "hafs-kfgqpc-1441")))
+            return page.dressDrawList().count
+        }
+        let bordered = try shown(many)
+        let ordinary = try shown(first)
+        let count = set.count
+        try set.add(bytes: Data(contentsOf: files[1]))
+        XCTAssertEqual(set.count, count + 1)
+        XCTAssertEqual(many.dressDrawList().count, bordered, "a dressed page keeps its look")
+        XCTAssertNotEqual(try shown(first), ordinary)
+        XCTAssertTrue(first.dressDrawList().contains { $0.kind == .openingFrame })
+        XCTAssertEqual(try shown(many), bordered)
+        try set.add(bytes: Data(contentsOf: files[1]))
+        XCTAssertEqual(set.count, count + 1)
+        XCTAssertThrowsError(try set.add(bytes: Data(count: 8)))
+        XCTAssertEqual(set.count, count + 1)
+    }
+
     @MainActor func testFailedLoadCanRetry() async throws {
         guard #available(macOS 14.0, iOS 17.0, *) else { return }
         let bytes = try Data(contentsOf: QvpKitTests.pages.appendingPathComponent("042.qvp"))

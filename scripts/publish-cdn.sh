@@ -12,6 +12,10 @@
 #   scripts/publish-cdn.sh v0.1.0 --from-release  # fetch the release tarball instead
 #   scripts/publish-cdn.sh v0.1.0 --from-release --stage-only  # stage, upload nothing
 #   scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1405
+#   scripts/publish-cdn.sh v1.1.0 --from-release --ornaments   # the small ornament files
+#
+# --ornaments publishes what scripts/package-ornaments.sh wrote to qvp/<version>/ornaments/, the
+# one folder of the version that belongs to no mushaf, with the manifest that names every file.
 #
 # One run publishes one mushaf, named as scripts/mushafs.sh states, to qvp/<version>/<mushaf>/,
 # with a manifest of its own, and names that version in qvp/<mushaf>/latest.json. The default is
@@ -41,13 +45,14 @@ cd "$(dirname "$0")/.."
 
 # shellcheck source=scripts/mushafs.sh
 . "$(dirname "$0")/mushafs.sh"
-usage="usage: publish-cdn.sh <version> [--from-release] [--stage-only] [--mushaf hafs-kfgqpc-1405]"
+usage="usage: publish-cdn.sh <version> [--from-release] [--stage-only] [--mushaf hafs-kfgqpc-1405 | --ornaments]"
 VERSION="${1:?$usage}"; shift
-FROM_RELEASE=0; STAGE_ONLY=0; MUSHAF=$MUSHAF_1441
+FROM_RELEASE=0; STAGE_ONLY=0; MUSHAF=$MUSHAF_1441; ORNAMENTS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --from-release) FROM_RELEASE=1 ;;
     --stage-only)   STAGE_ONLY=1 ;;
+    --ornaments)    ORNAMENTS=1 ;;
     --mushaf)       MUSHAF="${2:?$usage}"; shift ;;
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
@@ -60,6 +65,36 @@ done
 FAMILY=qvp
 RELEASE="$VERSION"           # the tag, for `gh release download`
 VERSION="$(cdn_version "$VERSION")"   # the folder, without the data- prefix
+
+if [ "$ORNAMENTS" = 1 ]; then
+  PREFIX="$FAMILY/$VERSION/ornaments"; SRC=dist/ornaments; ARCHIVE=quran-engine-ornaments
+  if [ "$FROM_RELEASE" = 1 ]; then
+    mkdir -p dist && rm -rf "$SRC"
+    gh release download "$RELEASE" --repo quran-ws/quran-engine --clobber -D dist -p "$ARCHIVE.tar.gz*"
+    want=$(cut -d' ' -f1 < "dist/$ARCHIVE.tar.gz.sha256"); got=$(sha256 "dist/$ARCHIVE.tar.gz")
+    [ "$want" = "$got" ] || { echo "sha256 mismatch: want $want got $got" >&2; exit 1; }
+    mkdir -p "$SRC" && tar -xzf "dist/$ARCHIVE.tar.gz" -C "$SRC" --strip-components=1
+  fi
+  [ -f "$SRC/manifest.json" ] || { echo "no $SRC/manifest.json; run scripts/package-ornaments.sh, or pass --from-release" >&2; exit 1; }
+  [ "$(jq -r .version "$SRC/manifest.json")" = "${VERSION#v}" ] || {
+    echo "$SRC/manifest.json is of version $(jq -r .version "$SRC/manifest.json"), not ${VERSION#v}" >&2; exit 1; }
+  # what goes up is what the manifest names, each with the bytes it states
+  list="$(mktemp)"; trap 'rm -f "$list"' EXIT
+  jq -r '.files[] | "\(.file)\t\(.sha256)"' "$SRC/manifest.json" > "$list"
+  while IFS=$'\t' read -r file want; do
+    [ "$(sha256 "$SRC/$file")" = "$want" ] || { echo "$SRC/$file is not the file the manifest names" >&2; exit 1; }
+  done < "$list"
+  echo "== $(wc -l < "$list" | tr -d ' ') ornament files + manifest for $PREFIX"
+  [ "$STAGE_ONLY" = 1 ] && { echo "== staged only: $SRC"; exit 0; }
+  cdn_init
+  cdn_guard "$PREFIX" || exit 1
+  export PREFIX SRC
+  # shellcheck disable=SC2016
+  { cut -f1 "$list"; echo NOTICE.txt; } | xargs -P 16 -I{} bash -c 'cdn_put "$PREFIX/{}" "$SRC/{}"'
+  cdn_put "$PREFIX/manifest.json" "$SRC/manifest.json" "public, max-age=300"
+  echo "== published https://$CDN_HOST/$PREFIX/manifest.json"
+  exit 0
+fi
 MUSHAF="$(mushaf_id "$MUSHAF")" || { echo "unknown mushaf: $MUSHAF" >&2; exit 2; }
 PREFIX="$FAMILY/$VERSION/$MUSHAF"; STAGE="dist/cdn/$VERSION-$MUSHAF"
 if [ "$MUSHAF" = "$MUSHAF_1441" ]; then

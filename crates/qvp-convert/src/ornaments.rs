@@ -42,6 +42,10 @@ pub struct BuildOptions {
     /// Only these styles; empty takes every style the catalogue lists. A page frame brings
     /// the lettering it names.
     pub styles: Vec<String>,
+    /// Only these kinds; empty takes every kind. [`OrnamentKind::Lettering`] alone takes the
+    /// letterings the page frames of the wanted styles name; [`OrnamentKind::OpeningFrame`]
+    /// goes with [`BuildOptions::opening`].
+    pub kinds: Vec<OrnamentKind>,
     /// Only assets whose licence status is `confirmed`.
     pub redistributable_only: bool,
     /// The decorated frames of the two opening pages instead of everything else. They are
@@ -67,6 +71,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         return Err(format!("{}: no assets", catalog_path.display()));
     }
     let wanted = |style: &str| opts.styles.is_empty() || opts.styles.iter().any(|w| w == style);
+    let kind_wanted = |kind: OrnamentKind| opts.kinds.is_empty() || opts.kinds.contains(&kind);
     let mut b = Builder { dir, set: OrnamentSet::default(), report: Report::default(), labels: HashMap::new() };
     for rec in assets {
         let style = rec.s("style");
@@ -74,7 +79,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
             b.report.warnings.push(format!("{}: unknown type {:?}", rec.s("id"), rec.s("type")));
             continue;
         };
-        if !wanted(style) || (kind == OrnamentKind::OpeningFrame) != opts.opening {
+        if !wanted(style) || !kind_wanted(kind) || (kind == OrnamentKind::OpeningFrame) != opts.opening {
             continue;
         }
         let license = license_of(&[rec]);
@@ -99,9 +104,16 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         })?;
     }
     // The letterings the frames name, and those a style filter names itself.
-    let named: Vec<String> = b.set.ornaments.iter().filter_map(|o| o.border()).map(|b| b.lettering.clone()).collect();
+    // Read from the catalogue, so that a set of letterings alone has those of its frames.
+    let named: Vec<String> = assets
+        .iter()
+        .filter(|rec| rec.s("type") == OrnamentKind::PageFrame.catalog_type() && wanted(rec.s("style")))
+        .filter(|rec| !opts.redistributable_only || license_of(&[rec]).redistributable)
+        .filter_map(|rec| layout_style(&cat, rec))
+        .collect();
+    let letterings = !opts.opening && kind_wanted(OrnamentKind::Lettering);
     let mut layouts: Vec<(&String, &Json)> =
-        cat.get("label_layouts").and_then(|l| l.obj()).into_iter().flatten().filter(|_| !opts.opening).collect();
+        cat.get("label_layouts").and_then(|l| l.obj()).into_iter().flatten().filter(|_| letterings).collect();
     layouts.sort_by_key(|(_, layout)| layout.s("style") != PAGE_LETTERING);
     for (key, layout) in layouts {
         let style = layout.s("style");
@@ -1623,6 +1635,23 @@ mod tests {
         let (set, report) = c.build_with(&BuildOptions { redistributable_only: true, ..Default::default() }).unwrap();
         assert_eq!(styles(&set), ["t"]);
         assert_eq!(report.warnings.len(), 2, "{:?}", report.warnings);
+    }
+
+    #[test]
+    fn a_kind_is_built_alone_and_labels_alone_are_those_of_the_frames() {
+        let c = labels();
+        let only = |style: &str, kind| {
+            let opts = BuildOptions { styles: vec![style.into()], kinds: vec![kind], ..Default::default() };
+            c.build_with(&opts).map(|(set, _)| set.ornaments.iter().map(|o| (o.kind, o.style.clone())).collect())
+        };
+        type Held = Result<Vec<(OrnamentKind, String)>, String>;
+        let frame: Held = only("t", OrnamentKind::PageFrame);
+        assert_eq!(frame.unwrap(), [(OrnamentKind::PageFrame, "t".to_owned())]);
+        // the frame of `t` is printed with the lettering of another style
+        let letterings: Held = only("t", OrnamentKind::Lettering);
+        assert_eq!(letterings.unwrap(), [(OrnamentKind::Lettering, "mushaf-other".to_owned())]);
+        let none: Held = only("t", OrnamentKind::SurahHeader);
+        assert!(none.is_err());
     }
 
     #[test]
