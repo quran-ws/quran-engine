@@ -600,14 +600,32 @@ pub struct Lettering {
     pub center_by_ink: bool,
     /// From the border to a margin mark.
     pub mark_gap: f32,
+    /// How far a margin mark stands below the place its line gives it; negative is above.
+    /// New in 1.1: it travels in a section at the end of the file, which 1.0 does not read.
+    pub mark_down: f32,
     pub labels: Vec<Label>,
     pub marks: Vec<MarginMark>,
+    /// Surah names as the running head has them, where its print sets the name alone and the
+    /// surah's label says the word of surah too. New in 1.1, in a section like
+    /// [`Lettering::mark_down`].
+    pub head_surahs: Vec<Label>,
+    /// The digits of the margin marks, where their print draws them apart from the page
+    /// number's. They are drawn at the size of those, so a [`NumberPlace`] serves both. New in
+    /// 1.1, in a section like [`Lettering::mark_down`].
+    pub mark_digits: Vec<Label>,
 }
 
 impl Lettering {
     /// The label of `kind` with this number.
     pub fn label(&self, kind: LabelKind, number: u16) -> Option<&Label> {
         self.labels.iter().find(|l| l.kind == kind && l.number == number)
+    }
+
+    /// The name of a surah as the running head takes it. The plaque of a border takes the
+    /// surah's label.
+    pub fn head_surah(&self, number: u16) -> Option<&Label> {
+        let head = self.head_surahs.iter().find(|l| l.number == number);
+        head.or_else(|| self.label(LabelKind::Surah, number))
     }
 }
 
@@ -739,7 +757,9 @@ impl Ornament {
                 moved.extend(f.window.iter_mut().flat_map(|w| [&mut w.cap2, &mut w.ring]));
             }
             Extra::Lettering(l) => {
-                moved.extend(l.labels.iter_mut().map(|l| &mut l.outlines));
+                moved.extend(
+                    l.labels.iter_mut().chain(&mut l.head_surahs).chain(&mut l.mark_digits).map(|l| &mut l.outlines),
+                );
                 moved.extend(l.marks.iter_mut().flat_map(|m| [&mut m.medallion, &mut m.words]));
             }
             Extra::Opening(o) => moved.push(&mut o.second),
@@ -763,7 +783,7 @@ impl Ornament {
                 out.extend(f.window.iter().flat_map(|w| [w.cap2, w.ring]));
             }
             Extra::Lettering(l) => {
-                out.extend(l.labels.iter().map(|l| l.outlines));
+                out.extend(l.labels.iter().chain(&l.head_surahs).chain(&l.mark_digits).map(|l| l.outlines));
                 out.extend(l.marks.iter().flat_map(|m| [m.medallion, m.words]));
             }
             Extra::Opening(o) => out.push(o.second),
@@ -1027,9 +1047,39 @@ impl OrnamentSet {
 const SECTION_MARGIN_WINDOW: u8 = 1;
 /// The marks of a margin frame that stand in a box: a varint of bits.
 const SECTION_MARGIN_BOXED: u8 = 2;
+/// Where a lettering's print sets its marks, past what 1.0 reads: a float, [`Lettering::mark_down`].
+const SECTION_MARK_DOWN: u8 = 3;
+/// A lettering's surah names for the running head: a count, then each as a label.
+const SECTION_HEAD_NAMES: u8 = 4;
+/// A lettering's digits for its margin marks: a count, then each as a label.
+const SECTION_MARK_DIGITS: u8 = 5;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
+        if let Extra::Lettering(l) = &orn.extra {
+            for (kind, labels) in [(SECTION_HEAD_NAMES, &l.head_surahs), (SECTION_MARK_DIGITS, &l.mark_digits)] {
+                if labels.is_empty() {
+                    continue;
+                }
+                let mut record = Vec::new();
+                write_varint(&mut record, labels.len() as u32);
+                for a in labels {
+                    put_label(&mut record, a);
+                }
+                o.push(kind);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if l.mark_down != 0.0 {
+                let mut record = Vec::new();
+                put_floats(&mut record, &[l.mark_down]);
+                o.push(SECTION_MARK_DOWN);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+        }
         let Some(f) = orn.margin_frame() else { continue };
         if f.boxed != 0 {
             let mut record = Vec::new();
@@ -1063,6 +1113,26 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
             match ornaments.get_mut(at).map(|o| &mut o.extra) {
                 Some(Extra::MarginFrame(f)) => f.boxed = bits as u16,
                 _ => return Err(Error::Corrupt("ornament section of no margin frame")),
+            }
+        }
+        if kind == SECTION_HEAD_NAMES || kind == SECTION_MARK_DIGITS {
+            let (record, mut p) = (&b[pos..end], 0);
+            let n = read_varint(record, &mut p)? as usize;
+            let mut names = Vec::with_capacity(n.min(128));
+            for _ in 0..n {
+                names.push(get_label(record, &mut p)?);
+            }
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Lettering(l)) if kind == SECTION_HEAD_NAMES => l.head_surahs = names,
+                Some(Extra::Lettering(l)) => l.mark_digits = names,
+                _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_MARK_DOWN {
+            let [down] = get_floats::<1>(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Lettering(l)) => l.mark_down = down,
+                _ => return Err(Error::Corrupt("ornament section of no lettering")),
             }
         }
         if kind == SECTION_MARGIN_WINDOW {
@@ -1171,10 +1241,7 @@ fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
             }
             write_varint(o, l.labels.len() as u32);
             for a in &l.labels {
-                o.push(a.kind as u8);
-                write_varint(o, a.number as u32);
-                put_floats(o, &[a.width, a.height, a.baseline, a.ink[0], a.ink[1]]);
-                put_run(o, a.outlines);
+                put_label(o, a);
             }
             write_varint(o, l.marks.len() as u32);
             for m in &l.marks {
@@ -1349,10 +1416,7 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
     let n = read_varint(b, pos)? as usize;
     let mut labels = Vec::with_capacity(n.min(1024));
     for _ in 0..n {
-        let kind = LabelKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament label kind"))?;
-        let number = get_u16(b, pos, "ornament label number")?;
-        let [width, height, baseline, ink0, ink1] = get_floats::<5>(b, pos)?;
-        labels.push(Label { kind, number, width, height, baseline, ink: [ink0, ink1], outlines: get_run(b, pos)? });
+        labels.push(get_label(b, pos)?);
     }
     let n = read_varint(b, pos)? as usize;
     let mut marks = Vec::with_capacity(n.min(256));
@@ -1391,7 +1455,20 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
             drop,
         });
     }
-    Ok(Lettering { border_width, surah, division, page_number, digit_scale, center_by_ink, mark_gap, labels, marks })
+    Ok(Lettering {
+        border_width,
+        surah,
+        division,
+        page_number,
+        digit_scale,
+        center_by_ink,
+        mark_gap,
+        labels,
+        marks,
+        mark_down: 0.0,
+        head_surahs: Vec::new(),
+        mark_digits: Vec::new(),
+    })
 }
 
 fn get_gradient(b: &[u8], pos: &mut usize) -> Result<Gradient, Error> {
@@ -1587,6 +1664,20 @@ fn get_floats<const N: usize>(b: &[u8], pos: &mut usize) -> Result<[f32; N], Err
     Ok(out)
 }
 
+fn put_label(o: &mut Vec<u8>, a: &Label) {
+    o.push(a.kind as u8);
+    write_varint(o, a.number as u32);
+    put_floats(o, &[a.width, a.height, a.baseline, a.ink[0], a.ink[1]]);
+    put_run(o, a.outlines);
+}
+
+fn get_label(b: &[u8], pos: &mut usize) -> Result<Label, Error> {
+    let kind = LabelKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament label kind"))?;
+    let number = get_u16(b, pos, "ornament label number")?;
+    let [width, height, baseline, ink0, ink1] = get_floats::<5>(b, pos)?;
+    Ok(Label { kind, number, width, height, baseline, ink: [ink0, ink1], outlines: get_run(b, pos)? })
+}
+
 fn get_run(b: &[u8], pos: &mut usize) -> Result<Outlines, Error> {
     Ok(Outlines { first: read_varint(b, pos)?, count: read_varint(b, pos)? })
 }
@@ -1648,6 +1739,12 @@ mod tests {
     /// around its margin marks.
     fn whole() -> OrnamentSet {
         let mut a = sample();
+        for o in &mut a.ornaments {
+            if let Extra::Lettering(l) = &mut o.extra {
+                l.head_surahs = l.labels.first().cloned().into_iter().collect();
+                l.mark_digits = l.head_surahs.clone();
+            }
+        }
         a.gradients.push(Gradient {
             kind: GradientKind::Radial,
             matrix: [26.06, 0.0, 0.0, 26.06, 0.0, 22.48],
@@ -1723,6 +1820,9 @@ mod tests {
             digit_scale: 1.0,
             center_by_ink: true,
             mark_gap: 8.25,
+            mark_digits: Vec::new(),
+            head_surahs: Vec::new(),
+            mark_down: 4.5,
             labels: vec![Label {
                 kind: LabelKind::Surah,
                 number: 2,
@@ -1787,8 +1887,10 @@ mod tests {
         let new = a.encode();
         let mut plain = a.clone();
         for o in &mut plain.ornaments {
-            if let Extra::MarginFrame(f) = &mut o.extra {
-                (f.window, f.boxed) = (None, 0);
+            match &mut o.extra {
+                Extra::MarginFrame(f) => (f.window, f.boxed) = (None, 0),
+                Extra::Lettering(l) => (l.mark_down, l.head_surahs, l.mark_digits) = (0.0, Vec::new(), Vec::new()),
+                _ => {}
             }
         }
         let old = plain.encode();

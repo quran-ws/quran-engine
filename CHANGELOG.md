@@ -31,6 +31,16 @@ All notable changes to the engine and its packages. The format follows
 ### Added
 
 - `keep_surround` (`keepSurround`) in the layout spec, and on the page views.
+- A print's own places for what stands around its text. An ornament set can set the side marks
+  lower or higher, and a running head past the border. The converter reads them from the label
+  layout: `margin_mark.down`, a negative `ink_inset`, and factors on the drawings
+  (`running_head.<of>.scale`, `margin_mark.scale`, `margin_mark.words_scale`). A 1.0 engine loads
+  such a set, leaves the marks at their lines and keeps the names inside the border.
+- A lettering can have the digits of its side marks apart from the page number's, and marks with
+  no medallion, at a size the label layout states. The converter refuses to write a set with a
+  running head missing.
+- Surah names of their own for the running head (`of="surah_head"`), for a print that sets the
+  name there without the word of surah. A border's plaque and a 1.0 engine keep the surah's label.
 - A page label with the surahs and the juz: "Mushaf page 42, Surah Baqarah, Juz 3". Give
   `pageLabel` an atlas, or a page view `labelAtlas`. Without one the label is as before.
   (C: `qvp_page_label_with_atlas`.)

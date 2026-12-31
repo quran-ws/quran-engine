@@ -278,6 +278,19 @@ of a juz take that window when they do not fit the circle through the corners of
 Kind 2 is a varint of bits, one for each kind of mark (`MarkKind`) that the frame's print sets in a
 plain box: the foot at both ends of the bar, and no cap.
 
+Kind 3 is one f32 on a lettering: how far its margin marks stand below the place their lines give
+them, in the lettering's units. A negative value is above.
+
+Kind 4 gives a lettering surah names of their own for the running head: a count, then each as a
+label record. A print whose running head is the name alone has them. A border's plaque takes the
+surah's label, and so does a 1.0 engine everywhere.
+
+Kind 5 gives a lettering digits of their own for its margin marks, as a count and label records.
+They are as high as the page number's digits, so a number's place in a mark serves both.
+
+A lettering's running head can have a negative inset. The name then reaches out past the border by
+that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.
+
 The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc operation.
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.
 

@@ -109,6 +109,8 @@ struct Setting<'a> {
     below: f32,
     mark: f32,
     /// The side that has the room for a margin mark. `None` splits it between the two.
+    /// How far the running head reaches out past the border.
+    over: f32,
     mark_side: Option<LabelSide>,
     /// The page stands at the binding: the side across from `mark_side` has no room at all.
     at_binding: bool,
@@ -157,7 +159,7 @@ impl Setting<'_> {
             Some(_) => inner,
             None => beside / 2.0,
         };
-        [left, self.above, beside - left, self.below]
+        [left.max(self.over), self.above, (beside - left).max(self.over), self.below]
     }
 
     fn text(&self, w: f32, h: f32) -> Text {
@@ -309,6 +311,13 @@ impl Page {
             }
         };
         let mark = if marks { (l.mark_gap + worn.mark_width + LABEL_AIR) * label_unit } else { 0.0 };
+        // names that reach out past the border get that much room beside it, so none is cut
+        let over = match lettering {
+            Some(l) if border.is_some() && (surah || division) => {
+                (-l.surah.inset.min(l.division.inset)).max(0.0) * label_unit
+            }
+            _ => 0.0,
+        };
         let outer = if self.is_right_page() { LabelSide::Right } else { LabelSide::Left };
         let mark_side = (worn.has_margin_mark || spec.at_binding).then_some(outer);
         let gap = spec.gap.max(0.0);
@@ -350,6 +359,7 @@ impl Page {
             above,
             below,
             mark,
+            over,
             mark_side,
             at_binding: spec.at_binding,
             label_unit,

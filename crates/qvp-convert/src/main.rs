@@ -346,6 +346,14 @@ fn main() {
                     for w in &report.warnings {
                         eprintln!("warning: {w}");
                     }
+                    // a page whose head is not drawn would show none: that set is not built
+                    let lacks = qvp_convert::ornaments::missing_heads(&set);
+                    if !lacks.is_empty() {
+                        for lack in &lacks {
+                            eprintln!("error: {lack}");
+                        }
+                        std::process::exit(1)
+                    }
                     let bytes = set.encode();
                     fs::write(&out, &bytes).unwrap_or_else(|e| {
                         eprintln!("error: {}: {e}", out.display());

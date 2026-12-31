@@ -385,6 +385,9 @@ fn lettering(set: &mut OrnamentSet) -> Ornament {
         digit_scale: 1.0,
         center_by_ink: false,
         mark_gap: 8.0,
+        mark_down: 0.0,
+        mark_digits: Vec::new(),
+        head_surahs: Vec::new(),
         labels,
         marks,
     }));
