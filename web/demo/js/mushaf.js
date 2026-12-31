@@ -408,10 +408,12 @@
     edges3d() {
       if (!this.n) return;
       const side = this.n % 2 ? 1 : -1, behind = side > 0 ? this.n / 604 : (604 - this.n) / 604;
-      const sheets = 2 + Math.round(4 * behind), wide = 1.5 * sheets, low = sheets + 1.6;
-      const lines = Array.from({ length: sheets }, (_, i) => `${side * (1.5 * i + 0.8)}px ${i + 1}px 0 0 var(--leaf),${side * 1.5 * (i + 1)}px ${i + 1.6}px 0 0 var(--edge)`);
-      // under the last sheet the cover, a thin edge all round
-      lines.push('0 0 0 3px var(--cover)', `${side * wide}px ${low}px 0 3px var(--cover)`);
+      // the leaves under this page: one to five edges, each a cream strip of 1.5px and a fine line,
+      // stepped outwards and downwards
+      const sheets = 1 + Math.round(4 * behind);
+      const lines = Array.from({ length: sheets }, (_, i) => i + 1).map(i => `${side * (2 * i - 0.5)}px ${1.25 * i - 0.5}px 0 0 var(--under),${side * 2 * i}px ${1.25 * i}px 0 0 var(--edge)`);
+      // under the last one the cover: a thin rim at the outer side and the bottom, none at the top
+      lines.push(`${side * 2 * sheets}px ${1.25 * sheets}px 0 1.25px var(--cover)`);
       this.el.style.setProperty('--sheets', lines.join(','));
     }
     fit(keep = false) {

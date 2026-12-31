@@ -173,7 +173,8 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 /* The open book ("شكل الكتاب"), after an open printed mushaf: the paper turns into the fold as a
    soft shade in the inner margin, which ends before the frame; the pages behind stand at the outer
    sides, over the edge of the cover. A leaf's shadows are cut at the fold, not to fall on the other */
-#book.look .leaf{--edge:color-mix(in srgb,var(--leaf,var(--paper)) 70%,#96783f);--cover:#27322f;box-shadow:var(--sheets,0 0 0 0 transparent),0 16px 28px -10px rgba(0,0,0,.4);clip-path:inset(-40px 0 -40px -40px)}
+#book.look .leaf{--under:color-mix(in srgb,var(--leaf,var(--paper)) 82%,#a98c50);--edge:color-mix(in srgb,var(--leaf,var(--paper)) 45%,#6f6a5c);--cover:#5d6d68;box-shadow:var(--sheets,0 0 0 0 transparent),0 16px 28px -10px rgba(0,0,0,.4);clip-path:inset(-40px 0 -40px -40px)}
+:root[data-theme=dark] #book.look .leaf{--under:color-mix(in srgb,var(--leaf,var(--paper)) 68%,#4a3f29);--edge:color-mix(in srgb,var(--leaf,var(--paper)) 30%,#2b2a26);--cover:#46564f}
 #book.look .leaf.odd{clip-path:inset(-40px -40px -40px 0)}
 #book.look .leaf:focus-visible{outline-offset:-3px}
 #book.look.spread .leaf{width:min(calc(50% - 14px),calc(var(--leaf-h) * .627))}
