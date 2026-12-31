@@ -5,7 +5,7 @@
 //
 // Engine: assets/js/qvp.js and assets/wasm/qvp_ffi.wasm, the two files the package bundles
 // (build them with scripts/sync-flutter-web-engine.sh).
-// Data: <repo>/dist/pages/042.qvp, 042.words.json, 042.qvl, atlas.qva,
+// Data: <repo>/dist/pages/042.qvp, 042.qvl, atlas.qva,
 // <repo>/dist/tajweed/dar-al-maarifa.qtd,
 // <repo>/conformance/scenarios/layout.json, dress.json and letters.json, the ornament set
 // dress.json names and the hex fixtures that letters.json names, in <repo>/conformance/.
@@ -44,7 +44,6 @@ void hybridMain(StreamChannel<Object?> channel) {
     'qvp.js': 'assets/js/qvp.js',
     'qvp_ffi.wasm': 'assets/wasm/qvp_ffi.wasm',
     '042.qvp': '$repo/dist/pages/042.qvp',
-    '042.words.json': '$repo/dist/pages/042.words.json',
     'atlas.qva': '$repo/dist/pages/atlas.qva',
     '042.qvl': '$repo/dist/pages/042.qvl',
     'dar-al-maarifa.qtd': '$repo/dist/tajweed/dar-al-maarifa.qtd',
@@ -52,6 +51,7 @@ void hybridMain(StreamChannel<Object?> channel) {
     'dress.json': '$repo/conformance/scenarios/dress.json',
     'qvo2-dress.hex': '$repo/conformance/qvo2-dress.hex',
     'letters.json': '$repo/conformance/scenarios/letters.json',
+    'signs.json': '$repo/conformance/scenarios/signs.json',
   };
   // the hex fixtures letters.json names, as text
   final letters = File(files['letters.json']!);
@@ -121,9 +121,6 @@ void main() {
     () => ApiFixture(
       engine: engine,
       page: page,
-      words042: files['042.words.json'] == null
-          ? null
-          : utf8.decode(files['042.words.json']!),
       atlas: files['atlas.qva'],
       page042: files['042.qvp'],
       letters042: files['042.qvl'],
@@ -146,6 +143,7 @@ void main() {
     return LetterFixture(
       engine: engine,
       scenario: scenario,
+      signs: utf8.decode(need('signs.json')),
       hex: {for (final f in letterHexFiles(scenario)) f: utf8.decode(need(f))},
     );
   });

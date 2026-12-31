@@ -22,7 +22,6 @@ import 'spec_zoom.dart';
 QvpWebBackend? _defaultWebBackend;
 Future<QvpWebBackend>? _initWebFuture;
 
-const _formNames = ['rasm_uthmani', 'rasm_imlai', 'qpc', 'rasm', 'search'];
 const _maskModeNames = ['hide', 'block', 'blur'];
 const _divKindNames = {0: 'juz', 1: 'hizb', 2: 'nisf', 3: 'rubu_al_hizb'};
 // the order of each is its enum's
@@ -417,6 +416,7 @@ class QvpWebBackend implements QvpBackend {
       path: (res['path'] as JSNumber).toDartInt,
       decoration: (res['decoration'] as JSNumber).toDartInt,
       line: (res['line'] as JSNumber).toDartInt,
+      sign: (res['sign'] as JSNumber).toDartInt,
       distance: (res['distance'] as JSNumber).toDartDouble,
       isExact: (res['isExact'] as JSBoolean).toDart,
     );
@@ -774,12 +774,34 @@ class QvpWebBackend implements QvpBackend {
   // ── Page text & query ──
 
   @override
-  String wordForm(PageHandle handle, int wordIndex, int form) =>
-      (_page(handle).callMethod<JSString>(
-        'wordForm'.toJS,
-        wordIndex.toJS,
-        _formNames[form.clamp(0, _formNames.length - 1)].toJS,
-      )).toDart;
+  String wordTextStandard(PageHandle handle, int wordIndex) => (_page(
+    handle,
+  ).callMethod<JSString>('wordTextStandard'.toJS, wordIndex.toJS)).toDart;
+
+  @override
+  List<QvpSign> wordSigns(PageHandle handle, int wordIndex) {
+    final arr = _page(handle)
+        .callMethod<JSArray>('wordSigns'.toJS, wordIndex.toJS);
+    return List<QvpSign>.generate(arr.length, (i) {
+      final g = arr[i] as JSObject;
+      return QvpSign(
+        kind: QvpSignKind.values.byName((g['kind'] as JSString).toDart),
+        side: QvpSignSide.values.byName((g['side'] as JSString).toDart),
+        sign: (g['sign'] as JSString).toDart,
+      );
+    }, growable: false);
+  }
+
+  @override
+  ({int word, int index})? pathSign(PageHandle handle, int path) {
+    final r = _page(handle)
+        .callMethod<JSObject?>('pathSign'.toJS, _index(path).toJS);
+    if (r == null) return null;
+    return (
+      word: (r['word'] as JSNumber).toDartInt,
+      index: (r['index'] as JSNumber).toDartInt,
+    );
+  }
 
   @override
   int findWord(PageHandle handle, int surah, int ayah, int word) =>
@@ -954,12 +976,14 @@ class QvpWebBackend implements QvpBackend {
   String text(
     PageHandle handle,
     QvpTarget target,
-    int form,
+    bool standard,
+    bool signs,
     String wordSep,
     String lineSep,
   ) {
     final opt = JSObject()
-      ..['form'] = _formNames[form.clamp(0, _formNames.length - 1)].toJS
+      ..['standard'] = standard.toJS
+      ..['signs'] = signs.toJS
       ..['wordSep'] = wordSep.toJS
       ..['lineSep'] = lineSep.toJS;
     return (_page(
@@ -971,14 +995,12 @@ class QvpWebBackend implements QvpBackend {
   List<QvpMatch> search(
     PageHandle handle,
     String query, {
-    int form = 4,
     String mode = 'includes',
     bool normalize = true,
     bool looseMatch = true,
     int limit = 0,
   }) {
     final opt = JSObject()
-      ..['form'] = _formNames[form.clamp(0, _formNames.length - 1)].toJS
       ..['mode'] = mode.toJS
       ..['normalize'] = normalize.toJS
       ..['looseMatch'] = looseMatch.toJS
@@ -1003,13 +1025,6 @@ class QvpWebBackend implements QvpBackend {
         'citation'.toJS,
         Uint32List.fromList(words).toJS,
       )).toDart;
-
-  @override
-  int attachWords(PageHandle handle, List<int> bytes) =>
-      (_page(handle).callMethod<JSNumber>(
-        'attachWords'.toJS,
-        Uint8List.fromList(bytes).toJS,
-      )).toDartInt;
 
   // ── Letters ──
   // qvp.js answers -1 for QVP_NONE and gives a mark as its id and its name.
@@ -1101,13 +1116,14 @@ class QvpWebBackend implements QvpBackend {
   );
 
   @override
-  ({int letter, int at})? pathLetter(PageHandle handle, int path) {
+  ({int letter, int at, int sign})? pathLetter(PageHandle handle, int path) {
     final r = _page(handle)
         .callMethod<JSObject?>('pathLetter'.toJS, _index(path).toJS);
     if (r == null) return null;
     return (
       letter: (r['letter'] as JSNumber).toDartInt,
       at: (r['at'] as JSNumber).toDartInt,
+      sign: (r['sign'] as JSNumber).toDartInt,
     );
   }
 
@@ -1179,6 +1195,7 @@ class QvpWebBackend implements QvpBackend {
       path: n('path'),
       at: n('at'),
       line: n('line'),
+      sign: n('sign'),
       distance: (h['distance'] as JSNumber).toDartDouble,
       mark: n('mark'),
       markName: (h['markName'] as JSString).toDart,
@@ -1216,13 +1233,6 @@ class QvpWebBackend implements QvpBackend {
       _hitOptionsToJs(options),
     ),
   );
-
-  @override
-  bool hasForm(PageHandle handle, int form) =>
-      (_page(handle).callMethod<JSBoolean>(
-        'hasForm'.toJS,
-        _formNames[form.clamp(0, _formNames.length - 1)].toJS,
-      )).toDart;
 
   // ── Hit Testing ──
 
@@ -1859,12 +1869,20 @@ class QvpWebBackend implements QvpBackend {
       _readIntList(_page(handle).callMethod<JSArray>('selection'.toJS));
 
   @override
-  String selectionText(PageHandle handle, int form, bool includeCitation) =>
-      (_page(handle).callMethod<JSString>(
-        'selectionText'.toJS,
-        _formNames[form.clamp(0, _formNames.length - 1)].toJS,
-        includeCitation.toJS,
-      )).toDart;
+  String selectionText(
+    PageHandle handle,
+    bool standard,
+    bool signs,
+    bool citation,
+  ) {
+    final opt = JSObject()
+      ..['standard'] = standard.toJS
+      ..['signs'] = signs.toJS
+      ..['citation'] = citation.toJS;
+    return (_page(
+      handle,
+    ).callMethod<JSString>('selectionText'.toJS, opt)).toDart;
+  }
 
   // ── Masks & Memorisation ──
 

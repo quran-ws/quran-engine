@@ -148,7 +148,9 @@ abstract interface class QvpBackend {
   void pageFree(PageHandle handle);
 
   // ── Page text & query ──
-  String wordForm(PageHandle handle, int wordIndex, int form);
+  String wordTextStandard(PageHandle handle, int wordIndex);
+  List<QvpSign> wordSigns(PageHandle handle, int wordIndex);
+  ({int word, int index})? pathSign(PageHandle handle, int path);
   int findWord(PageHandle handle, int surah, int ayah, int word);
   List<int> targetWords(PageHandle handle, QvpTarget target);
   List<QvpSurah> surahs(PageHandle handle);
@@ -169,22 +171,20 @@ abstract interface class QvpBackend {
   String text(
     PageHandle handle,
     QvpTarget target,
-    int form,
+    bool standard,
+    bool signs,
     String wordSep,
     String lineSep,
   );
   List<QvpMatch> search(
     PageHandle handle,
     String query, {
-    int form = 4,
     String mode = 'includes',
     bool normalize = true,
     bool looseMatch = true,
     int limit = 0,
   });
   String citation(PageHandle handle, List<int> words);
-  int attachWords(PageHandle handle, List<int> bytes);
-  bool hasForm(PageHandle handle, int form);
 
   // ── Letters ──
   bool attachLetters(PageHandle handle, List<int> bytes);
@@ -193,7 +193,7 @@ abstract interface class QvpBackend {
   int letterCount(PageHandle handle, int word);
   QvpLetter? letterInfo(PageHandle handle, int word, int letter);
   List<QvpLetterMember> letterMembers(PageHandle handle, int word, int letter);
-  ({int letter, int at})? pathLetter(PageHandle handle, int path);
+  ({int letter, int at, int sign})? pathLetter(PageHandle handle, int path);
   int? letterAtOffset(PageHandle handle, int word, int at);
   List<({int word, int letter})> findLetters(
     PageHandle handle,
@@ -385,7 +385,12 @@ abstract interface class QvpBackend {
   QvpTajweedData tajweedInfo(TajweedHandle handle);
   void select(PageHandle handle, int anchor, int focus);
   List<int> selection(PageHandle handle);
-  String selectionText(PageHandle handle, int form, bool includeCitation);
+  String selectionText(
+    PageHandle handle,
+    bool standard,
+    bool signs,
+    bool citation,
+  );
 
   // ── Masks & Memorisation ──
   void mask(PageHandle handle, QvpTarget target, int mode);

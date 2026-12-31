@@ -80,30 +80,55 @@ abstract final class QvpLetterPart {
   static const int all = 0, bodyAndDots = 1, marks = 2;
 }
 
-/// `QVP_FORM_*` — text forms. Strings 'rasmUthmani' | 'rasmImlai' | 'qpc' | 'rasm' | 'search' are accepted everywhere a form is.
-abstract final class QvpForm {
-  /// The forms: [rasmUthmani] is the text of record, in the page file. [rasmImlai], [qpc],
-  /// [rasm] and [search] come from the words sidecar ([QvpPage.attachWords]).
-  static const int rasmUthmani = 0,
-      rasmImlai = 1,
-      qpc = 2,
-      rasm = 3,
-      search = 4;
+/// What a sign written beside a word is (`QVP_SIGN_*`), in the order of the codes.
+enum QvpSignKind {
+  /// The division sign, before its word.
+  division,
 
-  /// Both the Dart spelling and the engine's own `rasm_uthmani` / `rasm_imlai` resolve.
-  static const Map<String, int> byName = {
-    'rasmUthmani': 0,
-    'rasm_uthmani': 0,
-    'rasmImlai': 1,
-    'rasm_imlai': 1,
-    'qpc': 2,
-    'rasm': 3,
-    'search': 4,
-  };
+  /// A waqf sign.
+  waqf,
 
-  /// The form code of [f]: a code, or a name in [byName]. Throws an [ArgumentError] for
-  /// anything else.
-  static int of(Object f) => qvpCode('form', byName, f);
+  /// The sajdah sign.
+  sajdah,
+
+  /// The line of a sajdah.
+  sajdahLine,
+}
+
+/// On which side of its word a sign is written.
+enum QvpSignSide {
+  /// Written before the word.
+  before,
+
+  /// Written after the word.
+  after,
+}
+
+/// A sign written beside a word ([QvpPage.wordSigns]); [sign] is its character.
+@immutable
+final class QvpSign {
+  /// The backend fills one from `qvp_word_signs`.
+  const QvpSign({required this.kind, required this.side, required this.sign});
+
+  /// What the sign is.
+  final QvpSignKind kind;
+
+  /// Before or after its word.
+  final QvpSignSide side;
+
+  /// The sign's character.
+  final String sign;
+
+  @override
+  bool operator ==(Object other) =>
+      other is QvpSign &&
+      other.kind == kind &&
+      other.side == side &&
+      other.sign == sign;
+  @override
+  int get hashCode => Object.hash(kind, side, sign);
+  @override
+  String toString() => 'QvpSign($kind, $side, $sign)';
 }
 
 /// `QVP_LAYER_*` — style layers (higher wins).
@@ -420,7 +445,10 @@ abstract final class Sel {
   static QvpSelector letterMarkNamed(int w, int l, Object mark) =>
       QvpSelector(18, w, l, QvpMark.id(mark));
 
-  /// The ink of the qpc characters of word [w] from code-point offset [from] to [to], both
+  /// The paths that draw sign [index] of word [w], as [QvpPage.wordSigns] counts them.
+  static QvpSelector wordSign(int w, int index) => QvpSelector(20, w, index);
+
+  /// The ink of the characters of the `text` of word [w] from code-point offset [from] to [to], both
   /// included, a word-level mark included. Leave out [to] for one character. [from] above
   /// [to] is a bad selector.
   static QvpSelector wordChars(int w, int from, [int? to]) =>
@@ -729,6 +757,7 @@ final class QvpHit {
     required this.path,
     required this.decoration,
     required this.line,
+    required this.sign,
     required this.distance,
     required this.isExact,
     this.wordKey,
@@ -737,6 +766,9 @@ final class QvpHit {
 
   /// The word, path, decoration and line index that were hit; -1 for each that is absent.
   final int word, path, decoration, line;
+
+  /// The sign of [word] that [path] draws, as [QvpPage.wordSigns] counts them; -1 for none.
+  final int sign;
 
   /// How far the point is from the ink of the word it chose, in page units; 0 for an exact hit.
   final double distance;
@@ -748,7 +780,7 @@ final class QvpHit {
   final String? wordKey, ayahKey;
   @override
   String toString() =>
-      'QvpHit(word: $word, path: $path, decoration: $decoration, line: $line, distance: $distance, isExact: $isExact)';
+      'QvpHit(word: $word, path: $path, decoration: $decoration, line: $line, sign: $sign, distance: $distance, isExact: $isExact)';
 }
 
 /// One path of a letter ([QvpPage.letterMembers]): a page path, or a piece cut from an
@@ -769,7 +801,7 @@ final class QvpLetterMember {
   /// The path index.
   final int path;
 
-  /// The path's qpc code-point offset, -1 when none. A body and its dots carry the letter's.
+  /// The path's code-point offset in the word's `text`, -1 when none. A body and its dots carry the letter's.
   final int at;
 
   /// The mark id of the path ([QvpMark]); 0 for body ink and for a piece.
@@ -826,7 +858,7 @@ final class QvpLetter {
   /// The word, and the letter's index in it.
   final int word, index;
 
-  /// The letter's qpc code-point offset in its word, -1 when none.
+  /// The letter's code-point offset in the word's `text` in its word, -1 when none.
   final int at;
 
   /// The letter's character, as a code point.
@@ -875,6 +907,7 @@ final class QvpLetterHit {
     required this.path,
     required this.at,
     required this.line,
+    required this.sign,
     required this.distance,
     required this.mark,
     required this.markName,
@@ -883,9 +916,12 @@ final class QvpLetterHit {
     this.wordKey,
   });
 
-  /// The word, the letter's index in it (-1 for a word-level mark), the path hit, its qpc
+  /// The word, the letter's index in it (-1 for a word-level mark), the path hit, its
   /// offset, and the word's printed line index.
   final int word, letter, path, at, line;
+
+  /// The sign of [word] that [path] draws, -1 for none.
+  final int sign;
 
   /// 0 on ink and in a letter's counter; otherwise the distance to the letter's box, in page
   /// units.
@@ -909,7 +945,7 @@ final class QvpLetterHit {
 
   @override
   String toString() =>
-      'QvpLetterHit(word: $word, letter: $letter, path: $path, at: $at, line: $line, distance: $distance, mark: $mark, markName: $markName, isExact: $isExact, isBody: $isBody)';
+      'QvpLetterHit(word: $word, letter: $letter, path: $path, at: $at, line: $line, sign: $sign, distance: $distance, mark: $mark, markName: $markName, isExact: $isExact, isBody: $isBody)';
 }
 
 /// Options of the gap-aware hit test.

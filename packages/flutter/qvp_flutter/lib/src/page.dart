@@ -1,5 +1,4 @@
 // QvpPage — one decoded page: geometry copied out once, everything else asked of the engine.
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -244,9 +243,20 @@ class QvpPage extends ChangeNotifier {
 
   // ── Queries & Words ──
 
-  /// Text of word [i] in a text form ('rasmUthmani' | 'rasmImlai' | 'qpc' | 'rasm' | 'search' or [QvpForm]).
-  String wordForm(int i, [Object form = 'rasmUthmani']) =>
-      _backend.wordForm(handle, i, QvpForm.of(form));
+  /// The word alone as quran-text writes it, in the encoding of the KFGQPC font: it draws
+  /// right only with that font. The offsets of letters and tajweed count in it. '' for no
+  /// such word.
+  String wordText(int i) => i >= 0 && i < words.length ? words[i].text : '';
+
+  /// The word in standard Unicode, without signs: for labels and copying. '' for no such
+  /// word.
+  String wordTextStandard(int i) => _backend.wordTextStandard(handle, i);
+
+  /// The signs written beside a word, in printed order.
+  List<QvpSign> wordSigns(int i) => _backend.wordSigns(handle, i);
+
+  /// The sign that path [i] draws, `index` as [wordSigns] counts them; null for none.
+  ({int word, int index})? pathSign(int i) => _backend.pathSign(handle, i);
 
   /// Word index for (surah, ayah, word) or -1.
   int findWord(int surah, int ayah, int word) =>
@@ -329,16 +339,20 @@ class QvpPage extends ChangeNotifier {
 
   // ── Text & Search ──
 
-  /// Text of a target (default: the page).
-  String text([
-    Object target = 'page',
-    Object form = 'rasmUthmani',
+  /// Text of a target, such as 'page' or '2:255'. [standard] takes the words in standard
+  /// Unicode, false their `text`, which needs the KFGQPC font. [signs] adds the signs: with
+  /// [standard], the waqf and sajdah signs; without it, every sign.
+  String text(
+    Object target, {
+    bool standard = true,
+    bool signs = true,
     String wordSep = ' ',
     String lineSep = '\n',
-  ]) => _backend.text(
+  }) => _backend.text(
     handle,
     QvpTarget.of(target),
-    QvpForm.of(form),
+    standard,
+    signs,
     wordSep,
     lineSep,
   );
@@ -346,7 +360,6 @@ class QvpPage extends ChangeNotifier {
   /// Search this page. [mode]: 'includes' | 'exact' | 'prefix'.
   List<QvpMatch> search(
     String query, {
-    Object form = 'search',
     String mode = 'includes',
     bool normalize = true,
     bool looseMatch = true,
@@ -355,7 +368,6 @@ class QvpPage extends ChangeNotifier {
     final matches = _backend.search(
       handle,
       query,
-      form: QvpForm.of(form),
       mode: mode,
       normalize: normalize,
       looseMatch: looseMatch,
@@ -376,25 +388,8 @@ class QvpPage extends ChangeNotifier {
   /// Citation string (e.g. "2:255-257, 3:1") for a word list.
   String citation(List<int> ws) => _backend.citation(handle, ws);
 
-  /// Attaches a words sidecar (`NNN.words.json` as String, bytes or decoded map).
-  int attachWords(Object sidecar) {
-    final List<int> bytes = switch (sidecar) {
-      String s => utf8.encode(s),
-      Uint8List b => b,
-      List<int> b => b,
-      _ => utf8.encode(jsonEncode(sidecar)),
-    };
-    final n = _backend.attachWords(handle, bytes);
-    if (n > 0) _touch();
-    return n;
-  }
-
-  /// Checks if a text form is attached to this page.
-  bool hasForm(Object form) => _backend.hasForm(handle, QvpForm.of(form));
-
   // ── Letters: the optional letter layer (NNN.qvl) ──
-  // Offsets (`at`, `moreAt`) are code-point offsets in the word's qpc text; -1 is none. With a
-  // words sidecar that gives the qpc text, an offset past it counts as none.
+  // Offsets (`at`, `moreAt`) are code-point offsets in the word's `text`; -1 is none.
 
   bool _lettersAttached = false;
 
@@ -442,7 +437,8 @@ class QvpPage extends ChangeNotifier {
   /// word-level mark, and `at` is -1 when the path has no offset. Null for a cut path (its
   /// pieces have the role), a path with no letter role such as a decoration, a path past the
   /// table, or a page with no layer.
-  ({int letter, int at})? pathLetter(int i) => _backend.pathLetter(handle, i);
+  ({int letter, int at, int sign})? pathLetter(int i) =>
+      _backend.pathLetter(handle, i);
 
   /// The letter of word [w] that draws the character at offset [at] (its own or a `moreAt`),
   /// or holds a mark at it. Null when no letter has it.
@@ -499,7 +495,7 @@ class QvpPage extends ChangeNotifier {
     return h;
   }
 
-  /// The class of [tajweed] that colours `qpc` character [at] of word [w], as an index of
+  /// The class of [tajweed] that colours character [at] of the `text` of word [w], as an index of
   /// [QvpTajweed.classes], or null. With [hitTestLetterView], the class of the letter under a
   /// finger.
   int? tajweedClassAt(QvpTajweed tajweed, int w, int at) =>
@@ -530,6 +526,7 @@ class QvpPage extends ChangeNotifier {
       path: h.path,
       at: h.at,
       line: h.line,
+      sign: h.sign,
       distance: h.distance,
       mark: h.mark,
       markName: h.markName,
@@ -572,6 +569,7 @@ class QvpPage extends ChangeNotifier {
       path: h.path,
       decoration: h.decoration,
       line: h.line,
+      sign: h.sign,
       distance: h.distance,
       isExact: h.isExact,
       wordKey: w >= 0 && w < words.length ? words[w].wordKey : null,
@@ -1000,12 +998,13 @@ class QvpPage extends ChangeNotifier {
   /// The selected word indices in reading order; empty when nothing is selected.
   List<int> selection() => _backend.selection(handle);
 
-  /// The text of the selection in [form], with its citation, such as `2:255`, when
-  /// [includeCitation] is true. Empty when nothing is selected.
-  String selectionText([
-    Object form = 'rasmUthmani',
-    bool includeCitation = false,
-  ]) => _backend.selectionText(handle, QvpForm.of(form), includeCitation);
+  /// The text of the selection, as [text] takes it, with its citation, such as `2:255`,
+  /// when [citation] is true. Empty when nothing is selected.
+  String selectionText({
+    bool standard = true,
+    bool signs = true,
+    bool citation = false,
+  }) => _backend.selectionText(handle, standard, signs, citation);
 
   // ── Masks & memorisation ──
 

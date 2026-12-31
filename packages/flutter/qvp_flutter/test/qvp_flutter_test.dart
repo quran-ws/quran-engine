@@ -3,7 +3,7 @@
 // Library: $QVP_LIB, else <repo>/target/release/libqvp_ffi.so, or libqvp_ffi.dylib on
 // macOS (build with `cargo build -p qvp-ffi --release`). On Windows the probe also
 // accepts <repo>/target/dist/qvp_ffi.dll and the plugin directory's copy.
-// Data: <repo>/dist/pages/042.qvp, 042.words.json, 042.qvl, atlas.qva
+// Data: <repo>/dist/pages/042.qvp, 042.qvl, atlas.qva
 // (`cargo run -p qvp-convert --release -- batch pages dist/pages`), and
 // <repo>/dist/tajweed/dar-al-maarifa.qtd (scripts/sync-tajweed.sh).
 //
@@ -93,7 +93,6 @@ void main() {
           ? '$repo/target/release/libqvp_ffi.dylib'
           : '$repo/target/release/libqvp_ffi.so');
   final pagePath = '$repo/dist/pages/042.qvp';
-  final wordsPath = '$repo/dist/pages/042.words.json';
   final atlasPath = '$repo/dist/pages/atlas.qva';
 
   late QvpEngine engine;
@@ -173,7 +172,6 @@ void main() {
   });
 
   test('an unknown name is an error', () {
-    expect(() => QvpForm.of('nonsense'), throwsArgumentError);
     expect(() => QvpMark.id('no_such_mark'), throwsArgumentError);
     expect(QvpMark.id('unknown'), 255);
   });
@@ -187,9 +185,6 @@ void main() {
     () => ApiFixture(
       engine: engine,
       page: page,
-      words042: File(wordsPath).existsSync()
-          ? File(wordsPath).readAsStringSync()
-          : null,
       atlas: File(atlasPath).existsSync()
           ? File(atlasPath).readAsBytesSync()
           : null,
@@ -222,6 +217,7 @@ void main() {
     return LetterFixture(
       engine: engine,
       scenario: scenario,
+      signs: File('$repo/conformance/scenarios/signs.json').readAsStringSync(),
       hex: {
         for (final f in letterHexFiles(scenario))
           f: File('$repo/conformance/$f').readAsStringSync(),

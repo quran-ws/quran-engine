@@ -15,7 +15,6 @@ class ApiFixture {
     required this.engine,
     required this.page,
     required this.layoutScenarios,
-    this.words042,
     this.atlas,
     this.page042,
     this.letters042,
@@ -29,9 +28,6 @@ class ApiFixture {
 
   /// conformance/scenarios/layout.json
   final String layoutScenarios;
-
-  /// 042.words.json, when the data has it.
-  final String? words042;
 
   /// atlas.qva, when the data has it.
   final Uint8List? atlas;
@@ -116,12 +112,12 @@ void apiCases(FutureOr<ApiFixture> Function() load) {
     expect(page.lineBands().length, 15);
     expect(page.hitAreas().length, 147);
     final pageTxt = page.text('page');
-    expect(pageTxt, contains(w0.text));
+    expect(pageTxt, contains(page.wordTextStandard(0)));
     // two separators go through one scratch buffer; a shared offset would make both of them
     // the line separator and leave no spaces at all
     expect(pageTxt, contains(' '));
-    expect(page.text('page', 'rasmUthmani', '_', '|'), contains('_'));
-    expect(page.text('page', 'rasmUthmani', '_', '|'), contains('|'));
+    expect(page.text('page', wordSep: '_', lineSep: '|'), contains('_'));
+    expect(page.text('page', wordSep: '_', lineSep: '|'), contains('|'));
     // path(i) builds one path and keeps it; buildPaths still returns the whole list
     expect(identical(page.path(0), page.path(0)), isTrue);
     expect(page.buildPaths().length, page.nPaths);
@@ -154,15 +150,20 @@ void apiCases(FutureOr<ApiFixture> Function() load) {
     }
   });
 
-  test('attachWords sidecar adds forms', () {
-    final words = fixture.words042;
-    if (words == null) return;
-    final n = page.attachWords(words);
-    expect(n, greaterThanOrEqualTo(0));
-    expect(page.attachWords('not json'), -1);
-    expect(page.hasForm('rasmImlai'), isTrue);
-    expect(page.wordForm(0, 'rasmImlai'), isNotEmpty);
-    expect(page.wordForm(0, 'search'), isNotEmpty);
+  test('the texts and signs of every word', () {
+    for (var i = 0; i < page.nWords; i++) {
+      expect(page.wordText(i), isNotEmpty);
+      expect(page.wordTextStandard(i), isNotEmpty);
+      // a sign is in neither text of the word, and only in the joined text
+      for (final g in page.wordSigns(i)) {
+        expect(page.text([i], standard: false), contains(g.sign));
+      }
+    }
+    expect(page.text([0], signs: false), page.wordTextStandard(0));
+    expect(page.text([0], standard: false, signs: false), page.wordText(0));
+    expect(page.wordText(page.nWords), '');
+    expect(page.wordTextStandard(-1), '');
+    expect(page.wordSigns(page.nWords), isEmpty);
   });
 
   test("hitTest at word 0's bbox centre → word 0; exact inside its ink", () {
@@ -343,7 +344,7 @@ void apiCases(FutureOr<ApiFixture> Function() load) {
   test('selection', () {
     page.select(0, 3);
     expect(page.selection(), [0, 1, 2, 3]);
-    expect(page.selectionText('rasmUthmani', true), contains(':'));
+    expect(page.selectionText(citation: true), contains(':'));
     page.clearSelection();
     expect(page.selection(), isEmpty);
   });

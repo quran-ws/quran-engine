@@ -5,7 +5,6 @@
 // lets QvpPageView draw. Page data is bundled as example assets only — the
 // plugin ships no data.
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -453,12 +452,6 @@ class _ReaderPageState extends State<ReaderPage>
       });
       return;
     }
-    final words = await readOptional(dataPath('${_pad(target)}.words.json'));
-    if (words != null) {
-      try {
-        np.attachWords(utf8.decode(words));
-      } catch (_) {}
-    }
     // The letter layer is optional. A missing file or a refused attach disables the controls.
     var letters = false;
     final qvl = await readOptional(dataPath('${_pad(target)}.qvl'));
@@ -727,12 +720,12 @@ class _ReaderPageState extends State<ReaderPage>
     final p = page!;
     String text;
     if (p.selection().isNotEmpty) {
-      text = p.selectionText('rasmUthmani', true);
+      text = p.selectionText(citation: true);
     } else if (selAyah != null) {
       text =
           '${p.text(T.ayah(selAyah!.$1, selAyah!.$2))} (${selAyah!.$1}:${selAyah!.$2})';
     } else if (selWord >= 0) {
-      text = '${p.words[selWord].text} (${p.citation([selWord])})';
+      text = '${p.text(T.word(selWord))} (${p.citation([selWord])})';
     } else {
       return;
     }
@@ -1426,7 +1419,7 @@ class _ReaderPageState extends State<ReaderPage>
                         textDirection: TextDirection.rtl,
                         child: Row(
                           children: [
-                            Text(m.text, style: const TextStyle(fontSize: 18)),
+                            Text(p.wordTextStandard(m.word), style: const TextStyle(fontSize: 18)),
                             const SizedBox(width: 8),
                             Text(
                               '${m.wordKey}${m.isLooseMatch ? ' ~' : ''}',
@@ -1463,14 +1456,13 @@ class _ReaderPageState extends State<ReaderPage>
         '${sel.length} words · ${p.citation(sel)}',
         false,
       ));
-      rows.add(('search form', p.text(T.words(sel), 'search'), true));
     } else if (w != null) {
-      big = w.text;
+      big = p.wordTextStandard(w.index);
       rows.add(('wordKey', w.wordKey, false));
       rows.add(('line', '${w.line}', false));
-      for (final f in ['rasmImlai', 'qpc', 'rasm', 'search']) {
-        final v = p.wordForm(w.index, f);
-        if (v.isNotEmpty) rows.add((f, v, true));
+      final signs = p.wordSigns(w.index);
+      if (signs.isNotEmpty) {
+        rows.add(('signs', signs.map((g) => g.sign).join(' '), true));
       }
       rows.add(('label', p.wordLabel(w.index), false));
       rows.add(('paths', '${w.nPaths}', false));

@@ -107,7 +107,7 @@ class QvpNativeBackend implements QvpBackend {
     _letterInfo = pffi.calloc<QvpLetterInfoC>();
     _letterHit = pffi.calloc<QvpLetterHitC>();
     _letterQuery = pffi.calloc<QvpLetterQueryC>();
-    _outU32 = pffi.calloc<ffi.Uint32>(2);
+    _outU32 = pffi.calloc<ffi.Uint32>(3);
   }
 
   static ffi.DynamicLibrary resolveLibrary({String? path}) {
@@ -741,9 +741,28 @@ class QvpNativeBackend implements QvpBackend {
   // ── Page text & query ──
 
   @override
-  String wordForm(PageHandle handle, int wordIndex, int form) {
-    b.wordForm(_page(handle), wordIndex, form, _str);
-    return _s();
+  String wordTextStandard(PageHandle handle, int wordIndex) =>
+      b.wordTextStandard(_page(handle), _index(wordIndex), _str) != 0
+      ? _s()
+      : '';
+
+  @override
+  List<QvpSign> wordSigns(PageHandle handle, int wordIndex) =>
+      _readArray<QvpSignC, QvpSign>(
+        ffi.sizeOf<QvpSignC>(),
+        (out, cap) => b.wordSigns(_page(handle), _index(wordIndex), out, cap),
+        (p, i) => QvpSign(
+          kind: QvpSignKind.values[p[i].kind],
+          side: QvpSignSide.values[p[i].side],
+          sign: String.fromCharCode(p[i].sign),
+        ),
+      );
+
+  @override
+  ({int word, int index})? pathSign(PageHandle handle, int path) {
+    final h = _page(handle);
+    if (b.pathSign(h, _index(path), _outU32, _outU32 + 1) == 0) return null;
+    return (word: _outU32[0], index: _outU32[1]);
   }
 
   @override
@@ -921,7 +940,8 @@ class QvpNativeBackend implements QvpBackend {
   String text(
     PageHandle handle,
     QvpTarget target,
-    int form,
+    bool standard,
+    bool signs,
     String wordSep,
     String lineSep,
   ) => _withTarget(
@@ -930,7 +950,17 @@ class QvpNativeBackend implements QvpBackend {
     (t) => _withString(
       wordSep,
       (wPtr, wLen) => _withString(lineSep, (lPtr, lLen) {
-        b.text(_page(handle), t, form, wPtr, wLen, lPtr, lLen, _str);
+        b.text(
+          _page(handle),
+          t,
+          standard ? 1 : 0,
+          signs ? 1 : 0,
+          wPtr,
+          wLen,
+          lPtr,
+          lLen,
+          _str,
+        );
         return _s();
       }),
     ),
@@ -940,7 +970,6 @@ class QvpNativeBackend implements QvpBackend {
   List<QvpMatch> search(
     PageHandle handle,
     String query, {
-    int form = 4,
     String mode = 'includes',
     bool normalize = true,
     bool looseMatch = true,
@@ -959,7 +988,6 @@ class QvpNativeBackend implements QvpBackend {
           _page(handle),
           qPtr,
           qLen,
-          form,
           modeCode,
           normalize ? 1 : 0,
           looseMatch ? 1 : 0,
@@ -982,14 +1010,6 @@ class QvpNativeBackend implements QvpBackend {
         b.citation(_page(handle), p, n, _str);
         return _s();
       });
-
-  @override
-  int attachWords(PageHandle handle, List<int> bytes) =>
-      _withBytes(bytes, (p, n) => b.attachWords(_page(handle), p, n));
-
-  @override
-  bool hasForm(PageHandle handle, int form) =>
-      b.hasForm(_page(handle), form) != 0;
 
   // ── Letters ──
 
@@ -1071,10 +1091,16 @@ class QvpNativeBackend implements QvpBackend {
   );
 
   @override
-  ({int letter, int at})? pathLetter(PageHandle handle, int path) {
+  ({int letter, int at, int sign})? pathLetter(PageHandle handle, int path) {
     final h = _page(handle);
-    if (b.pathLetter(h, _index(path), _outU32, _outU32 + 1) == 0) return null;
-    return (letter: _none(_outU32[0]), at: _none(_outU32[1]));
+    if (b.pathLetter(h, _index(path), _outU32, _outU32 + 1, _outU32 + 2) == 0) {
+      return null;
+    }
+    return (
+      letter: _none(_outU32[0]),
+      at: _none(_outU32[1]),
+      sign: _none(_outU32[2]),
+    );
   }
 
   @override
@@ -1142,6 +1168,7 @@ class QvpNativeBackend implements QvpBackend {
     path: _none(h.path),
     at: _none(h.at),
     line: _none(h.line),
+    sign: _none(h.sign),
     distance: h.distance,
     mark: h.mark,
     markName: markName(h.mark),
@@ -1839,8 +1866,19 @@ class QvpNativeBackend implements QvpBackend {
       _readU32((p, cap) => b.selection(_page(handle), p, cap));
 
   @override
-  String selectionText(PageHandle handle, int form, bool includeCitation) {
-    b.selectionText(_page(handle), form, includeCitation ? 1 : 0, _str);
+  String selectionText(
+    PageHandle handle,
+    bool standard,
+    bool signs,
+    bool citation,
+  ) {
+    b.selectionText(
+      _page(handle),
+      standard ? 1 : 0,
+      signs ? 1 : 0,
+      citation ? 1 : 0,
+      _str,
+    );
     return _s();
   }
 
@@ -2829,6 +2867,7 @@ class QvpNativeBackend implements QvpBackend {
     path: h.path == qvpNone ? -1 : h.path,
     decoration: h.decoration == qvpNone ? -1 : h.decoration,
     line: h.line == qvpNone ? -1 : h.line,
+    sign: h.sign == qvpNone ? -1 : h.sign,
     distance: h.distance,
     isExact: h.isExact != 0,
   );

@@ -336,29 +336,6 @@ class QvpBindings {
         int Function(ffi.Pointer<QvpPageC>, ffi.Pointer<ffi.Uint8>, int)
       >();
 
-  int attachWords(
-    ffi.Pointer<QvpPageC> arg0,
-    ffi.Pointer<ffi.Uint8> json,
-    int len,
-  ) {
-    return _attachWords(arg0, json, len);
-  }
-
-  late final _attachWordsPtr =
-      _lookup<
-        ffi.NativeFunction<
-          ffi.Int32 Function(
-            ffi.Pointer<QvpPageC>,
-            ffi.Pointer<ffi.Uint8>,
-            ffi.Uint32,
-          )
-        >
-      >('qvp_attach_words');
-  late final _attachWords = _attachWordsPtr
-      .asFunction<
-        int Function(ffi.Pointer<QvpPageC>, ffi.Pointer<ffi.Uint8>, int)
-      >();
-
   int ayahInfo(
     ffi.Pointer<QvpPageC> arg0,
     int index,
@@ -981,17 +958,6 @@ class QvpBindings {
       .asFunction<
         void Function(ffi.Pointer<QvpPageC>, ffi.Pointer<QvpGeometryC>)
       >();
-
-  int hasForm(ffi.Pointer<QvpPageC> arg0, int form) {
-    return _hasForm(arg0, form);
-  }
-
-  late final _hasFormPtr =
-      _lookup<
-        ffi.NativeFunction<ffi.Uint8 Function(ffi.Pointer<QvpPageC>, ffi.Uint8)>
-      >('qvp_has_form');
-  late final _hasForm = _hasFormPtr
-      .asFunction<int Function(ffi.Pointer<QvpPageC>, int)>();
 
   int hasLetters(ffi.Pointer<QvpPageC> arg0) {
     return _hasLetters(arg0);
@@ -2943,8 +2909,9 @@ class QvpBindings {
     int path,
     ffi.Pointer<ffi.Uint32> outLetter,
     ffi.Pointer<ffi.Uint32> outAt,
+    ffi.Pointer<ffi.Uint32> outSign,
   ) {
-    return _pathLetter(arg0, path, outLetter, outAt);
+    return _pathLetter(arg0, path, outLetter, outAt, outSign);
   }
 
   late final _pathLetterPtr =
@@ -2955,10 +2922,42 @@ class QvpBindings {
             ffi.Uint32,
             ffi.Pointer<ffi.Uint32>,
             ffi.Pointer<ffi.Uint32>,
+            ffi.Pointer<ffi.Uint32>,
           )
         >
       >('qvp_path_letter');
   late final _pathLetter = _pathLetterPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<QvpPageC>,
+          int,
+          ffi.Pointer<ffi.Uint32>,
+          ffi.Pointer<ffi.Uint32>,
+          ffi.Pointer<ffi.Uint32>,
+        )
+      >();
+
+  int pathSign(
+    ffi.Pointer<QvpPageC> arg0,
+    int path,
+    ffi.Pointer<ffi.Uint32> outWord,
+    ffi.Pointer<ffi.Uint32> outIndex,
+  ) {
+    return _pathSign(arg0, path, outWord, outIndex);
+  }
+
+  late final _pathSignPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<QvpPageC>,
+            ffi.Uint32,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Pointer<ffi.Uint32>,
+          )
+        >
+      >('qvp_path_sign');
+  late final _pathSign = _pathSignPtr
       .asFunction<
         int Function(
           ffi.Pointer<QvpPageC>,
@@ -3160,7 +3159,6 @@ class QvpBindings {
     ffi.Pointer<QvpPageC> arg0,
     ffi.Pointer<ffi.Uint8> query,
     int queryLen,
-    int form,
     int mode,
     int normalize,
     int looseMatch,
@@ -3172,7 +3170,6 @@ class QvpBindings {
       arg0,
       query,
       queryLen,
-      form,
       mode,
       normalize,
       looseMatch,
@@ -3192,7 +3189,6 @@ class QvpBindings {
             ffi.Uint8,
             ffi.Uint8,
             ffi.Uint8,
-            ffi.Uint8,
             ffi.Uint32,
             ffi.Pointer<QvpMatchC>,
             ffi.Uint32,
@@ -3204,7 +3200,6 @@ class QvpBindings {
         int Function(
           ffi.Pointer<QvpPageC>,
           ffi.Pointer<ffi.Uint8>,
-          int,
           int,
           int,
           int,
@@ -3274,11 +3269,12 @@ class QvpBindings {
 
   void selectionText(
     ffi.Pointer<QvpPageC> arg0,
-    int form,
+    int standard,
+    int signs,
     int includeCitation,
     ffi.Pointer<QvpStrC> out,
   ) {
-    return _selectionText(arg0, form, includeCitation, out);
+    return _selectionText(arg0, standard, signs, includeCitation, out);
   }
 
   late final _selectionTextPtr =
@@ -3288,13 +3284,20 @@ class QvpBindings {
             ffi.Pointer<QvpPageC>,
             ffi.Uint8,
             ffi.Uint8,
+            ffi.Uint8,
             ffi.Pointer<QvpStrC>,
           )
         >
       >('qvp_selection_text');
   late final _selectionText = _selectionTextPtr
       .asFunction<
-        void Function(ffi.Pointer<QvpPageC>, int, int, ffi.Pointer<QvpStrC>)
+        void Function(
+          ffi.Pointer<QvpPageC>,
+          int,
+          int,
+          int,
+          ffi.Pointer<QvpStrC>,
+        )
       >();
 
   int sidewaysDrag(
@@ -3968,7 +3971,8 @@ class QvpBindings {
   void text(
     ffi.Pointer<QvpPageC> arg0,
     ffi.Pointer<QvpTargetC> arg1,
-    int form,
+    int standard,
+    int signs,
     ffi.Pointer<ffi.Uint8> wordSep,
     int wordSepLen,
     ffi.Pointer<ffi.Uint8> lineSep,
@@ -3978,7 +3982,8 @@ class QvpBindings {
     return _text(
       arg0,
       arg1,
-      form,
+      standard,
+      signs,
       wordSep,
       wordSepLen,
       lineSep,
@@ -3994,6 +3999,7 @@ class QvpBindings {
             ffi.Pointer<QvpPageC>,
             ffi.Pointer<QvpTargetC>,
             ffi.Uint8,
+            ffi.Uint8,
             ffi.Pointer<ffi.Uint8>,
             ffi.Uint32,
             ffi.Pointer<ffi.Uint8>,
@@ -4007,6 +4013,7 @@ class QvpBindings {
         void Function(
           ffi.Pointer<QvpPageC>,
           ffi.Pointer<QvpTargetC>,
+          int,
           int,
           ffi.Pointer<ffi.Uint8>,
           int,
@@ -4420,31 +4427,6 @@ class QvpBindings {
         int Function(ffi.Pointer<QvpPageC>, int, ffi.Pointer<ffi.Float>)
       >();
 
-  int wordForm(
-    ffi.Pointer<QvpPageC> arg0,
-    int index,
-    int form,
-    ffi.Pointer<QvpStrC> out,
-  ) {
-    return _wordForm(arg0, index, form, out);
-  }
-
-  late final _wordFormPtr =
-      _lookup<
-        ffi.NativeFunction<
-          ffi.Int Function(
-            ffi.Pointer<QvpPageC>,
-            ffi.Uint32,
-            ffi.Uint8,
-            ffi.Pointer<QvpStrC>,
-          )
-        >
-      >('qvp_word_form');
-  late final _wordForm = _wordFormPtr
-      .asFunction<
-        int Function(ffi.Pointer<QvpPageC>, int, int, ffi.Pointer<QvpStrC>)
-      >();
-
   int wordInfo(
     ffi.Pointer<QvpPageC> arg0,
     int index,
@@ -4489,6 +4471,54 @@ class QvpBindings {
   late final _wordLabel = _wordLabelPtr
       .asFunction<
         void Function(ffi.Pointer<QvpPageC>, int, ffi.Pointer<QvpStrC>)
+      >();
+
+  int wordSigns(
+    ffi.Pointer<QvpPageC> arg0,
+    int index,
+    ffi.Pointer<QvpSignC> out,
+    int cap,
+  ) {
+    return _wordSigns(arg0, index, out, cap);
+  }
+
+  late final _wordSignsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Uint32 Function(
+            ffi.Pointer<QvpPageC>,
+            ffi.Uint32,
+            ffi.Pointer<QvpSignC>,
+            ffi.Uint32,
+          )
+        >
+      >('qvp_word_signs');
+  late final _wordSigns = _wordSignsPtr
+      .asFunction<
+        int Function(ffi.Pointer<QvpPageC>, int, ffi.Pointer<QvpSignC>, int)
+      >();
+
+  int wordTextStandard(
+    ffi.Pointer<QvpPageC> arg0,
+    int index,
+    ffi.Pointer<QvpStrC> out,
+  ) {
+    return _wordTextStandard(arg0, index, out);
+  }
+
+  late final _wordTextStandardPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<QvpPageC>,
+            ffi.Uint32,
+            ffi.Pointer<QvpStrC>,
+          )
+        >
+      >('qvp_word_text_standard');
+  late final _wordTextStandard = _wordTextStandardPtr
+      .asFunction<
+        int Function(ffi.Pointer<QvpPageC>, int, ffi.Pointer<QvpStrC>)
       >();
 
   double zoomAtStep(
@@ -5480,6 +5510,9 @@ final class QvpHitC extends ffi.Struct {
   @ffi.Uint32()
   external int line;
 
+  @ffi.Uint32()
+  external int sign;
+
   @ffi.Float()
   external double distance;
 
@@ -5492,6 +5525,7 @@ final class QvpHitC extends ffi.Struct {
     required int path,
     required int decoration,
     required int line,
+    required int sign,
     required double distance,
     required int isExact,
   }) => $allocator<QvpHitC>()
@@ -5499,6 +5533,7 @@ final class QvpHitC extends ffi.Struct {
     ..ref.path = path
     ..ref.decoration = decoration
     ..ref.line = line
+    ..ref.sign = sign
     ..ref.distance = distance
     ..ref.isExact = isExact;
 }
@@ -5693,6 +5728,9 @@ final class QvpLetterHitC extends ffi.Struct {
   @ffi.Uint32()
   external int line;
 
+  @ffi.Uint32()
+  external int sign;
+
   @ffi.Float()
   external double distance;
 
@@ -5715,6 +5753,7 @@ final class QvpLetterHitC extends ffi.Struct {
     required int path,
     required int at,
     required int line,
+    required int sign,
     required double distance,
     required int mark,
     required int isExact,
@@ -5726,6 +5765,7 @@ final class QvpLetterHitC extends ffi.Struct {
     ..ref.path = path
     ..ref.at = at
     ..ref.line = line
+    ..ref.sign = sign
     ..ref.distance = distance
     ..ref.mark = mark
     ..ref.isExact = isExact
@@ -6515,6 +6555,27 @@ final class QvpSelectorC extends ffi.Struct {
     ..ref.a = a
     ..ref.b = b
     ..ref.c = c;
+}
+
+final class QvpSignC extends ffi.Struct {
+  @ffi.Uint8()
+  external int kind;
+
+  @ffi.Uint8()
+  external int side;
+
+  @ffi.Uint16()
+  external int sign;
+
+  static ffi.Pointer<QvpSignC> $allocate(
+    ffi.Allocator $allocator, {
+    required int kind,
+    required int side,
+    required int sign,
+  }) => $allocator<QvpSignC>()
+    ..ref.kind = kind
+    ..ref.side = side
+    ..ref.sign = sign;
 }
 
 final class QvpStrC extends ffi.Struct {
