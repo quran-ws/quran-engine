@@ -236,7 +236,23 @@ for (const m of ['1441', '1405']) {
   const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
   await p.until(ready, 'the first view'); await p.settle();
   await p.run(`document.querySelector('[data-tool=custom]').click();`); await sleep(1500);
-  const print = async () => { await sleep(350); return p.run(`return ${PRINT}`); };
+  // A leaf that takes a new size is empty until its next animation frame, so a read after a
+  // fixed time can find a blank page on a slow machine. The page is read when it is drawn: no
+  // frame asked for, no fading copy over it.
+  const drawn = `MUSHAF.book.leaves.every(l => !l.raf) && !document.querySelector('#book .ghost')`;
+  const print = async () => { await sleep(350); await p.until(drawn, 'the drawing'); return p.run(`return ${PRINT}`); };
+  // A change that takes long passes, and is printed: a page that became slow does not hide
+  // behind the wait. These pages run unthrottled.
+  const timed = async (what, wait) => {
+    const start = Date.now(), ok = await wait();
+    if (Date.now() - start > 5000) console.log(`SLOW ${what}: ${Date.now() - start} ms`);
+    return ok;
+  };
+  // waits for the drawn page to be, or to stop being, `was`; false when it never does
+  const comes = (was, same, what) => timed(what, async () => {
+    for (const end = Date.now() + 30000; Date.now() < end; await sleep(100)) if (await p.run(`return ${drawn} && ((${PRINT}) === ${JSON.stringify(was)}) === ${same}`)) return true;
+    return false;
+  });
   const plain = await print();
   // a change for each part
   const changes = { frame: { frame: '' }, header: { bandGap: 8 }, marker: { marker: 'font-003-regular' }, paper: { paper: '#f3e7cf' }, ink: { ink: '#3b2a14' },
@@ -248,16 +264,17 @@ for (const m of ['1441', '1405']) {
     const from = part === 'header' ? await print() : plain;
     if (part === 'word' || part === 'letter') await p.run(`const k=MUSHAF.book.picked, w=k.leaf.page.words[k.word], key=w.surah+':'+w.ayah+':'+w.word; await MUSHAF.set(${part === 'word' ? "{ wordFx: { key, value: 'hide' } }" : "{ letterFx: { key, index: 0, value: '#c02020' } }"});`);
     else await p.run(`await MUSHAF.set(${JSON.stringify(change)});`);
-    check(await print() !== from, `custom ${m}: ${part} does not show on the page`);
+    check(await comes(from, false, `custom ${m}: ${part} shows`), `custom ${m}: ${part} does not show on the page`);
     check(await p.run(`return !document.querySelector('[data-reset=part]').disabled`), `custom ${m}: ${part} cannot be reset`);
     await p.run(`document.querySelector('[data-reset=part]').click();`);
-    check(await print() === from, `custom ${m}: ${part} does not go back`);
+    check(await comes(from, true, `custom ${m}: ${part} goes back`), `custom ${m}: ${part} does not go back`);
     if (part === 'header') await p.run(`await MUSHAF.book.show(41);`);
   }
   // the looks, and the address that carries a look
   for (const look of ['sepia', 'night', 'oneInk', 'large', 'tajweed', 'plain']) {
-    await p.run(`document.querySelector('[data-look=${look}]').click();`); await sleep(600);
-    check(await p.run(`return document.querySelector('[data-look=${look}]').getAttribute('aria-pressed') === 'true'`), `custom ${m}: the look ${look} is not marked`);
+    await p.run(`document.querySelector('[data-look=${look}]').click();`);
+    // the panel is built again when the page has taken the look, which takes its own time
+    await timed(`custom ${m}: the look ${look}`, () => p.until(`document.querySelector('[data-look=${look}]')?.getAttribute('aria-pressed') === 'true' && ${drawn}`, `custom ${m}: the look ${look} to be marked`));
     check(await p.run(`return ${ink}.every(n=>n>1000)`), `custom ${m}: the look ${look} leaves a blank page`);
     await p.shot(`look-${look}-${m}`);
   }
