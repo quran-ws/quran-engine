@@ -41,14 +41,14 @@ ws.onmessage = m => {
   if (d.id) waiting.get(d.id)(d);
   else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
   else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map(a => a.value || a.description).join(' '));
-  else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/googletagmanager/.test(d.params.entry.url || '')) errors.push(`${d.params.entry.text} ${d.params.entry.url || ''}`);
+  else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/ERR_BLOCKED_BY_CLIENT/.test(d.params.entry.text) && !/googletagmanager/.test(d.params.entry.url || '')) errors.push(`${d.params.entry.text} ${d.params.entry.url || ''}`);
 };
 const send = (method, params = {}, sessionId) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const failures = [];
 const check = (ok, what) => { if (!ok) { failures.push(what); console.log('FAIL', what); } };
 
-async function open(query, w, h, { slow = 1, motion = false } = {}) {
+async function open(query, w, h, { slow = 1, motion = false, block = null } = {}) {
   const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
   const { result: { sessionId: s } } = await send('Target.attachToTarget', { targetId, flatten: true });
   await send('Runtime.enable', {}, s); await send('Log.enable', {}, s); await send('Page.enable', {}, s);
@@ -56,6 +56,7 @@ async function open(query, w, h, { slow = 1, motion = false } = {}) {
   await size(w, h);
   if (motion) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, s);
   if (w < 500) await send('Emulation.setTouchEmulationEnabled', { enabled: true }, s);
+  if (block) { await send('Network.enable', {}, s); await send('Network.setBlockedURLs', { urls: block }, s); }
   if (slow > 1) await send('Emulation.setCPUThrottlingRate', { rate: slow }, s);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try { localStorage.clear(); } catch {}' }, s);
   const t0 = Date.now();
@@ -448,6 +449,14 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   await p.until(ready, 'the first view'); await sleep(1200);
   check(await p.run(`return WALK.at === 8 && MUSHAF.view.page === 50 && MUSHAF.view.paper === '#f3e7cf' && MUSHAF.book.leaves.every(l => !l.page || !l.page.maskHidden().length)`), 'shared address: not on the tools with its state');
   await p.shot('shared');
+  await p.close();
+}
+// without the colours of the stylesheet, or without both stylesheets, the pages still have their ink
+for (const block of [['*css/theme.css*'], ['*css/*.css*']]) for (const [w, h] of [[1440, 900], [390, 844]]) {
+  const p = await open('index.html', w, h, { block });
+  await p.until(`window.MUSHAF?.book && [...document.querySelectorAll('.leaf')].filter(e => !e.hidden).every(e => e.dataset.ready)`, 'the first view without ' + block);
+  await sleep(600);
+  check(await p.run(`return !document.querySelector('.mpage-error, .failed') && (${ink}).every(n => n > 1000)`), `${w}: a leaf is empty when ${block} does not come`);
   await p.close();
 }
 // a phone profile: the processor four times slower

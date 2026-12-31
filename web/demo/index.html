@@ -66,8 +66,14 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fustat:wght@600..800&family=IBM+Plex+Mono&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/theme.css?v=BUILD">
-<link rel="stylesheet" href="css/site.css?v=BUILD">
+<!-- what keeps a page a page when the stylesheets do not come: any rule of theirs wins over these -->
+<style>:where(.mpage){position:relative;aspect-ratio:345/550;overflow:hidden}:where(.mpage canvas){position:absolute;inset:0;width:100%;height:100%}:where(.book .mpage){width:min(100%,420px)}</style>
+<script>
+// a stylesheet of the site that did not come is asked for once more
+function again(link) { if (link.dataset.again) return; const next = link.cloneNode(); next.dataset.again = '1'; next.href = link.href + '&again'; next.onerror = null; link.replaceWith(next); }
+</script>
+<link rel="stylesheet" href="css/theme.css?v=BUILD" onerror="again(this)">
+<link rel="stylesheet" href="css/site.css?v=BUILD" onerror="again(this)">
 <noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>
 </head>
 <body>

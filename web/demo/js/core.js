@@ -134,7 +134,10 @@
   };
   const t = (k, ...v) => { let i = 0; return (S[k] ? S[k][state.lang === 'en' ? 1 : 0] : k).replace(/\{\}/g, () => v[i++]); };
 
-  const THEME = () => { const c = getComputedStyle(document.documentElement); return { paper: c.getPropertyValue('--paper').trim(), ink: c.getPropertyValue('--ink').trim(), mark: c.getPropertyValue('--mark').trim(), band: c.getPropertyValue('--band').trim(), select: c.getPropertyValue('--select').trim() }; };
+  // The colours of theme.css, with the same values here: a stylesheet that fails or comes late
+  // must never leave a page without ink.
+  const COLOURS = { paper: '#ffffff', ink: '#231f20', mark: '#b0232c', band: '#c9a44c52', select: '#2a6fdb3d' };
+  const THEME = () => { const c = getComputedStyle(document.documentElement); return Object.fromEntries(Object.entries(COLOURS).map(([k, v]) => [k, c.getPropertyValue('--' + k).trim() || v])); };
   function apply() {
     const d = document.documentElement;
     d.lang = state.lang; d.dir = state.lang === 'en' ? 'ltr' : 'rtl'; d.dataset.theme = state.theme;
