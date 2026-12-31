@@ -1,0 +1,6 @@
+# scripts/sync-example-data.sh fills this folder. Only the READMEs are tracked: they keep the
+# folders that pubspec.yaml declares in a fresh clone. git and pub both read these rules.
+*
+!*/
+!.gitignore
+!README.md
