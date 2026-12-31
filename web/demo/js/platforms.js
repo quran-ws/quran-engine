@@ -12,7 +12,7 @@
     releaseFiles: ['{} في أحدث إصدار على GitHub', '{} in the latest GitHub release'], packageUrl: ['عنوان الحزمة', 'The package address'],
     dataTitle: ['بيانات الصفحات', 'Page data'], dataRelease: ['الإصدار data-v1.0.0 على GitHub', 'The data-v1.0.0 release on GitHub'],
     dataManifest: ['فهرس ملفات طبعة {} على CDN', 'The file list of the {} print on the CDN'],
-    dataSize: ['الملف المجمّع {} MB', 'The bundle is {} MB'], dataTar: ['{} MB لطبعة {}', '{} MB for the {} print'],
+    dataSize: ['الملف المجمّع {}', 'The bundle is {}'], dataTar: ['{} لطبعة {}', '{} for the {} print'],
     abTitle: ['ما شُغّل بالاختبارات على كل منصة', 'What the tests ran on each platform'], ability: ['الإمكانية', 'Ability'],
     abRan: ['شُغّل بالاختبار', 'Ran in a test'], abAbsent: ['غير متوفر', 'Not there'],
     ab_page: ['رسم الصفحة', 'Drawing a page'], ab_tap: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], ab_search: ['البحث', 'Search'],
@@ -34,6 +34,8 @@
   ];
   // the sizes the CDN manifests and the release state for data 1.0.0, in MB
   const DATA = [['1441', '28.3', '54.0'], ['1405', '69.0', '91.5']];
+  // a Latin name or a size inside Arabic words keeps its own direction
+  const ltr = text => '\u2066' + text + '\u2069';
   const link = (href, text) => { const a = el('a', '', text); a.href = href; return a; };
   const command = text => {
     const line = el('div', 'platline'), code = el('code', '', text); code.dir = 'ltr'; code.tabIndex = 0;
@@ -55,8 +57,8 @@
       const row = el('li'), links = el('p', 'links');
       row.dataset.platform = id;
       links.append(link(store, label));
-      if (id === 'ios') links.lastChild.textContent = `${t('packageUrl')} (Swift Package)`;
-      if (file) links.append(link(RELEASE, t('releaseFiles', '\u2066' + file + '\u2069')));
+      if (id === 'ios') links.lastChild.textContent = `${t('packageUrl')} (${ltr('Swift Package')})`;
+      if (file) links.append(link(RELEASE, t('releaseFiles', ltr(file))));
       links.append(link(docs, t('docsLink')));
       if (example) links.append(link(EXAMPLE + example, t('exampleLink')));
       row.append(el('h3', '', name), command(text), links);
@@ -65,11 +67,11 @@
     }
     const data = $('dlData'); data.textContent = '';
     const release = el('p', 'links');
-    release.append(link(REPO + '/releases/tag/data-v1.0.0', t('dataRelease')), el('span', '', DATA.map(([y, , tar]) => t('dataTar', tar, y)).join(' · ')));
+    release.append(link(REPO + '/releases/tag/data-v1.0.0', t('dataRelease')), el('span', '', DATA.map(([y, , tar]) => t('dataTar', ltr(tar + ' MB'), y)).join(' · ')));
     data.append(el('h3', '', t('dataTitle')), release);
     for (const [y, bundle] of DATA) {
       const p = el('p', 'links');
-      p.append(link(`https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-${y}/manifest.json`, t('dataManifest', y)), el('span', '', t('dataSize', bundle)));
+      p.append(link(`https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-${y}/manifest.json`, t('dataManifest', y)), el('span', '', t('dataSize', ltr(bundle + ' MB'))));
       data.append(p);
     }
   }
