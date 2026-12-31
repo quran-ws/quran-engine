@@ -116,7 +116,7 @@ files = sorted(p for p in root.rglob("*") if p.is_file())
 version = {
     "name": name, "version": v, "mushaf": mushaf,
     "source": "quran-ws/quran-svg-elements", "source_version": svg_tag,
-    "engine_commit": commit, "format_version": 1,
+    "engine_commit": commit, "format_version": 2,
     "text": {"source": "quran-ws/quran-text", "commit": text_commit},
     "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "pages": sum(1 for p in files if p.parent == root and p.suffix == ".qvp"),

@@ -11,13 +11,13 @@
 #                 schema/FORMAT.md. It unpacks to 614 MB. Only QVP_SYNC=letters fetches it.
 #
 # Environment:
-#   QVP_DATA_TAG   data release tag (default data-v0.9.0)
+#   QVP_DATA_TAG   data release tag (default data-v1.0.0)
 #   QVP_ORNAMENTS_TAG  data release that dist/pages/ornaments.qvo comes from (default
-#                  data-v0.9.0, the first with a set in the QVO2 format). An ornament set does
+#                  data-v1.0.0, the first of engine 1.0). An ornament set does
 #                  not depend on the page files, so its release can be newer than theirs.
 #   QVP_ASSETS_COMMIT  commit of quran-ws/quran-assets to build the ornament set from, in place
 #                  of the released one. It needs cargo. For ornaments that no release has yet.
-#   QVP_SVG_TAG    quran-svg-elements release tag (default v2.0.1)
+#   QVP_SVG_TAG    quran-svg-elements release tag (default v5.0.0)
 #   QVP_KEEP_PAGES keep dist/pages as it is, whatever built it
 #   QVP_SYNC       what to fetch: `all` (default), `pages` or `letters`. `pages` fetches the
 #                  data release and leaves pages/ and index/ alone. A job that reads dist/pages
@@ -36,7 +36,7 @@ case "$sync" in
   *) echo "error: QVP_SYNC must be all, pages or letters, not '$sync'" >&2; exit 2 ;;
 esac
 
-svg_tag="${QVP_SVG_TAG:-v2.0.1}"
+svg_tag="${QVP_SVG_TAG:-v5.0.0}"
 # Stop before a download when the letters archive cannot exist.
 if [ "$sync" = letters ]; then
   case "$svg_tag" in
@@ -44,7 +44,7 @@ if [ "$sync" = letters ]; then
   esac
 fi
 
-tag="${QVP_DATA_TAG:-data-v0.9.0}"
+tag="${QVP_DATA_TAG:-data-v1.0.0}"
 asset="quran-engine-pages-$(pages_name "$tag").tar.gz"
 base="https://github.com/quran-ws/quran-engine/releases/download/$tag"
 
@@ -65,7 +65,7 @@ else
 fi
 
 # The ornament set, from its own source. It replaces the copy in the data tarball.
-orn_tag="${QVP_ORNAMENTS_TAG:-data-v0.9.0}"
+orn_tag="${QVP_ORNAMENTS_TAG:-data-v1.0.0}"
 assets_commit="${QVP_ASSETS_COMMIT:-}"
 if [ -n "$assets_commit" ]; then orn_source="quran-assets@$assets_commit"; else orn_source="$orn_tag"; fi
 if [ -n "${QVP_KEEP_PAGES:-}" ] && [ -f dist/pages/atlas.qva ]; then

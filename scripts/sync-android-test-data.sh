@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag="${QVP_DATA_TAG:-data-v0.9.0}"
+tag="${QVP_DATA_TAG:-data-v1.0.0}"
 destination="packages/android/qvp/src/androidTest/assets"
 mkdir -p "$destination"
 
@@ -95,12 +95,24 @@ v08 = {
     "598.qvp": "3193acea2c32f99362d120110c6526ed07d5c9d59ef3f4b7d9a645e9757249a1",
     "604.qvp": "3c4cab0889bd6a850a403b1e41a58f0e2546f0da41376880f6a35229cd053ec3",
 }
+v10 = {
+    "001.qvp": "e5770da076375645f4aa0e0a56755734de360eec53a48eb3d363cee1dbee0137",
+    "002.qvp": "14277c870857ae70c27bdc68fe2fbd118898c3036dcc1db2f418057e705b9c6a",
+    "003.qvp": "4fef6988250a740ff3c76830d85e89fbaa2e77bb60726d23ae334c09f38554f9",
+    "042.qvp": "2aa6a01a9a3177a7609237d37906a43bc516d1ab4accedd906726f6432bd0aaf",
+    "048.qvp": "c43bbea5e57d34bd8f5fc1ed728492939fb5ca363ee184250410f17174503313",
+    "272.qvp": "d334070db4bc2d16c1890047094d71e624e8e1f0065bebbd9f0ae46853eb9c52",
+    "598.qvp": "ff7c9cfe4070770e6672fd6ac033bec6611de9aaa9c23bad15aec0e69f44a55e",
+    "604.qvp": "a5a76c455175154696e6d5d1c716bfde5d3d7655ec2dde179640baa1fab65ebc",
+}
 # v05 has the digests of data-v0.4.0 and data-v0.5.0, whose pages are byte-identical.
 # 001 and 042 are byte-identical in the two releases before them.
 # Nobody checked the other pages there.
 # v08 has the digests of data-v0.8.0 and data-v0.9.0, whose pages are byte-identical.
+# v10 has the digests of data-v1.0.0.
 # A page the table does not list is copied unchecked.
 expected, checked = {
+    "data-v1.0.0": (v10, set(v10)),
     "data-v0.9.0": (v08, set(v08)),
     "data-v0.8.0": (v08, set(v08)),
     "data-v0.5.0": (v05, set(v05)),

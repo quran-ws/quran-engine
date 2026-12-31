@@ -89,7 +89,7 @@ on 2029-09-13 and must be replaced in GitHub before then.
    adds the 604 layers.
 4. `scripts/package-data.sh X.Y.Z`: writes `VERSION.json` (data version, source bundle
    version, engine commit, format version, page and surah-name counts, and SHA-256 digests
-   of every generated page, sidecar, atlas and surah-name asset), the upstream rights notice,
+   of every generated page, atlas and surah-name asset), the upstream rights notice,
    and `dist/quran-engine-pages-hafs-kfgqpc-1441.tar.gz` with its `.sha256`. For a release with an
    ornament set, build the set first, from a checkout of quran-assets:
    `cargo run -p qvp-convert --release -- ornaments <checkout> dist/pages/ornaments.qvo --redistributable`.

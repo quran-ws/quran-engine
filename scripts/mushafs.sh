@@ -20,7 +20,7 @@ QURAN_TEXT_COMMIT=${QURAN_TEXT_COMMIT:-75bbdd2bf28743194502b7fe2c778e048f3d6e15}
 # The releases that the 1.0 data is built from: the pages of quran-ws/quran-svg and the words and
 # letters of quran-ws/quran-svg-elements.
 SOURCE_SVG_TAG=${SOURCE_SVG_TAG:-v3.0.0}
-SOURCE_ELEMENTS_TAG=${SOURCE_ELEMENTS_TAG:-v4.0.1}
+SOURCE_ELEMENTS_TAG=${SOURCE_ELEMENTS_TAG:-v5.0.0}
 
 # The publisher as quran-svg and quran-svg-elements write it in their folders and archives.
 SOURCE_PUBLISHER=${SOURCE_PUBLISHER:-kfgqpc}
