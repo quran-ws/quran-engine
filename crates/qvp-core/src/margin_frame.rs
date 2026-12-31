@@ -48,8 +48,9 @@ pub(crate) struct Fit {
     /// From the tip of the cap to the other end.
     pub length: f32,
     pub has_two_caps: bool,
-    /// The round window between two caps, at its printed length.
-    pub is_round: bool,
+    /// The round window between two caps, at its printed length: half the width and the height
+    /// of the place for the words in it, in units of the design.
+    pub round: Option<[f32; 2]>,
     /// A box with no ornament: the foot at both ends.
     pub is_box: bool,
 }
@@ -77,25 +78,26 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
             unit,
             length,
             has_two_caps: false,
-            is_round: false,
+            round: None,
             is_box: true,
         });
     }
+    let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
     if let Some(w) = round(f).filter(|_| asked.kind == MarkKind::Juz && has_two_caps) {
-        // the round window keeps its printed length; only the scale grows with the words
-        let [ring_half, ring_height] = w.ring_place;
-        let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * ring_half)).max(asked.words[1] / ring_height);
-        let length = w.ring_length;
-        return (unit > 0.0 && unit.is_finite() && length.is_finite()).then_some(Fit {
-            unit,
-            length,
-            has_two_caps,
-            is_round: true,
-            is_box: false,
-        });
+        // The round window is as wide as the straight one and keeps its printed length, so it
+        // makes no page's text smaller. Words that do not fit its circle take the straight one.
+        if let Some(window) = in_circle(w.ring_place, asked.words, unit) {
+            let length = w.ring_length;
+            return (unit > 0.0 && unit.is_finite() && length.is_finite()).then_some(Fit {
+                unit,
+                length,
+                has_two_caps,
+                round: Some(window),
+                is_box: false,
+            });
+        }
     }
     let top = above(f, has_two_caps);
-    let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
     let shortest = f.cap_length + last_length(f, has_two_caps);
     let around_words = top + asked.words[1] / unit + below(f, has_two_caps);
     let length = shortest.max(asked.size[1] / unit).max(around_words);
@@ -103,9 +105,21 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
         unit,
         length,
         has_two_caps,
-        is_round: false,
+        round: None,
         is_box: false,
     })
+}
+
+/// The place for words of the size `words` in a round window, in units of the design: the largest
+/// rectangle of their shape in the circle through the corners of `ring`, the rectangle that the
+/// drawing gives. Without words it is `ring`. `None` when the words do not fit at `unit`.
+fn in_circle([half, height]: [f32; 2], words: [f32; 2], unit: f32) -> Option<[f32; 2]> {
+    let needed = words[0].hypot(words[1]);
+    if needed <= 0.0 {
+        return Some([half, height]);
+    }
+    let across = (2.0 * half).hypot(height);
+    (needed <= across * unit).then(|| [words[0] * across / needed / 2.0, words[1] * across / needed])
 }
 
 /// How far the words stay off the tip of the cap.
@@ -152,8 +166,7 @@ impl Fit {
     /// corner of the artwork.
     pub fn place(&self, f: &MarginFrame) -> [f32; 4] {
         let middle = f.width / 2.0;
-        if let Some(w) = round(f).filter(|_| self.is_round) {
-            let [half, height] = w.ring_place;
+        if let Some([half, height]) = self.round {
             let y = (self.length - height) / 2.0;
             return [middle - half, y, middle + half, y + height].map(|v| v * self.unit);
         }
@@ -185,12 +198,12 @@ impl Fit {
             return out;
         }
         // A frame with two ends may have caps of its own, and they may be drawn mirrored.
-        let pair = f.window.as_deref().filter(|w| self.has_two_caps && (w.cap2.count > 0 || self.is_round));
+        let pair = f.window.as_deref().filter(|w| self.has_two_caps && (w.cap2.count > 0 || self.round.is_some()));
         if let Some(w) = pair {
             let cap = if w.cap2.count > 0 { w.cap2 } else { f.cap };
             let hand = if w.is_paired { -1.0 } else { 1.0 };
             let at = |y: f32, by: f32| Tf { a: hand, ..down(y, by) };
-            let middle = match self.is_round {
+            let middle = match self.round.is_some() {
                 true => Some((w.ring, down(f.cap_length, 1.0))),
                 false => {
                     // the straight lines start under the ornament, which has none of its own
@@ -302,7 +315,7 @@ mod tests {
         };
         // a juz: two caps with the round window between them, at the printed length
         let juz = around(&f, &asked(true, true)).unwrap();
-        assert!(juz.is_round && juz.length == 1646.803);
+        assert!(juz.round.is_some() && juz.length == 1646.803);
         let [(first, top), (ring, middle), (last, bottom)] = juz.pieces(&f)[..] else { panic!() };
         assert_eq!((first.first, ring.first, last.first), (0, 1, 0));
         assert_eq!(
@@ -310,12 +323,21 @@ mod tests {
             (-1.0, 1.0, 745.448, -1.0, -1.0, juz.length)
         );
         let [_, y0, _, y1] = juz.place(&f);
-        assert!(near(y0 + y1, juz.length * juz.unit) && near(y1 - y0, 298.08 * juz.unit));
+        // as wide as the straight window, and the words stand in the circle of the drawing's
+        assert_eq!(juz.unit, 34.4 / 519.0);
+        assert!(near(y0 + y1, juz.length * juz.unit) && (18.0..22.0).contains(&(y1 - y0)));
+        let [x0, _, x1, _] = juz.place(&f);
+        assert!(near((x1 - x0).hypot(y1 - y0), 330.0_f32.hypot(298.08) * juz.unit));
+        // words too large for that circle: the straight window, no wider
+        let large = around(&f, &Asked { words: [21.0, 26.0], ..asked(true, true) }).unwrap();
+        assert!(large.round.is_none() && large.unit == juz.unit);
         // a hizb: the same caps, straight lines from where they leave them, and words between
         let kind = MarkKind::Hizb;
         let hizb = around(&f, &Asked { size: [34.4, 0.0], words: [22.0, 40.0], has_two_caps: true, kind }).unwrap();
         let [_, (_, bar), _] = hizb.pieces(&f)[..] else { panic!() };
-        assert!(!hizb.is_round && near(bar.f, 636.152) && near(bar.f + bar.d * BAR_LENGTH, hizb.length - 636.152));
+        assert!(
+            hizb.round.is_none() && near(bar.f, 636.152) && near(bar.f + bar.d * BAR_LENGTH, hizb.length - 636.152)
+        );
         assert!(near(hizb.place(&f)[1], 667.948 * hizb.unit));
         // one end: the single cap and the foot, as before
         let quarter = around(&f, &asked(false, false)).unwrap();

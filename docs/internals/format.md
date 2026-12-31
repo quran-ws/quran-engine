@@ -272,6 +272,8 @@ Kind 1 gives a margin frame its windows for two ends: f32 `join`, `end`, the hal
 height of the round window, and its printed length, then a u8 that says whether the two caps are
 mirrored left to right, then the outlines of `cap2` and of `ring`. Outlines of count 0 are pieces
 the print does not have.
+The round window is for a juz. The frame stays as wide as with the straight window, and the words
+of a juz take that window when they do not fit the circle through the corners of the given place.
 
 Kind 2 is a varint of bits, one for each kind of mark (`MarkKind`) that the frame's print sets in a
 plain box: the foot at both ends of the bar, and no cap.
