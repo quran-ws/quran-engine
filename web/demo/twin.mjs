@@ -15,7 +15,13 @@ const lines = file => {
   return out;
 };
 const same = [];
-for (let n = 1; n <= 604; n++) {
+// Pages 1 and 2 are left out: their lines are of many widths, so they have no one column to
+// scale the two prints by.
+// A page where the move brings the ink of two rows together is left out. The browser test draws
+// every offered page and looks for this.
+const touching = new Set([297]);
+for (let n = 3; n <= 604; n++) {
+  if (touching.has(n)) continue;
   const name = `${String(n).padStart(3, '0')}.qvp`, a = `${first}/${name}`, b = `${second}/${name}`;
   if (existsSync(a) && existsSync(b) && lines(a) === lines(b)) same.push(n);
 }

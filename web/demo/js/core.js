@@ -103,6 +103,7 @@
     openPage: ['فتح الصفحة {}', 'Open page {}'], close: ['إغلاق', 'Close'],
     partial: ['هذا البناء يضم {} صفحة من هذه الطبعة.', 'This build holds {} pages of this print.'],
     twinTitle: ['الصفحة نفسها في الطبعتين', 'The same page in both prints'],
+    twinMoved: ['نُقلت سطور طبعة 1405 هـ لتقابل سطور طبعة 1441 هـ.', 'The lines of the print of 1405 AH are moved to face the lines of the print of 1441 AH.'],
     twinLead: ['يرسم المحرّك الصفحة من طبعتي مجمع الملك فهد إحداهما فوق الأخرى. حرّك المنزلق للمقارنة.', 'The engine draws the page from two prints of the King Fahd Complex, one over the other. Move the slider to compare.'],
     slider: ['موضع الحد بين الطبعتين', 'Where one print ends and the other begins'],
     oneOnly: ['هذه الصفحة غير متوفرة في طبعة {} في هذا البناء.', 'This build does not hold this page of the print of {}.'],

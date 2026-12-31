@@ -57,6 +57,7 @@
       this.view = { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY }; this.fitScale = L.fitScale;
       this.host.classList.remove('zoomed');
       this.renderer.baseKey = ''; this.draw();
+      this.onFit?.();
     }
     draw() {
       if (!this.raf && this.page && this.view) this.raf = requestAnimationFrame(now => {
