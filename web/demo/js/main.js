@@ -53,7 +53,7 @@
   // while the comparison covers the screen, and leaves its height where it stood.
   const stage = $('stagecol'), place = document.createElement('div'), phone = matchMedia('(max-width:699px)');
   const house = () => {
-    const inside = phone.matches && $('prints').getBoundingClientRect().top <= 0, is = stage.parentNode === $('yours');
+    const inside = !document.documentElement.classList.contains('app') && phone.matches && $('prints').getBoundingClientRect().top <= 0, is = stage.parentNode === $('yours');
     if (inside === is) return;
     if (inside) { place.style.height = `${stage.offsetHeight}px`; stage.replaceWith(place); $('yours').prepend(stage); }
     else place.replaceWith(stage);

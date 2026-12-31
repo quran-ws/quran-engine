@@ -51,6 +51,7 @@
     zoom: v => num(v, 1, 4, 1), fillH: v => v === '1', wgap: v => num(v, 0.5, 3, 1), relax: v => num(v, 0, 1, 0.5), stretch: v => num(v, 1, 3.5, 2), lead: v => num(v, 1, 2.2, 1), padTop: v => num(v, 0, 120, 0), padBottom: v => num(v, 0, 120, 0),
     zmode: v => (['free', 'lens'].includes(v) ? v : 'steps'), fill: v => (['ragged', 'justified'].includes(v) ? v : 'centered'), gaps: v => (v === 'printed' ? v : 'uniform'), breaks: v => (['even', 'greedy'].includes(v) ? v : 'fitted'), hide: v => (['hide', 'block'].includes(v) ? v : null),
   };
+  if (document.documentElement.classList.contains('app')) PLAIN.margin = false;
   const view = { ...PLAIN, page: num(query.get('page'), 1, 604, 41) };
   for (const [k, p] of Object.entries(PARAMS)) if (query.has(p)) view[k] = read[k](query.get(p)) ?? PLAIN[k];
 
@@ -175,8 +176,10 @@
   const PAPER = { outer: 0.155, inner: 0.05, top: 0.12, bottom: 0.127 };
   // On a phone the paper is only what the signs, the head names and the number take, as shares of
   // the frame's width: print margins would make the text smaller there.
-  const TIGHT = { outer: 0.142, inner: 0.01, top: 0.062, bottom: 0.062 };
-  const phone = matchMedia('(max-width:699px)');
+  const TIGHT = { outer: 0.03, inner: 0.03, top: 0.062, bottom: 0.062 };
+  // On a phone the side signs are left off, and the margins are the same on both sides: the text
+  // is as large as the screen allows.
+  const phone = { get matches() { return document.documentElement.classList.contains('app'); } };
   // The pads that put the frame there, in a leaf of W by H. `frame` is the box of the page with
   // its frame and `all` with its labels too, both in page units. An odd page has the fold at its left.
   // Beside the frame the labels' room is on one side; above and below it is the same.
@@ -220,7 +223,21 @@
   // ── colours ──
   const paperOf = () => view.paper || theme().paper;
   const inkOf = () => view.ink || theme().ink;
-  const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const long = c => (c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c);
+  const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(long(c).slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  // At a phone's size a pale ruling colour makes its letter look missing. There a colour under
+  // 3:1 on the paper is taken a step deeper (or lighter on a dark paper), its hue kept, until it
+  // reaches it. The printed colour stays wherever it is already readable.
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  function readable(colour, paper = paperOf()) {
+    let c = colour.slice(0, 7);
+    if (!phone.matches) return c;
+    const to = lum(paper) > 0.4 ? 0 : 255;
+    for (let k = 1; k <= 20 && ratio(c, paper) < 3; k++) c = '#' + [1, 3, 5].map(i => Math.round(parseInt(colour.slice(i, i + 2), 16) * (1 - k / 25) + to * k / 25).toString(16).padStart(2, '0')).join('');
+    return c;
+  }
+  // a ruling's name as it is shown; the data of one scheme lacks a space
+  const ruling = (entry, lang) => ((lang === 'en' && entry.label.en) || entry.label.ar).replace('مدّواجب', 'مدّ واجب');
   const contrast = () => { const a = lum(paperOf()), b = lum(inkOf()); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
 
   // Enlarged text takes the leaf for itself: the frame, the head names, the side signs and the
@@ -370,11 +387,12 @@
     }
     // the colours of a tajweed mushaf come in one ruling after another, within 300 ms
     colour(tj, inTurn) {
-      const p = this.page, rules = tj.header.legend.map((entry, i) => (view.off.includes(i) ? [] : entry.classes)).filter(c => c.length);
+      const p = this.page, rules = tj.header.legend.map((entry, i) => ({ classes: view.off.includes(i) ? [] : entry.classes, color: readable(entry.color) })).filter(r => r.classes.length);
       const gap = Math.min(40, 160 / Math.max(1, rules.length));
       let i = 0;
       const next = () => {
-        for (const c of rules[i++] || []) p.styleTajweed(tj, { classIndex: c, transitionMs: inTurn ? 120 : 0 });
+        const rule = rules[i++];
+        for (const c of rule?.classes || []) p.styleTajweed(tj, { classIndex: c, color: rule.color === tj.header.legend.find(l => l.classes.includes(c)).color.slice(0, 7) ? null : rule.color, transitionMs: inTurn ? 120 : 0 });
         this.draw();
         if (i < rules.length) { if (inTurn) this.rules = setTimeout(() => { if (p === this.page) next(); }, gap); else next(); }
       };
@@ -614,7 +632,7 @@
       this.look();
     }
     // the open book around the pages: the reader's choice, put away while the text is enlarged
-    look() { this.host.classList.toggle('look', view.book && view.zoom <= 1); }
+    look() { this.host.classList.toggle('look', view.book && view.zoom <= 1); this.host.classList.toggle('bare', !!this.bare); }
     show(n, again = false) { return (this.showing = this.turnTo(n, again)); }
     async turnTo(n, again) {
       const have = await pagesOf(site.mushaf);
@@ -635,6 +653,11 @@
       for (const f of faded) f?.();
       for (const l of this.leaves) l.edges3d();
       this.host.dataset.shown = '1';
+      // the files of the pages on both sides are read in idle time, so a turn does not wait for them
+      (window.requestIdleCallback || setTimeout)(() => {
+        const near = this.spread ? [want[0] - 2, want[0] - 1, want[0] + 2, want[0] + 3] : [n - 1, n + 1];
+        for (const k of near) if (have.includes(k)) for (const x of ['.qvp', '.qvl']) file(base(site.mushaf) + pad(k) + x).catch(() => {});
+      });
       this.leaves[0].el.classList.toggle('lone', this.spread && !want[1]);
       // the word panel is never empty: the site's example, فَهَزَمُوهُم (2:251:1, seven letters, on page
       // 41 in both mushafs); on another page a word of a middle line, four letters or more
@@ -720,7 +743,7 @@
     // across the border of the printed size the frame leaves or comes while the words move
     if ((keys.includes('zoom') || keys.includes('zframe')) && bareAt(book.bare) !== book.bare) {
       const moving = window.MOTION.places(book.leaves), still = window.MOTION.still;
-      book.bare = !book.bare;
+      book.bare = !book.bare; book.look();
       const leaving = book.bare && !still ? book.leaves.map(l => l.shell()) : [];
       const was = book.spread; book.measure();
       if (was !== book.spread) await book.show(view.page, true);
@@ -756,7 +779,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
+    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast, readable, ruling,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),

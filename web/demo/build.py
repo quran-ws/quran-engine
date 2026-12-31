@@ -193,6 +193,8 @@ own = [os.path.join(demo, 'index.html')] + files(os.path.join(demo, 'css'), '.cs
 # script asks for the new one.
 build = hashlib.sha256((''.join(open(f, encoding='utf-8').read() for f in own) + json.dumps(code)).encode()).hexdigest()[:10]
 shutil.copytree(os.path.join(demo, 'css'), os.path.join(out, 'css'))
+# the first page of a phone as a picture, shown until the engine draws it (index.html)
+shutil.copytree(os.path.join(demo, 'first'), os.path.join(out, 'first'))
 # The one ornament file the release does not hold yet (OWN_LABELS in js/mushaf.js). The published
 # site reads it from the CDN; a local build takes a copy from outside the repository.
 own_labels = env('QVP_LABELS_1405', os.path.join(dist, 'labels-hafs-kfgqpc-1405.qvo'))
@@ -205,13 +207,18 @@ page = open(os.path.join(demo, 'index.html'), encoding='utf-8').read()
 if CDN:
     page = page.replace("window.QVP_CDN='';", f"window.QVP_CDN='{CDN}';")
     page = page.replace('<link rel="preconnect" href="https://fonts.googleapis.com">', f'<link rel="preconnect" href="{CDN.rstrip("/")}" crossorigin>\n<link rel="preconnect" href="https://fonts.googleapis.com">')
-tags = re.findall(r'<script src="(js/[\w.-]+\.js)\?v=BUILD"></script>\n', page)
+tags = re.findall(r'<script defer fetchpriority="low" src="(js/[\w.-]+\.js)\?v=BUILD"></script>\n', page)
 with open(os.path.join(out, 'app.js'), 'w', encoding='utf-8') as f:
     parts = [open(os.path.join(demo, t), encoding='utf-8').read() if VOICE or t != 'js/voice.js' else 'window.VOICE={panel(){},stop(){}};' for t in tags]
     f.write(';\n'.join(parts))
 for t in tags[1:]:
-    page = page.replace(f'<script src="{t}?v=BUILD"></script>\n', '')
+    page = page.replace(f'<script defer fetchpriority="low" src="{t}?v=BUILD"></script>\n', '')
 page = page.replace(f'{tags[0]}?v=BUILD', 'app.js?v=BUILD')
+# Where a phone shows its first page as a picture, the scripts are asked for once it is in: on a
+# slow line they would share the line with it.
+late = re.findall(r'<script defer fetchpriority="low" src="([^"]+)"></script>\n', page)
+page = re.sub(r'<script defer fetchpriority="low" src="[^"]+"></script>\n', '', page)
+page = page.replace('</body>', '<script>(function(){var list=' + json.dumps(late, separators=(',', ':')) + ",go=function(){go=function(){};list.forEach(function(u){var s=document.createElement('script');s.src=u;s.async=false;document.body.appendChild(s)})};var i=document.querySelector('.leaf>img.first');if(i&&!i.complete){i.addEventListener('load',function(){go()});i.addEventListener('error',function(){go()});setTimeout(function(){go()},4000)}else go()})();</script>\n</body>")
 with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:
     f.write(page.replace('?v=BUILD', f'?v={build}'))
 with open(os.path.join(out, 'snippets.js'), 'w', encoding='utf-8') as f:

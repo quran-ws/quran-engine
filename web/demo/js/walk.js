@@ -17,12 +17,27 @@
   // the size chosen in the last step, while the reader's page shows the print's own lines
   let kept = 1;
   let at = -1, pen = null, shown = 0, target = 0, last = 0, raf = 0, waiting = false;
-  const phone = () => matchMedia('(max-width: 699px)').matches;
+  // on a phone the steps are screens (phone.js), and each starts from the printed page
+  const app = document.documentElement.classList.contains('app');
+  const phone = () => app;
+  let screens = null, penAt = 0, mine = {};
   // the line a step's top must pass to be the step in hand
   const line = () => innerHeight * (phone() ? 0.8 : 0.5);
 
   function copy() { const v = structuredClone(M.view); delete v.page; return v; }
+  // what a step shows on a phone: the print with its own settings only. What the reader chose
+  // on the way is kept, and worn by the reader's own page.
+  function clean(i) {
+    const step = k => ({ ...M.PLAIN, ...(SET[KEYS[k]] || {}) });
+    const now = copy();
+    if (at >= 0 && at < N) { const was = step(at); for (const k in was) if (JSON.stringify(now[k]) !== JSON.stringify(was[k])) mine[k] = structuredClone(now[k]); }
+    if (at === YOURS) mine = Object.fromEntries(Object.entries(now).filter(([k, v]) => k in M.PLAIN && JSON.stringify(v) !== JSON.stringify(M.PLAIN[k])));
+    const want = structuredClone(i === YOURS ? { ...M.PLAIN, ...mine, zoom: 1, hide: null } : i < 0 ? M.PLAIN : step(i));
+    delete want.sel; delete want.q;
+    M.set(want);
+  }
   function state_(i) {
+    if (app) return clean(i);
     if (i > at) {
       let patch = {};
       for (let k = at + 1; k <= Math.min(i, N - 1); k++) { snap[k] = { ...copy(), ...structuredClone(patch) }; patch = { ...patch, ...SET[KEYS[k]] }; }
@@ -42,8 +57,8 @@
     catch (e) { console.error(e); list.replaceWith(window.SITE.failLine(t('noScheme'), () => controls(at))); return; }
     const fresh = shownLegend !== name && !still; shownLegend = name;
     s.header.legend.forEach((entry, i) => {
-      const label = ((state.lang === 'en' && entry.label.en) || entry.label.ar).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-      const item = el('li'), dot = el('i'); dot.style.background = entry.color; item.append(dot, label); list.append(item);
+      const label = M.ruling(entry, state.lang).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+      const item = el('li'), dot = el('i'); dot.style.background = M.readable(entry.color); item.append(dot, label); list.append(item);
       if (fresh) item.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: i * 30, fill: 'backwards' });
     });
   }
@@ -58,6 +73,7 @@
   }
   // to the parts list of Customise, with the page left as it is
   function customise() {
+    if (app) { screens.go(YOURS); window.TOOLS.open('custom'); return; }
     arrive(YOURS, false);
     scrollTo({ top: scrollY + $('yours').getBoundingClientRect().top, behavior: 'instant' });
     window.TOOLS.open('custom');
@@ -134,8 +150,8 @@
   // ── from the page to the pen ──
   const tall = () => steps[KEYS.indexOf('pen')];
   // how far through the pen's step the reader has scrolled, 0 to 1
-  function progress() { const r = tall().getBoundingClientRect(); return Math.min(1, Math.max(0, (line() - r.top) / Math.max(1, r.height - innerHeight * 0.4))); }
-  function scrollTo_(p) { const r = tall().getBoundingClientRect(); scrollTo({ top: scrollY + r.top - line() + p * (r.height - innerHeight * 0.4), behavior: 'instant' }); }
+  function progress() { if (app) return penAt; const r = tall().getBoundingClientRect(); return Math.min(1, Math.max(0, (line() - r.top) / Math.max(1, r.height - innerHeight * 0.4))); }
+  function scrollTo_(p) { if (app) { penAt = p; follow(); return; } const r = tall().getBoundingClientRect(); scrollTo({ top: scrollY + r.top - line() + p * (r.height - innerHeight * 0.4), behavior: 'instant' }); }
   // slower at each stage and faster between, never standing still on the way
   const along = p => { const x = p * (window.PEN.STAGES - 1); return x - 0.55 * Math.sin(2 * Math.PI * x) / (2 * Math.PI); };
   function frame(ts) {
@@ -217,6 +233,7 @@
   // the same way as scrolling: the step's top goes to where it is taken in hand
   function go(i, focus) {
     const to = i < 0 ? 0 : i >= YOURS ? $('yours') : steps[i];
+    if (app) { screens.go(Math.max(-1, Math.min(YOURS, i))); if (focus && steps[i]) steps[i].querySelector('h3').focus?.({ preventScroll: true }); return; }
     const top = to === 0 ? 0 : scrollY + to.getBoundingClientRect().top - (KEYS[i] === 'pen' ? line() - 4 : phone() && i < YOURS ? $('stagecol').offsetHeight + 8 : 0);
     scrollTo({ top, behavior: still ? 'instant' : 'smooth' });
     if (focus && steps[i]) steps[i].querySelector('[data-go="1"]').focus({ preventScroll: true });
@@ -278,6 +295,12 @@
     if (still) { pictures(); $('yours').querySelector('h2'); }
     // a shared address opens on the tools, with what it carries
     const sharedLink = ['page', ...Object.values(M.PARAMS)].some(k => query.has(k));
+    if (app) {
+      screens = window.PHONE.start({ KEYS, arrive: i => arrive(i) });
+      if (sharedLink) screens.go(YOURS);
+      else document.body.dataset.at = 'opening';
+      return;
+    }
     if (sharedLink) { $('yours').scrollIntoView({ behavior: 'instant' }); arrive(YOURS, false); }
     addEventListener('scroll', () => { if (!still) scrolled(); else { const i = find() === YOURS ? YOURS : -1; if (i !== at) arrive(i, false); } }, { passive: true });
     addEventListener('resize', scrolled);

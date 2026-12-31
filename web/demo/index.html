@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Quran Engine</title>
 <meta name="description" content="محرّك مفتوح المصدر لعرض صفحات المصحف في التطبيقات: كل كلمة وحرف وعلامة فيها قابلة للتحديد والتلوين والإخفاء.">
 <link rel="canonical" href="https://engine.quran.ws/">
@@ -19,8 +19,9 @@
 <meta name="twitter:image" content="https://engine.quran.ws/share-1.png">
 <meta name="twitter:image:alt" content="صفحتان من المصحف يعرضهما Quran Engine">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Quran Engine","url":"https://engine.quran.ws/","codeRepository":"https://github.com/quran-ws/quran-engine","programmingLanguage":["Rust","JavaScript","Kotlin","Swift","Dart"],"license":"https://opensource.org/license/mit"}</script>
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-TP57T88PFY"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-TP57T88PFY');</script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-TP57T88PFY');
+// the counting script comes after the page, not beside its first files
+addEventListener('load',function(){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=G-TP57T88PFY';document.head.appendChild(s)});</script>
 <script>
 // The files of the first pages are asked for at once and side by side, before the scripts.
 window.QVP_CDN='';
@@ -39,7 +40,16 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
     pair.forEach(function(p){if(p<=2)files.push('openings/hafs-kfgqpc-'+m+'-'+p+'-'+(pair.length>1?1:0)+'.svg')});
   }
   files.push('site.json');
-  files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;if(f.indexOf('opening-frames')>0)l.fetchPriority='low';document.head.appendChild(l)});
+  // a phone: its screen is chosen here, and the first page is asked for as a ready picture
+  if(matchMedia('(max-width:699px), (max-height:500px) and (max-width:999px)').matches){
+    document.documentElement.classList.add('app');
+    if(!location.search&&m==='1441'){
+      window.FIRST_STILL='first/041-1441@'+(devicePixelRatio>2.4?3:2)+'x.webp';
+    }
+  }
+  var ask=function(){ask=function(){};files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;if(f.indexOf('opening-frames')>0)l.fetchPriority='low';document.head.appendChild(l)})};
+  // on a slow line the picture of the first page comes before the engine's files
+  if(window.FIRST_STILL){var w=new Image();w.onload=w.onerror=function(){ask()};w.src=window.FIRST_STILL;setTimeout(function(){ask()},4000)}else ask();
 })();
 </script>
 <script>
@@ -79,6 +89,7 @@ function again(link) { if (link.dataset.again) return; const next = link.cloneNo
 </script>
 <link rel="stylesheet" href="css/theme.css?v=BUILD" onerror="again(this)">
 <link rel="stylesheet" href="css/site.css?v=BUILD" onerror="again(this)">
+<link rel="stylesheet" href="css/phone.css?v=BUILD" onerror="again(this)">
 <noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>
 </head>
 <body>
@@ -99,6 +110,7 @@ function again(link) { if (link.dataset.again) return; const next = link.cloneNo
   <h1>Quran Engine</h1>
   <p class="say" data-t="what">مكتبة مفتوحة المصدر لعرض صفحات المصحف في التطبيقات.</p>
   <p class="row"><a class="btn primary" id="startTour" href="#step-word" data-t="tourStart">بدء الجولة</a><a class="btn" id="goInstall" href="#yours" data-t="install">التثبيت</a></p>
+  <p class="hint" data-t="touchHint">اسحب لتقليب الصفحة، واضغط على كلمة لتحديدها.</p>
   <p class="row"><button type="button" class="plain" id="rewrite" data-t="rewrite" hidden>كتابة الصفحة من جديد</button></p>
 </section>
 <div class="stagecol" id="stagecol">
@@ -109,6 +121,29 @@ function again(link) { if (link.dataset.again) return; const next = link.cloneNo
     <div class="pen" id="pen" hidden></div>
   </div>
 </div>
+<script>
+// On a phone the screen is laid out before any script file comes, and the first page stands in
+// its leaf as a picture of what the engine draws there (first/). js/phone.js takes over.
+(function(){
+  if(!document.documentElement.classList.contains('app'))return;
+  var d=document,$=function(i){return d.getElementById(i)};
+  var make=function(c,h){var e=d.createElement('div');e.className=c;if(h)e.innerHTML=h;return e};
+  var app=make(''),sheet=make('asheet'),nav=make('anav','<i class="aline"></i><button type="button" class="btn" hidden></button><span class="acount" aria-live="polite"></span><button type="button" class="btn primary">بدء الجولة</button>');
+  app.id='app';app.dataset.at='opening';
+  app.append(d.querySelector('.top'),$('stagecol'),sheet,nav);$('home').prepend(app);
+  sheet.append($('intro'));$('intro').classList.add('on');$('intro').append($('mswitch'));
+  if(!window.FIRST_STILL)return;
+  var book=$('book'),leaf=book.firstElementChild,img=new Image();
+  book.classList.add('look');book.lastElementChild.hidden=true;leaf.classList.add('odd');
+  leaf.style.cssText='--sheets:1.5px 0.75px 0 0 var(--under),2px 1.25px 0 0 var(--edge),2px 1.25px 0 1.25px var(--cover)';
+  img.className='first';img.alt='';img.fetchPriority='high';img.onload=function(){window.STILL_AT=performance.now()};img.onerror=function(){img.remove()};img.src=window.FIRST_STILL;leaf.append(img);
+  // what the reader does before the engine holds the page is kept for it
+  var down=null;
+  book.addEventListener('pointerdown',function(e){down=leaf.dataset.page?null:[e.clientX,e.clientY]});
+  book.addEventListener('pointerup',function(e){if(down)window.EARLY={x:e.clientX,y:e.clientY,dx:e.clientX-down[0],dy:e.clientY-down[1]};down=null});
+  nav.lastElementChild.onclick=function(){window.EARLY_START=true};
+})();
+</script>
 <section class="walk" id="walk">
   <h2 class="sr" data-t="walk">الجولة</h2>
   <article class="step" id="step-word" data-step="word" aria-labelledby="h-word">
@@ -316,31 +351,32 @@ function again(link) { if (link.dataset.again) return; const next = link.cloneNo
   <div class="dockbody" id="dockPanel"><strong data-t="install"></strong><select id="pick" data-t-label="platform" dir="ltr"></select><div class="install" id="install"></div><a class="btn" href="#platforms" data-t="navPlatforms"></a></div>
 </div>
 
-<script src="qvp.js?v=BUILD"></script>
-<script src="config.js?v=BUILD"></script>
-<script src="snippets.js?v=BUILD"></script>
-<script src="abilities.js?v=BUILD"></script>
-<script src="js/words.js?v=BUILD"></script>
-<script src="js/core.js?v=BUILD"></script>
-<script src="js/page.js?v=BUILD"></script>
-<script src="js/code.js?v=BUILD"></script>
-<script src="js/motion.js?v=BUILD"></script>
-<script src="js/mushaf.js?v=BUILD"></script>
-<script src="js/pen.js?v=BUILD"></script>
-<script src="js/recite.js?v=BUILD"></script>
-<script src="js/thumbs.js?v=BUILD"></script>
-<script src="js/zoom.js?v=BUILD"></script>
-<script src="js/custom.js?v=BUILD"></script>
-<script src="js/find.js?v=BUILD"></script>
-<script src="js/passage.js?v=BUILD"></script>
-<script src="js/voice.js?v=BUILD"></script>
-<script src="js/tools.js?v=BUILD"></script>
-<script src="js/walk.js?v=BUILD"></script>
-<script src="js/wall.js?v=BUILD"></script>
-<script src="js/aligned.js?v=BUILD"></script>
-<script src="js/twin.js?v=BUILD"></script>
-<script src="js/compare.js?v=BUILD"></script>
-<script src="js/platforms.js?v=BUILD"></script>
-<script src="js/main.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="qvp.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="config.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="snippets.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="abilities.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/words.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/core.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/page.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/code.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/motion.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/mushaf.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/pen.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/recite.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/thumbs.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/zoom.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/custom.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/find.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/passage.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/voice.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/tools.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/phone.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/walk.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/wall.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/aligned.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/twin.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/compare.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/platforms.js?v=BUILD"></script>
+<script defer fetchpriority="low" src="js/main.js?v=BUILD"></script>
 </body>
 </html>
