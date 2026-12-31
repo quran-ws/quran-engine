@@ -11,9 +11,11 @@
   // what each step sets when the reader comes to it
   const SET = {
     orn: { frame: 'hafs-kfgqpc-1414', header: 'hafs-kfgqpc-1414', marker: 'hafs-kfgqpc-1414' }, col: { paper: '#f3e7cf', ink: '#3b2a14' }, tj: { tajweed: 'dar-al-maarifa' },
-    zoom: { zoom: 1.6 }, hide: { hide: 'hide' }, recite: { hide: null },
+    hide: { hide: 'hide' }, recite: { hide: null }, zoom: { zoom: 1.6 },
   };
   const snap = [];
+  // the size chosen in the last step, while the reader's page shows the print's own lines
+  let kept = 1;
   let at = -1, pen = null, shown = 0, target = 0, last = 0, raf = 0, waiting = false;
   const phone = () => matchMedia('(max-width: 699px)').matches;
   // the line a step's top must pass to be the step in hand
@@ -136,7 +138,8 @@
 
   // ── which step is in hand ──
   function find() {
-    if ($('yours').getBoundingClientRect().top <= line()) return YOURS;
+    // the walkthrough ends where the comparison of the two prints begins
+    if ($('prints').getBoundingClientRect().top <= line()) return YOURS;
     let i = -1;
     steps.forEach((s, k) => { if (s.getBoundingClientRect().top <= line()) i = k; });
     return i;
@@ -152,7 +155,12 @@
     if (i === from) return;
     if (KEYS[from] === 'recite') window.RECITE.stop();
     if (from === YOURS) window.TOOLS.open(null);
-    if (apply) state_(i);
+    if (apply) {
+      state_(i);
+      // the walkthrough ends on the printed page: its larger text is put back on return
+      if (i === YOURS && M.view.zoom > 1) { kept = M.view.zoom; M.set({ zoom: 1 }); }
+      else if (from === YOURS && KEYS[i] === 'zoom' && M.view.zoom === 1 && kept > 1) M.set({ zoom: kept });
+    }
     at = i;
     document.body.dataset.at = i < 0 ? 'opening' : i === YOURS ? 'yours' : KEYS[i];
     words(i === YOURS);
@@ -215,7 +223,11 @@
     for (let k = 0; k <= YOURS; k++) { const b = el('button', '', k === YOURS ? '✓' : String(k + 1)); b.type = 'button'; b.onclick = () => go(k); box.append(b); }
     words(false);
     names(); on('lang', () => { names(); controls(at); pen?.words(); });
-    steps.forEach((s, i) => s.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(i + +b.dataset.go, true); }));
+    steps.forEach((s, i) => s.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => {
+      const to = i + +b.dataset.go;
+      // after the last step comes the comparison of the two prints, before the reader's page
+      if (to === N) { $('prints').scrollIntoView({ behavior: still ? 'instant' : 'smooth' }); $('twinRange').focus({ preventScroll: true }); } else go(to, true);
+    }; }));
     steps.forEach((s, i) => s.querySelector('.how').addEventListener('toggle', () => code(i)));
     $('startTour').onclick = e => { e.preventDefault(); go(0, true); };
     on('platform', () => { if (at >= 0 && at < N) code(at); });

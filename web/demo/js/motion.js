@@ -100,7 +100,7 @@
         const want = Math.min(total, Math.ceil(total * (now - t0) / (ms - 180)));
         let at = 0;
         for (const l of pages) {
-          const n = l.page.words.length, k = Math.min(n, want - at) - Math.max(0, Math.min(n, shown - at));
+          const n = l.page?.words.length ?? 0, k = Math.min(n, want - at) - Math.max(0, Math.min(n, shown - at));
           if (k > 0) { l.page.unmaskNext(k); l.draw(); }
           at += n;
         }

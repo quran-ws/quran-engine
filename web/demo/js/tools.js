@@ -6,7 +6,7 @@
   const { state, set: siteSet, on, t, el, pad, theme } = window.SITE;
   const M = window.MUSHAF, $ = id => document.getElementById(id);
 
-  const TOOLS = ['custom', 'find', 'tajweed', 'zoom', 'hide', 'recite', 'passage', 'code'];
+  const TOOLS = ['custom', 'find', 'tajweed', 'hide', 'recite', 'passage', 'code', 'zoom'];
   let tool = null;
   const flashed = new Set();
 

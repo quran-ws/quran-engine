@@ -42,7 +42,7 @@
     copyTitle: ['النسخ', 'Copying'], run_word: ['تحديد الكلمة', 'Select the word'], run_ayah: ['تحديد الآية', 'Select the ayah'], run_line: ['تحديد السطر', 'Select the line'], run_from: ['التحديد من الكلمة', 'Select from the word'], extendSay: ['اضغط على آخر كلمة في المدى.', 'Tap the last word of the run.'],
     withSigns: ['مع علامات الوقف والسجدة', 'With the waqf and sajdah signs'], wholeFind: ['البحث في المصحف كله', 'Search the whole mushaf'], wholeSize: ['يحمّل صفحات المصحف كلها، وعددها 604 وحجمها {} ميغابايت.', 'Loads all 604 page files, {} MB.'], wholeAt: ['الصفحة {} من 604', 'Page {} of 604'], wholeStop: ['إيقاف', 'Stop'], wholeFailed: ['تعذّر تحميل الصفحات.', 'The pages did not load.'], wholeFound: ['في المصحف كله: {}', 'In the whole mushaf: {}'], pageNo: ['ص {}', 'p. {}'], withRef: ['مع رقم الآية', 'With the reference'], copyText: ['نسخ النص', 'Copy the text'], clearSel: ['إلغاء التحديد', 'Clear the selection'], search: ['البحث', 'search'], selection: ['التحديد والنسخ', 'selection'],
     tourStart: ['بدء الجولة', 'Start the tour'], rewrite: ['كتابة الصفحة من جديد', 'Write the page again'], nextStep: ['التالي', 'Next'], yoursTitle: ['صفحتك الآن', 'Your page'],
-    yoursSay: ['كل الأدوات على الصفحة نفسها، بما اخترته في الجولة. العنوان في المتصفح يحمل هذه الحالة.', 'Every tool on the same page, with what you chose on the way. The address carries this state.'],
+    yoursSay: ['كل الأدوات على الصفحة نفسها، بما اخترته في الجولة، وبسطور الطبعة. العنوان في المتصفح يحمل هذه الحالة.', 'Every tool on the same page, with what you chose on the way. The address carries this state.'],
     st_word: ['كل كلمة لها موضعها', 'Every word has its place'], say_word: ['يعرف المحرّك سطر كل كلمة ورقمها وحروفها.', 'The engine knows the line, the number and the letters of every word.'], do_word: ['اضغط على كلمة في الصفحة.', 'Tap a word on the page.'],
     st_pen: ['من الصفحة إلى القلم', 'From the page to the pen'], say_pen: ['يرسم المحرّك الصفحة من ملفها في كل خطوة، فتبقى حادّة حتى حافة الحرف.', 'The engine draws the page from its file at every step, so it stays sharp down to the edge of a letter.'], do_pen: ['مرّر لتقريب الكلمة التي اخترتها.', 'Scroll to come closer to the word you chose.'],
     st_orn: ['الزخارف', 'Ornaments'], say_orn: ['الإطار ورأس السورة وعلامة الآية تُختار وحدها، ونص الصفحة كما هو.', 'The frame, the surah header and the ayah marker are chosen on their own, and the text stays as it is.'], do_orn: ['اختر إطارًا.', 'Choose a frame.'],
@@ -96,10 +96,11 @@
     
     
     lensAria: ['صفحة من المصحف تُكبَّر حتى نقطة حرف', 'A mushaf page that zooms down to the dot of a letter'],
-    wallTitle: ['صفحات المصحف كلها', 'Every page of the mushaf'],
-    wallLead: ['يرسم المحرّك الصفحات الظاهرة على جهازك عند وصولك إليها. اضغط على صفحة لفتحها.', 'The engine draws the pages in view on your device as you reach them. Tap a page to open it.'],
+    wallTitle: ['صفحات المصحف', 'The pages of the mushaf'],
+    wallLead: ['تُرسم كل صفحة من ملفها على جهازك.', 'Each page is drawn from its file on your device.'],
+    openAll: ['عرض كل الصفحات', 'Show all pages'], stripAria: ['صفحات المصحف. الأسهم للتنقل، و Enter للفتح.', 'Pages of the mushaf. Arrow keys move, Enter opens.'],
     drawn: ['الصفحات المرسومة:', 'Pages drawn:'], of604: ['من 604', 'of 604'], drawTime: ['متوسط زمن فك الصفحة ورسمها مصغّرة على جهازك:', 'Mean time to decode and draw a small page on your device:'],
-    goPage: ['الانتقال إلى صفحة', 'Go to page'], wallAria: ['صفحات المصحف. الأسهم للتنقل، و Enter للفتح.', 'Pages of the mushaf. Arrow keys move, Enter opens.'],
+    wallAria: ['صفحات المصحف. الأسهم للتنقل، و Enter للفتح.', 'Pages of the mushaf. Arrow keys move, Enter opens.'],
     openPage: ['فتح الصفحة {}', 'Open page {}'], close: ['إغلاق', 'Close'],
     partial: ['هذا البناء يضم {} صفحة من هذه الطبعة.', 'This build holds {} pages of this print.'],
     twinTitle: ['الصفحة نفسها في الطبعتين', 'The same page in both prints'],

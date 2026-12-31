@@ -15,7 +15,8 @@
   const LOOKS = {
     plain: {}, sepia: { paper: '#f3e7cf', ink: '#3b2a14' }, night: { paper: '#171b1d', ink: '#e8e4dc' },
     oneInk: { paper: '#ffffff', ink: '#000000', lines: ['frame', 'header', 'marker', 'margin'] },
-    large: { zoom: 2, paper: '#fffdf5', ink: '#000000' }, tajweed: { tajweed: 'dar-al-maarifa' },
+    tajweed: { tajweed: 'dar-al-maarifa' },
+    large: { zoom: 2, paper: '#fffdf5', ink: '#000000' },
   };
   // the names of the mushafs whose ornaments the set holds
   const NAMES = {

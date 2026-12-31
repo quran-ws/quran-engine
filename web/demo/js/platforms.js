@@ -1,13 +1,18 @@
-// The platforms: each with its install line and the short sample the README prints (from
-// snippets/), and what the tests ran on each of them (abilities.js, written by build.py).
+// Downloading: each platform with its install command, its package, its files, its docs and the
+// short sample the README prints (from snippets/), then the page data. Below, what the tests ran
+// on each platform (abilities.js, written by build.py).
 (function () {
   'use strict';
-  const { state, set, on, t, el, words } = window.SITE;
+  const { on, t, el, words } = window.SITE;
   const $ = id => document.getElementById(id);
   words({
-    navPlatforms: ['المنصات', 'Platforms'], platTitle: ['المنصات', 'Platforms'],
+    navPlatforms: ['التحميل', 'Download'], platTitle: ['التحميل', 'Download'],
     platLead: ['المحرّك مكتوب بلغة Rust، وله حزمة لكل منصة.', 'The engine is written in Rust, with a package for each platform.'],
-    package: ['صفحة الحزمة', 'The package'], repo: ['المستودع على GitHub', 'The repository on GitHub'], allDocs: ['التوثيق', 'Documentation'],
+    docsLink: ['التوثيق', 'Documentation'], exampleLink: ['ملف المثال', 'The example file'], exampleCode: ['كود المثال', 'Example code'],
+    releaseFiles: ['{} في أحدث إصدار على GitHub', '{} in the latest GitHub release'], packageUrl: ['عنوان الحزمة', 'The package address'],
+    dataTitle: ['بيانات الصفحات', 'Page data'], dataRelease: ['الإصدار data-v1.0.0 على GitHub', 'The data-v1.0.0 release on GitHub'],
+    dataManifest: ['فهرس ملفات طبعة {} على CDN', 'The file list of the {} print on the CDN'],
+    dataSize: ['الملف المجمّع {} MB', 'The bundle is {} MB'], dataTar: ['{} MB لطبعة {}', '{} MB for the {} print'],
     abTitle: ['ما شُغّل بالاختبارات على كل منصة', 'What the tests ran on each platform'], ability: ['الإمكانية', 'Ability'],
     abRan: ['شُغّل بالاختبار', 'Ran in a test'], abAbsent: ['غير متوفر', 'Not there'],
     ab_page: ['رسم الصفحة', 'Drawing a page'], ab_tap: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], ab_search: ['البحث', 'Search'],
@@ -15,24 +20,58 @@
     ab_dress: ['الزخرفة', 'Ornaments'], ab_tajweed: ['التجويد', 'Tajweed'], ab_reflow: ['إعادة توزيع السطور', 'Reflow'], ab_export: ['التصدير', 'Export'],
     ab_passage: ['المقاطع', 'Passages'], ab_letters: ['الحروف', 'Letters'],
   });
-  const PACKAGE = {
-    web: 'https://www.npmjs.com/package/@quran.ws/engine', rn: 'https://www.npmjs.com/package/@quran.ws/qvp-react-native',
-    flutter: 'https://pub.dev/packages/qvp_flutter', android: 'https://central.sonatype.com/artifact/ws.quran/qvp-android',
-    ios: 'https://github.com/quran-ws/quran-engine/tree/main/packages/ios/QvpKit',
-  };
+  const REPO = 'https://github.com/quran-ws/quran-engine', RELEASE = REPO + '/releases/latest', EXAMPLE = REPO + '/blob/main/snippets/';
   const { PLATFORMS, paint, copyButton } = window.CODE;
-  const link = (href, key) => { const a = el('a', 'btn', t(key)); a.href = href; return a; };
+  // [id, name, command, [store, label], a file of the release, docs, example]
+  const of = id => PLATFORMS.find(p => p.id === id);
+  const ROWS = [
+    ['web', 'Web', of('web').install, ['https://www.npmjs.com/package/@quran.ws/engine', 'npm'], null, '/docs/quickstart/', 'web/page.mjs'],
+    ['rn', 'React Native', of('rn').install, ['https://www.npmjs.com/package/@quran.ws/qvp-react-native', 'npm'], null, '/docs/react-native/', 'react-native/Page.tsx'],
+    ['flutter', 'Flutter', of('flutter').install, ['https://pub.dev/packages/qvp_flutter', 'pub.dev'], null, '/docs/flutter/', 'flutter/page.dart'],
+    ['android', 'Android', of('android').install, ['https://central.sonatype.com/artifact/ws.quran/qvp-android', 'Maven Central'], '.aar', '/docs/android/', 'android/PageActivity.kt'],
+    ['ios', 'iOS · macOS', of('ios').install, [REPO, 'Swift Package'], 'QvpEngine.xcframework.zip', '/docs/ios/', 'ios/PageViewController.swift'],
+    ['rust', 'Rust', 'cargo add qvp-core', ['https://crates.io/crates/qvp-core', 'crates.io'], null, 'https://docs.rs/qvp-core', null],
+  ];
+  // the sizes the CDN manifests and the release state for data 1.0.0, in MB
+  const DATA = [['1441', '28.3', '54.0'], ['1405', '69.0', '91.5']];
+  const link = (href, text) => { const a = el('a', '', text); a.href = href; return a; };
+  const command = text => {
+    const line = el('div', 'platline'), code = el('code', '', text); code.dir = 'ltr'; code.tabIndex = 0;
+    line.append(code, copyButton(() => text)); return line;
+  };
+  const opened = new Set();
+  function sample(id, name) {
+    const d = el('details', 'how'), pre = el('pre', 'sample'); pre.dir = 'ltr'; pre.tabIndex = 0; pre.setAttribute('aria-label', name);
+    const fill = () => { if (!pre.textContent) paint(pre, window.SNIPPETS[id].readme); };
+    d.append(el('summary', '', t('exampleCode')), pre, copyButton(() => window.SNIPPETS[id].readme));
+    if (opened.has(id)) { d.open = true; fill(); }
+    d.ontoggle = () => { if (d.open) { opened.add(id); fill(); } else opened.delete(id); };
+    return d;
+  }
 
   function show() {
-    const p = PLATFORMS.find(x => x.id === state.platform);
-    for (const b of $('platTabs').children) b.setAttribute('aria-pressed', String(b.value === p.id));
-    const install = $('platInstall'), code = el('code', '', p.install); code.dir = 'ltr'; code.tabIndex = 0;
-    install.textContent = ''; install.append(code, copyButton(() => p.install));
-    const sample = window.SNIPPETS[p.id].readme;
-    paint($('platSample'), sample);
-    $('platSample').setAttribute('aria-label', p.name);
-    $('platLinks').textContent = '';
-    $('platLinks').append(copyButton(() => sample), link(PACKAGE[p.id], 'package'), link('/docs/', 'allDocs'), link('/docs/api/', 'api'), link('https://github.com/quran-ws/quran-engine', 'repo'));
+    const list = $('dlList'); list.textContent = '';
+    for (const [id, name, text, [store, label], file, docs, example] of ROWS) {
+      const row = el('li'), links = el('p', 'links');
+      row.dataset.platform = id;
+      links.append(link(store, label));
+      if (id === 'ios') links.lastChild.textContent = `${t('packageUrl')} (Swift Package)`;
+      if (file) links.append(link(RELEASE, t('releaseFiles', '\u2066' + file + '\u2069')));
+      links.append(link(docs, t('docsLink')));
+      if (example) links.append(link(EXAMPLE + example, t('exampleLink')));
+      row.append(el('h3', '', name), command(text), links);
+      if (example) row.append(sample(id, name));
+      list.append(row);
+    }
+    const data = $('dlData'); data.textContent = '';
+    const release = el('p', 'links');
+    release.append(link(REPO + '/releases/tag/data-v1.0.0', t('dataRelease')), el('span', '', DATA.map(([y, , tar]) => t('dataTar', tar, y)).join(' · ')));
+    data.append(el('h3', '', t('dataTitle')), release);
+    for (const [y, bundle] of DATA) {
+      const p = el('p', 'links');
+      p.append(link(`https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-${y}/manifest.json`, t('dataManifest', y)), el('span', '', t('dataSize', bundle)));
+      data.append(p);
+    }
   }
   function table() {
     const rows = window.ABILITIES || [], box = $('abTable');
@@ -41,7 +80,8 @@
     const head = box.createTHead().insertRow();
     for (const name of [t('ability'), ...PLATFORMS.map(p => p.name)]) { const th = el('th', '', name); th.scope = 'col'; head.append(th); }
     const body = box.createTBody();
-    for (const [ability, by] of rows) {
+    // reflow is the last ability wherever abilities are listed in order
+    for (const [ability, by] of [...rows].sort((a, b) => (a[0] === 'reflow') - (b[0] === 'reflow'))) {
       const tr = body.insertRow(), name = t('ab_' + ability), th = el('th', '', name === 'ab_' + ability ? ability : name); th.scope = 'row'; tr.append(th);
       for (const p of PLATFORMS) {
         const [result, test] = by[p.id], ran = result === 'ran', td = tr.insertCell();
@@ -52,6 +92,5 @@
       }
     }
   }
-  for (const p of PLATFORMS) { const b = el('button', '', p.name); b.type = 'button'; b.value = p.id; b.onclick = () => set('platform', p.id); $('platTabs').append(b); }
-  window.SCENES.platforms = () => { show(); table(); on('platform', show); on('lang', () => { show(); table(); }); return true; };
+  window.SCENES.platforms = () => { show(); table(); on('lang', () => { show(); table(); }); return true; };
 })();

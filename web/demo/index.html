@@ -33,7 +33,7 @@
   <button type="button" class="plain" data-toggle="lang"></button>
   <a class="plain gh" href="https://github.com/quran-ws/quran-engine">GitHub</a>
   <nav class="rail" id="rail" data-t-label="sections">
-    <a href="#intro" data-t="navPage"></a><a href="#walk" data-t="walk"></a><a href="#yours" data-t="yoursTitle"></a><a href="#pages" data-t="navWall"></a><a href="#compare" data-t="navCompare"></a><a href="#prints" data-t="navTwin"></a><a href="#platforms" data-t="navPlatforms"></a>
+    <a href="#intro" data-t="navPage"></a><a href="#walk" data-t="walk"></a><a href="#prints" data-t="navTwin"></a><a href="#yours" data-t="yoursTitle"></a><a href="#pages" data-t="navWall"></a><a href="#compare" data-t="navCompare"></a><a href="#platforms" data-t="navPlatforms"></a>
   </nav>
 </header>
 
@@ -114,21 +114,9 @@
       <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
     </div>
   </article>
-  <article class="step" id="step-zoom" data-step="zoom" aria-labelledby="h-zoom">
-    <div class="card">
-      <p class="count">6 / 8</p>
-      <h3 id="h-zoom" data-t="st_zoom">تكبير النص</h3>
-      <p data-t="say_zoom">تنتقل الكلمات إلى سطور جديدة، وتبقى كل كلمة برسمها.</p>
-      <p class="do" data-t="do_zoom">اختر حجمًا.</p>
-      <div class="still"><noscript><img src="stills/zoom.svg" alt="" loading="lazy"></noscript></div>
-      <div class="act"></div>
-      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
-      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
-    </div>
-  </article>
   <article class="step" id="step-hide" data-step="hide" aria-labelledby="h-hide">
     <div class="card">
-      <p class="count">7 / 8</p>
+      <p class="count">6 / 8</p>
       <h3 id="h-hide" data-t="st_hide">الإخفاء للحفظ</h3>
       <p data-t="say_hide">تُخفى الكلمات وتبقى مواضعها.</p>
       <p class="do" data-t="do_hide">اكشف كلمة، أو اضغط عليها في الصفحة.</p>
@@ -140,7 +128,7 @@
   </article>
   <article class="step" id="step-recite" data-step="recite" aria-labelledby="h-recite">
     <div class="card">
-      <p class="count">8 / 8</p>
+      <p class="count">7 / 8</p>
       <h3 id="h-recite" data-t="st_recite">متابعة التلاوة</h3>
       <p data-t="say_recite">تتحرك العلامة على الكلمة المقروءة، وتنقلب الصفحة معها.</p>
       <p class="do" data-t="do_recite">شغّل التلاوة.</p>
@@ -150,6 +138,31 @@
       <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
     </div>
   </article>
+  <article class="step" id="step-zoom" data-step="zoom" aria-labelledby="h-zoom">
+    <div class="card">
+      <p class="count">8 / 8</p>
+      <h3 id="h-zoom" data-t="st_zoom">تكبير النص</h3>
+      <p data-t="say_zoom">تنتقل الكلمات إلى سطور جديدة، وتبقى كل كلمة برسمها.</p>
+      <p class="do" data-t="do_zoom">اختر حجمًا.</p>
+      <div class="still"><noscript><img src="stills/zoom.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+</section>
+<section class="scene" id="prints">
+  <div class="head"><h2 data-t="twinTitle"></h2><p class="lead" data-t="twinLead"></p></div>
+  <div class="twin">
+    <div class="folio"><div class="over" id="over"><div class="mpage" id="twinLower"></div><div class="mpage upper" id="twinUpper" aria-hidden="true"></div><i class="edge" id="twinEdge"></i></div></div>
+    <div class="side">
+      <div><input type="range" id="twinRange" min="0" max="1000" value="0" dir="ltr" data-t-label="slider"><p class="fine" data-t="sides"></p><p class="fine" data-t="twinMoved"></p></div>
+      <label class="field"><span data-t="goPageShort"></span><select id="twinPage"></select></label>
+      <p class="fine" id="twinCount"></p>
+      <p class="note" id="twinNote" hidden></p>
+      <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
+    </div>
+  </div>
 </section>
 <section class="yours" id="yours" aria-labelledby="yoursTitle">
   <h2 id="yoursTitle" data-t="yoursTitle">صفحتك الآن</h2>
@@ -159,11 +172,11 @@
       <button type="button" class="btn" data-tool="custom" aria-expanded="false" aria-controls="panel" data-t="tool_custom"></button>
       <button type="button" class="btn" data-tool="find" aria-expanded="false" aria-controls="panel" data-t="tool_find"></button>
       <button type="button" class="btn" data-tool="tajweed" aria-expanded="false" aria-controls="panel" data-t="tool_tajweed"></button>
-      <button type="button" class="btn" data-tool="zoom" aria-expanded="false" aria-controls="panel" data-t="tool_zoom"></button>
       <button type="button" class="btn" data-tool="hide" aria-expanded="false" aria-controls="panel" data-t="tool_hide"></button>
       <button type="button" class="btn" data-tool="recite" aria-expanded="false" aria-controls="panel" data-t="tool_recite"></button>
       <button type="button" class="btn" data-tool="passage" aria-expanded="false" aria-controls="panel" data-t="tool_passage"></button>
       <button type="button" class="btn" data-tool="code" aria-expanded="false" aria-controls="panel" data-t="tool_code"></button>
+      <button type="button" class="btn" data-tool="zoom" aria-expanded="false" aria-controls="panel" data-t="tool_zoom"></button>
     </div>
     <div class="group"><button type="button" class="plain" id="plainAll" data-t="plainAll"></button></div>
   </div>
@@ -192,16 +205,25 @@
 </div>
 
 <section class="scene" id="pages">
-  <div class="head"><h2 data-t="wallTitle"></h2><p class="lead" data-t="wallLead"></p></div>
-  <div class="wallbar">
-    <p><span data-t="drawn"></span> <output id="drawnCount">0</output> <span data-t="of604"></span></p>
-    <p><span data-t="drawTime"></span> <output id="drawTime" dir="ltr">—</output></p>
-    <label><span data-t="goPage"></span><input id="wallGo" type="number" min="1" max="604" inputmode="numeric"></label>
+  <div class="head"><h2 data-t="wallTitle"></h2><p class="lead"><span data-t="wallLead"></span> <span data-t="drawn"></span> <output id="drawnCount">0</output> <span data-t="of604"></span>.</p></div>
+  <div class="pick-page">
+    <label><span data-t="goSurah"></span><select id="wallSurah"></select></label>
+    <label><span data-t="goJuz"></span><select id="wallJuz"></select></label>
+    <label><span data-t="goPageShort"></span><input id="wallGo" type="number" min="1" max="604" inputmode="numeric"></label>
+  </div>
+  <div class="strip" id="strip" dir="rtl" role="group" data-t-label="stripAria"></div>
+  <p class="row centred"><button type="button" class="btn" id="stripBack" data-t="prev"></button><button type="button" class="btn" id="stripOn" data-t="next"></button></p>
+  <p class="row centred"><button type="button" class="btn primary" id="openAll" data-t="openAll"></button><button type="button" class="btn" data-code data-t="openCode"></button></p>
+  <p class="note" id="wallNote" hidden></p>
+</section>
+<dialog id="allPages" class="all" aria-labelledby="allTitle">
+  <div class="allbar">
+    <h2 id="allTitle" data-t="wallTitle"></h2>
+    <p class="fine"><span data-t="drawn"></span> <output id="allCount">0</output> <span data-t="of604"></span> · <span data-t="drawTime"></span> <output id="drawTime" dir="ltr">—</output></p>
+    <button type="button" class="btn" id="allClose" data-t="close"></button>
   </div>
   <div class="wall" id="wall" data-t-label="wallAria" role="group"></div>
-  <p class="note" id="wallNote" hidden></p>
-  <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
-</section>
+</dialog>
 
 <section class="scene" id="compare" aria-labelledby="cmpTitle">
   <div class="head"><h2 id="cmpTitle" data-t="cmpTitle"></h2><p class="lead" data-t="cmpLead"></p></div>
@@ -213,27 +235,10 @@
   <details class="how"><summary data-t="cmpHow"></summary><ul id="cmpHowList"></ul></details>
 </section>
 
-<section class="scene" id="prints">
-  <div class="head"><h2 data-t="twinTitle"></h2><p class="lead" data-t="twinLead"></p></div>
-  <div class="twin">
-    <div class="folio"><div class="over" id="over"><div class="mpage" id="twinLower"></div><div class="mpage upper" id="twinUpper" aria-hidden="true"></div><i class="edge" id="twinEdge"></i></div></div>
-    <div class="side">
-      <div><input type="range" id="twinRange" min="0" max="1000" value="0" dir="ltr" data-t-label="slider"><p class="fine" data-t="sides"></p><p class="fine" data-t="twinMoved"></p></div>
-      <label class="field"><span data-t="goPageShort"></span><select id="twinPage"></select></label>
-      <p class="fine" id="twinCount"></p>
-      <p class="note" id="twinNote" hidden></p>
-      <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
-    </div>
-  </div>
-</section>
 <section class="scene" id="platforms" aria-labelledby="platTitle">
   <div class="head"><h2 id="platTitle" data-t="platTitle"></h2><p class="lead" data-t="platLead"></p></div>
-  <div class="seg wrap" id="platTabs" role="group" data-t-label="platform" dir="ltr"></div>
-  <div class="plat">
-    <div class="platline" id="platInstall"></div>
-    <pre class="sample" id="platSample" dir="ltr" tabindex="0"></pre>
-    <p class="row" id="platLinks"></p>
-  </div>
+  <ul class="dl" id="dlList"></ul>
+  <div class="dl data" id="dlData"></div>
   <div id="abilities" hidden><h3 data-t="abTitle"></h3><div class="tblwrap" tabindex="0" role="region" data-t-label="abTitle"><table class="cmp" id="abTable"></table></div></div>
 </section>
 </main>
@@ -251,7 +256,7 @@
 
 <div class="dock" id="dock">
   <button type="button" class="btn fold" id="dockFold" aria-expanded="false" aria-controls="dockPanel" data-t="install"></button>
-  <div class="dockbody" id="dockPanel"><strong data-t="install"></strong><select id="pick" data-t-label="platform" dir="ltr"></select><div class="install" id="install"></div></div>
+  <div class="dockbody" id="dockPanel"><strong data-t="install"></strong><select id="pick" data-t-label="platform" dir="ltr"></select><div class="install" id="install"></div><a class="btn" href="#platforms" data-t="navPlatforms"></a></div>
 </div>
 
 <script src="qvp.js?v=BUILD"></script>

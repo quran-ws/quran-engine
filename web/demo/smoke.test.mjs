@@ -119,6 +119,10 @@ async function walk(p, name) {
   // back up, a step at a time: each takes its own setting away
   await p.run(`WALK.go(2);`); await p.until(`WALK.at === 2`, 'back to the ornaments'); await sleep(600);
   check(await p.run(`const v=MUSHAF.view; return !v.hide && v.zoom === 1 && !v.tajweed && !v.paper && v.frame === 'hafs-kfgqpc-1414'`), `${name}: going back does not undo: ${await view()}`);
+  check(await p.run(`return [...document.querySelectorAll('.step')].at(-1).dataset.step === 'zoom' && [...document.querySelectorAll('#walk, #prints, #yours, #pages, #compare')].map(e => e.id).join() === 'walk,prints,yours,pages,compare' && [...document.querySelectorAll('[data-tool]')].at(-1).dataset.tool === 'zoom'`), `${name}: the order of the sections, the steps or the tools`);
+  // the last step's larger text is put back on the reader's page
+  await p.run(`WALK.go(WALK.KEYS.length - 1);`); await p.until(`WALK.at === WALK.KEYS.length - 1 && MUSHAF.view.zoom > 1`, 'the last step');
+  await p.run(`WALK.go(WALK.KEYS.length);`); await p.until(`WALK.at === WALK.KEYS.length && MUSHAF.view.zoom === 1`, 'the printed lines again');
   await p.run(`WALK.go(0);`); await p.until(`WALK.at === 0`, 'back to the first step'); await sleep(600);
   check(await view() === plain, `${name}: the first step is not the printed page again: ${await view()}`);
 }
@@ -182,8 +186,16 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     // the sections below
     await p.run(`document.getElementById('panel').querySelector('.phead button')?.click();`);
     await p.run(`document.getElementById('pages').scrollIntoView();`);
-    await p.until(`STARTED.pages && STARTED.pages.drawn > 8`, 'the wall');
+    await p.until(`STARTED.pages && STARTED.pages.drawn > 1 && document.querySelector('#strip canvas[data-drawn]')`, 'the row of pages');
     await sleep(600); await p.shot(`${name}-wall`);
+    // the pickers move the row, and all the pages open in a view of their own and close again
+    await p.run(`const s = document.getElementById('wallSurah'); s.value = 18; s.dispatchEvent(new Event('change'));`);
+    await p.until(`STARTED.pages.at === 293 && document.querySelector('#strip .tile[tabindex="0"] canvas[data-drawn]')`, 'surah 18 in the row');
+    await p.run(`document.getElementById('openAll').click();`);
+    await p.until(`document.getElementById('allPages').open && document.querySelectorAll('#wall canvas[data-drawn]').length > 8`, 'all the pages');
+    await sleep(600); await p.shot(`${name}-all`);
+    await p.run(`document.getElementById('allClose').click();`);
+    check(await p.run(`return !document.getElementById('allPages').open && document.activeElement.id === 'openAll'`), `${name}: all the pages do not close`);
     await p.run(`document.getElementById('prints').scrollIntoView();`);
     await p.until(`document.getElementById('twinUpper').dataset.ready && document.getElementById('twinLower').dataset.ready`, 'the two prints');
     // the comparison measures the engine on this device; each platform has its line and sample
@@ -203,9 +215,10 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     check(await p.run(`return [...document.querySelectorAll('#cmpTable tbody tr')].slice(-3).every(r => /\\d/.test(r.cells[1].textContent) && /\\d/.test(r.cells[3].textContent))`), `${name}: the measure gives no numbers: ${await p.run(`return document.getElementById('cmpNote').textContent`)}`);
     await p.shot(`${name}-compare`);
     await p.run(`document.getElementById('platforms').scrollIntoView();`);
-    await p.until(`document.querySelector('#platSample').textContent`, 'the platforms');
-    const samples = await p.run(`const out = []; for (const b of document.querySelectorAll('#platTabs button')) { b.click(); await new Promise(r => setTimeout(r, 30)); out.push(document.getElementById('platInstall').textContent + document.getElementById('platSample').textContent); } document.querySelector('#platTabs button').click(); return new Set(out).size`);
+    await p.until(`document.querySelectorAll('#dlList li').length === 6`, 'the downloads');
+    const samples = await p.run(`const out = []; for (const d of document.querySelectorAll('#dlList details')) { d.open = true; await new Promise(r => setTimeout(r, 30)); out.push(d.querySelector('pre').textContent); d.open = false; } return new Set(out.filter(Boolean)).size`);
     check(samples === 5, `${name}: ${samples} platforms have their own sample`);
+    check(await p.run(`const rows = [...document.querySelectorAll('#dlList li')]; return rows.every(r => r.querySelector('code').textContent && r.querySelector('.links a[href^="https://"]')) && [...document.querySelectorAll('#platforms a')].every(a => !/releases\\/download/.test(a.href))`), `${name}: a platform with no command or package link`);
     check(await p.run(`const t = document.getElementById('abilities'); return !!(window.ABILITIES.length) === (getComputedStyle(t).display !== 'none')`), `${name}: the ability table shows with no results`);
     await p.settle(); await p.shot(`${name}-prints`);
     check(await p.run(`return document.documentElement.scrollWidth - innerWidth <= 0`), `${name}: sideways overflow`);
