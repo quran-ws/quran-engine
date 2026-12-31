@@ -63,7 +63,7 @@ PLATFORMS = {
     'android': {
         'wrapper': ['packages/android/qvp/src/main/kotlin/**/*.kt'],
         'ran': ['packages/android/qvp/src/test/**/*.kt'],
-        'pendingTest': ['packages/android/qvp/src/androidTest/**/*.kt'],
+        'pendingTest': ['packages/android/qvp/src/androidTest/**/*Test.kt'],
         'samples': ['snippets/android/*.kt'],
     },
     'ios': {
