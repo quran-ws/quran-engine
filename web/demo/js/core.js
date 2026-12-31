@@ -56,7 +56,7 @@
     moreDown: ['بقية الصفحة', 'The rest of the page'], moreUp: ['أول الصفحة', 'Back to the top of the page'], onCurve: ['نقطة على المنحنى', 'Point on the curve'], handle: ['مقبض', 'Handle'],
     what: ['مكتبة مفتوحة المصدر لعرض صفحات المصحف في التطبيقات.', 'An open-source library that shows mushaf pages in apps.'],
     openCode: ['عرض الكود', 'Show the code'], noTwin: ['لا توجد صفحة في هذا البناء تتطابق سطورها في الطبعتين.', 'No page of this build has the same lines in both prints.'],
-    twinCount: ['{} صفحة تتطابق كلمات سطورها في الطبعتين، وهي وحدها المعروضة هنا.', '{} pages have the same words on every line in both prints. Only these are offered here.'],
+    twinCount: ['المعروض هنا {} صفحة من الصفحات التي تتطابق كلمات سطورها في الطبعتين.', '{} of the pages that have the same words on every line in both prints are offered here.'],
     noStepSnippet: ['لا يوجد بعد مثال مختبر لهذه الخطوة على هذه المنصة.', 'There is no tested example of this step for this platform yet.'],
     aloneCode: ['رسم السطر أو الكلمة أو الحرف وحده', 'Drawing a line, a word or a letter alone'],
     noMushaf: ['طبعة {} غير متوفرة في هذا البناء.', 'This build does not hold the print of {}.'],
