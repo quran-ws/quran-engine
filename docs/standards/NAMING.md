@@ -28,6 +28,11 @@ the mark names from the source bundle's taxonomy (`fathah`, `hamzat_al_wasl`,
 `omitted_alif`, `small_meem`, …). `.terminology.json` records what this repository has
 adopted and every exception with its reason. Run the audit before adding a word.
 
+Three words name the parts around a surah's title. `surah_header` is the whole part of the page
+that opens a surah: its frame and its title. `surah_name` is the title's own words.
+`banner` is wider: a surah header or a basmalah on its own line, the rows that `banner_zoom`
+sizes.
+
 ## The owning noun carries the meaning
 
 Never put a value's origin, type, unit or mode into its name. Put the value on the thing that
@@ -52,7 +57,7 @@ Never `lineHeight`: printed lines are not equally tall, and the name would promi
 
 ## Booleans
 
-- State you read: `is_` or `has_`. `is_header`, `has_banner`, `is_exact`, `is_open`.
+- State you read: `is_` or `has_`. `is_header`, `has_surah_header`, `is_exact`, `is_open`.
 - An option you set: name the behaviour it controls, no prefix. `fill_height`,
   `keep_ayah_marks`, `prefer_exact`, `loose_match`.
 - `xEnabled` only where "enabled" is the natural concept, which is a feature switch on a
@@ -121,7 +126,7 @@ Compose modifier) follow that platform's conventions and must not shadow an engi
 ## Pending renames
 
 The rename list that applies this standard to today's header lives in
-`docs/API-PARITY.md`. Before 1.0, renames ship without aliases, and the changelog carries
+`docs/internals/api-parity.md`. Before 1.0, renames ship without aliases, and the changelog carries
 the old → new table.
 
 ## How it is checked

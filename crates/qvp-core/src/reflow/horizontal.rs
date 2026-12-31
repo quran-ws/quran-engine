@@ -116,7 +116,7 @@ impl Page {
             // one its gaps could not fill. Hung off the right margin, it reads as a ragged column
             // under a justified block.
             let mut cursor = row_w;
-            if matches!(spec.fill, Fill::Centred | Fill::Justified) {
+            if matches!(spec.fill, Fill::Centered | Fill::Justified) {
                 let slack = row_w - ink - gaps.iter().sum::<f32>();
                 if slack > 0.0 {
                     cursor -= slack / 2.0;
@@ -178,10 +178,29 @@ impl Page {
                     let (dx_a, dx_b) =
                         (out.word_place[right_word.word as usize].dx, out.word_place[left_word.word as usize].dx);
                     let dx_m = out.deco_place[di as usize].dx;
-                    let others: Vec<u32> = right_word.inline_decos.iter().copied().filter(|&o| o != di).collect();
-                    let right_ink = self.slices_with(right_word.word, &others);
-                    let before = Page::slice_clearance(&right_ink, self.deco_slices(di), dx_m - dx_a);
-                    let after = Page::slice_clearance(self.deco_slices(di), &left_word.slices, dx_b - dx_m);
+                    // the word with the signs that stand before the medallion, each where it is
+                    // drawn: one the print put on the next line has its bands there
+                    let wrapped = right_word.wrapped.as_ref();
+                    let at_of = |o: u32| wrapped.and_then(|w| w.decos.iter().position(|&m| m == o).map(|at| (w, at)));
+                    let others: Vec<u32> =
+                        right_word.inline_decos.iter().copied().filter(|&o| o != di && at_of(o).is_none()).collect();
+                    let mut right_ink = self.slices_with(right_word.word, &others);
+                    for &o in right_word.inline_decos.iter().filter(|&&o| o != di) {
+                        let Some((w, at)) = at_of(o) else { continue };
+                        for &(band, x0, x1) in &w.bands[at] {
+                            match right_ink.binary_search_by_key(&band, |e| e.0) {
+                                Ok(i) => {
+                                    right_ink[i].1 = right_ink[i].1.min(x0 + w.dx);
+                                    right_ink[i].2 = right_ink[i].2.max(x1 + w.dx);
+                                }
+                                Err(i) => right_ink.insert(i, (band, x0 + w.dx, x1 + w.dx)),
+                            }
+                        }
+                    }
+                    let moved = at_of(di).map(|(w, at)| w.bands[at].as_slice());
+                    let mark = moved.unwrap_or_else(|| self.deco_slices(di));
+                    let before = Page::slice_clearance(&right_ink, mark, dx_m - dx_a);
+                    let after = Page::slice_clearance(mark, &left_word.slices, dx_b - dx_m);
                     if let (Some(before), Some(after)) = (before, after) {
                         out.deco_place[di as usize].dx += (before - after) / 2.0;
                     }

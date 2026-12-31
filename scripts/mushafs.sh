@@ -7,15 +7,23 @@
 MUSHAF_1441=hafs-kfgqpc-1441     # the default
 MUSHAF_1405=hafs-kfgqpc-1405
 
+# The versions of the CDN folders that the example apps read, qvp/<version>/ and tajweed/<version>/.
+DATA_VERSION=v1.1.0
+TAJWEED_VERSION=v0.6.0
+
 # The mushafs that a release of @quran.ws/tajweed-schemes must have draws for, from 0.6.0 on.
 TAJWEED_EDITIONS="$MUSHAF_1441 $MUSHAF_1405"
 
 # The commit of quran-ws/quran-text that the data follows. VERSION.json records it.
-QURAN_TEXT_COMMIT=${QURAN_TEXT_COMMIT:-13f460207b0ef60d4921d057c48a3137f61fccc5}
+QURAN_TEXT_COMMIT=${QURAN_TEXT_COMMIT:-75bbdd2bf28743194502b7fe2c778e048f3d6e15}
 
-# The publisher as quran-svg and quran-svg-elements write it in their folders and archives. Their
-# v3.0 releases say kfqc; change this one setting when a release of theirs says kfgqpc.
-SOURCE_PUBLISHER=${SOURCE_PUBLISHER:-kfqc}
+# The releases that the 1.0 data is built from: the pages of quran-ws/quran-svg and the words and
+# letters of quran-ws/quran-svg-elements.
+SOURCE_SVG_TAG=${SOURCE_SVG_TAG:-v3.0.0}
+SOURCE_ELEMENTS_TAG=${SOURCE_ELEMENTS_TAG:-v5.0.0}
+
+# The publisher as quran-svg and quran-svg-elements write it in their folders and archives.
+SOURCE_PUBLISHER=${SOURCE_PUBLISHER:-kfgqpc}
 
 # The aliases: the id of a mushaf, from the id or from a name that a release published before 1.0.
 mushaf_id() {
@@ -26,10 +34,12 @@ mushaf_id() {
   esac
 }
 
-# The name in the archives of quran-ws/quran-svg-elements at tag $1. The ids came with v3.0.0.
+# The name in the archives of quran-ws/quran-svg-elements at tag $1. The ids with a year came with
+# v3.0.0, whose releases wrote the publisher as kfqc.
 svg_name() {
   case "$1" in
     v0|v0.*|v1|v1.*|v2|v2.*) echo hafs-kfgqpc ;;
+    v3|v3.*) echo hafs-kfqc-1441 ;;
     *) echo "hafs-$SOURCE_PUBLISHER-1441" ;;
   esac
 }

@@ -1,14 +1,15 @@
 //! Layout: lay the page out for a viewport and read what the layout draws, and where.
 
-use crate::abi::{fill, fill_with, guard, LAYOUT_BUF};
+use crate::abi::{caught, fill, fill_with, guard, guard_or, read_spec, LAYOUT_BUF};
 use crate::convert::placement;
 use crate::types::*;
 use crate::view::QvpView;
 use qvp_core::*;
 
-pub(crate) unsafe fn layout_spec(spec: *const QvpLayoutSpec) -> LayoutSpec {
-    let s = &*spec;
-    LayoutSpec {
+/// The engine's spec from the C one. `None` for a null pointer or a `struct_size` too small.
+pub(crate) unsafe fn layout_spec(spec: *const QvpLayoutSpec) -> Option<LayoutSpec> {
+    let s = read_spec(spec)?;
+    Some(LayoutSpec {
         viewport_w: s.viewport_w,
         viewport_h: s.viewport_h,
         pad_top: s.pad_top,
@@ -22,7 +23,7 @@ pub(crate) unsafe fn layout_spec(spec: *const QvpLayoutSpec) -> LayoutSpec {
         crop_right: s.crop_right,
         max_aspect_slack: s.max_aspect_slack,
         banner_zoom: s.banner_zoom,
-        surah_frames: s.surah_frames != 0,
+        surah_header_frames: s.surah_header_frames != 0,
         // The reflow knobs reach the core on a printed page too. A zoom of 1 or less lays the page
         // out as printed, and the knobs are what the zoom control reflows it with when a pinch
         // leaves the print, so a host's fill holds from the first step.
@@ -31,7 +32,7 @@ pub(crate) unsafe fn layout_spec(spec: *const QvpLayoutSpec) -> LayoutSpec {
             fill: match s.reflow_fill {
                 0 => qvp_core::Fill::Ragged,
                 1 => qvp_core::Fill::Justified,
-                2 => qvp_core::Fill::Centred,
+                2 => qvp_core::Fill::Centered,
                 _ => qvp_core::ReflowSpec::default().fill,
             },
             breaks: match s.reflow_breaks {
@@ -52,14 +53,23 @@ pub(crate) unsafe fn layout_spec(spec: *const QvpLayoutSpec) -> LayoutSpec {
                 s.reflow_max_stretch
             },
         }),
-    }
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_layout(page: *mut Page, spec: *const QvpLayoutSpec, out: *mut QvpLayout) {
-    guard(|| {
-        let l = (*page).layout(&layout_spec(spec));
+    let done = caught(|| {
+        let Some(s) = layout_spec(spec) else {
+            // refused: a layout of zeros, with no lines, and the page keeps the one it has
+            std::ptr::write_bytes(out, 0, 1);
+            return;
+        };
+        let l = (*page).layout(&s);
         *out = read_layout(l);
-    })
+    });
+    // a panic answers as a refusal does
+    if done.is_none() && !out.is_null() {
+        std::ptr::write_bytes(out, 0, 1);
+    }
 }
 
 /// The layout the page already has, without computing one: what a host reads after a call that
@@ -260,7 +270,7 @@ pub unsafe extern "C" fn qvp_layout_row_words(page: *const Page, row: u32, out: 
 /// The row a word landed on in a reflowed layout, or `QVP_NONE`.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_layout_word_row(page: *const Page, word: u32) -> u32 {
-    guard(|| {
+    guard_or(u32::MAX, || {
         (*page)
             .current_layout()
             .and_then(|l| l.reflow.as_ref())
@@ -273,7 +283,7 @@ pub unsafe extern "C" fn qvp_layout_word_row(page: *const Page, word: u32) -> u3
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reflow_max_zoom(page: *const Page, spec: *const QvpLayoutSpec) -> f32 {
     guard(|| {
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else { return 0.0 };
         (*page).reflow_max_zoom(&s.reflow.unwrap_or_default())
     })
 }
@@ -295,7 +305,7 @@ pub unsafe extern "C" fn qvp_zoom_levels(
         if page.is_null() || out.is_null() {
             return 0;
         }
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else { return 0 };
         let noms: &[f32] = if nominals.is_null() || n_nominals == 0 {
             &[]
         } else {
@@ -316,7 +326,7 @@ pub unsafe extern "C" fn qvp_zoom_steps(page: *mut Page, spec: *const QvpLayoutS
         if page.is_null() || out.is_null() {
             return 0;
         }
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else { return 0 };
         let steps = (*page).zoom_steps(&s);
         let n = steps.len().min(n_out as usize);
         std::ptr::copy_nonoverlapping(steps.as_ptr(), out, n);
@@ -342,7 +352,7 @@ pub unsafe extern "C" fn qvp_zoom_level_candidates(
         if page.is_null() || out_zoom.is_null() || out_cost.is_null() {
             return 0;
         }
-        let s = layout_spec(spec);
+        let Some(s) = layout_spec(spec) else { return 0 };
         let cand = (*page).zoom_level_candidates(&s, nominal, band, floor);
         let n = cand.len().min(n_out as usize);
         for (i, &(z, c)) in cand.iter().take(n).enumerate() {
@@ -360,24 +370,27 @@ pub unsafe extern "C" fn qvp_layout_line_spacing_to_fill(
     spec: *const QvpLayoutSpec,
     max: f32,
 ) -> f32 {
-    guard(|| (*page).line_spacing_to_fill(&layout_spec(spec), if max <= 0.0 { f32::INFINITY } else { max }))
+    guard(|| {
+        layout_spec(spec)
+            .map_or(0.0, |s| (*page).line_spacing_to_fill(&s, if max <= 0.0 { f32::INFINITY } else { max }))
+    })
 }
 /// The share of the padded viewport of `spec` left empty when the page is fitted to width.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_layout_wasted_fraction(page: *const Page, spec: *const QvpLayoutSpec) -> f32 {
-    guard(|| (*page).wasted_fraction(&layout_spec(spec)))
+    guard(|| layout_spec(spec).map_or(0.0, |s| (*page).wasted_fraction(&s)))
 }
 /// The page's height laid out for `spec` at the printed pitch, in viewport px: `content_h` before
 /// fill-height adds any leading, padding included. What a host asks before it sizes the canvas.
 /// A border and labels are part of the page, so their height is in it.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_layout_printed_height(page: *const Page, spec: *const QvpLayoutSpec) -> f32 {
-    guard(|| (*page).printed_height(&layout_spec(spec)))
+    guard(|| layout_spec(spec).map_or(0.0, |s| (*page).printed_height(&s)))
 }
 /// out: x0,y0,x1,y1 in viewport px through the current layout
 #[no_mangle]
 pub unsafe extern "C" fn qvp_word_bounds_view(page: *const Page, word_index: u32, out: *mut f32) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if word_index as usize >= (*page).data().words.len() {
             return 0;
         }
@@ -386,6 +399,22 @@ pub unsafe extern "C" fn qvp_word_bounds_view(page: *const Page, word_index: u32
         *out.add(1) = b;
         *out.add(2) = c;
         *out.add(3) = d;
+        1
+    })
+}
+
+/// Where the current layout put a decoration, as `dx, dy, kx, ky` like one entry of
+/// `qvp_layout_placements`: on a printed page its line's shift, on a reflowed one the place its
+/// own group landed. 0, and `out4` is left, with no layout, no such decoration, or one a reflow
+/// leaves out.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_decoration_placement(page: *const Page, decoration: u32, out4: *mut f32) -> u8 {
+    guard(|| {
+        if page.is_null() || out4.is_null() {
+            return 0;
+        }
+        let Some(p) = (*page).decoration_placement(decoration) else { return 0 };
+        out4.cast::<[f32; 4]>().write_unaligned([p.dx, p.dy, p.kx, p.ky]);
         1
     })
 }

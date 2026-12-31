@@ -6,10 +6,17 @@
 //! change: the number of repeats, the size of a unit of the design, and the air around the
 //! text. The solver looks for the counts that move the last two least.
 //!
+//! Some designs have pieces of their own besides edges, joints and plaques. Where their sides are
+//! no repeating tile, the file lists every side there is, and the solver takes its sides from the
+//! list. Where the print draws a piece of its own among its plaques, its row is one more way to
+//! set the plaques.
+//!
+//! Some designs draw their upright sides apart from the top: another repeat, edge and joint.
+//!
 //! Lengths are in units of the design: along a side from the page's corner, and into the
 //! page, both from the outer line. A length in page units says so.
 use crate::dress::Tf;
-use qvp_format::ornaments::{Border, Outlines, BAR_LENGTH};
+use qvp_format::ornaments::{Border, Outlines, Step, Unit, Units, BAR_LENGTH};
 
 /// One link of a side, between its two corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,6 +25,45 @@ pub(crate) enum Link {
     EdgeShort,
     /// A plaque of this length.
     Plaque(f32),
+    /// A piece with a length of its own.
+    Unit(u8),
+}
+
+impl From<Step> for Link {
+    fn from(step: Step) -> Link {
+        match step {
+            Step::Edge => Link::Edge,
+            Step::EdgeShort => Link::EdgeShort,
+            Step::Plaque(length) => Link::Plaque(length),
+            Step::Unit(i) => Link::Unit(i),
+        }
+    }
+}
+
+fn links_of(steps: &[Step]) -> Vec<Link> {
+    steps.iter().map(|&s| s.into()).collect()
+}
+
+fn unit(b: &Border, link: Link) -> Option<&Unit> {
+    match link {
+        Link::Unit(i) => b.units.as_ref()?.units.get(i as usize),
+        _ => None,
+    }
+}
+
+/// From the corner of the outer line to the first link of a side.
+fn start(b: &Border, upright: bool) -> f32 {
+    b.units.as_ref().filter(|u| upright && u.axis_side > 0.0).map_or(b.axis, |u| u.axis_side)
+}
+
+/// From flower to flower of a side.
+fn repeat(b: &Border, upright: bool) -> f32 {
+    b.units.as_ref().filter(|u| upright && u.repeat_side > 0.0).map_or(b.repeat, |u| u.repeat_side)
+}
+
+/// The length of a side of these links, outer line to outer line.
+pub(crate) fn side_length(b: &Border, links: &[Link], upright: bool) -> f32 {
+    2.0 * start(b, upright) + links.iter().map(|&l| step(b, l, upright)).sum::<f32>()
 }
 
 /// The links of the four sides. The two upright sides are the same.
@@ -44,8 +90,10 @@ pub(crate) struct Fit {
 pub(crate) struct Text {
     pub w: f32,
     pub h: f32,
-    /// The air wanted between the text and the border.
+    /// The air wanted between the text and the border beside it.
     pub gap: f32,
+    /// The same above the text and below it.
+    pub gap_y: f32,
     /// The least air beside the text, and above and below it.
     pub least: (f32, f32),
     /// The size wanted for a unit of the design.
@@ -84,21 +132,34 @@ const LONGER: f32 = 0.2;
 const SHORTER: f32 = 0.1;
 /// How much longer than wanted a side can come out and still be looked at.
 const REACH: f32 = 1.6;
-/// A side of more links than this is no pattern but a damaged file.
-const MOST_LINKS: u32 = 240;
+/// A side of more links than this is no pattern but a damaged file. The text of the longest page
+/// at the largest zoom takes under 2000.
+const MOST_LINKS: u32 = 5000;
 
-/// A side of plain links: `count` long edges and `short` short ones.
+/// A side without plaques: `count` long edges and `short` short ones, or one of those listed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Run {
     pub length: f32,
     count: u32,
     short: u32,
+    /// Where it stands in the list of a design that has one.
+    listed: Option<u32>,
+    /// How many times a listed side is continued past the longest of its kind.
+    more: u32,
 }
 
 impl Run {
-    /// The links from left to right. The short edges stand in even places: in the middle of an
-    /// even number of long ones, or at both ends of an odd number.
-    pub fn links(&self) -> Vec<Link> {
+    /// The links from left to right, of a top side or of an upright one. The short edges stand
+    /// in even places: in the middle of an even number of long ones, or at both ends of an odd
+    /// number.
+    pub fn links(&self, b: &Border, upright: bool) -> Vec<Link> {
+        if let (Some(i), Some(u)) = (self.listed, b.listed()) {
+            if upright && self.more > 0 {
+                return continued(u, i as usize, self.more).map_or_else(Vec::new, |s| links_of(&s));
+            }
+            let side = if upright { u.sides.get(i as usize) } else { u.rows.get(i as usize).map(|r| &r.top) };
+            return side.map_or_else(Vec::new, |s| links_of(s));
+        }
         let of = |link: Link, n: u32| std::iter::repeat_n(link, n as usize);
         let (count, short) = (self.count, self.short);
         if count.is_multiple_of(2) {
@@ -107,30 +168,47 @@ impl Run {
             of(Link::EdgeShort, short / 2).chain(of(Link::Edge, count)).chain(of(Link::EdgeShort, short / 2)).collect()
         }
     }
+
+    /// The bottom side that goes with this top side.
+    fn bottom(&self, b: &Border) -> Vec<Link> {
+        let row = self.listed.zip(b.listed()).and_then(|(i, u)| u.rows.get(i as usize));
+        row.map_or_else(|| self.links(b, false), |r| links_of(&r.bottom))
+    }
 }
 
 /// How far a side takes from one link to the next.
-fn step(b: &Border, link: Link) -> f32 {
+fn step(b: &Border, link: Link, upright: bool) -> f32 {
     match link {
-        Link::Edge => b.repeat,
+        Link::Edge => repeat(b, upright),
         Link::EdgeShort => b.repeat_short,
         Link::Plaque(length) => length,
+        Link::Unit(_) => unit(b, link).map_or(0.0, |u| u.length),
     }
 }
 
 /// How far a side of these links stands out over the outer line.
 pub(crate) fn outset(b: &Border, links: &[Link]) -> f32 {
     let plaque = links.iter().any(|l| matches!(l, Link::Plaque(_)));
-    b.plaque.as_ref().filter(|_| plaque).map_or(b.outset, |p| p.outset.max(b.outset))
+    let own = links.iter().filter_map(|&l| unit(b, l)).fold(b.outset, |out, u| out.max(u.out));
+    b.plaque.as_ref().filter(|_| plaque).map_or(own, |p| p.outset.max(own))
 }
 
-/// Every plain side up to a length, the shortest first. There is always one, however short
-/// the length is.
+/// Every top side without plaques up to a length, the shortest first. There is always one,
+/// however short the length is.
 pub(crate) fn runs(b: &Border, longest: f32) -> Vec<Run> {
+    if let Some(u) = b.listed() {
+        return listed(b, u.rows.iter().map(|r| &r.top[..]), longest, false);
+    }
+    plain(b, longest, false)
+}
+
+/// The sides of long and short edges up to a length.
+fn plain(b: &Border, longest: f32, upright: bool) -> Vec<Run> {
+    let (axis, repeat) = (start(b, upright), repeat(b, upright));
     let mut out: Vec<Run> = Vec::new();
     for short in 0..=if b.repeat_short > 0.0 { 3 } else { 0 } {
         for count in 0..=MOST_LINKS {
-            let length = 2.0 * b.axis + count as f32 * b.repeat + short as f32 * b.repeat_short;
+            let length = 2.0 * axis + count as f32 * repeat + short as f32 * b.repeat_short;
             if length > longest && count + short >= 2 {
                 break;
             }
@@ -138,27 +216,121 @@ pub(crate) fn runs(b: &Border, longest: f32) -> Vec<Run> {
             // same from both ends.
             if count + short > 0 && !(count % 2 == 1 && short % 2 == 1) {
                 let shorter = |r: &Run| (r.length, r.count + r.short) < (length, count + short);
-                out.insert(out.partition_point(shorter), Run { length, count, short });
+                out.insert(out.partition_point(shorter), Run { length, count, short, listed: None, more: 0 });
             }
         }
     }
     out
 }
 
-/// The shortest plain side of at least this length.
+/// The upright sides, as [`runs`] gives the top ones.
+pub(crate) fn uprights(b: &Border, longest: f32) -> Vec<Run> {
+    match b.listed() {
+        Some(u) => listed(b, u.sides.iter().map(|s| &s[..]), longest, true),
+        None => plain(b, longest, true),
+    }
+}
+
+fn listed<'a>(b: &Border, sides: impl Iterator<Item = &'a [Step]>, longest: f32, upright: bool) -> Vec<Run> {
+    let mut out = Vec::new();
+    for (i, side) in sides.enumerate() {
+        let length = side_length(b, &links_of(side), upright);
+        if length > longest && !out.is_empty() {
+            break;
+        }
+        out.push(Run { length, count: side.len() as u32, short: 0, listed: Some(i as u32), more: 0 });
+    }
+    out
+}
+
+/// What the listed side `next` adds to the shorter side `prev`: one piece at `head` links from
+/// the left and one at `tail` links from the right.
+fn growth(prev: &[Step], next: &[Step]) -> Option<(usize, Step, usize, Step)> {
+    if next.len() != prev.len() + 2 {
+        return None;
+    }
+    (0..=prev.len()).find_map(|i| {
+        (i..=prev.len()).rev().find_map(|j| {
+            let grown = next[..i] == prev[..i] && next[i + 1..j + 1] == prev[i..j] && next[j + 2..] == prev[j..];
+            grown.then(|| (i, next[i], prev.len() - j, next[j + 1]))
+        })
+    })
+}
+
+/// The listed upright side `i`, continued `more` times the way it grew from the shorter side of
+/// its kind: with whole pieces of its own, each beside the neighbours the list gives it. `None`
+/// when the list does not grow that way.
+fn continued(u: &Units, i: usize, more: u32) -> Option<Vec<Step>> {
+    let next = u.sides.get(i)?;
+    let (head, a, tail, z) = grown(u, i)?;
+    let n = more as usize;
+    let (left, right) = next.split_at(head);
+    let (middle, end) = right.split_at(right.len().checked_sub(tail)?);
+    Some(
+        [
+            left,
+            &std::iter::repeat_n(a, n).collect::<Vec<_>>(),
+            middle,
+            &std::iter::repeat_n(z, n).collect::<Vec<_>>(),
+            end,
+        ]
+        .concat(),
+    )
+}
+
+/// How the listed upright side `i` grew from the side before it of the same kind: the one before,
+/// or two before where two kinds alternate.
+fn grown(u: &Units, i: usize) -> Option<(usize, Step, usize, Step)> {
+    let next = u.sides.get(i)?;
+    (1..=2).find_map(|back| growth(u.sides.get(i.checked_sub(back)?)?, next))
+}
+
+/// The shortest continuation of a listed design's two longest upright sides of at least this
+/// length, so that a border reaches as far as any text does.
+fn continuation(b: &Border, length: f32) -> Option<Run> {
+    let u = b.listed()?;
+    let n = u.sides.len();
+    let bases: Vec<_> = [n.wrapping_sub(2), n.wrapping_sub(1)]
+        .into_iter()
+        .filter_map(|i| {
+            let (_, a, _, z) = grown(u, i)?;
+            let side = u.sides.get(i)?;
+            let step = step(b, a.into(), true) + step(b, z.into(), true);
+            Some((i, side_length(b, &links_of(side), true), step, side.len() as u32))
+        })
+        .collect();
+    (1..=MOST_LINKS / 2).flat_map(|more| bases.iter().map(move |&base| (base, more))).find_map(|(base, more)| {
+        let (i, printed, step, links) = base;
+        let reached = printed + more as f32 * step;
+        (reached >= length).then_some(Run {
+            length: reached,
+            count: links + 2 * more,
+            short: 0,
+            listed: Some(i as u32),
+            more,
+        })
+    })
+}
+
+/// The shortest upright side of at least this length.
 pub(crate) fn run_of_at_least(b: &Border, length: f32) -> Run {
-    let longest = length + b.repeat.max(b.repeat_short);
-    let all = runs(b, longest);
-    all.iter().find(|r| r.length >= length).or(all.last()).copied().unwrap_or(Run { length, count: 1, short: 0 })
+    let longest = match b.listed() {
+        Some(_) => f32::INFINITY,
+        None => length + repeat(b, true).max(b.repeat_short),
+    };
+    let all = uprights(b, longest);
+    let none = Run { length, count: 1, short: 0, listed: None, more: 0 };
+    let found = all.iter().find(|r| r.length >= length).copied().or_else(|| continuation(b, length));
+    found.or(all.last().copied()).unwrap_or(none)
 }
 
 /// A side of an exact length with one plaque in its middle, or two at its ends, and how far
 /// the plaques are from the length wanted. `None` when no plaque fits.
-fn with_plaques(b: &Border, length: f32, count: u32, wanted: f32) -> Option<(f32, Vec<Link>)> {
+fn with_plaques(b: &Border, length: f32, count: u32, wanted: f32, bottom: bool) -> Option<(f32, Vec<Link>)> {
     let least = b.plaque.as_ref()?.least;
     let room = length - 2.0 * b.axis;
     let mut best: Option<(f32, Vec<Link>)> = None;
-    let bare = Run { length: 2.0 * b.axis, count: 0, short: 0 };
+    let bare = Run { length: 2.0 * b.axis, count: 0, short: 0, listed: None, more: 0 };
     for run in std::iter::once(bare).chain(runs(b, length)) {
         let filled = run.length - 2.0 * b.axis;
         let size = if count == 2 { (room - filled) / 2.0 } else { room - 2.0 * filled };
@@ -170,7 +342,7 @@ fn with_plaques(b: &Border, length: f32, count: u32, wanted: f32) -> Option<(f32
         if best.as_ref().is_some_and(|b| b.0 <= price) {
             continue;
         }
-        let (row, plaque) = (run.links(), [Link::Plaque(size)]);
+        let (row, plaque) = (run.links(b, false), [Link::Plaque(size)]);
         let links = if count == 2 {
             [&plaque[..], &row, &plaque].concat()
         } else {
@@ -179,18 +351,45 @@ fn with_plaques(b: &Border, length: f32, count: u32, wanted: f32) -> Option<(f32
         };
         best = Some((price, links));
     }
+    // The print's own row, with pieces of its own among the plaques: its plaques take up what
+    // the length gives or lacks, and it costs nothing at the printed length.
+    for row in b.units.iter().flat_map(|u| &u.rows) {
+        let links = links_of(if bottom { &row.bottom } else { &row.top });
+        let printed: Vec<f32> =
+            links.iter().filter_map(|&l| if let Link::Plaque(size) = l { Some(size) } else { None }).collect();
+        if printed.len() != count as usize || !links.iter().any(|&l| matches!(l, Link::Unit(_))) {
+            continue;
+        }
+        let more = (length - side_length(b, &links, false)) / count as f32;
+        let mean = printed.iter().sum::<f32>() / count as f32;
+        if printed.iter().any(|p| p + more < least) {
+            continue;
+        }
+        let price = (((mean + more) / mean).ln() / if more > 0.0 { LONGER } else { SHORTER }).powi(2);
+        if best.as_ref().is_some_and(|b| b.0 < price) {
+            continue;
+        }
+        let stretch = |l: Link| {
+            if let Link::Plaque(size) = l {
+                Link::Plaque(size + more)
+            } else {
+                l
+            }
+        };
+        best = Some((price, links.into_iter().map(stretch).collect()));
+    }
     best
 }
 
 /// The top and the bottom side of a border `width` wide, and how far their plaques are from
 /// the lengths wanted. `plain` is the side without plaques.
 fn rows(b: &Border, width: f32, plain: &Run, plaques: (u32, u32)) -> Option<(f32, Vec<Link>, Vec<Link>)> {
-    let row = |count: u32, wanted: f32| match count {
-        0 => Some((0.0, plain.links())),
-        _ => with_plaques(b, width, count, wanted),
+    let row = |count: u32, wanted: f32, bottom: bool| match count {
+        0 => Some((0.0, if bottom { plain.bottom(b) } else { plain.links(b, false) })),
+        _ => with_plaques(b, width, count, wanted, bottom),
     };
     let (name, number) = b.plaque.as_ref().map_or((0.0, 0.0), |p| (p.name, p.number));
-    let (top, bottom) = (row(plaques.0, name)?, row(plaques.1, number)?);
+    let (top, bottom) = (row(plaques.0, name, false)?, row(plaques.1, number, true)?);
     Some((top.0 + bottom.0, top.1, bottom.1))
 }
 
@@ -228,8 +427,8 @@ impl Best {
 pub(crate) fn around(b: &Border, text: &Text) -> Fit {
     let plaques = plaques_of(b, text.plaques);
     let band = 2.0 * b.inset;
-    let gap = text.gap.max(text.least.0);
-    let (want_w, want_h) = (text.w + 2.0 * gap, text.h + 2.0 * gap);
+    let (gap, gap_y) = (text.gap.max(text.least.0), text.gap_y.max(text.least.1));
+    let (want_w, want_h) = (text.w + 2.0 * gap, text.h + 2.0 * gap_y);
     let air = |opening: f32, size: f32, unit: f32| (opening * unit - size) / 2.0;
     // The price is a sum of squares that are all straight in the unit, once a logarithm close
     // to 0 is taken as a difference, so the best unit has a formula.
@@ -245,7 +444,7 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
         match across {
             Some(across) => {
                 pull(across, want_w);
-                pull(across - down, text.w - text.h);
+                pull(across - down, want_w - want_h);
             }
             // The width is free, so the air beside the text is the air asked for.
             None => pull(down, want_h),
@@ -257,12 +456,12 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
     let price = |unit: f32, x: f32, y: f32| {
         ((unit / text.unit).ln() / SIZE).powi(2)
             + ((x - gap) / AIR).powi(2)
-            + ((y - gap) / AIR).powi(2)
-            + ((x - y) / AIR).powi(2)
+            + ((y - gap_y) / AIR).powi(2)
+            + (((x - gap) - (y - gap_y)) / AIR).powi(2)
     };
     let mut best = Best::new();
     let across = runs(b, REACH * want_w / text.unit + band);
-    for upright in runs(b, REACH * want_h / text.unit + band) {
+    for upright in uprights(b, REACH * want_h / text.unit + band) {
         let down = upright.length - band;
         if down <= 0.0 {
             continue;
@@ -270,7 +469,7 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
         let mut consider = |unit: f32, width: f32, plain: &Run, x: f32| {
             best.consider(price(unit, x, air(down, text.h, unit)), || {
                 let (extra, top, bottom) = rows(b, width, plain, plaques)?;
-                let sides = Sides { top, bottom, upright: upright.links() };
+                let sides = Sides { top, bottom, upright: upright.links(b, true) };
                 Some((extra, Fit { sides, unit, width, height: upright.length }))
             })
         };
@@ -294,16 +493,16 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
 pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
     let plaques = plaques_of(b, text.plaques);
     let band = 2.0 * b.inset;
-    let gap = text.gap.max(text.least.0);
+    let (gap, gap_y) = (text.gap.max(text.least.0), text.gap_y.max(text.least.1));
     let want_w = text.w + 2.0 * gap;
     let (over, under) = (row_outset(b, plaques.0), row_outset(b, plaques.1));
     let beside = 2.0 * b.outset;
     let mut best = Best::new();
     let across = runs(b, REACH * want_w / text.unit + band);
     let tallest = REACH * space.shape * (want_w + (band + beside) * text.unit + space.beside) / text.unit;
-    for upright in runs(b, tallest) {
+    for upright in uprights(b, tallest) {
         let mut consider = |unit: f32, width: f32, plain: &Run| {
-            if unit > BIGGEST * text.unit || (upright.length - band) * unit - 2.0 * gap < text.h {
+            if unit > BIGGEST * text.unit || (upright.length - band) * unit - 2.0 * gap_y < text.h {
                 return;
             }
             let wide = (width + beside) * unit + space.beside;
@@ -316,7 +515,7 @@ pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
             let price = (blank / BLANK).powi(2) + ((unit / text.unit).ln() / SIZE).powi(2);
             best.consider(price, || {
                 let (extra, top, bottom) = rows(b, width, plain, plaques)?;
-                let sides = Sides { top, bottom, upright: upright.links() };
+                let sides = Sides { top, bottom, upright: upright.links(b, true) };
                 Some((extra, Fit { sides, unit, width, height: upright.length }))
             })
         };
@@ -344,11 +543,13 @@ fn row_outset(b: &Border, plaques: u32) -> f32 {
 /// One link on each side, drawn as big as the text needs: for a page so small, or a design so
 /// deep, that no better border exists.
 fn smallest(b: &Border, text: &Text) -> Fit {
-    let run = runs(b, 0.0).last().copied().unwrap_or(Run { length: 2.0 * b.axis + b.repeat, count: 1, short: 0 });
-    let opening = (run.length - 2.0 * b.inset).max(run.length * 0.1);
-    let unit = (text.w.max(text.h) + 2.0 * text.gap).max(1.0) / opening;
-    let sides = Sides { top: run.links(), bottom: run.links(), upright: run.links() };
-    Fit { sides, unit, width: run.length, height: run.length }
+    let none = Run { length: 2.0 * b.axis + b.repeat, count: 1, short: 0, listed: None, more: 0 };
+    let across = runs(b, 0.0).last().copied().unwrap_or(none);
+    let upright = uprights(b, 0.0).last().copied().unwrap_or(none);
+    let opening = (across.length.min(upright.length) - 2.0 * b.inset).max(across.length * 0.1);
+    let unit = (text.w + 2.0 * text.gap).max(text.h + 2.0 * text.gap_y).max(1.0) / opening;
+    let sides = Sides { top: across.links(b, false), bottom: across.bottom(b), upright: upright.links(b, true) };
+    Fit { sides, unit, width: across.length, height: upright.length }
 }
 
 impl Fit {
@@ -376,64 +577,202 @@ impl Fit {
         let left = Tf { a: 0.0, b: 1.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 };
         let right = Tf { c: -1.0, e: w, ..left };
         let sides = &self.sides;
-        for (links, side) in [
-            (&sides.top, flip(0.0, 0.0)),
-            (&sides.bottom, flip(0.0, h)),
-            (&sides.upright, left),
-            (&sides.upright, right),
+        for (links, side, upright) in [
+            (&sides.top, flip(0.0, 0.0), false),
+            (&sides.bottom, flip(0.0, h), false),
+            (&sides.upright, left, true),
+            (&sides.upright, right, true),
         ] {
-            out.extend(chain(b, links).into_iter().map(|(piece, along)| (piece, side.then(&along))));
+            out.extend(chain(b, links, upright).into_iter().map(|(piece, along)| (piece, side.then(&along))));
         }
         out
     }
 
+    /// The top sides as long as this one that give the two names more room: `want` is the
+    /// length each needs, left and right. Plaques that stretch share their length as the names
+    /// need it. A side of pieces takes a longer piece with a place in it, and narrows its
+    /// middle by as much. The least widening comes first.
+    pub fn name_rows(&self, b: &Border, want: [f32; 2]) -> Vec<Vec<Link>> {
+        let top = &self.sides.top;
+        if let Some(p) = &b.plaque {
+            let ends = 2.0 * p.text[0];
+            let at: Vec<usize> = (0..top.len()).filter(|&i| matches!(top[i], Link::Plaque(_))).collect();
+            match at[..] {
+                [left, right] => {
+                    let total = step(b, top[left], false) + step(b, top[right], false);
+                    let need = [want[0] + ends, want[1] + ends];
+                    let first = (total * need[0] / (need[0] + need[1])).max(p.least).min(total - p.least);
+                    let mut row = top.clone();
+                    (row[left], row[right]) = (Link::Plaque(first), Link::Plaque(total - first));
+                    return vec![row];
+                }
+                [_] => {
+                    let wanted = want[0] + ends;
+                    return with_plaques(b, self.width, 1, wanted, false).into_iter().map(|r| r.1).collect();
+                }
+                _ => {}
+            }
+        }
+        widened_rows(b, top)
+    }
+
     /// The free space in every plaque of the top side, left to right, and of the bottom side:
-    /// `x0, y0, x1, y1` from the corner of the outer line.
+    /// `x0, y0, x1, y1` from the corner of the outer line. A piece with a place of its own for a
+    /// label gives it as a plaque does.
     pub fn plaques(&self, b: &Border) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
-        let Some(p) = &b.plaque else { return (vec![], vec![]) };
-        let [ends, y0, y1] = p.text;
-        let places = |links: &[Link], y: [f32; 2]| {
+        if !b.has_label_places() {
+            return (vec![], vec![]);
+        }
+        let places = |links: &[Link], bottom: bool| {
             let mut at = b.axis;
             let mut out = Vec::new();
-            for &link in links {
-                if let Link::Plaque(length) = link {
-                    out.push([at + ends, y[0], at + length - ends, y[1]]);
+            for (i, &link) in links.iter().enumerate() {
+                let length = step(b, link, false);
+                if let (Link::Plaque(_), Some(p)) = (link, &b.plaque) {
+                    let [ends, y0, y1] = p.text;
+                    out.push([at + ends, y0, at + length - ends, y1]);
                 }
-                at += step(b, link);
+                if let Some([x0, y0, x1, y1]) = unit(b, link).and_then(|u| u.text) {
+                    let mirrored = 2 * i + 1 > links.len();
+                    let from = if mirrored { at + length - x1 } else { at + x0 };
+                    out.push([from, y0, from + x1 - x0, y1]);
+                }
+                at += length;
+            }
+            if bottom {
+                out.iter_mut().for_each(|p| (p[1], p[3]) = (self.height - p[3], self.height - p[1]));
             }
             out
         };
-        (places(&self.sides.top, [y0, y1]), places(&self.sides.bottom, [self.height - y1, self.height - y0]))
+        (places(&self.sides.top, false), places(&self.sides.bottom, true))
     }
+}
+
+/// The rows like `top` with a longer piece in the first place for a label, in the last, or
+/// in both, and as much less between them.
+fn widened_rows(b: &Border, top: &[Link]) -> Vec<Vec<Link>> {
+    let Some(u) = b.units.as_ref() else {
+        return vec![];
+    };
+    let has_place = |l: &Link| unit(b, *l).is_some_and(|u| u.text.is_some());
+    let (Some(i), Some(j)) = (top.iter().position(has_place), top.iter().rposition(has_place)) else {
+        return vec![];
+    };
+    if i == j {
+        return vec![];
+    }
+    // the piece a side grows and shrinks by: the shortest without a place that any row has
+    let spare = u.rows.iter().flat_map(|r| &r.top).map(|&s| Link::from(s)).filter(|l| !has_place(l));
+    let spare = spare.min_by(|a, c| step(b, *a, false).total_cmp(&step(b, *c, false)));
+    let Some(spare) = spare else { return vec![] };
+    let (one, near) = (step(b, spare, false), 0.05 * step(b, spare, false));
+    let middle = &top[i + 1..j];
+    let between: f32 = middle.iter().map(|&l| step(b, l, false)).sum();
+    // the knot in the middle, where the row has one of its own
+    let knot = middle.get(middle.len() / 2).copied().filter(|&k| k != spare);
+    // the pieces without a place that no listed side has: they are only for a widened row
+    let listed: Vec<Link> = u
+        .rows
+        .iter()
+        .flat_map(|r| r.top.iter().chain(&r.bottom))
+        .chain(u.sides.iter().flatten())
+        .map(|&s| s.into())
+        .collect();
+    let own: Vec<Link> =
+        (0..u.units.len()).map(|n| Link::Unit(n as u8)).filter(|l| !has_place(l) && !listed.contains(l)).collect();
+    let longer = |than: Link| {
+        let least = step(b, than, false);
+        let all = (0..u.units.len()).map(|n| Link::Unit(n as u8));
+        all.filter(move |l| *l == than || (has_place(l) && step(b, *l, false) > least)).collect::<Vec<_>>()
+    };
+    let mut out: Vec<(f32, Vec<Link>)> = Vec::new();
+    for first in longer(top[i]) {
+        for last in longer(top[j]) {
+            let extra = step(b, first, false) - step(b, top[i], false) + step(b, last, false) - step(b, top[j], false);
+            let room = between - extra;
+            if extra <= 0.0 || room < -near {
+                continue;
+            }
+            let whole = |of: f32| {
+                let n = (of / one).round();
+                (n >= 0.0 && (of - n * one).abs() <= near).then_some(n as usize)
+            };
+            let with_knot = knot.and_then(|k| {
+                let left = room - step(b, k, false);
+                if left.abs() <= near {
+                    return Some(vec![k]);
+                }
+                let n = whole(left)?;
+                let mut fill = vec![spare; n / 2];
+                fill.push(k);
+                fill.extend(vec![spare; n - n / 2]);
+                Some(fill)
+            });
+            // a narrower middle drawn for this, when the design has one of the right length
+            let narrow = own.iter().copied().find(|&l| (step(b, l, false) - room).abs() <= near);
+            let fill = narrow.map(|l| vec![l]).or(with_knot).or_else(|| whole(room).map(|n| vec![spare; n]));
+            let Some(fill) = fill else { continue };
+            let row = [&top[..i], &[first], &fill, &[last], &top[j + 1..]].concat();
+            out.push((extra, row));
+        }
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.into_iter().map(|r| r.1).collect()
 }
 
 /// The pieces between the two corners of a side, and where each goes along it.
 ///
 /// The second half of a side is the mirror image of the first, so vines that cross over and
-/// under do it the same way on both sides. Only the bar in the middle of a plaque is ever
-/// stretched: it is a run of straight lines.
-fn chain(b: &Border, links: &[Link]) -> Vec<(Outlines, Tf)> {
+/// under do it the same way on both sides. Only the straight lines are ever stretched: the bar
+/// in the middle of a plaque, and the rail of a design whose sides are listed. Such a side has
+/// no joints.
+fn chain(b: &Border, links: &[Link], upright: bool) -> Vec<(Outlines, Tf)> {
     let along = |piece: Outlines, at: f32, by: f32| (piece, Tf { a: by, e: at, ..Tf::IDENTITY });
     let mut out = Vec::with_capacity(links.len() * 2 + 4);
-    let mut at = b.axis;
+    let from = start(b, upright);
+    let mut at = from;
     let count = links.len();
+    let listed = b.listed();
+    let own_side = |of: fn(&Units) -> Outlines, top: Outlines| {
+        let side = b.units.as_ref().filter(|_| upright).map(of).filter(|r| !r.is_empty());
+        side.unwrap_or(top)
+    };
+    let (edge, joint) = (own_side(|u| u.edge_side, b.edge), own_side(|u| u.joint_side, b.joint));
+    let beside = |i: Option<usize>| i.and_then(|i| links.get(i)).and_then(|&l| unit(b, l));
     for (i, &link) in links.iter().enumerate() {
-        let (length, mirrored) = (step(b, link), 2 * i + 1 > count);
+        let (length, mirrored) = (step(b, link, upright), 2 * i + 1 > count);
         match (link, &b.plaque) {
             (Link::Plaque(_), Some(p)) => {
-                out.push(along(p.start, at, 1.0));
-                out.push(along(p.start, at + length, -1.0));
-                out.push(along(p.bar, at + p.end, (length - 2.0 * p.end) / BAR_LENGTH));
+                // an end is drawn as the print has it beside the piece beyond its joint
+                let (left, right) = (beside(i.checked_sub(1)), beside(Some(i + 1)));
+                let end = |u: Option<&Unit>| u.and_then(|u| u.end).unwrap_or(p.start);
+                out.push(along(end(left), at, 1.0));
+                out.push(along(end(right), at + length, -1.0));
+                let bar = [left, right].into_iter().flatten().find_map(|u| u.end.and(u.bar)).unwrap_or(p.bar);
+                out.push(along(bar, at + p.end, (length - 2.0 * p.end) / BAR_LENGTH));
             }
             _ => {
-                let piece = if link == Link::EdgeShort { b.edge_short } else { b.edge };
+                let piece = match link {
+                    Link::EdgeShort => b.edge_short,
+                    Link::Unit(_) => unit(b, link).map(|u| u.outlines).unwrap_or_default(),
+                    _ => edge,
+                };
                 out.push(if mirrored { along(piece, at + length, -1.0) } else { along(piece, at, 1.0) });
             }
         }
         at += length;
-        if i + 1 < count {
-            out.push(along(b.joint, at, if 2 * (i + 1) > count { -1.0 } else { 1.0 }));
+        if i + 1 < count && listed.is_none() {
+            // a joint of a kind is drawn with its piece on the right
+            let own = |u: Option<&Unit>| u.and_then(|u| u.joint);
+            out.push(match (own(beside(Some(i + 1))), own(beside(Some(i)))) {
+                (Some(joint), _) => along(joint, at, 1.0),
+                (None, Some(joint)) => along(joint, at, -1.0),
+                (None, None) => along(joint, at, if 2 * (i + 1) > count { -1.0 } else { 1.0 }),
+            });
         }
+    }
+    if let Some(u) = listed {
+        out.push(along(u.rail, from, (at - from) / BAR_LENGTH));
     }
     out
 }
@@ -441,7 +780,7 @@ fn chain(b: &Border, links: &[Link]) -> Vec<(Outlines, Tf)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qvp_format::ornaments::Plaque;
+    use qvp_format::ornaments::{Plaque, Row};
 
     /// The lengths of real designs: a plain one, one of long repeats, and the one with short edges
     /// and plaques.
@@ -490,17 +829,18 @@ mod tests {
         }
     }
     /// The text box of a full page, with the air a dress asks for when the host names none.
-    const PAGE: Text = Text { w: 325.5, h: 535.0, gap: 12.0, least: (4.8, 4.8), unit: 0.3294, plaques: (0, 0) };
+    const PAGE: Text =
+        Text { w: 325.5, h: 535.0, gap: 12.0, gap_y: 12.0, least: (4.8, 4.8), unit: 0.3294, plaques: (0, 0) };
 
     fn length(b: &Border, links: &[Link]) -> f32 {
-        2.0 * b.axis + links.iter().map(|&l| step(b, l)).sum::<f32>()
+        2.0 * b.axis + links.iter().map(|&l| step(b, l, false)).sum::<f32>()
     }
 
     #[test]
     fn a_side_looks_the_same_from_both_ends() {
         let b = with_plaque();
         for run in runs(&b, 4000.0) {
-            let links = run.links();
+            let links = run.links(&b, false);
             assert!(!links.is_empty());
             assert!(links.iter().eq(links.iter().rev()), "{links:?}");
             assert!((length(&b, &links) - run.length).abs() < 1e-2);
@@ -511,11 +851,32 @@ mod tests {
     }
 
     #[test]
+    fn a_listed_side_goes_on_past_its_longest_with_whole_pieces() {
+        let b = listed();
+        let longest = uprights(&b, f32::INFINITY).last().unwrap().length;
+        for wanted in [longest + 1.0, 3.0 * longest, 40.0 * longest] {
+            let run = run_of_at_least(&b, wanted);
+            let links = run.links(&b, true);
+            let length = side_length(&b, &links, true);
+            assert!((length - run.length).abs() < 1e-2 && length >= wanted, "{wanted}: {length}");
+            // no longer than one more pair of pieces than asked
+            assert!(length < wanted + 4.0 * 100.0, "{wanted}: {length}");
+            // the middle piece stays in the middle
+            let back: Vec<Link> = links.iter().rev().copied().collect();
+            assert_eq!(links, back, "{wanted}");
+        }
+        // a list that does not grow by one piece at each end keeps its longest
+        let mut odd = listed();
+        odd.units.as_mut().unwrap().sides.truncate(1);
+        assert_eq!(run_of_at_least(&odd, 1e5).links(&odd, true).len(), 1);
+    }
+
+    #[test]
     fn a_run_of_at_least_a_length_is_the_shortest_one() {
         let b = plain();
         let run = run_of_at_least(&b, 2000.0);
         assert!(run.length >= 2000.0 && run.length - b.repeat < 2000.0, "{run:?}");
-        assert_eq!(run_of_at_least(&b, 1.0).links(), [Link::Edge]);
+        assert_eq!(run_of_at_least(&b, 1.0).links(&b, true), [Link::Edge]);
     }
 
     /// The air a border leaves beside the text and above it.
@@ -655,5 +1016,67 @@ mod tests {
         // a repeat so short that no count is a pattern ends the search, not the program
         let tiny = Border { repeat: 1e-3, ..plain() };
         assert!(runs(&tiny, 1e9).len() <= MOST_LINKS as usize);
+    }
+
+    /// A design whose sides are listed, with a unit at both ends, a knot of its own in the middle
+    /// and a rail.
+    fn listed() -> Border {
+        let piece = |first| Outlines { first, count: 1 };
+        let unit = |first, length, out| Unit { outlines: piece(first), length, out, ..Unit::default() };
+        let knot = Unit { text: Some([5.0, -2.0, 45.0, 30.0]), ..unit(2, 50.0, 0.0) };
+        let side = |knots: usize| -> Vec<Step> {
+            let units = std::iter::repeat_n(Step::Unit(0), knots);
+            units.clone().chain([Step::Unit(1)]).chain(units).collect()
+        };
+        Border {
+            units: Some(Units {
+                units: vec![unit(1, 100.0, 0.0), knot],
+                rail: piece(3),
+                axis_side: 80.0,
+                repeat_side: 0.0,
+                edge_side: Outlines::default(),
+                joint_side: Outlines::default(),
+                rows: (0..3).map(|n| Row { top: side(n), bottom: side(n) }).collect(),
+                sides: (0..5).map(side).collect(),
+            }),
+            ..plain()
+        }
+    }
+
+    #[test]
+    fn a_design_with_listed_sides_takes_one_of_them_and_has_no_joints() {
+        let b = listed();
+        assert_eq!(runs(&b, 0.0).len(), 1, "there is always one");
+        let top: Vec<f32> = runs(&b, 1e6).iter().map(|r| r.length).collect();
+        assert_eq!(top, [2.0, 4.0, 6.0].map(|k| k * 100.0 - 200.0 + 2.0 * b.axis + 50.0));
+        let upright = run_of_at_least(&b, 260.0);
+        assert_eq!(upright.length, 2.0 * 80.0 + 4.0 * 100.0 + 50.0 - 2.0 * 100.0, "from the side's own corner");
+        let links = upright.links(&b, true);
+        let pieces = chain(&b, &links, true);
+        assert_eq!(pieces.iter().map(|p| p.0.first).collect::<Vec<_>>(), [1, 2, 1, 3], "no joint");
+        let (mirrored, rail) = (pieces[2].1, pieces[3].1);
+        assert_eq!((mirrored.a, mirrored.e), (-1.0, 80.0 + 250.0), "the second half is the mirror of the first");
+        assert_eq!((rail.a * BAR_LENGTH, rail.e), (250.0, 80.0));
+    }
+
+    #[test]
+    fn upright_sides_drawn_apart_have_their_own_repeat_edge_and_joint() {
+        let piece = |first| Outlines { first, count: 1 };
+        let units = Units {
+            axis_side: 60.0,
+            repeat_side: 120.0,
+            edge_side: piece(7),
+            joint_side: piece(8),
+            ..Units::default()
+        };
+        let b = Border { edge: piece(1), joint: piece(2), units: Some(units), ..plain() };
+        let across = runs(&b, 2.0 * b.axis + b.repeat);
+        assert_eq!(across.last().map(|r| r.length), Some(2.0 * b.axis + b.repeat));
+        let upright = run_of_at_least(&b, 200.0);
+        assert_eq!(upright.length, 2.0 * 60.0 + 120.0);
+        let links = upright.links(&b, true);
+        let two = [links.clone(), links].concat();
+        assert_eq!(chain(&b, &two, true).iter().map(|p| p.0.first).collect::<Vec<_>>(), [7, 8, 7]);
+        assert_eq!(chain(&b, &two, false).iter().map(|p| p.0.first).collect::<Vec<_>>(), [1, 2, 1]);
     }
 }

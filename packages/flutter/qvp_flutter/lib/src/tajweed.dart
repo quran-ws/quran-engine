@@ -61,38 +61,14 @@ class QvpTajweed {
       headerJson = _backend.tajweedHeader(handle),
       classCount = _backend.tajweedClassCount(handle) {
     header = (jsonDecode(headerJson) as Map).cast<String, Object?>();
-    final cls = (header['classes'] as List?) ?? const [];
-    classes = List.unmodifiable([
-      for (var i = 0; i < classCount; i++)
-        QvpTajweedClass(
-          index: i,
-          id: i < cls.length ? ((cls[i] as Map)['id'] as String? ?? '') : '',
-          label: i < cls.length ? _label((cls[i] as Map)['label']) : const {},
-          color: _backend.tajweedClassColor(handle, i),
-          priority: i < cls.length
-              ? (((cls[i] as Map)['priority'] as num?)?.toInt() ?? 0)
-              : 0,
-        ),
-    ]);
-    legend = List.unmodifiable([
-      for (final e in (header['legend'] as List?) ?? const [])
-        QvpTajweedLegendEntry(
-          label: _label((e as Map)['label']),
-          color: e['color'] is String ? rgba(e['color'] as String) : 0,
-          classes: List.unmodifiable([
-            for (final c in (e['classes'] as List?) ?? const [])
-              (c as num).toInt(),
-          ]),
-        ),
-    ]);
+    final info = _backend.tajweedInfo(handle);
+    scheme = info.scheme;
+    riwayah = info.riwayah;
+    name = info.name;
+    shortName = info.shortName;
+    classes = info.classes;
+    legend = info.legend;
   }
-
-  static Map<String, String> _label(Object? v) => v is Map
-      ? Map.unmodifiable({
-          for (final MapEntry(:key, :value) in v.entries)
-            if (value is String) key as String: value,
-        })
-      : const {};
 
   /// The engine that loaded the scheme.
   final QvpEngine engine;
@@ -118,7 +94,13 @@ class QvpTajweed {
   late final List<QvpTajweedLegendEntry> legend;
 
   /// The scheme's id, such as `dar-al-maarifa`.
-  String get scheme => header['scheme'] as String? ?? '';
+  late final String scheme;
+
+  /// The riwayah the mushaf prints.
+  late final String riwayah;
+
+  /// The mushaf's name by language code, and its short name (empty in a scheme that has none).
+  late final Map<String, String> name, shortName;
 
   /// Throws a [StateError] once the scheme is disposed, in every build mode.
   TajweedHandle get handle =>

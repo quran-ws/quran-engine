@@ -17,6 +17,43 @@ pub enum Target {
     Range(u32, u32),
 }
 
+/// What a target string names: a target, or a word by its key, which only a page can turn into
+/// the word's index ([`Page::find_word`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum TargetKey {
+    Target(Target),
+    Word(u16, u16, u16),
+}
+
+/// A target written as text: `page`, `2:255`, `2:255:3`, `2:255-257`, `line:7` or `surah:2`.
+/// `None` for any other string, and for a number that its field cannot hold.
+pub fn parse_target(s: &str) -> Option<TargetKey> {
+    fn number<T: std::str::FromStr>(s: &str) -> Option<T> {
+        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse().ok()).flatten()
+    }
+    let target = |t| Some(TargetKey::Target(t));
+    if s == "page" {
+        return target(Target::Page);
+    }
+    if let Some(n) = s.strip_prefix("line:") {
+        return target(Target::Line(number(n)?));
+    }
+    if let Some(n) = s.strip_prefix("surah:") {
+        return target(Target::Surah(number(n)?));
+    }
+    let mut parts = s.split(':');
+    let (surah, rest, word) = (number(parts.next()?)?, parts.next()?, parts.next());
+    if parts.next().is_some() {
+        return None;
+    }
+    match (rest.split_once('-'), word) {
+        (Some((from, to)), None) => target(Target::AyahRange(surah, number(from)?, number(to)?)),
+        (None, Some(word)) => Some(TargetKey::Word(surah, number(rest)?, number(word)?)),
+        (None, None) => target(Target::Ayah(surah, number(rest)?)),
+        _ => None,
+    }
+}
+
 impl Page {
     pub fn target_words(&self, t: &Target) -> Vec<u32> {
         let d = self.data();
@@ -93,5 +130,44 @@ impl Page {
     }
     pub fn prev_word(&self, wi: u32) -> Option<u32> {
         (wi > 0).then(|| wi - 1)
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::{parse_target, Target, TargetKey};
+
+    #[test]
+    fn every_form_and_nothing_else() {
+        let t = |t| Some(TargetKey::Target(t));
+        assert_eq!(parse_target("page"), t(Target::Page));
+        assert_eq!(parse_target("2:255"), t(Target::Ayah(2, 255)));
+        assert_eq!(parse_target("2:255-257"), t(Target::AyahRange(2, 255, 257)));
+        assert_eq!(parse_target("2:255:3"), Some(TargetKey::Word(2, 255, 3)));
+        assert_eq!(parse_target("line:7"), t(Target::Line(7)));
+        assert_eq!(parse_target("surah:2"), t(Target::Surah(2)));
+        for bad in [
+            "",
+            "Page",
+            "2",
+            "2:",
+            ":2",
+            "2:255:",
+            "2:255:3:1",
+            "2:255-",
+            "2:1-2:3",
+            "2:-1",
+            "+2:1",
+            " 2:1",
+            "2:1 ",
+            "line:",
+            "line:256",
+            "surah:65536",
+            "65538:1",
+            "99999999999:1",
+            "٢:٢٥٥",
+        ] {
+            assert_eq!(parse_target(bad), None, "{bad:?}");
+        }
     }
 }

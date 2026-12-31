@@ -3,7 +3,7 @@
 // Library: $QVP_LIB, else <repo>/target/release/libqvp_ffi.so, or libqvp_ffi.dylib on
 // macOS (build with `cargo build -p qvp-ffi --release`). On Windows the probe also
 // accepts <repo>/target/dist/qvp_ffi.dll and the plugin directory's copy.
-// Data: <repo>/dist/pages/042.qvp, 042.words.json, 042.qvl, atlas.qva
+// Data: <repo>/dist/pages/042.qvp, 042.qvl, atlas.qva
 // (`cargo run -p qvp-convert --release -- batch pages dist/pages`), and
 // <repo>/dist/tajweed/dar-al-maarifa.qtd (scripts/sync-tajweed.sh).
 //
@@ -93,7 +93,6 @@ void main() {
           ? '$repo/target/release/libqvp_ffi.dylib'
           : '$repo/target/release/libqvp_ffi.so');
   final pagePath = '$repo/dist/pages/042.qvp';
-  final wordsPath = '$repo/dist/pages/042.words.json';
   final atlasPath = '$repo/dist/pages/atlas.qva';
 
   late QvpEngine engine;
@@ -114,6 +113,73 @@ void main() {
     page = engine.loadPage(File(pagePath).readAsBytesSync());
   });
 
+  // conformance/parsing.tsv: the strings every wrapper reads alike, through the engine.
+  // A page stamps a transition with the time of its last tick, so a page shown again in another
+  // view must not see time start over.
+  testWidgets('the clock a view ticks with does not restart with the view', (
+    tester,
+  ) async {
+    // its own page: the view leaves real time on the page's clock, and the shared cases tick
+    // the shared page from zero
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    addTearDown(p.dispose);
+    Future<double> shown(Key key) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: QvpPageView(key: key, page: p),
+        ),
+      );
+      final now = tester
+          .state<QvpPageViewState>(find.byType(QvpPageView))
+          .nowMs;
+      await tester.pumpWidget(const SizedBox());
+      return now;
+    }
+
+    final first = await shown(const ValueKey(1));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    expect(await shown(const ValueKey(2)), greaterThanOrEqualTo(first + 20));
+  });
+
+  test('parsing follows the shared cases', () {
+    var n = 0;
+    for (final line in File(
+      '../../../conformance/parsing.tsv',
+    ).readAsLinesSync()) {
+      if (line.startsWith('#')) continue;
+      final f = line.split('\t');
+      n++;
+      Object? run() => f[0] == 'color' ? rgba(f[1]) : QvpTarget.parse(f[1]);
+      if (f[2] == '-') {
+        expect(run, throwsArgumentError, reason: line);
+      } else if (f[0] == 'color') {
+        final value = int.parse(f[2], radix: 16);
+        expect(run(), value, reason: line);
+        // a given alpha applies only to a colour that states none
+        expect(
+          rgba(f[1], 0.5),
+          f[3] == '1' ? value : QvpColor.withAlpha(value, 0.5),
+          reason: line,
+        );
+      } else {
+        final t = QvpTarget.parse(f[1]);
+        final got = t.wordKey != null
+            ? 'word ${t.wordKey!.join(' ')}'
+            : '${t.target} ${t.a} ${t.b} ${t.c}';
+        expect(got, f[2], reason: line);
+      }
+    }
+    expect(n, 34);
+  });
+
+  test('an unknown name is an error', () {
+    expect(() => QvpMark.id('no_such_mark'), throwsArgumentError);
+    expect(QvpMark.id('unknown'), 255);
+  });
+
   tearDownAll(() {
     page.dispose();
     engine.dispose();
@@ -123,9 +189,6 @@ void main() {
     () => ApiFixture(
       engine: engine,
       page: page,
-      words042: File(wordsPath).existsSync()
-          ? File(wordsPath).readAsStringSync()
-          : null,
       atlas: File(atlasPath).existsSync()
           ? File(atlasPath).readAsBytesSync()
           : null,
@@ -158,12 +221,11 @@ void main() {
     return LetterFixture(
       engine: engine,
       scenario: scenario,
+      signs: File('$repo/conformance/scenarios/signs.json').readAsStringSync(),
       hex: {
         for (final f in letterHexFiles(scenario))
           f: File('$repo/conformance/$f').readAsStringSync(),
       },
-      maskTransition: (p, ms) => (engine.backend as QvpNativeBackend).b
-          .maskTransition((p.handle as NativePageHandle).pointer, ms),
     );
   });
 
@@ -209,7 +271,7 @@ void main() {
       cropLeft: f(s, 'cropLeft'),
       cropRight: f(s, 'cropRight'),
       maxAspectSlack: f(s, 'maxAspectSlack'),
-      surahFrames: s['surahFrames'] as bool,
+      surahHeaderFrames: s['surahHeaderFrames'] as bool,
       reflow: QvpReflowSpec(
         zoom: f(r, 'zoom'),
         fill: r['fill'] as String,
@@ -319,9 +381,9 @@ void main() {
       close(asks.viewportW, w['viewportW'] as num, '$tag spec viewportW');
       close(asks.padTop, w['padTop'] as num, '$tag spec padTop');
       expect(
-        asks.surahFrames,
-        w['surahFrames'] as bool,
-        reason: '$tag spec surahFrames',
+        asks.surahHeaderFrames,
+        w['surahHeaderFrames'] as bool,
+        reason: '$tag spec surahHeaderFrames',
       );
       close(reflow!.zoom, w['reflowZoom'] as num, '$tag spec reflow zoom');
       expect(reflow.fill, w['fill'] as String, reason: '$tag spec fill');
@@ -340,7 +402,7 @@ void main() {
     expect(kept, isNotNull, reason: 'printed spec keeps the reflow knobs');
     close(asks.viewportW, pw['viewportW'] as num, 'printed spec viewportW');
     close(asks.padTop, pw['padTop'] as num, 'printed spec padTop');
-    expect(asks.surahFrames, pw['surahFrames'] as bool);
+    expect(asks.surahHeaderFrames, pw['surahHeaderFrames'] as bool);
     close(kept!.zoom, pw['reflowZoom'] as num, 'printed spec reflow zoom');
     expect(kept.fill, pw['fill'] as String, reason: 'printed spec fill');
     close(kept.wordGap, pw['wordGap'] as num, 'printed spec wordGap');
@@ -509,7 +571,7 @@ void main() {
       padBottom: 12,
       padLeft: 8,
       padRight: 8,
-      surahFrames: false,
+      surahHeaderFrames: false,
     );
 
     // a zeroed control is stepped, on the printed page, and asks for no reflow when the host
@@ -517,7 +579,7 @@ void main() {
     const printed = QvpZoom();
     expect(printed.mode, QvpZoomMode.stepped);
     expect(page.zoomSpec(spec, printed).reflow, isNull);
-    expect(page.zoomSpec(spec, printed).surahFrames, isFalse);
+    expect(page.zoomSpec(spec, printed).surahHeaderFrames, isFalse);
 
     // the host's reflow knobs survive the printed page, with zoom 0, so the first pinch that
     // leaves it reflows with them and not with the engine's defaults
@@ -553,7 +615,7 @@ void main() {
     final reflowed = page.zoomSpec(spec, c.zoom);
     expect(reflowed.reflow, isNotNull);
     expect(reflowed.reflow!.zoom, closeTo(steps[0], 1e-4));
-    expect(reflowed.surahFrames, isFalse);
+    expect(reflowed.surahHeaderFrames, isFalse);
 
     // laid out under it, the page is rows rather than the print's lines
     final l = page.layout(reflowed);
@@ -751,7 +813,7 @@ void main() {
     final p = engine.loadPage(File(pagePath).readAsBytesSync());
     final h = p.highlight(
       '2:255',
-      const QvpHighlightStyle(mode: 'band', ms: 200),
+      const QvpHighlightStyle(mode: 'band', transitionMs: 200),
     );
     // part way through the fade, where the test above reads six boxes
     p.tick(100);
@@ -783,6 +845,169 @@ void main() {
     p.highlight('2:255');
     expect(identical(p.ayahMarks(), marks), isFalse);
     p.dispose();
+  });
+
+  test('a dress that names what the set lacks is not applied in part', () {
+    final set = engine.loadOrnaments(
+      fromHex(dressOrnaments.readAsStringSync()),
+    );
+    const labels = {QvpDressLabel.pageNumber};
+    expect(
+      page.dress(set, const QvpDressSpec(style: 'test', labels: labels)),
+      isNotNull,
+    );
+    page.undress();
+    for (final spec in const [
+      QvpDressSpec(style: 'nope', labels: labels),
+      QvpDressSpec(ayahMark: 'nope', labels: labels),
+      QvpDressSpec(lettering: 'nope', labels: labels),
+      QvpDressSpec(ayahMark: -1, labels: labels),
+    ]) {
+      expect(page.dress(set, spec), isNull);
+      expect(page.dressInfo(), isNull);
+    }
+    set.dispose();
+  });
+
+  // The page view of every platform starts the same: no margins, no width cap, clear paper.
+  test('a view starts with no margins, no width cap and clear paper', () {
+    final spec = const QvpViewLayout().toSpec(390, 844);
+    expect(
+      [spec.padTop, spec.padBottom, spec.padLeft, spec.padRight],
+      [0, 0, 0, 0],
+    );
+    expect(spec.maxAspectSlack, 0);
+    final view = QvpPageView(page: page);
+    expect((view.paper, view.paperShadow), (null, false));
+  });
+
+  // When each callback of the page view fires is one rule on every platform (docs/API.md).
+  testWidgets(
+    'the view carries the zoom to the next page and tells of changes',
+    (tester) async {
+      final a = engine.loadPage(File(pagePath).readAsBytesSync());
+      final b = engine.loadPage(
+        File('$repo/dist/pages/001.qvp').readAsBytesSync(),
+      );
+      final zooms = <QvpZoom>[];
+      final selections = <List<int>>[];
+      Widget view(QvpPage p) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: QvpPageView(
+          page: p,
+          onZoomChanged: zooms.add,
+          onSelectionChanged: (w) => selections.add([...w]),
+        ),
+      );
+      await tester.pumpWidget(view(a));
+      final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+
+      // a long press tells of the word at once, and again only when the words change
+      final c = state.controller, w = a.wordBoundsView(20);
+      final at = Offset(
+        (w.x0 + w.x1) / 2 * c.scale + c.offsetX,
+        (w.y0 + w.y1) / 2 * c.scale + c.offsetY,
+      );
+      final g = await tester.startGesture(at);
+      await tester.pump(const Duration(seconds: 1));
+      expect(selections, [
+        [20],
+      ]);
+      await g.moveBy(const Offset(1, 0));
+      await tester.pump();
+      expect(selections.length, 1);
+      await g.up();
+      await tester.pump();
+      expect(selections.length, 1);
+      state.clearSelection();
+      state.clearSelection();
+      expect(selections.last, isEmpty);
+      expect(selections.length, 2);
+
+      state.zoomToStep(1);
+      state.zoomToStep(1);
+      await tester.pump();
+      expect(zooms.length, 1);
+
+      // the next page takes up the step, at its own size for it
+      await tester.pumpWidget(view(b));
+      final size = tester.getSize(find.byType(QvpPageView));
+      final spec = const QvpViewLayout().toSpec(size.width, size.height);
+      final carried = b.zoomCarried(spec, zooms.single);
+      expect(state.zoom.zoom, carried.zoom);
+      expect(zooms.length, 1);
+
+      await tester.pumpWidget(const SizedBox());
+      a.dispose();
+      b.dispose();
+    },
+  );
+
+  // The label a screen reader reads and the selection band are the engine's: the view passes
+  // them on.
+  testWidgets('the view passes on the page label and the selection band', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    const band = 0x11223344;
+    Widget view(QvpLanguage language) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: QvpPageView(page: p, labelLanguage: language, selectionBand: band),
+    );
+    for (final language in QvpLanguage.values) {
+      await tester.pumpWidget(view(language));
+      expect(find.bySemanticsLabel(p.pageLabel(language)), findsOneWidget);
+    }
+    expect(p.pageLabel(QvpLanguage.arabic), isNot(p.pageLabel()));
+
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final c = state.controller, w = p.wordBoundsView(20);
+    expect(p.highlightBoxesView(), isEmpty);
+    final g = await tester.startGesture(
+      Offset(
+        (w.x0 + w.x1) / 2 * c.scale + c.offsetX,
+        (w.y0 + w.y1) / 2 * c.scale + c.offsetY,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await g.up();
+    await tester.pumpAndSettle();
+    final first = p.highlightBoxesView();
+    expect(first.map((b) => b.color).toSet(), {band});
+    // a selection the app makes has the view's band too, and clearing takes it off
+    p.select(0, 2);
+    await tester.pumpAndSettle();
+    expect(p.highlightBoxesView(), isNotEmpty);
+    expect(p.highlightBoxesView().first.y0, isNot(first.first.y0));
+    state.clearSelection();
+    await tester.pumpAndSettle();
+    expect(p.highlightBoxesView(), isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
+    handle.dispose();
+  });
+
+  test('a passage is never drawn with a page missing', () {
+    final passage = QvpPassage.load([page], 2, 255);
+    final layout = passage.layout(
+      const QvpPassageSpec(width: 300, scale: 0.5),
+    )!;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    expect(
+      () => paintPassage(
+        Canvas(recorder),
+        layout,
+        const {},
+        const Color(0xff000000),
+      ),
+      throwsArgumentError,
+    );
+    paintPassage(canvas, layout, {page.page: page}, const Color(0xff000000));
+    recorder.endRecording().dispose();
+    passage.dispose();
   });
 
   // The pixels of a view of page 042 in the plain shapes of the scenarios, on red paper: a
@@ -908,7 +1133,10 @@ void main() {
     expect(state.drewOrnamentImage, isFalse);
     final still = await shot();
     // a fade: the page stays where it is
-    p.highlight('2:255', const QvpHighlightStyle(mode: 'ink', ms: 300));
+    p.highlight(
+      '2:255',
+      const QvpHighlightStyle(mode: 'ink', transitionMs: 300),
+    );
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 16));
@@ -1895,5 +2123,92 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     p.dispose();
+  });
+
+  // The small files of a mushaf join a set that pages already wear: page 42 in its border, page
+  // 1 in the decorated frame, and page 42 again.
+  testWidgets('a set takes a decorated frame while a view wears it', (
+    tester,
+  ) async {
+    final files = [
+      File('$repo/dist/pages/ornaments.qvo'),
+      File('$repo/dist/pages/opening/opening-hafs-kfgqpc-1441.qvo'),
+      File('$repo/dist/pages/001.qvp'),
+    ];
+    if (files.any((f) => !f.existsSync())) {
+      markTestSkipped('needs ornaments.qvo, the opening frame and page 1');
+      return;
+    }
+    final set = engine.loadOrnaments(files[0].readAsBytesSync());
+    final turned = [engine.loadPage(File(pagePath).readAsBytesSync())];
+    turned.add(engine.loadPage(files[2].readAsBytesSync()));
+    final [many, first] = turned;
+    const spec = QvpDressSpec(style: 'hafs-kfgqpc-1441');
+    Future<int> shown(QvpPage p) async {
+      expect(p.dress(set, spec), isNotNull);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox(
+              width: 400,
+              height: 700,
+              child: QvpPageView(page: p),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      return p.dressDrawList().length;
+    }
+
+    final bordered = await shown(many);
+    final ordinary = await shown(first);
+    final count = set.count;
+    set.add(files[1].readAsBytesSync());
+    expect(set.count, count + 1);
+    expect(set.list.last.kind, QvpOrnamentKind.openingFrame);
+    final decorated = await shown(first);
+    expect(decorated, isNot(ordinary));
+    expect(await shown(many), bordered);
+    set.add(files[1].readAsBytesSync());
+    expect(set.count, count + 1);
+    expect(() => set.add(Uint8List(8)), throwsFormatException);
+    expect(set.count, count + 1);
+
+    await tester.pumpWidget(const SizedBox());
+    for (final p in turned) {
+      p.dispose();
+    }
+    set.dispose();
+  });
+
+  // last: a view's clock is one for every view, and the cases above tick pages by hand
+  testWidgets('a transition started before the view had the page still runs', (
+    tester,
+  ) async {
+    final p = engine.loadPage(File(pagePath).readAsBytesSync());
+    addTearDown(p.dispose);
+    // as an app does: it styles the page it has just loaded, then hands it to the view
+    p.style(Sel.path(0), '#1a73e8', transitionMs: 100);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: QvpPageView(page: p),
+      ),
+    );
+    await tester.pump();
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final until = DateTime.now().add(const Duration(seconds: 2));
+    while (p.colorOf(0) != 0x1a73e8ff && DateTime.now().isBefore(until)) {
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(state.mounted, isTrue);
+    expect(p.colorOf(0), 0x1a73e8ff);
+    await tester.pumpWidget(const SizedBox());
   });
 }

@@ -1,6 +1,8 @@
 //! The `#[repr(C)]` structs that mirror the header's, shared by more than one module.
 
-use crate::abi::QvpStr;
+use crate::abi::{QvpStr, Spec};
+use crate::dress::QvpDressSpec;
+use crate::passage::QvpPassageSpec;
 
 #[repr(C)]
 pub struct QvpPageInfo {
@@ -73,7 +75,7 @@ pub struct QvpLineInfo {
     /// line-spacing band and body centre (page units)
     pub band_y0: f32,
     pub band_y1: f32,
-    pub centre: f32,
+    pub center: f32,
 }
 
 #[repr(C)]
@@ -100,15 +102,20 @@ pub struct QvpHit {
     pub path: u32,
     pub decoration: u32,
     pub line: u32,
+    /// the index among `word`'s signs that `path` draws, `QVP_NONE` when it draws none
+    pub sign: u32,
     pub distance: f32,
     pub is_exact: u8,
 }
 
 #[repr(C)]
 pub struct QvpHitOptions {
+    /// `sizeof(QvpHitOptions)` as the caller was built
+    pub struct_size: u32,
     pub max_distance: f32,
     pub gap_bias: f32,
     pub prefer_exact: u8,
+    pub _pad: [u8; 3],
 }
 
 #[repr(C)]
@@ -153,6 +160,8 @@ pub struct QvpLineBand {
 
 #[repr(C)]
 pub struct QvpLayoutSpec {
+    /// `sizeof(QvpLayoutSpec)` as the caller was built
+    pub struct_size: u32,
     pub viewport_w: f32,
     pub viewport_h: f32,
     pub pad_top: f32,
@@ -189,13 +198,14 @@ pub struct QvpLayoutSpec {
     /// never get to set it there.
     pub banner_zoom: f32,
     /// 1 draws source-native surah frames on the printed page; 0 omits them. Reflow omits them.
-    pub surah_frames: u8,
+    pub surah_header_frames: u8,
+    pub _pad: [u8; 3],
 }
 
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct QvpGrid {
-    pub lines: u32,
+    pub n_lines: u32,
     pub line_spacing: f32,
 }
 
@@ -286,7 +296,19 @@ pub struct QvpLetterMember {
     pub _pad: u8,
 }
 
-/// The letter under a point (`qvp_hit_test_letter`). 28 bytes, no implicit padding.
+/// A sign of a word (`qvp_word_signs`).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct QvpSign {
+    /// `QVP_SIGN_*`
+    pub kind: u8,
+    /// `QVP_SIGN_BEFORE` or `QVP_SIGN_AFTER`
+    pub side: u8,
+    /// the sign's code point
+    pub sign: u16,
+}
+
+/// The letter under a point (`qvp_hit_test_letter`). 32 bytes, no implicit padding.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct QvpLetterHit {
@@ -295,6 +317,7 @@ pub struct QvpLetterHit {
     pub path: u32,
     pub at: u32,
     pub line: u32,
+    pub sign: u32,
     pub distance: f32,
     pub mark: u8,
     pub is_exact: u8,
@@ -328,13 +351,15 @@ const _: () = {
     use std::mem::size_of;
     assert!(size_of::<QvpLetterInfo>() == 52);
     assert!(size_of::<QvpLetterMember>() == 12);
-    assert!(size_of::<QvpLetterHit>() == 28);
+    assert!(size_of::<QvpLetterHit>() == 32);
     assert!(size_of::<QvpLetterQuery>() == size_of::<QvpTarget>() + 8);
     assert!(size_of::<QvpTarget>() == if cfg!(target_pointer_width = "64") { 32 } else { 24 });
 };
 
 #[repr(C)]
 pub struct QvpHighlightStyle {
+    /// `sizeof(QvpHighlightStyle)` as the caller was built
+    pub struct_size: u32,
     pub mode: u8,
     pub height: u8,
     pub ink: u32,
@@ -350,29 +375,32 @@ pub struct QvpHighlightStyle {
 /// Colours with alpha 0 mean "leave alone".
 #[repr(C)]
 pub struct QvpTheme {
+    /// `sizeof(QvpTheme)` as the caller was built
+    pub struct_size: u32,
     pub ink: u32,
     pub diacritics: u32,
     pub dots: u32,
     pub waqf: u32,
     pub sifr: u32,
     pub ayah_mark: u32,
-    pub numeral: u32,
-    pub headers: u32,
+    pub ayah_number: u32,
+    pub surah_header: u32,
     pub transition_ms: u32,
     /// pairs of (mark, colour)
     pub marks: *const u32,
     pub n_marks: u32,
+    pub _pad: u32,
 }
 
 #[repr(C)]
 pub struct QvpSurah {
     pub number: u16,
     pub ayah_count: u16,
-    pub has_banner: u8,
+    pub has_surah_header: u8,
     pub has_basmalah: u8,
     pub place: u8,
     pub _pad: u8,
-    pub banner_decoration: u32,
+    pub surah_header_decoration: u32,
     pub arabic: QvpStr,
     pub latin: QvpStr,
     pub english: QvpStr,
@@ -400,7 +428,7 @@ pub struct QvpAyahMark {
     pub cy: f32,
     pub r: f32,
     pub ornament_path: u32,
-    pub numeral_path: u32,
+    pub ayah_number_path: u32,
 }
 
 #[repr(C)]
@@ -481,3 +509,32 @@ pub struct QvpAtlasRubuAlHizb {
     pub ayah: u16,
     pub page: u16,
 }
+
+// The option structs. `MIN` is the end of the last field each has at 1.0: a field added later
+// goes after it, and `MIN` keeps naming the 1.0 field.
+macro_rules! specs {
+    ($($t:ty: $last:ident: $len:expr),* $(,)?) => {
+        $(unsafe impl Spec for $t {
+            const MIN: usize = std::mem::offset_of!($t, $last) + $len;
+        })*
+    };
+}
+// The sizes on each target: web/qvp.js writes these structs by offset on wasm32.
+const _: () = {
+    use std::mem::size_of;
+    let wide = cfg!(target_pointer_width = "64");
+    assert!(size_of::<QvpLayoutSpec>() == 80);
+    assert!(size_of::<QvpHitOptions>() == 16);
+    assert!(size_of::<QvpHighlightStyle>() == 40);
+    assert!(size_of::<QvpPassageSpec>() == 36);
+    assert!(size_of::<QvpTheme>() == if wide { 56 } else { 52 });
+    assert!(size_of::<QvpDressSpec>() == if wide { 72 } else { 68 });
+};
+specs!(
+    QvpLayoutSpec: _pad: 3,
+    QvpHitOptions: _pad: 3,
+    QvpHighlightStyle: layer: 4,
+    QvpTheme: _pad: 4,
+    QvpDressSpec: gap_y: 4,
+    QvpPassageSpec: max_stretch: 4,
+);

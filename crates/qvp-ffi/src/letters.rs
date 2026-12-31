@@ -4,7 +4,7 @@
 //!
 //! Every call takes a NULL page as a page with no layer, and every out-pointer may be NULL.
 
-use crate::abi::{fill_with, guard};
+use crate::abi::{failed, fill_with, guard, guard_or, loading};
 use crate::convert::letter_query;
 use crate::types::*;
 use qvp_core::*;
@@ -16,15 +16,20 @@ use qvp_core::*;
 /// before changes.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_attach_letters(page: *mut Page, bytes: *const u8, len: u32) -> i32 {
-    guard(|| {
+    loading();
+    guard_or(-1, || {
         // the size check comes before the slice is formed: a slice may not reach isize::MAX
         // bytes, which a u32 length can on wasm32
         if page.is_null() || bytes.is_null() || len as usize > defaults::MAX_LETTER_LAYER_BYTES {
+            failed("no page, no bytes, or a layer too large");
             return -1;
         }
         match (*page).attach_letters(std::slice::from_raw_parts(bytes, len as usize)) {
             Ok(()) => 0,
-            Err(_) => -1,
+            Err(e) => {
+                failed(&e.to_string());
+                -1
+            }
         }
     })
 }
@@ -45,7 +50,7 @@ pub unsafe extern "C" fn qvp_letter_count(page: *const Page, word: u32) -> u32 {
 /// it was.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_letter_info(page: *const Page, word: u32, letter: u32, out: *mut QvpLetterInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }
@@ -106,8 +111,14 @@ pub unsafe extern "C" fn qvp_letter_members(
 /// word-level mark, whose letter is `QVP_NONE`. 0 for a cut path, a path with no letter role,
 /// a path past the table, or no layer; the outs are then left as they were.
 #[no_mangle]
-pub unsafe extern "C" fn qvp_path_letter(page: *const Page, path: u32, out_letter: *mut u32, out_at: *mut u32) -> i32 {
-    guard(|| {
+pub unsafe extern "C" fn qvp_path_letter(
+    page: *const Page,
+    path: u32,
+    out_letter: *mut u32,
+    out_at: *mut u32,
+    out_sign: *mut u32,
+) -> i32 {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }
@@ -118,6 +129,9 @@ pub unsafe extern "C" fn qvp_path_letter(page: *const Page, path: u32, out_lette
         if !out_at.is_null() {
             *out_at = at;
         }
+        if !out_sign.is_null() {
+            *out_sign = (*page).path_sign(path).map_or(NONE, |s| s.1 as u32);
+        }
         1
     })
 }
@@ -126,7 +140,7 @@ pub unsafe extern "C" fn qvp_path_letter(page: *const Page, path: u32, out_lette
 /// 0 for a word-level mark's offset, an offset no letter has, or no layer.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_letter_at_offset(page: *const Page, word: u32, at: u32, out_letter: *mut u32) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }

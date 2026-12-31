@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Fill example/pages/ with the complete mushaf (604 × .qvp + .words.json, plus atlas.qva, plus
+# Fill example/pages/ with the complete mushaf (604 × .qvp, plus atlas.qva, plus
 # ornaments.qvo when the source has one), which the app bundles as a folder reference. example/pages/ is a build artefact (gitignored); the Swift
 # package ships no data.
 # The letter layers (NNN.qvl) come from $QVP_LETTERS, else dist/letters, else the page source
-# (data-v0.9.0 ships them beside the pages), when there are any.
+# (a data release ships them beside the pages), when there are any.
 # They are optional: without them the letter controls of the app are disabled. A layer
 # attaches only to the page file it was built with (docs/EXAMPLE-APP.md).
 #
@@ -20,8 +20,10 @@ cd "$(dirname "$0")"
 ROOT=$(cd ../../.. && pwd)
 
 REPO="${QVP_DATA_REPO:-quran-ws/quran-engine}"
-TAG="${QVP_DATA_TAG:-data-v0.9.0}"
-ASSET=quran-engine-pages-hafs-kfgqpc.tar.gz
+TAG="${QVP_DATA_TAG:-data-v1.1.0}"
+# shellcheck source=scripts/mushafs.sh
+. "$ROOT/scripts/mushafs.sh"
+ASSET="quran-engine-pages-$(pages_name "$TAG").tar.gz"
 BASE="https://github.com/$REPO/releases/download/$TAG"
 SRC="${QVP_PAGES:-$ROOT/dist/pages}"
 LETTERS="${QVP_LETTERS:-$ROOT/dist/letters}"
@@ -30,7 +32,7 @@ LETTERS="${QVP_LETTERS:-$ROOT/dist/letters}"
 # scripts/sync-test-data.sh puts it in dist/pages and records its source there. The set in the
 # tarball of a data release up to data-v0.8.0 has an older format that the engine does not read,
 # so a set that this script downloads comes from its own release.
-ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v0.9.0}"
+ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v1.1.0}"
 copy_ornaments() {
   if [ -f "$1/.ornaments-tag" ] || [ -n "${QVP_PAGES:-}" ]; then
     if [ -f "$1/ornaments.qvo" ]; then cp "$1/ornaments.qvo" pages/; fi
@@ -62,8 +64,8 @@ copy_tajweed() {
 
 letter_count() { find pages -maxdepth 1 -name '*.qvl' | wc -l | tr -d ' '; }
 
-# 604 pages + 604 sidecars + atlas.qva. The letter layers and the scheme do not count.
-want=1209
+# 604 pages + atlas.qva. The letter layers and the scheme do not count.
+want=605
 have=$( (ls pages 2>/dev/null || true) | grep -vEc '\.(qvl|qtd)$' || true)
 if [ "$have" -ge "$want" ] && [ -f pages/atlas.qva ] && [ -z "${QVP_FORCE_SYNC:-}" ] \
    && [ "$(cat pages/.tag 2>/dev/null)" = "$TAG" ]; then
@@ -105,7 +107,6 @@ rm -rf pages; mkdir -p pages
 for n in $(seq 1 604); do
   p=$(printf '%03d' "$n")
   cp "$SRC/$p.qvp" pages/
-  [ -f "$SRC/$p.words.json" ] && cp "$SRC/$p.words.json" pages/
 done
 cp "$SRC/atlas.qva" pages/
 copy_ornaments "$SRC"

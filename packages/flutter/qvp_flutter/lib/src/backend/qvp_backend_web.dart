@@ -3,6 +3,10 @@
 // members carry no doc block of their own.
 // ignore_for_file: public_member_api_docs
 import 'dart:async';
+import 'dart:convert';
+
+import '../tajweed.dart';
+
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -18,7 +22,6 @@ import 'spec_zoom.dart';
 QvpWebBackend? _defaultWebBackend;
 Future<QvpWebBackend>? _initWebFuture;
 
-const _formNames = ['rasm_uthmani', 'rasm_imlai', 'qpc', 'rasm', 'search'];
 const _maskModeNames = ['hide', 'block', 'blur'];
 const _divKindNames = {0: 'juz', 1: 'hizb', 2: 'nisf', 3: 'rubu_al_hizb'};
 // the order of each is its enum's
@@ -28,6 +31,7 @@ const _ornamentKindNames = [
   'page_frame',
   'margin_frame',
   'lettering',
+  'opening_frame',
 ];
 const _lineageNames = ['scan', 'font', 'vector'];
 const _dressLabelNames = [
@@ -140,7 +144,7 @@ extension type JSQvpLine(JSObject _) implements JSObject {
   external double get y1;
   external double get bandY0;
   external double get bandY1;
-  external double get centre;
+  external double get center;
 }
 
 extension type JSQvpDecoration(JSObject _) implements JSObject {
@@ -359,7 +363,7 @@ class QvpWebBackend implements QvpBackend {
     ..['padY'] = st.padY.toJS
     ..['radius'] = st.radius.toJS
     ..['seam'] = st.seam.toJS
-    ..['ms'] = st.ms.toJS
+    ..['transitionMs'] = st.transitionMs.toJS
     ..['layer'] = st.layer.toJS;
 
   JSObject _specToJs(QvpLayoutSpec spec) {
@@ -377,7 +381,7 @@ class QvpWebBackend implements QvpBackend {
       ..['cropRight'] = spec.cropRight.toJS
       ..['maxAspectSlack'] = spec.maxAspectSlack.toJS
       ..['bannerZoom'] = spec.bannerZoom.toJS
-      ..['surahFrames'] = spec.surahFrames.toJS;
+      ..['surahHeaderFrames'] = spec.surahHeaderFrames.toJS;
     final r = spec.reflow;
     if (r != null) {
       s['reflow'] = JSObject()
@@ -412,6 +416,7 @@ class QvpWebBackend implements QvpBackend {
       path: (res['path'] as JSNumber).toDartInt,
       decoration: (res['decoration'] as JSNumber).toDartInt,
       line: (res['line'] as JSNumber).toDartInt,
+      sign: (res['sign'] as JSNumber).toDartInt,
       distance: (res['distance'] as JSNumber).toDartDouble,
       isExact: (res['isExact'] as JSBoolean).toDart,
     );
@@ -476,7 +481,8 @@ class QvpWebBackend implements QvpBackend {
 
   static JSAny? _ornamentSpecToJs(Object? v) {
     if (v == null) return null;
-    if (v is int) return v.toJS;
+    // an index below zero is one no set holds: the dress is refused, as on every platform
+    if (v is int) return (v < 0 ? 0xfffffffe : v).toJS;
     if (v is String) return v.toJS;
     if (v is QvpOrnament) return v.index.toJS;
     throw ArgumentError.value(
@@ -540,6 +546,30 @@ class QvpWebBackend implements QvpBackend {
   @override
   int markFromName(String s) =>
       (js.callMethod<JSNumber>('markFromName'.toJS, s.toJS)).toDartInt;
+
+  @override
+  ({int rgba, bool statesAlpha})? parseColor(String text) {
+    final r = js.callMethod<JSObject?>('parseColor'.toJS, text.toJS);
+    if (r == null) return null;
+    return (
+      rgba: r.getProperty<JSNumber>('rgba'.toJS).toDartDouble.toInt(),
+      statesAlpha: r.getProperty<JSBoolean>('statesAlpha'.toJS).toDart,
+    );
+  }
+
+  @override
+  QvpTarget? parseTarget(String text) {
+    final r = js.callMethod<JSObject?>('parseTarget'.toJS, text.toJS);
+    if (r == null) return null;
+    int number(JSNumber n) => n.toDartDouble.toInt();
+    final target = number(r.getProperty<JSNumber>('target'.toJS));
+    final key = r.getProperty<JSArray<JSNumber>?>('wordKey'.toJS);
+    if (key != null) {
+      return QvpTarget(target, wordKey: key.toDart.map(number).toList());
+    }
+    int field(String name) => number(r.getProperty<JSNumber>(name.toJS));
+    return QvpTarget(target, a: field('a'), b: field('b'), c: field('c'));
+  }
 
   @override
   String arabic(int op, String s) =>
@@ -613,9 +643,20 @@ class QvpWebBackend implements QvpBackend {
 
   // ── Page Lifecycle ──
 
+  /// A failed load as the native backend reports it, with the engine's reason.
+  FormatException _loadError(String call) {
+    final why = js.callMethod<JSString>('lastError'.toJS).toDart;
+    return FormatException(why.isEmpty ? '$call failed' : '$call failed: $why');
+  }
+
   @override
   (PageHandle, QvpPageData) pageLoad(Uint8List bytes) {
-    final jsPage = js.callMethod<JSObject>('loadPage'.toJS, bytes.toJS);
+    final JSObject jsPage;
+    try {
+      jsPage = js.callMethod<JSObject>('loadPage'.toJS, bytes.toJS);
+    } catch (_) {
+      throw _loadError('qvp_page_load');
+    }
     return (
       WebPageHandle(jsPage),
       QvpPageData(
@@ -704,7 +745,7 @@ class QvpWebBackend implements QvpBackend {
         y1: l.y1,
         bandY0: l.bandY0,
         bandY1: l.bandY1,
-        centre: l.centre,
+        center: l.center,
       );
     }, growable: false);
   }
@@ -733,12 +774,34 @@ class QvpWebBackend implements QvpBackend {
   // ── Page text & query ──
 
   @override
-  String wordForm(PageHandle handle, int wordIndex, int form) =>
-      (_page(handle).callMethod<JSString>(
-        'wordForm'.toJS,
-        wordIndex.toJS,
-        _formNames[form.clamp(0, _formNames.length - 1)].toJS,
-      )).toDart;
+  String wordTextStandard(PageHandle handle, int wordIndex) => (_page(
+    handle,
+  ).callMethod<JSString>('wordTextStandard'.toJS, wordIndex.toJS)).toDart;
+
+  @override
+  List<QvpSign> wordSigns(PageHandle handle, int wordIndex) {
+    final arr = _page(handle)
+        .callMethod<JSArray>('wordSigns'.toJS, wordIndex.toJS);
+    return List<QvpSign>.generate(arr.length, (i) {
+      final g = arr[i] as JSObject;
+      return QvpSign(
+        kind: QvpSignKind.values.byName((g['kind'] as JSString).toDart),
+        side: QvpSignSide.values.byName((g['side'] as JSString).toDart),
+        sign: (g['sign'] as JSString).toDart,
+      );
+    }, growable: false);
+  }
+
+  @override
+  ({int word, int index})? pathSign(PageHandle handle, int path) {
+    final r = _page(handle)
+        .callMethod<JSObject?>('pathSign'.toJS, _index(path).toJS);
+    if (r == null) return null;
+    return (
+      word: (r['word'] as JSNumber).toDartInt,
+      index: (r['index'] as JSNumber).toDartInt,
+    );
+  }
 
   @override
   int findWord(PageHandle handle, int surah, int ayah, int word) =>
@@ -762,10 +825,11 @@ class QvpWebBackend implements QvpBackend {
       return QvpSurah(
         number: (s['number'] as JSNumber).toDartInt,
         ayahCount: (s['ayahCount'] as JSNumber).toDartInt,
-        hasBanner: (s['hasBanner'] as JSBoolean).toDart,
+        hasSurahHeader: (s['hasSurahHeader'] as JSBoolean).toDart,
         hasBasmalah: (s['hasBasmalah'] as JSBoolean).toDart,
         place: (s['place'] as JSString).toDart,
-        bannerDecoration: (s['bannerDecoration'] as JSNumber).toDartInt,
+        surahHeaderDecoration:
+            (s['surahHeaderDecoration'] as JSNumber).toDartInt,
         arabic: (s['arabic'] as JSString).toDart,
         latin: (s['latin'] as JSString).toDart,
         english: (s['english'] as JSString).toDart,
@@ -827,7 +891,7 @@ class QvpWebBackend implements QvpBackend {
         cy: (m['cy'] as JSNumber).toDartDouble,
         r: (m['r'] as JSNumber).toDartDouble,
         ornamentPath: (m['ornamentPath'] as JSNumber).toDartInt,
-        numeralPath: (m['numeralPath'] as JSNumber).toDartInt,
+        ayahNumberPath: (m['ayahNumberPath'] as JSNumber).toDartInt,
       );
     }, growable: false);
   }
@@ -912,12 +976,14 @@ class QvpWebBackend implements QvpBackend {
   String text(
     PageHandle handle,
     QvpTarget target,
-    int form,
+    bool standard,
+    bool signs,
     String wordSep,
     String lineSep,
   ) {
     final opt = JSObject()
-      ..['form'] = _formNames[form.clamp(0, _formNames.length - 1)].toJS
+      ..['standard'] = standard.toJS
+      ..['signs'] = signs.toJS
       ..['wordSep'] = wordSep.toJS
       ..['lineSep'] = lineSep.toJS;
     return (_page(
@@ -929,14 +995,12 @@ class QvpWebBackend implements QvpBackend {
   List<QvpMatch> search(
     PageHandle handle,
     String query, {
-    int form = 4,
     String mode = 'includes',
     bool normalize = true,
     bool looseMatch = true,
     int limit = 0,
   }) {
     final opt = JSObject()
-      ..['form'] = _formNames[form.clamp(0, _formNames.length - 1)].toJS
       ..['mode'] = mode.toJS
       ..['normalize'] = normalize.toJS
       ..['looseMatch'] = looseMatch.toJS
@@ -961,13 +1025,6 @@ class QvpWebBackend implements QvpBackend {
         'citation'.toJS,
         Uint32List.fromList(words).toJS,
       )).toDart;
-
-  @override
-  int attachWords(PageHandle handle, List<int> bytes) =>
-      (_page(handle).callMethod<JSNumber>(
-        'attachWords'.toJS,
-        Uint8List.fromList(bytes).toJS,
-      )).toDartInt;
 
   // ── Letters ──
   // qvp.js answers -1 for QVP_NONE and gives a mark as its id and its name.
@@ -1059,13 +1116,14 @@ class QvpWebBackend implements QvpBackend {
   );
 
   @override
-  ({int letter, int at})? pathLetter(PageHandle handle, int path) {
+  ({int letter, int at, int sign})? pathLetter(PageHandle handle, int path) {
     final r = _page(handle)
         .callMethod<JSObject?>('pathLetter'.toJS, _index(path).toJS);
     if (r == null) return null;
     return (
       letter: (r['letter'] as JSNumber).toDartInt,
       at: (r['at'] as JSNumber).toDartInt,
+      sign: (r['sign'] as JSNumber).toDartInt,
     );
   }
 
@@ -1107,11 +1165,11 @@ class QvpWebBackend implements QvpBackend {
     PageHandle handle,
     QvpLetterQuery query,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) {
     final opt = JSObject()
-      ..['ms'] = ms.toJS
+      ..['transitionMs'] = transitionMs.toJS
       ..['layer'] = layer.toJS;
     return (_page(handle).callMethod<JSNumber>(
       'styleLetters'.toJS,
@@ -1137,6 +1195,7 @@ class QvpWebBackend implements QvpBackend {
       path: n('path'),
       at: n('at'),
       line: n('line'),
+      sign: n('sign'),
       distance: (h['distance'] as JSNumber).toDartDouble,
       mark: n('mark'),
       markName: (h['markName'] as JSString).toDart,
@@ -1174,13 +1233,6 @@ class QvpWebBackend implements QvpBackend {
       _hitOptionsToJs(options),
     ),
   );
-
-  @override
-  bool hasForm(PageHandle handle, int form) =>
-      (_page(handle).callMethod<JSBoolean>(
-        'hasForm'.toJS,
-        _formNames[form.clamp(0, _formNames.length - 1)].toJS,
-      )).toDart;
 
   // ── Hit Testing ──
 
@@ -1462,10 +1514,10 @@ class QvpWebBackend implements QvpBackend {
   ).callMethod<JSUint32Array>('layoutRowWords'.toJS, row.toJS)).toDart;
 
   @override
-  ({int lines, double lineSpacing}) pageGrid(PageHandle handle) {
+  ({int nLines, double lineSpacing}) pageGrid(PageHandle handle) {
     final g = _page(handle)['grid'] as JSObject;
     return (
-      lines: (g['lines'] as JSNumber).toDartInt,
+      nLines: (g['nLines'] as JSNumber).toDartInt,
       lineSpacing: (g['lineSpacing'] as JSNumber).toDartDouble,
     );
   }
@@ -1585,11 +1637,11 @@ class QvpWebBackend implements QvpBackend {
     PageHandle handle,
     QvpSelector sel,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) {
     final opt = JSObject()
-      ..['ms'] = ms.toJS
+      ..['transitionMs'] = transitionMs.toJS
       ..['layer'] = layer.toJS;
     return (_page(handle).callMethod<JSNumber>(
       'style'.toJS,
@@ -1604,11 +1656,11 @@ class QvpWebBackend implements QvpBackend {
     PageHandle handle,
     QvpTarget target,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) {
     final opt = JSObject()
-      ..['ms'] = ms.toJS
+      ..['transitionMs'] = transitionMs.toJS
       ..['layer'] = layer.toJS;
     return (_page(handle).callMethod<JSNumber>(
       'styleTarget'.toJS,
@@ -1624,13 +1676,17 @@ class QvpWebBackend implements QvpBackend {
   ).callMethod<JSNumber>('removeStyle'.toJS, styleHandle.toJS)).toDartInt;
 
   @override
-  int recolorStyle(PageHandle handle, int styleHandle, int color, int ms) =>
-      (_page(handle).callMethod<JSNumber>(
-        'recolorStyle'.toJS,
-        styleHandle.toJS,
-        color.toJS,
-        ms.toJS,
-      )).toDartInt;
+  int recolorStyle(
+    PageHandle handle,
+    int styleHandle,
+    int color,
+    int transitionMs,
+  ) => (_page(handle).callMethod<JSNumber>(
+    'recolorStyle'.toJS,
+    styleHandle.toJS,
+    color.toJS,
+    transitionMs.toJS,
+  )).toDartInt;
 
   @override
   int hide(PageHandle handle, QvpSelector sel) => (_page(
@@ -1662,9 +1718,10 @@ class QvpWebBackend implements QvpBackend {
       ..['waqf'] = (t.waqf == null ? 0 : rgba(t.waqf!)).toJS
       ..['sifr'] = (t.sifr == null ? 0 : rgba(t.sifr!)).toJS
       ..['ayahMark'] = (t.ayahMark == null ? 0 : rgba(t.ayahMark!)).toJS
-      ..['numeral'] = (t.numeral == null ? 0 : rgba(t.numeral!)).toJS
-      ..['headers'] = (t.headers == null ? 0 : rgba(t.headers!)).toJS
-      ..['ms'] = t.ms.toJS
+      ..['ayahNumber'] = (t.ayahNumber == null ? 0 : rgba(t.ayahNumber!)).toJS
+      ..['surahHeader'] =
+          (t.surahHeader == null ? 0 : rgba(t.surahHeader!)).toJS
+      ..['transitionMs'] = t.transitionMs.toJS
       ..['marks'] = marksObj;
     return (_page(handle).callMethod<JSNumber>('theme'.toJS, obj)).toDartInt;
   }
@@ -1780,6 +1837,30 @@ class QvpWebBackend implements QvpBackend {
   // ── Selection ──
 
   @override
+  void selectionBand(PageHandle handle, QvpHighlightStyle? style) => _page(
+    handle,
+  ).callMethod('selectionBand'.toJS, style == null ? null : _hlToJs(style));
+
+  @override
+  String pageLabel(PageHandle handle, int language) => _page(handle)
+      .callMethod<JSString>(
+        'pageLabel'.toJS,
+        (language == 1 ? 'ar' : 'en').toJS,
+      )
+      .toDart;
+
+  @override
+  QvpPlacement? decorationPlacement(PageHandle handle, int decoration) {
+    final p = _page(handle).callMethod<JSObject?>(
+      'decorationPlacement'.toJS,
+      _index(decoration).toJS,
+    );
+    if (p == null) return null;
+    double of(String k) => (p[k] as JSNumber).toDartDouble;
+    return QvpPlacement(of('dx'), of('dy'), of('kx'), of('ky'));
+  }
+
+  @override
   void select(PageHandle handle, int anchor, int focus) =>
       _page(handle).callMethod('select'.toJS, anchor.toJS, focus.toJS);
 
@@ -1788,12 +1869,20 @@ class QvpWebBackend implements QvpBackend {
       _readIntList(_page(handle).callMethod<JSArray>('selection'.toJS));
 
   @override
-  String selectionText(PageHandle handle, int form, bool includeCitation) =>
-      (_page(handle).callMethod<JSString>(
-        'selectionText'.toJS,
-        _formNames[form.clamp(0, _formNames.length - 1)].toJS,
-        includeCitation.toJS,
-      )).toDart;
+  String selectionText(
+    PageHandle handle,
+    bool standard,
+    bool signs,
+    bool citation,
+  ) {
+    final opt = JSObject()
+      ..['standard'] = standard.toJS
+      ..['signs'] = signs.toJS
+      ..['citation'] = citation.toJS;
+    return (_page(
+      handle,
+    ).callMethod<JSString>('selectionText'.toJS, opt)).toDart;
+  }
 
   // ── Masks & Memorisation ──
 
@@ -1832,6 +1921,10 @@ class QvpWebBackend implements QvpBackend {
   }
 
   @override
+  void maskTransition(PageHandle handle, int transitionMs) =>
+      _page(handle).callMethod('maskTransition'.toJS, transitionMs.toJS);
+
+  @override
   int unmaskNext(PageHandle handle, int n) =>
       (_page(handle).callMethod<JSNumber>('unmaskNext'.toJS, n.toJS)).toDartInt;
 
@@ -1857,7 +1950,8 @@ class QvpWebBackend implements QvpBackend {
   void maskAll(PageHandle handle) => _page(handle).callMethod('maskAll'.toJS);
 
   @override
-  void unmask(PageHandle handle) => _page(handle).callMethod('unmask'.toJS);
+  void removeMask(PageHandle handle) =>
+      _page(handle).callMethod('removeMask'.toJS);
 
   @override
   List<int> maskHidden(PageHandle handle) =>
@@ -1881,7 +1975,7 @@ class QvpWebBackend implements QvpBackend {
     required int grey,
     required int ink,
     required bool ayahMarks,
-    required int ms,
+    required int transitionMs,
   }) {
     final opt = JSObject()
       ..['lit'] = lit.toJS
@@ -1889,7 +1983,7 @@ class QvpWebBackend implements QvpBackend {
       ..['grey'] = grey.toJS
       ..['ink'] = ink.toJS
       ..['ayahMarks'] = ayahMarks.toJS
-      ..['ms'] = ms.toJS;
+      ..['transitionMs'] = transitionMs.toJS;
     return (_page(
       handle,
     ).callMethod<JSNumber>('revealStart'.toJS, opt)).toDartInt;
@@ -1932,6 +2026,7 @@ class QvpWebBackend implements QvpBackend {
         for (final l in spec.labels) _dressLabelNames[l.index].toJS,
       ].toJS
       ..['gap'] = spec.gap.toJS
+      ..['gapY'] = spec.gapY.toJS
       ..['bandGap'] = spec.bandGap.toJS
       ..['ayahMarkScale'] = spec.ayahMarkScale.toJS
       ..['pageFrameScale'] = spec.pageFrameScale.toJS
@@ -2470,8 +2565,23 @@ class QvpWebBackend implements QvpBackend {
       jsOrn = js.callMethod<JSObject>('loadOrnaments'.toJS, bytes.toJS);
     } catch (_) {
       // the native backend's error, so an app catches one type on both
-      throw const FormatException('qvp_ornaments_load failed');
+      throw _loadError('qvp_ornaments_load');
     }
+    return (WebOrnamentsHandle(jsOrn), _ornamentList(jsOrn));
+  }
+
+  @override
+  List<QvpOrnament> ornamentsAdd(OrnamentsHandle handle, Uint8List bytes) {
+    final jsOrn = _ornaments(handle);
+    try {
+      jsOrn.callMethod<JSAny?>('add'.toJS, bytes.toJS);
+    } catch (_) {
+      throw _loadError('qvp_ornaments_add');
+    }
+    return _ornamentList(jsOrn);
+  }
+
+  List<QvpOrnament> _ornamentList(JSObject jsOrn) {
     final count = (jsOrn['count'] as JSNumber).toDartInt;
     final listJs = jsOrn['list'] as JSArray;
     final list = List<QvpOrnament>.generate(count, (i) {
@@ -2512,7 +2622,7 @@ class QvpWebBackend implements QvpBackend {
         parts: parts,
       );
     }, growable: false);
-    return (WebOrnamentsHandle(jsOrn), list);
+    return list;
   }
 
   @override
@@ -2529,6 +2639,31 @@ class QvpWebBackend implements QvpBackend {
     return res == null ? qvpNone : (res['index'] as JSNumber).toDartInt;
   }
 
+  @override
+  List<QvpStyleData> ornamentStyles(OrnamentsHandle handle) {
+    final list = _ornaments(handle)
+        .callMethod<JSArray<JSObject>>('styles'.toJS);
+    return [
+      for (final o in list.toDart)
+        (
+          style: (o['style'] as JSString).toDart,
+          riwayah: (o['riwayah'] as JSString).toDart,
+          lineage: _lineageNames.indexOf((o['lineage'] as JSString).toDart),
+          ornaments: [
+            for (final kind in const [
+              'ayahMark',
+              'surahHeader',
+              'pageFrame',
+              'marginFrame',
+            ])
+              (o[kind] as JSObject?) == null
+                  ? qvpNone
+                  : ((o[kind] as JSObject)['index'] as JSNumber).toDartInt,
+          ],
+        ),
+    ];
+  }
+
   // ── Tajweed ──
   // qvp.js holds the scheme: loadTajweed calls qvp_tajweed_load, its header and classColor call
   // qvp_tajweed_header and qvp_tajweed_class_color, styleTajweed calls qvp_style_add_tajweed
@@ -2542,9 +2677,7 @@ class QvpWebBackend implements QvpBackend {
       );
     } catch (_) {
       // the native backend's error, so an app catches one type on both
-      throw const FormatException(
-        'qvp_tajweed_load failed: not a QTD1 file, or a damaged one',
-      );
+      throw _loadError('qvp_tajweed_load');
     }
   }
 
@@ -2558,6 +2691,44 @@ class QvpWebBackend implements QvpBackend {
     return json
         .callMethod<JSString>('stringify'.toJS, _tajweed(handle)['header'])
         .toDart;
+  }
+
+  @override
+  QvpTajweedData tajweedInfo(TajweedHandle handle) {
+    final t = _tajweed(handle);
+    final header = (jsonDecode(tajweedHeader(handle)) as Map)
+        .cast<String, Object?>();
+    final json = globalContext['JSON'] as JSObject;
+    Object? read(String key) =>
+        jsonDecode(json.callMethod<JSString>('stringify'.toJS, t[key]).toDart);
+    Map<String, String> texts(Object? v) =>
+        Map.unmodifiable((v as Map).cast<String, String>());
+    return (
+      scheme: header['scheme'] as String? ?? '',
+      riwayah: header['riwayah'] as String? ?? '',
+      name: texts(read('name')),
+      shortName: texts(read('shortName')),
+      classes: List.unmodifiable([
+        for (final c in read('classes') as List)
+          QvpTajweedClass(
+            index: ((c as Map)['index'] as num).toInt(),
+            id: c['id'] as String,
+            label: texts(c['label']),
+            color: (c['color'] as num).toInt(),
+            priority: (c['priority'] as num).toInt(),
+          ),
+      ]),
+      legend: List.unmodifiable([
+        for (final e in read('legend') as List)
+          QvpTajweedLegendEntry(
+            label: texts((e as Map)['label']),
+            color: (e['color'] as num).toInt(),
+            classes: List.unmodifiable([
+              for (final c in e['classes'] as List) (c as num).toInt(),
+            ]),
+          ),
+      ]),
+    );
   }
 
   @override
@@ -2591,11 +2762,11 @@ class QvpWebBackend implements QvpBackend {
     TajweedHandle tajweed, {
     int? classIndex,
     int color = 0,
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) {
     final opt = JSObject()
-      ..['ms'] = ms.toJS
+      ..['transitionMs'] = transitionMs.toJS
       ..['layer'] = layer.toJS;
     if (classIndex != null) opt['classIndex'] = _index(classIndex).toJS;
     // qvp.js reads a null colour as each class's own; a number is used as 0xRRGGBBAA

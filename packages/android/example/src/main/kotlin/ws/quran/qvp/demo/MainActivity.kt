@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var letterInfo: TextView
     /** Where the last finger went down, in view px: the letter hit test reads this point. */
     private var tapX = 0f; private var tapY = 0f
-    private val themes = mapOf("light" to Triple(0x231f20ff.toInt(), 0xFFFFFDF7.toInt(), 0xFFF6F1E7.toInt()), "sepia" to Triple(0x3b2a14ff.toInt(), 0xFFF3E7CF.toInt(), 0xFFE9DCC3.toInt()), "dark" to Triple(0xe8e4dcff.toInt(), 0xFF1E2126.toInt(), 0xFF15171B.toInt()))
+    private val themes = mapOf("light" to Triple(0x231f20ff.toInt(), 0xFFFFFFFF.toInt(), 0xFFF6F1E7.toInt()), "sepia" to Triple(0x3b2a14ff.toInt(), 0xFFF3E7CF.toInt(), 0xFFE9DCC3.toInt()), "dark" to Triple(0xe8e4dcff.toInt(), 0xFF1E2126.toInt(), 0xFF15171B.toInt()))
     private val d get() = resources.displayMetrics.density
     private enum class LetterTarget { WORD, LETTER, MARK }
     private companion object {
@@ -314,7 +314,7 @@ class MainActivity : AppCompatActivity() {
             textButton("Mask ayah") { page?.let { p -> val t = selAyah?.let { Target.ayah(it.first, it.second) } ?: (if (selWordIdx >= 0) p.words[selWordIdx].let { Target.ayah(it.surah, it.ayah) } else Target.page()); p.maskOptions(blockColor = QvpColor.rgba(themes[theme]!!.third)); p.mask(t, if (maskBlock) MaskMode.BLOCK else MaskMode.HIDE); view.invalidate() } },
             textButton("Reveal") { page?.unmaskNext(1); view.invalidate() },
             textButton("Hide back") { page?.maskBack(1); view.invalidate() },
-            textButton("Unmask") { page?.unmask(); view.invalidate() })) })
+            textButton("Unmask") { page?.removeMask(); view.invalidate() })) })
         val rrow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         rrow.addView(toggleButton("Greyed page") { on -> page?.let { p -> revealOn = on; if (on) { val n = p.revealStart(lit = 2, grey = if (theme == "dark") 0x4a4f57ff.toInt() else 0xc9c4b8ff.toInt(), ink = themes[theme]!!.first, transitionMs = 150); revealSeek.valueTo = (n - 1).toFloat().coerceAtLeast(1f); revealSeek.value = 0f; revealSeek.isEnabled = true; p.revealGoto(-1) } else { p.revealStop(); revealSeek.isEnabled = false }; view.invalidate() } })
         revealSeek = Slider(this).apply { isEnabled = false; valueFrom = 0f; valueTo = 1f; stepSize = 1f
@@ -539,7 +539,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** What a script starts the app with, for a screenshot:
-     * `am start -n ws.quran.qvp.demo/.MainActivity --ei page 440 --es dress mushaf-qalon --es labels juz,page_number --es theme dark`. */
+     * `am start -n ws.quran.qvp.demo/.MainActivity --ei page 440 --es dress qalun-kfgqpc-1441 --es labels juz,page_number --es theme dark`. */
     private fun readIntent() {
         intent.getStringExtra("theme")?.takeIf { it in themes }?.let { choices.theme = it }
         dressPresets.firstOrNull { it.style == intent.getStringExtra("dress") }?.let { choosePreset(it) }
@@ -939,7 +939,6 @@ class MainActivity : AppCompatActivity() {
             val t0 = System.nanoTime()
             val p = runCatching { QvpPage(bytes) }.getOrNull() ?: return@Thread
             val ms = (System.nanoTime() - t0) / 1e6
-            runCatching { p.attachWords(assets.open("pages/$name.words.json").readBytes()) }
             attachLetters(p, name)
             runOnUiThread {
                 // another turn may have overtaken this one while it loaded, or the screen itself
@@ -970,7 +969,6 @@ class MainActivity : AppCompatActivity() {
             val name = "%03d".format(n)
             Thread {
                 val p = runCatching { QvpPage(assets.open("pages/$name.qvp").readBytes()) }.getOrNull()
-                runCatching { p?.attachWords(assets.open("pages/$name.words.json").readBytes()) }
                 p?.let { attachLetters(it, name) }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) { p?.close(); return@runOnUiThread }
@@ -1009,7 +1007,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun showMeta() {
         val p = page ?: return
-        val su = p.surahs().joinToString(", ") { "${it.number}${if (it.latin.isNotEmpty()) " " + it.latin else ""}${if (it.hasBanner) " (banner)" else ""}" }
+        val su = p.surahs().joinToString(", ") { "${it.number}${if (it.latin.isNotEmpty()) " " + it.latin else ""}${if (it.hasSurahHeader) " (banner)" else ""}" }
         val dv = p.divisions().joinToString(", ") { "${it.division.name.lowercase()} ${it.number} at ${it.surah}:${it.ayah}" }
         val j = atlas?.juzOf(p.words[0].surah, p.words[0].ayah)
         meta.text = "surahs: $su" + (if (dv.isNotEmpty()) "\nstarts here: $dv" else "") + (if (j != null) "\njuz $j · pages ${atlas!!.pagesOfJuz(j)}" else "") + "\nayahs: " + p.ayahKeys().joinToString(" ") { "${it.first}:${it.second}" }
@@ -1045,10 +1043,11 @@ class MainActivity : AppCompatActivity() {
             selAyah?.let { (s, a) -> val (count, complete) = p.ayahWordCount(s, a); selWord.text = p.text(Target.ayah(s, a)); selInfo.text = "ayah $s:$a · $count words${if (complete) "" else " (continues on another page)"}"; return }
             selWord.text = "—"; selInfo.text = ""; return
         }
-        selWord.text = w.text
+        selWord.text = p.wordTextStandard(w.index)
         selInfo.text = buildString {
             append("wordKey ${w.wordKey} · line ${w.line} · ${w.nPaths} paths\n")
-            if (p.hasForm(Form.RASM_IMLAI)) append("rasmImlai ${p.wordForm(w.index, Form.RASM_IMLAI)} · search ${p.wordForm(w.index, Form.SEARCH)}\n")
+            val signs = p.wordSigns(w.index)
+            if (signs.isNotEmpty()) append("signs ${signs.joinToString(" ") { it.sign }}\n")
             append(p.wordLabel(w.index))
         }
         for (i in w.firstPath until w.firstPath + w.nPaths) {
@@ -1061,7 +1060,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun copySelection() {
         val p = page ?: return
-        val text = when { p.selection().isNotEmpty() -> p.selectionText(Form.RASM_UTHMANI, true); selAyah != null -> "${p.text(Target.ayah(selAyah!!.first, selAyah!!.second))} (${selAyah!!.first}:${selAyah!!.second})"; selWordIdx >= 0 -> "${p.words[selWordIdx].text} (${p.citation(intArrayOf(selWordIdx))})"; else -> return }
+        val text = when { p.selection().isNotEmpty() -> p.selectionText(citation = true); selAyah != null -> "${p.text(Target.ayah(selAyah!!.first, selAyah!!.second))} (${selAyah!!.first}:${selAyah!!.second})"; selWordIdx >= 0 -> "${p.text(Target.word(selWordIdx))} (${p.citation(intArrayOf(selWordIdx))})"; else -> return }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("quran", text))
         say(text)
     }
@@ -1080,13 +1079,13 @@ class MainActivity : AppCompatActivity() {
         if (q.isEmpty()) { view.invalidate(); return }
         val m = p.search(q)
         if (m.isNotEmpty()) hlSearch = p.highlight(Target.words(m.map { it.word }), QvpHighlightStyle(mode = HighlightMode.BOTH, ink = 0xc62828ff.toInt(), band = QvpColor.withAlpha(0xc62828ff.toInt(), 0.12f), height = BandHeight.INK, padY = 1f, radius = 1f, transitionMs = hlMs))
-        for (x in m.take(8)) results.addView(TextView(this).apply { text = "${x.text}  ${x.wordKey}${if (x.isLooseMatch) " ~" else ""}"; textDirection = View.TEXT_DIRECTION_RTL; textSize = 14f; setPadding(4, 2, 4, 2); setOnClickListener { selectWord(x.word) } })
+        for (x in m.take(8)) results.addView(TextView(this).apply { text = "${p.wordTextStandard(x.word)}  ${x.wordKey}${if (x.isLooseMatch) " ~" else ""}"; textDirection = View.TEXT_DIRECTION_RTL; textSize = 14f; setPadding(4, 2, 4, 2); setOnClickListener { selectWord(x.word) } })
         if (m.isEmpty()) results.addView(TextView(this).apply { text = "no match on this page"; textSize = 11f; alpha = 0.6f })
         view.invalidate()
     }
     private fun clearAll() {
         val p = page ?: return
-        p.clearStyles(); p.clearHighlights(); p.unmask(); p.revealStop(); view.clearSelection()
+        p.clearStyles(); p.clearHighlights(); p.removeMask(); p.revealStop(); view.clearSelection()
         hlSel = 0; hlAyah = 0; hlSearch = 0; hlPlay = 0; markColorsH = 0; hideMarksH = 0; ayahMarksH = 0; pathHandles.clear(); letterHandles.clear(); tajweedHandles.clear(); selWordIdx = -1; selAyah = null; revealOn = false; revealSeek.isEnabled = false
         searchField.setText(""); stopPlay(); showSelection(); view.invalidate()
     }

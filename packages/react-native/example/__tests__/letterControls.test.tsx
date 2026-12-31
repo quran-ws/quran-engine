@@ -15,20 +15,20 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 
 const INFO: PageInfo = {
   page: 1, width: 345, height: 550, nLines: 8, nAyahs: 7, nWords: 33, nPaths: 200, nDecorations: 9,
-  lineSpacing: 60, forms: ['rasmUthmani'], loadMs: 1, bytes: 30000,
+  lineSpacing: 60, loadMs: 1, bytes: 30000,
 };
 const WORD: Word = {
   index: 3, surah: 1, ayah: 1, word: 4, line: 2, lineIndex: 1, ayahIndex: 0,
   x0: 10, y0: 60, x1: 60, y1: 100, text: 'ٱلرَّحِيمِ', firstPath: 20, nPaths: 6,
-  wordKey: '1:1:4', ayahKey: '1:1', forms: {}, label: '', paths: [],
+  wordKey: '1:1:4', ayahKey: '1:1', textStandard: '', signs: [], label: '', paths: [],
 };
-const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
+const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, sign: -1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
 // the third letter of the word, a ra with a shaddah and a fathah
 const LETTER: Letter = {
   word: 3, index: 2, at: 2, codePoint: 0x0631, text: 'ر', moreAt: -1, nMoreAt: 0, nMembers: 3, nMarks: 2,
   x0: 20, y0: 70, x1: 30, y1: 90, hasInk: true, members: [], marks: [],
 };
-const ON_BODY: LetterHit = { word: 3, letter: 2, path: 22, at: 2, line: 1, distance: 0, mark: 0, markName: '', isExact: true, isBody: true };
+const ON_BODY: LetterHit = { word: 3, letter: 2, path: 22, at: 2, line: 1, sign: -1, distance: 0, mark: 0, markName: '', isExact: true, isBody: true };
 const ON_SHADDAH: LetterHit = { ...ON_BODY, path: 23, at: 3, mark: 9, markName: 'shaddah', isBody: false };
 
 beforeEach(() => {
@@ -86,7 +86,7 @@ async function open(withLayer: boolean) {
 
 test('the view takes the page letter layer beside the page', async () => {
   const { view } = await open(true);
-  expect(view().props.lettersUri).toBe('asset://pages/001.qvl');
+  expect(view().props.lettersUri).toBe('asset://qvp/v1.1.0/hafs-kfgqpc-1441/001.qvl');
 });
 
 test('with no layer the controls are disabled and a tap selects the word', async () => {
@@ -105,7 +105,7 @@ test('with a layer, a letter tap adds one rule and shows the hit', async () => {
   await tap();
   expect(M.__calls.filter((c: [string]) => c[0] === 'hitTestLetterView').at(-1)[1].slice(1, 3)).toEqual([120, 240]);
   expect(letterRules()).toEqual([
-    { id: 'letter:1', selector: Sel.letter(3, 2, LETTER_PART.BODY_AND_DOTS), color: '#c62828ff', ms: 200, layer: expect.any(Number) },
+    { id: 'letter:1', selector: Sel.letter(3, 2, LETTER_PART.BODY_AND_DOTS), color: '#c62828ff', transitionMs: 200, layer: expect.any(Number) },
   ]);
   // a letter tap does not select the word
   expect(view().props.highlights).toEqual([]);
@@ -126,7 +126,7 @@ test('with a layer, a letter tap adds one rule and shows the hit', async () => {
   await tap();
   expect(letterRules()).toHaveLength(1);
   await press('▶');
-  expect(view().props.pageUri).toBe('asset://pages/002.qvp');
+  expect(view().props.pageUri).toBe('asset://qvp/v1.1.0/hafs-kfgqpc-1441/002.qvp');
   expect(letterRules()).toEqual([]);
 });
 

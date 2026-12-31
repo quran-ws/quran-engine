@@ -9,7 +9,7 @@
 - Simulator: `xcodebuild -scheme Demo -destination 'platform=iOS Simulator,name=iPhone 17'`.
   Pick any name from `xcrun simctl list devices available`.
 - UI checks: the `DemoUITests` target, or the demo's `-qvpPage`, `-qvpGoto`, `-qvpSearch`,
-  `-qvpAyah`, `-qvpWord`, `-qvpTheme` launch arguments. `-qvpDress mushaf-qalon`,
+  `-qvpAyah`, `-qvpWord`, `-qvpTheme` launch arguments. `-qvpDress qalun-kfgqpc-1441`,
   `-qvpLabels surah_name,juz,page_number` and `-qvpLineArt 1` dress the page, and
   `-qvpSheet dress` opens the Dress sheet. Simulator taps cannot be scripted from AppleScript.
 - Every controller operation checks `page.isOpen` before calling the engine. A call on a

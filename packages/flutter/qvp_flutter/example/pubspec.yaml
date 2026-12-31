@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   qvp_flutter:
     path: ../
+  # reads the files from a server when QVP_BASE names one
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:
@@ -19,10 +21,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # Page data is bundled with the EXAMPLE only (the plugin ships no data):
-  # dist/pages 001–021, 440–445, 582, 604 (.qvp + .words.json) and atlas.qva.
-  # One tajweed scheme, the one the app offers: dar-al-maarifa.qtd from dist/tajweed
-  # (scripts/sync-tajweed.sh). The scheme is optional; without it the Tajweed panel says so.
+  # Data is bundled with the EXAMPLE only (the plugin ships none), in the folders of the CDN:
+  # 29 pages of each mushaf with its atlas, ornament set, opening frame and tajweed scheme
+  # (docs/EXAMPLE-APP.md). scripts/sync-example-data.sh flutter fills them.
   assets:
-    - assets/pages/
-    - assets/tajweed/
+    - assets/qvp/v1.1.0/hafs-kfgqpc-1441/
+    - assets/qvp/v1.1.0/hafs-kfgqpc-1441/opening/
+    - assets/tajweed/v0.6.0/hafs-kfgqpc-1441/
+    - assets/qvp/v1.1.0/hafs-kfgqpc-1405/
+    - assets/qvp/v1.1.0/hafs-kfgqpc-1405/opening/
+    - assets/tajweed/v0.6.0/hafs-kfgqpc-1405/

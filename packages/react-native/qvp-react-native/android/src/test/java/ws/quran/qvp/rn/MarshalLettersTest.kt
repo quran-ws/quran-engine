@@ -104,10 +104,10 @@ class MarshalLettersTest {
 
     @Test
     fun theHitRecordSaysWhetherThePathIsBody() {
-        val h = QvpLetterHit(word = 3, letter = -1, path = 7, at = 5, line = 2, distance = 0.5f, mark = 12, markName = "omitted_alif", isExact = false, isBody = true)
-        assertEquals(mapOf("word" to 3, "letter" to -1, "path" to 7, "at" to 5, "line" to 2, "distance" to 0.5f, "mark" to 12, "markName" to "omitted_alif",
+        val h = QvpLetterHit(word = 3, letter = -1, path = 7, at = 5, line = 2, sign = 1, distance = 0.5f, mark = 12, markName = "omitted_alif", isExact = false, isBody = true)
+        assertEquals(mapOf("word" to 3, "letter" to -1, "path" to 7, "at" to 5, "line" to 2, "sign" to 1, "distance" to 0.5f, "mark" to 12, "markName" to "omitted_alif",
                            "isExact" to false, "isBody" to true), Marshal.letterHit(h))
-        assertEquals(mapOf("letter" to -1, "at" to 4), Marshal.pathLetter(QvpPathLetter(-1, 4)))
+        assertEquals(mapOf("letter" to -1, "at" to 4, "sign" to -1), Marshal.pathLetter(QvpPathLetter(-1, 4, -1)))
         assertEquals(listOf(mapOf("word" to 0, "letter" to 1), mapOf("word" to 3, "letter" to 0)), Marshal.foundLetters(listOf(0 to 1, 3 to 0)))
     }
 }

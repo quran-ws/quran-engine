@@ -14,8 +14,8 @@ class LetterFixture {
   LetterFixture({
     required this.engine,
     required this.scenario,
+    required this.signs,
     required this.hex,
-    required this.maskTransition,
   });
 
   final QvpEngine engine;
@@ -23,12 +23,11 @@ class LetterFixture {
   /// conformance/scenarios/letters.json
   final String scenario;
 
+  /// conformance/scenarios/signs.json, whose page and layer are among letters.json's.
+  final String signs;
+
   /// Every `conformance/*.hex` file the scenario names, by file name, as text.
   final Map<String, String> hex;
-
-  /// `qvp_mask_transition`, a declared gap of this wrapper (docs/API-PARITY.md): each
-  /// runner calls the engine under its backend directly.
-  final void Function(QvpPage page, int ms) maskTransition;
 }
 
 /// The file names of the hex fixtures letters.json names, for a runner to read.
@@ -118,11 +117,10 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
       fromHex(fx.hex[file] ?? (throw StateError('$file not read')));
   Uint8List layerOf(String name) => bytesOf(fixture(name)['letters'] as String);
 
-  /// A fresh page of [name], with its layer and, when [words] is true, the sidecar.
-  QvpPage open(String name, {bool layer = true, bool words = false}) {
+  /// A fresh page of [name], with its layer.
+  QvpPage open(String name, {bool layer = true}) {
     final p = engine.loadPage(bytesOf(fixture(name)['page'] as String));
     if (layer) expect(p.attachLetters(layerOf(name)), isTrue, reason: name);
-    if (words) expect(p.attachWords(s['words'] as String), greaterThan(0));
     return p;
   }
 
@@ -238,6 +236,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
         'path': h.path,
         'at': h.at,
         'line': h.line,
+        'sign': h.sign,
         'mark': h.markName,
         'isExact': h.isExact,
         'isBody': h.isBody,
@@ -249,6 +248,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
           'path',
           'at',
           'line',
+          'sign',
           'mark',
           'isExact',
           'isBody',
@@ -261,17 +261,79 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
     close(h.distance, w['distance'] as num, '$what distance');
   }
 
-  Object? pathLetter(({int letter, int at})? v) =>
-      v == null ? null : {'letter': v.letter, 'at': v.at};
+  Object? pathLetter(({int letter, int at, int sign})? v) =>
+      v == null ? null : {'letter': v.letter, 'at': v.at, 'sign': v.sign};
   List<List<int>> found(List<({int word, int letter})> v) => [
     for (final f in v) [f.word, f.letter],
   ];
+
+  test('signs.json: the texts and signs as the engine says', () {
+    final j = jsonDecode(fx.signs) as Map<String, dynamic>;
+    final f = j['fixture'] as Map<String, dynamic>;
+    final p = engine.loadPage(bytesOf(f['page'] as String));
+    expect(p.attachLetters(bytesOf(f['letters'] as String)), isTrue);
+    final words = (j['words'] as List).cast<Map<String, dynamic>>();
+    for (var i = 0; i < words.length; i++) {
+      expect(p.wordText(i), words[i]['text']);
+      expect(p.wordTextStandard(i), words[i]['textStandard']);
+      expect(p.wordSigns(i), [
+        for (final g in (words[i]['signs'] as List).cast<Map>())
+          QvpSign(
+            kind: QvpSignKind.values.byName(g['kind'] as String),
+            side: QvpSignSide.values.byName(g['side'] as String),
+            sign: String.fromCharCode(g['sign'] as int),
+          ),
+      ]);
+    }
+    final paths = j['pathSigns'] as List;
+    for (var path = 0; path < paths.length; path++) {
+      final w = paths[path] as List?;
+      expect(
+        p.pathSign(path),
+        w == null ? null : (word: w[0] as int, index: w[1] as int),
+        reason: 'pathSign $path',
+      );
+    }
+    final all = [for (var i = 0; i < words.length; i++) i];
+    for (final t in (j['texts'] as List).cast<Map<String, dynamic>>()) {
+      final standard = t['standard'] as bool, signs = t['signs'] as bool;
+      final value = (t['value'] as String).replaceAll('|', '\n');
+      expect(p.text(all, standard: standard, signs: signs), value);
+      p.select(0, words.length - 1);
+      expect(p.selectionText(standard: standard, signs: signs), value);
+      expect(
+        p.selectionText(standard: standard, signs: signs, citation: true),
+        '$value (${p.citation(p.selection())})',
+      );
+    }
+    final hit = j['hit'] as Map<String, dynamic>;
+    final x = (hit['x'] as num).toDouble(), y = (hit['y'] as num).toDouble();
+    final h = p.hitTest(x, y)!;
+    expect([h.word, h.path, h.sign], [hit['word'], hit['path'], hit['sign']]);
+    final l = p.hitTestLetter(x, y)!;
+    expect(
+      [l.word, l.letter, l.at, l.sign],
+      [hit['letterWord'], hit['letter'], hit['letterAt'], hit['letterSign']],
+    );
+    final red = j['red'] as int;
+    for (final c in (j['selectors'] as List).cast<Map<String, dynamic>>()) {
+      final handle = p.style(
+        Sel.wordSign(c['word'] as int, c['index'] as int),
+        red,
+      );
+      p.tick(0);
+      expect(redOf(p), c['red']);
+      p.removeStyle(handle);
+      p.tick(0);
+    }
+    p.dispose();
+  });
 
   test('letters.json: the layers read as the engine says', () {
     final cases = s['letters'] as List;
     for (final c in cases.cast<Map<String, dynamic>>()) {
       final what = c['name'] as String;
-      final p = open(c['fixture'] as String, words: c['words'] as bool);
+      final p = open(c['fixture'] as String);
       expect(p.hasLetters(), c['hasLetters'], reason: what);
       samePathCount(p, c['nPaths'] as int, what);
       final counts = c['counts'] as List;
@@ -326,7 +388,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
       final cases = s['selections'] as List;
       for (final c in cases.cast<Map<String, dynamic>>()) {
         final what = c['name'] as String;
-        final p = open(c['fixture'] as String, words: c['words'] as bool);
+        final p = open(c['fixture'] as String);
         p.layout(spec('printed'));
         p.tick(0);
         final h = p.style(
@@ -414,7 +476,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
     final cases = s['hits'] as List;
     for (final c in cases.cast<Map<String, dynamic>>()) {
       final what = c['name'] as String;
-      final p = open(c['fixture'] as String, words: c['words'] as bool);
+      final p = open(c['fixture'] as String);
       final layout = c['layout'] as String?;
       if (layout != null) p.layout(spec(layout));
       p.tick(0);
@@ -460,19 +522,13 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
               st['result'],
               reason: what,
             );
-          case 'attachWords':
-            expect(
-              p.attachWords(s['words'] as String),
-              st['result'],
-              reason: what,
-            );
           case 'layout':
             p.layout(spec(st['spec'] as String));
           case 'style':
             final h = p.style(
               selector(st['selector'] as Map<String, dynamic>),
               st['rgba'] as int,
-              ms: st['ms'] as int,
+              transitionMs: st['ms'] as int,
             );
             handles[st['as'] as String] = h;
             expect(h != 0, st['handle'], reason: what);
@@ -480,7 +536,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
             final h = p.styleLetters(
               query(st['query'] as Map<String, dynamic>),
               st['rgba'] as int,
-              ms: st['ms'] as int,
+              transitionMs: st['ms'] as int,
             );
             handles[st['as'] as String] = h;
             expect(h != 0, st['handle'], reason: what);
@@ -495,7 +551,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
               QvpTheme(
                 ink: st['ink'] as int,
                 dots: st['dots'] as int,
-                ms: st['ms'] as int,
+                transitionMs: st['ms'] as int,
               ),
             );
           case 'highlight':
@@ -504,7 +560,7 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
               QvpHighlightStyle(
                 mode: 'ink',
                 ink: st['ink'] as int,
-                ms: st['ms'] as int,
+                transitionMs: st['ms'] as int,
               ),
             );
           case 'removeHighlight':
@@ -514,11 +570,11 @@ void letterCases(FutureOr<LetterFixture> Function() load) {
               reason: what,
             );
           case 'maskTransition':
-            fx.maskTransition(p, st['ms'] as int);
+            p.maskTransition(st['ms'] as int);
           case 'mask':
             p.mask(T.word(st['word'] as int), 'hide');
-          case 'unmask':
-            p.unmask();
+          case 'removeMask':
+            p.removeMask();
           case 'hasLetters':
             expect(p.hasLetters(), value(), reason: what);
           case 'nPaths':

@@ -65,7 +65,7 @@
   // inside the list. With no list, the build has all 604 pages.
   const listed = await json('pages/index.json').then(d => d.pages.map(Number).sort((a, b) => a - b)).catch(() => null);
   const has = n => !listed || listed.includes(n);
-  const THEMES = { light: ['#fffdf7', '#231f20'], sepia: ['#f3e7cf', '#3b2a14'], dark: ['#1e2126', '#e8e4dc'] };
+  const THEMES = { light: ['#ffffff', '#231f20'], sepia: ['#f3e7cf', '#3b2a14'], dark: ['#1e2126', '#e8e4dc'] };
 
   // ── a stage: one page on the screen, with the reader's zoom and pan ──
   class Stage {
@@ -92,7 +92,7 @@
     }
     spec() {
       const r = this.host.getBoundingClientRect();
-      return { viewportW: r.width, viewportH: r.height, padTop: 20, padBottom: 20, padLeft: 16, padRight: 16, lineSpacing: 1, fillHeight: false, surahFrames: true, maxAspectSlack: DEFAULTS.ASPECT_SLACK, reflow: null };
+      return { viewportW: r.width, viewportH: r.height, padTop: 20, padBottom: 20, padLeft: 16, padRight: 16, lineSpacing: 1, fillHeight: false, surahHeaderFrames: true, maxAspectSlack: DEFAULTS.ASPECT_SLACK, reflow: null };
     }
     // the layout spec with the reader's zoom in it: the engine adds the reflow
     zspec() { return this.page.zoomSpec(this.spec(), this.zoom); }
@@ -101,9 +101,8 @@
       while (this.loading) await this.loading;
       if (n === this.n && this.page) return this.page;
       this.loading = (async () => {
-        const [pb, wb, lb] = await Promise.all([bytes(`pages/${pad(n)}.qvp`), maybe(`pages/${pad(n)}.words.json`), maybe(`letters/${pad(n)}.qvl`)]);
+        const [pb, lb] = await Promise.all([bytes(`pages/${pad(n)}.qvp`), maybe(`letters/${pad(n)}.qvl`)]);
         const p = engine.loadPage(pb);
-        if (wb) p.attachWords(wb);
         // the layer adds its pieces to the path table, so it goes on before the paths are built
         this.letters = !!lb && p.attachLetters(lb);
         p.buildPaths(); p.setDefaultColor(this.ink);
@@ -224,11 +223,14 @@
     }
   }
 
+  // A word as the Hafs font draws it: its text with its signs.
+  const withSigns = (p, i) => p.text(T.word(i), { standard: false });
+
   // The words of the page that carry text, with their place in the ayah: "surah:ayah:word".
   function wordIndex(p) {
     const by = new Map(), list = [];
     for (const w of p.words) {
-      const qpc = p.wordForm(w.index, 'qpc');
+      const qpc = withSigns(p, w.index);
       if (isNumber(qpc)) continue;
       by.set(`${w.surah}:${w.ayah}:${w.word}`, w.index); list.push({ index: w.index, surah: w.surah, ayah: w.ayah, word: w.word, qpc });
     }
@@ -254,10 +256,10 @@
       onTap: (x, y) => {
         const p = st.page, h = p.hitTestView(x, y, { maxDistance: 6 });
         if (!h || h.word < 0) { if (hl) { p.removeHighlight(hl); hl = 0; } card('heroCard', '', tr('اضغط على كلمة لعرض بياناتها.')); st.draw(); return; }
-        const style = { mode: 'both', ink: '#9a6b00', band: rgba('#c9a44c', 0.28), radius: 1.5, ms: 220, layer: LAYER.SELECTION };
+        const style = { mode: 'both', ink: '#9a6b00', band: rgba('#c9a44c', 0.28), radius: 1.5, transitionMs: 220, layer: LAYER.SELECTION };
         if (hl) p.moveHighlight(hl, T.word(h.word)); else hl = p.highlight(T.word(h.word), style);
         const w = p.words[h.word], letters = st.letters ? p.letters(h.word).map(l => l.text).join(' · ') : '';
-        card('heroCard', p.wordForm(h.word, 'qpc') || w.text, tt`السورة ${w.surah}، الآية ${w.ayah}، الكلمة ${w.word}`, letters && [tr('الحروف: '), letters]);
+        card('heroCard', withSigns(p, h.word), tt`السورة ${w.surah}، الآية ${w.ayah}، الكلمة ${w.word}`, letters && [tr('الحروف: '), letters]);
         st.draw();
       },
     });
@@ -265,8 +267,8 @@
     const write = () => {
       const p = st.page; clearInterval(timer);
       if (hl) { p.removeHighlight(hl); hl = 0; }
-      p.unmask(); p.mask(T.page(), 'hide'); st.draw();
-      timer = setInterval(() => { if (!p.unmaskNext(2)) { clearInterval(timer); p.unmask(); } st.draw(); }, 40);
+      p.removeMask(); p.mask(T.page(), 'hide'); st.draw();
+      timer = setInterval(() => { if (!p.unmaskNext(2)) { clearInterval(timer); p.removeMask(); } st.draw(); }, 40);
     };
     await st.load(42);
     $('heroWrite').onclick = write;
@@ -296,9 +298,9 @@
         const c = h && h.at >= 0 && tajweed ? p.tajweedClassAt(tajweed, h.word, h.at) : null;
         const entry = c === null ? null : tajweed.header.legend.findIndex(e => e.classes.includes(c));
         if (c === null || off.has(entry)) { card('tjCard', '', h ? tr('لا يوجد حكم ملوّن على هذا الحرف.') : tr('اضغط على حرف ملوّن لعرض حكمه.')); st.draw(); return; }
-        picked = p.highlight(T.word(h.word), { mode: 'band', band: rgba('#c9a44c', 0.2), radius: 1.5, ms: 180 });
+        picked = p.highlight(T.word(h.word), { mode: 'band', band: rgba('#c9a44c', 0.2), radius: 1.5, transitionMs: 180 });
         const k = tajweed.header.classes[c], printed = tajweed.header.printed.filter(l => l !== LANG && k.label[l]);
-        card('tjCard', say(k.label), [tr('الكلمة: '), p.wordForm(h.word, 'qpc')], ...printed.map(l => tt`في المصحف: ${k.label[l]}`));
+        card('tjCard', say(k.label), [tr('الكلمة: '), withSigns(p, h.word)], ...printed.map(l => tt`في المصحف: ${k.label[l]}`));
         $('tjCard').firstChild.style.color = k.color;
         st.draw();
       },
@@ -312,7 +314,7 @@
       handles = [];
       tajweed.header.legend.forEach((entry, i) => {
         if (off.has(i)) return;
-        for (const c of entry.classes) handles.push(p.styleTajweed(tajweed, { classIndex: c, ms: 260 }));
+        for (const c of entry.classes) handles.push(p.styleTajweed(tajweed, { classIndex: c, transitionMs: 260 }));
       });
       for (const c of $('tjLegend').children) c.classList.toggle('off', off.has(+c.dataset.entry));
       st.draw();
@@ -369,7 +371,7 @@
     // of its character, so the nth written letter gives the offset, and the engine the letter.
     function engineLetter(p, word, nth) {
       let n = 0, at = 0;
-      for (const ch of p.wordForm(word, 'qpc')) { if (/\p{L}/u.test(ch) && ch !== '\u0640' && ++n === nth) return p.letterAtOffset(word, at); at++; }
+      for (const ch of p.wordText(word)) { if (/\p{L}/u.test(ch) && ch !== '\u0640' && ++n === nth) return p.letterAtOffset(word, at); at++; }
       return -1;
     }
     async function show(ms) {
@@ -388,9 +390,9 @@
       if (i !== cur) {
         cur = i;
         // by word, the ink alone takes the colour. By letter, a faint band holds the word and the letter takes the colour.
-        const style = byLetter ? { mode: 'band', band: rgba('#c9a44c', 0.22), radius: 1.5, ms: 120 } : { mode: 'ink', ink: '#c62828', ms: 120 };
+        const style = byLetter ? { mode: 'band', band: rgba('#c9a44c', 0.22), radius: 1.5, transitionMs: 120 } : { mode: 'ink', ink: '#c62828', transitionMs: 120 };
         if (hl) p.moveHighlight(hl, T.word(w)); else hl = p.highlight(T.word(w), style);
-        card('plCard', p.wordForm(w, 'qpc'), tt`سورة يس، الآية ${ayah}، الكلمة ${pos}`, recitation && recitation.reciter.name);
+        card('plCard', withSigns(p, w), tt`سورة يس، الآية ${ayah}، الكلمة ${pos}`, recitation && recitation.reciter.name);
       }
       if (byLetter && letters && st.letters) {
         const j = last(letters, 3, ms);
@@ -398,7 +400,7 @@
           curLetter = j;
           const l = engineLetter(p, w, letters[j][2]);
           if (letterRule) { p.removeStyle(letterRule); letterRule = 0; }
-          if (l >= 0) letterRule = p.style(Sel.letter(w, l, 'all'), '#c62828', { ms: 60, layer: LAYER.TOP });
+          if (l >= 0) letterRule = p.style(Sel.letter(w, l, 'all'), '#c62828', { transitionMs: 60, layer: LAYER.TOP });
         }
       }
       st.draw();
@@ -447,13 +449,13 @@
     const st = new Stage($('hzStage'), { onLoad: p => { expect = wordIndex(p).list; }, onTap: () => next() });
     const left = () => st.page.maskHidden().length;
     const status = text => card('hzCard', '', text || (left() ? tt`الكلمات المخفية: ${left()}. اضغط على الصفحة لكشف كلمة.` : tr('جميع الكلمات ظاهرة.')));
-    function mask() { const p = st.page; p.unmask(); p.maskOptions({ blockColor: '#d9cfb8' }); p.mask(T.page(), mode); said = 0; st.draw(); status(); }
+    function mask() { const p = st.page; p.removeMask(); p.maskOptions({ blockColor: '#d9cfb8' }); p.mask(T.page(), mode); said = 0; st.draw(); status(); }
     function next() { st.page.unmaskNext(1); st.draw(); status(); }
     for (const [id, m] of [['hzHide', 'hide'], ['hzBlock', 'block']]) $(id).onclick = () => { mode = m; for (const b of ['hzHide', 'hzBlock']) $(b).classList.toggle('on', b === id); mask(); };
     $('hzNext').onclick = next;
     $('hzBack').onclick = () => { st.page.maskBack(1); st.draw(); status(); };
     $('hzReset').onclick = mask;
-    $('hzShow').onclick = () => { st.page.unmask(); st.draw(); status(); };
+    $('hzShow').onclick = () => { st.page.removeMask(); st.draw(); status(); };
     await st.load(1);
     mask();
 
@@ -554,7 +556,7 @@
         tones = tones || new AudioContext();
         [[220, 0], [165, 0.16]].forEach(([hz, at]) => { const o = tones.createOscillator(), g = tones.createGain(); o.type = 'square'; o.frequency.value = hz; g.gain.setValueAtTime(0.08, tones.currentTime + at); g.gain.exponentialRampToValueAtTime(0.001, tones.currentTime + at + 0.14); o.connect(g).connect(tones.destination); o.start(tones.currentTime + at); o.stop(tones.currentTime + at + 0.15); });
       } catch { /* no sound on this device: the mark still shows */ }
-      const p = st.page, h = p.highlight(T.word(word), { mode: 'band', band: rgba('#c62828', 0.45), radius: 1.5, ms: 120 });
+      const p = st.page, h = p.highlight(T.word(word), { mode: 'band', band: rgba('#c62828', 0.45), radius: 1.5, transitionMs: 120 });
       st.draw(); setTimeout(() => { if (st.page === p) { p.removeHighlight(h); st.draw(); } }, 700);
     }
     // ── following the recitation ──
@@ -894,7 +896,7 @@
       const stage = box();
       for (const f of files) engineTime += await painted(() => {
         const p = own.loadPage(f); p.buildPaths();
-        const L = p.layout({ viewportW: W, viewportH: W * 2, padTop: 0, padBottom: 0, padLeft: 0, padRight: 0, lineSpacing: 1, fillHeight: false, surahFrames: true, maxAspectSlack: DEFAULTS.ASPECT_SLACK, reflow: null });
+        const L = p.layout({ viewportW: W, viewportH: W * 2, padTop: 0, padBottom: 0, padLeft: 0, padRight: 0, lineSpacing: 1, fillHeight: false, surahHeaderFrames: true, maxAspectSlack: DEFAULTS.ASPECT_SLACK, reflow: null });
         const c = sheet(stage, 'canvas'); c.width = W; c.height = Math.ceil(L.contentH * L.fitScale);
         p.tick(performance.now());
         new CanvasRenderer(c).draw(p, { scale: L.fitScale, offsetX: L.fitX, offsetY: 0 }, 1);
@@ -913,9 +915,9 @@
       const pngBytes = blobs.reduce((a, x) => a + x.size, 0);
       show('cmpImg', tr('صور PNG'), { time: imgTime, bytes: pngBytes, memory: tt`الصور بعد فك ضغطها ${mb(decoded)}` }, tt`بعرض ${W} بكسل، دون بيانات للكلمات أو الحروف.`);
       $('cmpPng').textContent = '≈ ' + (pngBytes / count * 604 / 1048576).toFixed(0) + ' MB';   // this cell is set left to right in the page
-      // the words of each page as text, for the Hafs font. The sidecar gives them, and no measure counts it.
+      // the words of each page as text, for the Hafs font
       const texts = [];
-      for (const [i, p] of open.entries()) { const wb = await fresh(`pages/${pad(numbers[i])}.words.json`); if (wb) p.attachWords(wb); texts.push(p.words.map(w => p.wordForm(w.index, 'qpc') || w.text).join(' ')); }
+      for (const p of open) texts.push(p.words.map(w => withSigns(p, w.index)).join(' '));
       for (const p of open) p.free();
       for (const x of bitmaps) x.close();
 

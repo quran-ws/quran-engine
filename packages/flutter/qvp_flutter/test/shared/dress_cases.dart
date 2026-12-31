@@ -195,8 +195,9 @@ void dressCases(FutureOr<DressFixture> Function() load) {
           for (final k in QvpOrnamentKind.values) s.of(k)?.index,
       ],
       [
-        ...[0, 1, 2, 5, null],
-        ...[null, null, 3, null, null],
+        // ayah mark, surah header, page frame, margin frame, lettering, opening frame
+        ...[0, 1, 2, 5, null, null],
+        ...[null, null, 3, null, null, null],
       ],
     );
     expect(

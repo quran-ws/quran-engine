@@ -39,7 +39,7 @@ class QvpAndroidTest {
 
             val layout = page.layout(QvpLayoutSpec(690f, 1100f, 24f, 24f, 16f, 16f))
             assertEquals(1f, QvpLayoutSpec(690f, 1100f).floats().last())
-            assertEquals(0f, QvpLayoutSpec(690f, 1100f, surahFrames = false).floats().last())
+            assertEquals(0f, QvpLayoutSpec(690f, 1100f, surahHeaderFrames = false).floats().last())
             assertTrue(layout.scale > 0)
             assertEquals(page.nLines, layout.lineDy.size)
             // the boxes a host draws its own surah frame around: page 1 carries one heading

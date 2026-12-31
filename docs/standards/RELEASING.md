@@ -2,6 +2,19 @@
 
 ## A code release (`vX.Y.Z`)
 
+Before step 1, after the last change to any page data, run
+`scripts/zoom-tables.sh <1441 pages> <1405 pages>` and commit the two tables it writes.
+
+The `device` job of `android.yml` covers `QvpPageView` on an emulator, in
+`QvpPageViewCheckTest`: the page label that the view gives to accessibility services, in English
+and Arabic, with an app's own `contentDescription` kept; the selection band under a long press,
+moved by `page.select` and removed by `clearSelection`; and a decorated opening frame added after
+another page wore its border. Look at the three frames that the job keeps in its artifact
+(`page-042-dressed.png`, `page-042-band.png`, `page-001-opening.png`).
+
+The tests do not hear TalkBack. To hear it read the page label on a device is an extra manual
+check.
+
 1. On a release branch, run `scripts/set-version.sh X.Y.Z`, move the `Unreleased` section of
    `CHANGELOG.md` under the new version, and copy per-package entries into each package's
    changelog. Push the branch and open one PR.
@@ -79,27 +92,44 @@ on 2029-09-13 and must be replaced in GitHub before then.
    adds the 604 layers.
 4. `scripts/package-data.sh X.Y.Z`: writes `VERSION.json` (data version, source bundle
    version, engine commit, format version, page and surah-name counts, and SHA-256 digests
-   of every generated page, sidecar, atlas and surah-name asset), the upstream rights notice,
-   and `dist/quran-engine-pages-hafs-kfgqpc.tar.gz` with its `.sha256`. For a release with an
+   of every generated page, atlas and surah-name asset), the upstream rights notice,
+   and `dist/quran-engine-pages-hafs-kfgqpc-1441.tar.gz` with its `.sha256`. For a release with an
    ornament set, build the set first, from a checkout of quran-assets:
    `cargo run -p qvp-convert --release -- ornaments <checkout> dist/pages/ornaments.qvo --redistributable`.
    Then set `QVP_ASSETS_COMMIT` to the commit of the checkout. With that variable set,
    `scripts/sync-test-data.sh` builds the same set too. The packaging script refuses a set that
-   has an ornament whose licence is not confirmed. In step 5, upload the same file as a separate
+   has an ornament whose licence is not confirmed. In step 6, upload the same file as a separate
    asset beside the tarball, for users who fetch the set on its own.
-5. `gh release create data-vX.Y.Z` with the tarball, the checksum, a sample page and, when
+   The decorated frames of pages 1 and 2 are one file a style, built from the same checkout:
+   `cargo run -p qvp-convert --release -- ornaments <checkout> dist/opening/opening-<style>.qvo --opening --style <style>`,
+   for each style under `assets/opening-frames/`. Add `--redistributable`; the packaging script
+   refuses a drawing whose licence is not confirmed. It puts the files in `opening/` of the
+   tarball.
+   To test them, put `ornaments.qvo` and the opening files in one directory and run
+   `QVP_OPENING_DIR=<directory> cargo test -p qvp-core --release --test opening`.
+   The mushaf of 1405 AH is a second tarball of the same release. Build its pages and letter
+   layers with the same two commands into `dist/hafs-kfgqpc-1405/pages` and `dist/hafs-kfgqpc-1405/letters`,
+   write the quran-svg-elements release of its archives to `dist/hafs-kfgqpc-1405/source.tag`, and run
+   `scripts/package-data.sh X.Y.Z hafs-kfgqpc-1405`. Attach both tarballs and both checksums in step 6.
+5. With an ornament set, package the small ornament files too:
+   `QVP_ASSETS_COMMIT=<commit> scripts/package-ornaments.sh X.Y.Z <checkout>`. It writes
+   `dist/ornaments/` and `dist/quran-engine-ornaments.tar.gz` with its `.sha256`. Check that they
+   draw what the whole set draws:
+   `QVP_ORNAMENT_FILES=$PWD/dist/ornaments cargo test -p qvp-core --release --test small_files`.
+6. `gh release create data-vX.Y.Z` with the tarballs, the checksums, a sample page and, when
    there is one, `dist/pages/ornaments.qvo`.
-   `publish-cdn.yml` mirrors it to `cdn.quran.ws/qvp/` under an immutable folder. If its last
-   step fails, read "Publishing" in `docs/CDN.md` first: the files can all be in place.
+   `publish-cdn.yml` mirrors each mushaf to `cdn.quran.ws/qvp/<version>/<mushaf>/`, immutable. If its last
+   step fails, read `docs/internals/publishing-data.md` first: the files can all be in place.
 
 A published data version is never rewritten. Cut a new one.
 
 ## The demo site (engine.quran.ws)
 
-A release does not update the demo site by itself. A push to `main` that changes the engine, the
-page or a document starts `showcase.yml`, which builds the image of the site: the demo and the
-pages under `/docs/`. The site changes when its `image:` line changes in the infrastructure
-repository (`INFRA_REPO` in the workflow).
+A release does not update the demo site by itself, and a push does not either: `showcase.yml`
+runs by hand only (`workflow_dispatch`), until the owner approves the new site. It reads the data
+release `data-v1.1.0`, so run it after that release is public. It builds the image of the site:
+the demo and the pages under `/docs/`. The site changes when its `image:` line changes in the
+infrastructure repository (`INFRA_REPO` in the workflow).
 
 - With the repository secret `INFRA_REPO_PAT`, the workflow opens the pull request for that line.
 - Without the secret, the run is green all the same. It prints a notice with the name of the new

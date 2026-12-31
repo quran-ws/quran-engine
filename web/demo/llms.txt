@@ -4,7 +4,7 @@
 
 Use it when an app shows mushaf pages as they are printed and needs more than a picture: a tap on a word, an ayah highlight, a highlight that follows a recitation, tajweed colours, memorisation masks, or zoom that moves words to new lines.
 
-Current version: {{VERSION}}. The code is MIT. The page data keeps the terms of its source: {{REPO}}/blob/main/docs/DATA.md
+Current version: {{VERSION}}. The code is MIT. The page data keeps the terms of its source: {{REPO}}/blob/main/docs/guides/data.md
 
 ## Install
 
@@ -16,11 +16,11 @@ Current version: {{VERSION}}. The code is MIT. The page data keeps the terms of 
 
 ## Facts to know before you write code
 
-- No package contains page data. Load `NNN.qvp` (three digits, 001 to 604) from `https://cdn.quran.ws/qvp/<version>/` or from the app's own files. `https://cdn.quran.ws/qvp/latest.json` names the current data version. Pin one version in the app.
+- No package contains page data. Load `NNN.qvp` (three digits, 001 to 604) from `https://cdn.quran.ws/qvp/<version>/<mushaf>/` or from the app's own files. `https://cdn.quran.ws/qvp/<mushaf>/latest.json` names the current data version of a mushaf. Data before version 1.0.0 is directly in `qvp/<version>/`. Pin one version in the app.
 - Ornaments (page borders, medallions, surah bands and the labels around the text) are in a separate file, `ornaments.qvo`, beside the pages. It must match the engine. Engine 0.13.0 and newer need the file of data `v0.9.0`. Engine 0.12.0 and older need the file of `v0.8.0`. With the other file, the load fails with an error. Update both together.
 - On the web, `loadPage`, `loadAtlas` and `attachLetters` take a `Uint8Array`. An `ArrayBuffer` from `fetch` fails with "qvp_page_load failed", so wrap it: `new Uint8Array(await response.arrayBuffer())`.
 - Call `tick(now)` after a change of highlight, style or mask, and draw again while it returns true.
-- Page data exists for one mushaf: the King Fahd Complex Madinah Mushaf, V4 (1441H), in Hafs. The engine has no page data for another riwayah.
+- Page data exists for two mushafs of the King Fahd Complex, both in Hafs: `hafs-kfgqpc-1441` (the Madinah Mushaf of 1441 AH) and `hafs-kfgqpc-1405` (of 1405 AH). The engine has no page data for another riwayah.
 - The packages contain no audio. The app supplies the time at which the reciter says each word, and moves the highlight.
 - Do not type or generate Quran text. Take it from the page data or from a verified source such as https://github.com/quran-ws/quran-text.
 

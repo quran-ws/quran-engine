@@ -20,6 +20,7 @@
 use crate::dress::{self, Builder, DressSpec, OrnamentDraw, Palette};
 use crate::ornaments::{Ornaments, Outline};
 use crate::reflow::Placement;
+use crate::reflow::ROW_AIR;
 use crate::{defaults, Geometry, Page, NONE};
 use qvp_format::ornaments::{GradientStop, Ornament, OrnamentKind};
 use qvp_format::{DecoKind, DecoRec, IBox, Mark, PathKind, NONE_U16, OP_CLOSE, OP_CUBIC, OP_LINE, OP_MOVE, OP_QUAD};
@@ -45,8 +46,6 @@ const MAX_SURAH: u16 = 114;
 const MAX_AYAH: u16 = 286;
 /// How far above a sajdah line, in page units, the top of a word it marks may reach.
 const SAJDAH_LINE_REACH: f64 = 2.0;
-/// The air kept between the ink of two rows, in page units.
-const ROW_AIR: f64 = 1.0;
 /// How far a row may overrun its width before it counts as too wide, in page units.
 const OVERRUN: f64 = 0.001;
 /// How many times a cut row too narrow for its word and the reserve may shrink the passage.
@@ -445,6 +444,9 @@ struct Sign {
     kind: DecoKind,
     paths: Vec<u32>,
     rect: Rect,
+    /// The move from where the sign is printed to where `rect` and `bands` have it: none, but
+    /// for a sign printed on the line after its word.
+    shift: (f64, f64),
     bands: Vec<Band>,
     /// The printed ring of an ayah medallion that a dress can replace.
     ring: Option<Ring>,
@@ -458,6 +460,10 @@ struct Stroke {
     path: u32,
     words: Vec<u32>,
     rect: Rect,
+    /// The word at the left end and at the right end that has ink standing in the stroke's
+    /// way, with where the print ends the stroke, measured from that word's box. That end
+    /// keeps its printed place; the other covers its word.
+    ends: [Option<(u32, f64)>; 2],
 }
 
 /// A word of a passage: the page it is from, its measurements, and how much they are resized
@@ -537,7 +543,7 @@ impl Passage {
                     atom: prepared[pi].atoms[wi as usize].clone(),
                     size: 1.0,
                 });
-                text.push(pages[pi].word_text(wi));
+                text.push(pages[pi].word_text_standard(wi));
             }
             ayahs.push((surah, ayah, text.join(" ")));
         }
@@ -599,12 +605,12 @@ impl Passage {
         let drop = median(
             (0..lines)
                 .filter(|&li| data.lines[li].n_words > 0)
-                .map(|li| (page.line_baseline(li) - page.line_centre(li)) as f64)
+                .map(|li| (page.line_baseline(li) - page.line_center(li)) as f64)
                 .collect(),
             0.0,
         );
         let centre = if (deco.line as usize) < lines {
-            page.line_centre(deco.line as usize) as f64
+            page.line_center(deco.line as usize) as f64
         } else {
             (rect[1] + rect[3]) / 2.0
         };
@@ -650,14 +656,12 @@ impl Passage {
         }
         distinct_pages(pages)?;
         let missing = PassageError::NoAyahMark { surah, ayah };
-        let (page, deco) = pages
+        let (page, index, deco) = pages
             .iter()
             .find_map(|p| {
-                p.data()
-                    .decorations
-                    .iter()
-                    .find(|d| d.kind == DecoKind::AyahMark && d.surah == surah && d.ayah == ayah)
-                    .map(|d| (*p, *d))
+                let found =
+                    |d: &&qvp_format::DecoRec| d.kind == DecoKind::AyahMark && d.surah == surah && d.ayah == ayah;
+                p.data().decorations.iter().enumerate().find(|(_, d)| found(d)).map(|(i, d)| (*p, i as u32, *d))
             })
             .ok_or(missing)?;
         let data = page.data();
@@ -676,7 +680,9 @@ impl Passage {
         // word of its ayah, the word it goes with.
         let owner = data.words.iter().rposition(|w| w.surah == surah && w.ayah == ayah).ok_or(missing)?;
         let line = data.words[owner].line_index;
-        let baseline = page.line_baseline(line as usize) as f64;
+        // A medallion printed at the start of the next line is measured against that line.
+        let wrapped = page.wrapped_marks(owner as u32, &[index], 0.0);
+        let baseline = page.line_baseline(line as usize) as f64 - wrapped.map_or(0.0, |w| f64::from(w.dy));
         let mut budget = Budget { points: MAX_POINTS, bands: MAX_BANDS };
         let bands = trace(page.geometry(), paths.iter().copied(), baseline, &mut budget)?;
         let ring = ring(page, &deco, &paths, baseline, &mut budget)?;
@@ -1004,9 +1010,20 @@ impl Passage {
                 let size = shapes.atoms[i].size;
                 placements.push((dx, dy, size, size, r as u32));
                 let page = shapes.atoms[i].page;
-                draws.extend(atom.paths.iter().map(|&p| (page, p, placement)));
-                for design in atom.design.iter().chain(atom.signs.iter().filter_map(|s| s.design.as_ref())) {
+                let moved_signs = || atom.signs.iter().filter(|s| s.shift != (0.0, 0.0));
+                let own = |p: &&u32| !moved_signs().any(|s| s.paths.contains(p));
+                draws.extend(atom.paths.iter().filter(own).map(|&p| (page, p, placement)));
+                let in_place = atom.signs.iter().filter(|s| s.shift == (0.0, 0.0));
+                for design in atom.design.iter().chain(in_place.filter_map(|s| s.design.as_ref())) {
                     ornaments.put(design, placement);
+                }
+                for sign in moved_signs() {
+                    let placement = placements.len() as u32;
+                    placements.push((dx + sign.shift.0, dy + sign.shift.1, size, size, r as u32));
+                    draws.extend(sign.paths.iter().map(|&p| (page, p, placement)));
+                    if let Some(design) = &sign.design {
+                        ornaments.put(design, placement);
+                    }
                 }
                 let rect = moved(atom.rect, dx, dy);
                 boxes.push(rect);
@@ -1027,7 +1044,7 @@ impl Passage {
                     let (dx, dy) = (cursor - sign.rect[2], baseline - atoms[owner].baseline);
                     let placement = placements.len() as u32;
                     let size = shapes.atoms[owner].size;
-                    placements.push((dx, dy, size, size, r as u32));
+                    placements.push((dx + sign.shift.0, dy + sign.shift.1, size, size, r as u32));
                     let page = shapes.atoms[owner].page;
                     draws.extend(sign.paths.iter().map(|&p| (page, p, placement)));
                     if let Some(design) = &sign.design {
@@ -1049,7 +1066,12 @@ impl Passage {
             let mut spans: Vec<(u32, Rect, f64)> = Vec::new();
             for &w in &stroke.words {
                 let Some(&(row, dx, dy, word_rect)) = placed.get(&(*page, w)) else { continue };
-                let rect = moved(word_rect, dx, dy);
+                let mut rect = moved(word_rect, dx, dy);
+                for (end, side) in stroke.ends.iter().enumerate() {
+                    if let Some((_, past)) = side.filter(|s| s.0 == w) {
+                        rect[2 * end] += size * past;
+                    }
+                }
                 match spans.iter_mut().find(|s| s.0 == row) {
                     Some(span) => {
                         span.1 = union(span.1, rect);
@@ -1216,7 +1238,7 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
 
     let mut signs: Vec<Vec<Sign>> = vec![Vec::new(); data.words.len()];
     let mut strokes = Vec::new();
-    for deco in &data.decorations {
+    for (di, deco) in data.decorations.iter().enumerate() {
         if !matches!(deco.kind, DecoKind::AyahMark | DecoKind::DivisionMark | DecoKind::SajdahMark) {
             continue;
         }
@@ -1240,8 +1262,31 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
                     let r = rect(&data.words[wi as usize].bbox);
                     r[0] < line[2] && r[2] > line[0]
                 })
-                .collect();
-            strokes.push(Stroke { path: pi, words, rect: line });
+                .collect::<Vec<_>>();
+            let printed: Vec<Rect> = words.iter().map(|&wi| rect(&data.words[wi as usize].bbox)).collect();
+            let mut ends = [None; 2];
+            for (end, side) in ends.iter_mut().enumerate() {
+                let at = (0..words.len()).min_by(|&a, &b| {
+                    if end == 0 {
+                        printed[a][0].total_cmp(&printed[b][0])
+                    } else {
+                        printed[b][2].total_cmp(&printed[a][2])
+                    }
+                });
+                let Some(at) = at else { continue };
+                let wi = words[at];
+                let baseline = baselines[data.words[wi as usize].line_index as usize];
+                let stroke = trace(geometry, std::iter::once(pi), baseline, &mut budget)?;
+                let (Some(top), Some(bottom)) = (stroke.first(), stroke.last()) else { continue };
+                let air = f64::from(defaults::WORD_AIR);
+                let blocked = word_bands[wi as usize].iter().any(|&(r, x0, x1)| {
+                    r >= top.0 - 1
+                        && r <= bottom.0 + 1
+                        && if end == 0 { x0 < line[0] + air } else { x1 > line[2] - air }
+                });
+                *side = blocked.then(|| (wi, line[2 * end] - printed[at][2 * end]));
+            }
+            strokes.push(Stroke { path: pi, words, rect: line, ends });
         }
         let paths: Vec<u32> = all.filter(|&pi| data.paths[pi as usize].mark != Mark::SajdahLine).collect();
         let Some(sign_rect) = bounds(paths.iter().map(|&pi| rect(&data.paths[pi as usize].bbox))) else { continue };
@@ -1252,7 +1297,7 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
             } else {
                 let mut best = 0;
                 for li in 1..data.lines.len() {
-                    if (page.line_centre(li) as f64 - middle).abs() < (page.line_centre(best) as f64 - middle).abs() {
+                    if (page.line_center(li) as f64 - middle).abs() < (page.line_center(best) as f64 - middle).abs() {
                         best = li;
                     }
                 }
@@ -1286,13 +1331,37 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
         };
         let owner = owner.ok_or(PassageError::UnattachedSign)?;
         let baseline = baselines[data.words[owner as usize].line_index as usize];
-        let bands = trace(geometry, paths.iter().copied(), baseline, &mut budget)?;
-        let ring = if deco.kind == DecoKind::AyahMark && deco.ayah != 0 {
-            ring(page, deco, &paths, baseline, &mut budget)?
+        // A sign the print draws on the next line goes after its word again. The medallion and
+        // the sajdah sign of an ayah move as one group, so the two keep their distance.
+        let group: Vec<u32> = data
+            .decorations
+            .iter()
+            .enumerate()
+            .filter(|(i, d)| {
+                *i == di
+                    || matches!(d.kind, DecoKind::AyahMark | DecoKind::SajdahMark)
+                        && (d.surah, d.ayah) == (deco.surah, deco.ayah)
+            })
+            .map(|(i, _)| i as u32)
+            .collect();
+        let shift = page
+            .wrapped_marks(owner, &group, gap as f32)
+            .filter(|w| w.decos.contains(&(di as u32)))
+            .map_or((0.0, 0.0), |w| (f64::from(w.dx), f64::from(w.dy)));
+        let at = baseline - shift.1;
+        let mut bands = trace(geometry, paths.iter().copied(), at, &mut budget)?;
+        shift_bands(&mut bands, shift.0);
+        let mut ring = if deco.kind == DecoKind::AyahMark && deco.ayah != 0 {
+            ring(page, deco, &paths, at, &mut budget)?
         } else {
             None
         };
-        signs[owner as usize].push(Sign { kind: deco.kind, paths, rect: sign_rect, bands, ring, design: None });
+        if let Some((rect, bands)) = ring.as_mut().and_then(|r| r.rest.as_mut()) {
+            *rect = moved(*rect, shift.0, shift.1);
+            shift_bands(bands, shift.0);
+        }
+        let rect = moved(sign_rect, shift.0, shift.1);
+        signs[owner as usize].push(Sign { kind: deco.kind, paths, rect, shift, bands, ring, design: None });
     }
 
     let atoms = data
@@ -1331,6 +1400,13 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
         })
         .collect();
     Ok(Prepared { atoms, strokes })
+}
+
+fn shift_bands(bands: &mut [Band], dx: f64) {
+    for b in bands {
+        b.1 += dx;
+        b.2 += dx;
+    }
 }
 
 /// Trace paths into bands of the shared height: where the ink starts and ends at each height.
@@ -1514,12 +1590,21 @@ impl<'a> Silhouette<'a> {
 
     /// Mark one point of ink into its band.
     fn mark(&mut self, x: f64, y: f64) -> Result<(), PassageError> {
+        self.point(x, y)?;
+        self.put(((y - self.baseline) / BAND).floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32, x)
+    }
+
+    /// Count one point against the budget and take it into the box.
+    fn point(&mut self, x: f64, y: f64) -> Result<(), PassageError> {
         self.budget.points -= 1;
         if self.budget.points < 0 {
             return Err(PassageError::MeasureLimit);
         }
         self.extent = [self.extent[0].min(x), self.extent[1].min(y), self.extent[2].max(x), self.extent[3].max(y)];
-        let band = ((y - self.baseline) / BAND).floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32;
+        Ok(())
+    }
+
+    fn put(&mut self, band: i32, x: f64) -> Result<(), PassageError> {
         match self.rows.get_mut(&band) {
             Some(span) => {
                 span.0 = span.0.min(x);
@@ -1536,12 +1621,20 @@ impl<'a> Silhouette<'a> {
         Ok(())
     }
 
-    /// Mark a straight run of the outline into every band it crosses.
+    /// Mark a straight run of the outline: its ends, and where it crosses each band boundary,
+    /// into the bands on both sides, so a band reaches as far as the run does inside it.
     fn segment(&mut self, a: (f64, f64), b: (f64, f64)) -> Result<(), PassageError> {
-        let steps = ((b.1 - a.1).abs() / BAND).ceil().clamp(1.0, SEGMENT_STEPS) as u32;
-        for i in 0..=steps {
-            let t = i as f64 / steps as f64;
-            self.mark(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)?;
+        self.mark(a.0, a.1)?;
+        self.mark(b.0, b.1)?;
+        let (low, high) = (a.1.min(b.1), a.1.max(b.1));
+        let first = ((low - self.baseline) / BAND).floor() as i32 + 1;
+        let last = (((high - self.baseline) / BAND).floor() as i32).min(first.saturating_add(SEGMENT_STEPS as i32));
+        for edge in first..=last {
+            let y = self.baseline + edge as f64 * BAND;
+            let x = a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1)).clamp(0.0, 1.0);
+            self.point(x, y)?;
+            self.put(edge - 1, x)?;
+            self.put(edge, x)?;
         }
         Ok(())
     }
@@ -1617,10 +1710,14 @@ fn spacing(atoms: &[PassageAtom]) -> (Vec<f64>, Vec<bool>) {
                 return (natural, false);
             }
             let wanted = (a.gap + b.gap) / 2.0;
-            match clearance(&a.bands, &b.bands) {
-                Some(air) => (natural + wanted - air, true),
-                None => (wanted, true),
-            }
+            // never so near that the ink of one stands on the other's, from any side; a
+            // contact the print itself has on one line stays as printed
+            let same_line = previous.page == atom.page && a.line == b.line;
+            let floor = near(&a.bands, &b.bands)
+                .filter(|&near| !(same_line && near <= 0.0))
+                .map_or(f64::NEG_INFINITY, |near| natural + f64::from(defaults::WORD_AIR) - near);
+            let gap = clearance(&a.bands, &b.bands).map_or(wanted, |air| natural + wanted - air);
+            (gap.max(floor), true)
         })
         .unzip()
 }
@@ -1676,11 +1773,14 @@ impl Atom {
                 signs.push(s.clone());
                 continue;
             };
-            let d = design(ring, self.baseline)?;
+            let mut d = design(ring, self.baseline - s.shift.1)?;
+            d.rect = moved(d.rect, s.shift.0, s.shift.1);
+            shift_bands(&mut d.bands, s.shift.0);
             let (rect, bands) = with_rest(ring, &d);
             hidden.extend(&ring.paths);
             signs.push(Sign {
                 kind: s.kind,
+                shift: s.shift,
                 paths: s.paths.iter().copied().filter(|p| !ring.paths.contains(p)).collect(),
                 rect,
                 bands,
@@ -1734,6 +1834,7 @@ impl Atom {
                 .iter()
                 .map(|s| Sign {
                     kind: s.kind,
+                    shift: (s.shift.0 * k, s.shift.1 * k),
                     paths: s.paths.clone(),
                     rect: rect(s.rect),
                     bands: resized_bands(&s.bands, k),
@@ -1843,6 +1944,18 @@ fn clearance(a: &[Band], b: &[Band]) -> Option<f64> {
     air.is_finite().then_some(air)
 }
 
+/// [`clearance`] with each band also measured against the ones just above and below it.
+fn near(a: &[Band], b: &[Band]) -> Option<f64> {
+    let mut air = f64::INFINITY;
+    for &(band, x0, _) in a {
+        let from = b.partition_point(|e| e.0 < band - 1);
+        for e in b[from..].iter().take_while(|e| e.0 <= band + 1) {
+            air = air.min(x0 - e.2);
+        }
+    }
+    air.is_finite().then_some(air)
+}
+
 /// Widen the bands of `into` by those of `other`.
 fn merge(into: &mut Vec<Band>, other: &[Band]) {
     for &(band, x0, x1) in other {
@@ -1906,10 +2019,10 @@ mod tests {
             line_index: 0,
             ayah_index: 0,
             text: i as u16,
-            rasm_imlai: i as u16,
-            qpc: i as u16,
-            rasm: i as u16,
+            text_standard: i as u16,
             search: i as u16,
+            first_sign: 0,
+            n_signs: 0,
             first_path: i as u32,
             n_paths: 1,
             bbox: bbox(i),
@@ -1917,7 +2030,15 @@ mod tests {
         let mut line = bbox(0);
         line.union(&bbox(2));
         PageData {
-            header: Header { version: VERSION, quant: 100, page: number, flags: 0, width: 110.0, height: 40.0 },
+            header: Header {
+                version: VERSION,
+                quant: 100,
+                page: number,
+                blank_top: 0,
+                blank_bottom: 0,
+                width: 110.0,
+                height: 40.0,
+            },
             lines: vec![LineRec { line_number: 1, first_word: 0, n_words: 3, bbox: line }],
             ayahs: vec![AyahRec {
                 surah: 1,
@@ -1931,6 +2052,7 @@ mod tests {
                 rubu_al_hizb: 0,
                 bbox: line,
             }],
+            signs: vec![],
             words: (0..3).map(word).collect(),
             decorations: vec![
                 DecoRec {
@@ -2240,5 +2362,18 @@ mod tests {
             let p = Page::from_data(d).unwrap();
             assert_eq!(Passage::load(&[&p], 1, 1, 1).err(), Some(PassageError::MeasureLimit));
         }
+    }
+
+    /// A band reaches as far as a nearly level run does inside it, so the air between two words
+    /// is never measured wider than the ink stands.
+    #[test]
+    fn a_level_run_fills_every_band_it_crosses() {
+        let mut budget = Budget { points: MAX_POINTS, bands: MAX_BANDS };
+        let mut ink = Silhouette::new(0.0, &mut budget);
+        ink.segment((0.0, 0.1 * BAND), (100.0, 1.1 * BAND)).unwrap();
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let (low, high) = (ink.rows[&0], ink.rows[&1]);
+        assert!(near(low.0, 0.0) && near(low.1, 90.0), "{low:?}");
+        assert!(near(high.0, 90.0) && near(high.1, 100.0), "{high:?}");
     }
 }

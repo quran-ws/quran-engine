@@ -6,13 +6,22 @@
 // plugin ships no data.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:qvp_flutter/qvp_flutter.dart';
 
 void main() => runApp(const MushafApp());
 
-/// Pages bundled with the example (dist/pages/NNN.qvp + NNN.words.json).
+/// Where the files are (docs/EXAMPLE-APP.md, "Data"): an address whose folders are those of
+/// the CDN, or '' for the files that ship with the app. A release sets https://cdn.quran.ws.
+const String kQvpBase = String.fromEnvironment('QVP_BASE');
+const String kDataVersion = 'v1.1.0', kTajweedVersion = 'v0.6.0';
+const List<String> kMushafs = ['hafs-kfgqpc-1441', 'hafs-kfgqpc-1405'];
+
+/// The pages that ship with the example, for each mushaf. With a [kQvpBase] it reads the same
+/// ones from the server.
 const List<int> kPages = [
   1,
   2,
@@ -47,6 +56,41 @@ const List<int> kPages = [
 
 String _pad(int n) => n.toString().padLeft(3, '0');
 
+/// Where a file is, as the error sentence names it.
+String fileName(String path) =>
+    kQvpBase.isEmpty ? 'assets/$path' : '$kQvpBase/$path';
+
+/// The bytes of a file of the CDN's layout, or an error that says which file and why.
+Future<Uint8List> readFile(String path) async {
+  final name = fileName(path);
+  if (kQvpBase.isEmpty) {
+    try {
+      return (await rootBundle.load(name)).buffer.asUint8List();
+    } catch (_) {
+      throw Exception('$name: not among the files of the app');
+    }
+  }
+  final http.Response r;
+  try {
+    r = await http.get(Uri.parse(name));
+  } catch (e) {
+    throw Exception('$name: $e');
+  }
+  if (r.statusCode != 200) {
+    throw Exception('$name: ${r.statusCode} ${r.reasonPhrase}');
+  }
+  return r.bodyBytes;
+}
+
+/// A file the app works without, or null.
+Future<Uint8List?> readOptional(String path) async {
+  try {
+    return await readFile(path);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// UI palette per theme (the CSS variables of web/app.html).
 class Palette {
   const Palette({
@@ -67,7 +111,7 @@ class Palette {
 
   static const light = Palette(
     bg: Color(0xfff6f1e7),
-    paper: Color(0xfffffdf7),
+    paper: Color(0xffffffff),
     fg: Color(0xff1f1b16),
     muted: Color(0xff6b6257),
     panel: Color(0xffffffff),
@@ -183,7 +227,12 @@ class _ReaderPageState extends State<ReaderPage>
   QvpAtlas? atlas;
   QvpOrnaments? ornaments;
   QvpPage? page;
-  String? loadError;
+  String? loadError, pageError;
+  String mushaf = kMushafs.first, openingNote = '';
+  int errorPage = kPages.first;
+  // style -> why its decorated frame for pages 1 and 2 is missing, '' when the set has it
+  final Map<String, String> openings = {};
+  String dataPath(String name) => 'qvp/$kDataVersion/$mushaf/$name';
   int n = kPages.first, bytes = 0;
   double loadMs = 0, initMs = 0;
   final viewKey = GlobalKey<QvpPageViewState>();
@@ -214,6 +263,7 @@ class _ReaderPageState extends State<ReaderPage>
     padTop: 24,
     padBottom: 24,
     padSide: 16,
+    maxAspectSlack: QvpDefaults.aspectSlack,
   );
   final searchCtl = TextEditingController();
   final gotoCtl = TextEditingController();
@@ -262,48 +312,96 @@ class _ReaderPageState extends State<ReaderPage>
   Future<void> _init() async {
     try {
       final sw = Stopwatch()..start();
-      final e = QvpEngine.open();
+      final e = kIsWeb ? await QvpEngine.initWeb() : QvpEngine.open();
       initMs = sw.elapsedMicroseconds / 1000;
-      QvpAtlas? a;
-      try {
-        a = e.loadAtlas(
-          (await rootBundle.load('assets/pages/atlas.qva')).buffer
-              .asUint8List(),
-        );
-      } catch (_) {
-        a = null;
-      }
-      // The ornament set is optional: the dress panel says so when it is missing.
-      QvpOrnaments? o;
-      try {
-        o = e.loadOrnaments(
-          (await rootBundle.load('assets/pages/ornaments.qvo')).buffer
-              .asUint8List(),
-        );
-      } catch (_) {
-        o = null;
-      }
-      // The tajweed scheme is optional too. An app bundles only the scheme it offers.
-      QvpTajweed? t;
-      try {
-        t = e.loadTajweed(
-          (await rootBundle.load('assets/tajweed/dar-al-maarifa.qtd')).buffer
-              .asUint8List(),
-        );
-      } catch (_) {
-        t = null;
-      }
-      setState(() {
-        engine = e;
-        atlas = a;
-        ornaments = o;
-        tajweedScheme = t;
-      });
-      await loadPage(kPages.first);
+      engine = e;
+      // on the web the address of the app can name the mushaf and the page: ?mushaf=…&p=…
+      final asked = kIsWeb
+          ? Uri.base.queryParameters
+          : const <String, String>{};
+      if (kMushafs.contains(asked['mushaf'])) mushaf = asked['mushaf']!;
+      await _loadMushaf();
+      await loadPage(int.tryParse(asked['p'] ?? '') ?? kPages.first);
     } catch (err, st) {
       debugPrint('qvp init failed: $err\n$st');
       setState(() => loadError = '$err');
     }
+  }
+
+  /// The files of the mushaf in view: its atlas, its ornament set and its tajweed scheme. Each
+  /// is optional, and the panel that needs one says when it is missing.
+  Future<void> _loadMushaf() async {
+    final e = engine!;
+    final ab = await readOptional(dataPath('atlas.qva'));
+    final ob = await readOptional(dataPath('ornaments.qvo'));
+    final tb = await readOptional(
+      'tajweed/$kTajweedVersion/$mushaf/dar-al-maarifa.qtd',
+    );
+    V? tryLoad<V>(Uint8List? bytes, V Function(Uint8List) load) {
+      try {
+        return bytes == null ? null : load(bytes);
+      } catch (err) {
+        debugPrint('qvp: $err');
+        return null;
+      }
+    }
+
+    atlas?.dispose();
+    ornaments?.dispose();
+    tajweedScheme?.dispose();
+    openings.clear();
+    openingNote = '';
+    atlas = tryLoad(ab, e.loadAtlas);
+    ornaments = tryLoad(ob, e.loadOrnaments);
+    tajweedScheme = tryLoad(tb, e.loadTajweed);
+    tajweedOff.clear();
+    // the page wears the border of its own mushaf until the reader says otherwise
+    final own = ornaments?.find(QvpOrnamentKind.pageFrame, mushaf)?.style;
+    final style = ornaments?.styles().where((s) => s.style == own).firstOrNull;
+    for (final k in _dressKinds) {
+      dressPicks[k] = style?.of(k)?.index;
+    }
+    dressColors = [];
+    dressMarkScale = 0;
+    setState(() {});
+  }
+
+  /// Takes every file of the other mushaf before a page of it opens.
+  Future<void> useMushaf(String id) async {
+    final old = page;
+    _stopPlay(notify: false);
+    setState(() {
+      page = null;
+      mushaf = id;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+    await _loadMushaf();
+    await loadPage(n);
+  }
+
+  /// Pages 1 and 2 wear the decorated frame of the worn style, a large file of its own that is
+  /// read the first time one of them shows. A set takes it only while nothing wears the set.
+  Future<void> _addOpening(int target) async {
+    final set = ornaments, frame = dressPicks[QvpOrnamentKind.pageFrame];
+    if (set == null || frame == null || target > 2) return;
+    final style = set.list[frame].style;
+    if (!openings.containsKey(style)) {
+      final name = dataPath('opening/opening-$style.qvo');
+      final bytes = await readOptional(name);
+      if (bytes == null) {
+        openings[style] =
+            'no decorated frame for pages 1 and 2 (${fileName(name)})';
+      } else {
+        try {
+          if (page?.dressSpec != null) page!.undress();
+          set.add(bytes);
+          openings[style] = '';
+        } catch (e) {
+          openings[style] = 'decorated frame refused: $e';
+        }
+      }
+    }
+    openingNote = openings[style]!;
   }
 
   @override
@@ -339,27 +437,37 @@ class _ReaderPageState extends State<ReaderPage>
         (a, b) => (b - want).abs() < (a - want).abs() ? b : a,
       );
     }
-    final data = (await rootBundle.load('assets/pages/${_pad(target)}.qvp'))
-        .buffer
-        .asUint8List();
-    final sw = Stopwatch()..start();
-    final np = e.loadPage(data);
+    final Uint8List data;
+    final Stopwatch sw;
+    final QvpPage np;
     try {
-      final json = await rootBundle.loadString(
-        'assets/pages/${_pad(target)}.words.json',
-      );
-      np.attachWords(json);
-    } catch (_) {}
+      data = await readFile(dataPath('${_pad(target)}.qvp'));
+      sw = Stopwatch()..start();
+      np = e.loadPage(data);
+    } catch (err) {
+      final name = fileName(dataPath('${_pad(target)}.qvp'));
+      setState(() {
+        errorPage = target;
+        pageError = '$err'.contains(name)
+            ? 'Page $target did not open. $err'
+            : 'Page $target did not open. $name: $err';
+      });
+      return;
+    }
     // The letter layer is optional. A missing file or a refused attach disables the controls.
     var letters = false;
-    try {
-      final qvl = await rootBundle.load('assets/pages/${_pad(target)}.qvl');
-      letters = np.attachLetters(qvl.buffer.asUint8List());
-    } catch (_) {}
+    final qvl = await readOptional(dataPath('${_pad(target)}.qvl'));
+    if (qvl != null) {
+      try {
+        letters = np.attachLetters(qvl);
+      } catch (_) {}
+    }
+    await _addOpening(target);
     loadMs = sw.elapsedMicroseconds / 1000;
     final old = page;
     _stopPlay(notify: false);
     setState(() {
+      pageError = null;
       page = np;
       n = target;
       bytes = data.length;
@@ -441,7 +549,7 @@ class _ReaderPageState extends State<ReaderPage>
     }
     dressColors = [];
     dressMarkScale = 0;
-    _applyDress();
+    _addOpening(n).then((_) => _applyDress());
   }
 
   // ── selection ──
@@ -470,7 +578,7 @@ class _ReaderPageState extends State<ReaderPage>
         ink: '#1a73e8',
         band: rgba('#1a73e8', 0.18),
         radius: 1.5,
-        ms: hlMs,
+        transitionMs: hlMs,
         layer: QvpLayer.selection,
       );
       if (hlSel != 0) {
@@ -498,7 +606,7 @@ class _ReaderPageState extends State<ReaderPage>
       ink: '#0a7d32',
       band: rgba('#0a7d32', 0.14),
       radius: 1.5,
-      ms: hlMs,
+      transitionMs: hlMs,
       layer: QvpLayer.selection,
     );
     if (hlAyah != 0) {
@@ -553,7 +661,7 @@ class _ReaderPageState extends State<ReaderPage>
           height: 'ink',
           padY: 1,
           radius: 1,
-          ms: hlMs,
+          transitionMs: hlMs,
         ),
       );
     }
@@ -614,12 +722,12 @@ class _ReaderPageState extends State<ReaderPage>
     final p = page!;
     String text;
     if (p.selection().isNotEmpty) {
-      text = p.selectionText('rasmUthmani', true);
+      text = p.selectionText(citation: true);
     } else if (selAyah != null) {
       text =
           '${p.text(T.ayah(selAyah!.$1, selAyah!.$2))} (${selAyah!.$1}:${selAyah!.$2})';
     } else if (selWord >= 0) {
-      text = '${p.words[selWord].text} (${p.citation([selWord])})';
+      text = '${p.text(T.word(selWord))} (${p.citation([selWord])})';
     } else {
       return;
     }
@@ -684,7 +792,7 @@ class _ReaderPageState extends State<ReaderPage>
       ink: '#d81b60',
       band: rgba('#d81b60', 0.14),
       radius: 1.5,
-      ms: hlMs,
+      transitionMs: hlMs,
     );
     hlPlay = p.highlight(T.word(playIdx), st);
     playTimer = Timer.periodic(const Duration(milliseconds: 320), (_) async {
@@ -723,7 +831,7 @@ class _ReaderPageState extends State<ReaderPage>
           dots: kPalette[QvpCategory.letterDot],
           waqf: kPalette[QvpCategory.waqf],
           sifr: kPalette[QvpCategory.dabt],
-          ms: 200,
+          transitionMs: 200,
         ),
       );
     }
@@ -740,7 +848,7 @@ class _ReaderPageState extends State<ReaderPage>
       ayahMarksHandle = p.style(
         Sel.decoration(QvpDecorationKind.ayahMark),
         '#b8860b',
-        ms: 300,
+        transitionMs: 300,
         layer: QvpLayer.theme + 1,
       );
     }
@@ -752,7 +860,7 @@ class _ReaderPageState extends State<ReaderPage>
     tajweed = hideMarks = goldAyahMarks = tajweedOn = false;
     p.clearStyles();
     p.clearHighlights();
-    p.unmask();
+    p.removeMask();
     p.revealStop();
     viewKey.currentState?.clearSelection();
     hlSel = hlAyah = hlSearch = hlPlay = 0;
@@ -796,12 +904,12 @@ class _ReaderPageState extends State<ReaderPage>
     tajweedHandles.clear();
     if (t != null && tajweedOn && hasLetterLayer) {
       if (tajweedOff.isEmpty) {
-        tajweedHandles.add(p.styleTajweed(t, ms: 200));
+        tajweedHandles.add(p.styleTajweed(t, transitionMs: 200));
       } else {
         for (var i = 0; i < t.legend.length; i++) {
           if (tajweedOff.contains(i)) continue;
           for (final c in t.legend[i].classes) {
-            final h = p.styleTajweed(t, classIndex: c, ms: 200);
+            final h = p.styleTajweed(t, classIndex: c, transitionMs: 200);
             if (h != 0) tajweedHandles.add(h);
           }
         }
@@ -857,7 +965,7 @@ class _ReaderPageState extends State<ReaderPage>
         lit: 2,
         grey: pal.grey,
         ink: ink,
-        ms: 150,
+        transitionMs: 150,
       );
       revealPos = -1;
     } else {
@@ -903,13 +1011,13 @@ class _ReaderPageState extends State<ReaderPage>
                 part: QvpLetterPart.bodyAndDots,
               ),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             )
           : p.style(
               Sel.letter(h.word, h.letter, QvpLetterPart.bodyAndDots),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             );
     } else if (onMark) {
@@ -917,20 +1025,20 @@ class _ReaderPageState extends State<ReaderPage>
           ? p.styleLetters(
               QvpLetterQuery(mark: h.mark, part: QvpLetterPart.marks),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             )
           : p.style(
               Sel.letterMarkNamed(h.word, h.letter, h.mark),
               letterColor,
-              ms: 200,
+              transitionMs: 200,
               layer: QvpLayer.top,
             );
     } else if (!letterEvery) {
       handle = p.style(
         Sel.letter(h.word, h.letter, QvpLetterPart.marks),
         letterColor,
-        ms: 200,
+        transitionMs: 200,
         layer: QvpLayer.top,
       );
     }
@@ -973,13 +1081,19 @@ class _ReaderPageState extends State<ReaderPage>
         ),
       );
     }
-    if (p == null) {
+    if (p == null && pageError == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (p == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(mushaf), actions: [_mushafButton()]),
+        body: _errorView(),
+      );
     }
     return LayoutBuilder(
       builder: (context, c) {
         final wide = c.maxWidth >= 800;
-        final stage = Container(
+        final shown = Container(
           color: pal.bg,
           child: Listener(
             onPointerUp: (e) => tapAt = e.localPosition,
@@ -989,6 +1103,7 @@ class _ReaderPageState extends State<ReaderPage>
               controller: view,
               layout: layout,
               paper: pal.paper,
+              paperShadow: true,
               defaultInk: ink,
               onWordTap: (w, hit) {
                 lastHitUs =
@@ -1008,6 +1123,7 @@ class _ReaderPageState extends State<ReaderPage>
             ),
           ),
         );
+        final stage = pageError == null ? shown : _errorView();
         final panel = _panel(wide);
         return Scaffold(
           appBar: AppBar(
@@ -1026,6 +1142,7 @@ class _ReaderPageState extends State<ReaderPage>
               ],
             ),
             actions: [
+              _mushafButton(),
               IconButton(
                 tooltip: 'Fit page',
                 icon: const Icon(Icons.fit_screen),
@@ -1077,6 +1194,46 @@ class _ReaderPageState extends State<ReaderPage>
       },
     );
   }
+
+  // a reader never sees an empty page: the place of the page says why, and offers to try again
+  Widget _errorView() => ColoredBox(
+    color: pal.panel,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              pageError ?? '',
+              key: const ValueKey('pageError'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: pal.fg),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => loadPage(errorPage),
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _mushafButton() => PopupMenuButton<String>(
+    key: const ValueKey('mushaf'),
+    tooltip: 'Mushaf',
+    onSelected: useMushaf,
+    itemBuilder: (_) => [
+      for (final m in kMushafs)
+        CheckedPopupMenuItem(value: m, checked: m == mushaf, child: Text(m)),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Center(child: Text(mushaf.substring(mushaf.length - 4))),
+    ),
+  );
 
   Widget _navBar() {
     return Material(
@@ -1263,7 +1420,10 @@ class _ReaderPageState extends State<ReaderPage>
                         textDirection: TextDirection.rtl,
                         child: Row(
                           children: [
-                            Text(m.text, style: const TextStyle(fontSize: 18)),
+                            Text(
+                              p.wordTextStandard(m.word),
+                              style: const TextStyle(fontSize: 18),
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               '${m.wordKey}${m.isLooseMatch ? ' ~' : ''}',
@@ -1300,14 +1460,13 @@ class _ReaderPageState extends State<ReaderPage>
         '${sel.length} words · ${p.citation(sel)}',
         false,
       ));
-      rows.add(('search form', p.text(T.words(sel), 'search'), true));
     } else if (w != null) {
-      big = w.text;
+      big = p.wordTextStandard(w.index);
       rows.add(('wordKey', w.wordKey, false));
       rows.add(('line', '${w.line}', false));
-      for (final f in ['rasmImlai', 'qpc', 'rasm', 'search']) {
-        final v = p.wordForm(w.index, f);
-        if (v.isNotEmpty) rows.add((f, v, true));
+      final signs = p.wordSigns(w.index);
+      if (signs.isNotEmpty) {
+        rows.add(('signs', signs.map((g) => g.sign).join(' '), true));
       }
       rows.add(('label', p.wordLabel(w.index), false));
       rows.add(('paths', '${w.nPaths}', false));
@@ -1334,13 +1493,13 @@ class _ReaderPageState extends State<ReaderPage>
                     ? p.style(
                         Sel.wordMark(w.index, nth),
                         '#ef6c00',
-                        ms: 200,
+                        transitionMs: 200,
                         layer: QvpLayer.top,
                       )
                     : p.style(
                         Sel.path(i),
                         '#ef6c00',
-                        ms: 200,
+                        transitionMs: 200,
                         layer: QvpLayer.top,
                       );
               }
@@ -1607,7 +1766,7 @@ class _ReaderPageState extends State<ReaderPage>
       return KeyedSubtree(
         key: const ValueKey('tajweed'),
         child: _hint(
-          'no tajweed scheme bundled (assets/tajweed/dar-al-maarifa.qtd)',
+          'no tajweed scheme (${fileName('tajweed/$kTajweedVersion/$mushaf/dar-al-maarifa.qtd')})',
         ),
       );
     }
@@ -1719,7 +1878,7 @@ class _ReaderPageState extends State<ReaderPage>
             ),
             OutlinedButton(
               onPressed: () {
-                p.unmask();
+                p.removeMask();
                 setState(() {});
               },
               child: const Text('Unmask'),
@@ -2220,7 +2379,7 @@ class _ReaderPageState extends State<ReaderPage>
     final su = p.surahs(), dv = p.divisions();
     final names = [
       for (final s in su)
-        '${s.number}${s.latin.isNotEmpty ? ' ${s.latin}' : ''}${s.arabic.isNotEmpty ? ' ${s.arabic}' : ''}${s.hasBanner ? ' (banner)' : ''}',
+        '${s.number}${s.latin.isNotEmpty ? ' ${s.latin}' : ''}${s.arabic.isNotEmpty ? ' ${s.arabic}' : ''}${s.hasSurahHeader ? ' (banner)' : ''}',
     ];
     var t = 'surahs: ${names.join(', ')}';
     if (dv.isNotEmpty) {

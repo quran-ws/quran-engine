@@ -31,7 +31,7 @@ fn fill_name(f: Fill) -> &'static str {
     match f {
         Fill::Ragged => "ragged",
         Fill::Justified => "justified",
-        Fill::Centred => "centred",
+        Fill::Centered => "centered",
     }
 }
 
@@ -63,7 +63,7 @@ fn main() {
         max_aspect_slack: 0.0,
         reflow: Some(knobs),
         banner_zoom: 0.0,
-        surah_frames: true,
+        surah_header_frames: true,
     };
     let l = page.layout(&spec).clone();
     let fitted = View { scale: l.fit_scale, offset_x: l.fit_x, offset_y: l.fit_y };
@@ -140,7 +140,7 @@ fn main() {
             concat!(
                 "    {{\"mode\": \"{}\", \"start\": {}, \"factor\": {}, \"focalX\": {}, \"focalY\": {},\n",
                 "     \"zoom\": {}, \"view\": {}, \"relaid\": {}, \"zoomedAfter\": {},\n",
-                "     \"spec\": {{\"viewportW\": {}, \"padTop\": {}, \"surahFrames\": {}, \"reflowZoom\": {}, ",
+                "     \"spec\": {{\"viewportW\": {}, \"padTop\": {}, \"surahHeaderFrames\": {}, \"reflowZoom\": {}, ",
                 "\"fill\": \"{}\", \"wordGap\": {}, \"maxStretch\": {}}}}}"
             ),
             name,
@@ -154,7 +154,7 @@ fn main() {
             c.zoom.is_zoomed(c.view, l.fit_scale),
             s.viewport_w,
             s.pad_top,
-            s.surah_frames,
+            s.surah_header_frames,
             r.zoom,
             fill,
             r.word_gap,
@@ -169,13 +169,13 @@ fn main() {
     let knobs_out = printed.reflow.unwrap_or(ReflowSpec { zoom: 0.0, ..knobs });
     let printed_spec = format!(
         concat!(
-            "{{\"zoom\": {}, \"spec\": {{\"viewportW\": {}, \"padTop\": {}, \"surahFrames\": {}, \"reflowZoom\": {}, ",
+            "{{\"zoom\": {}, \"spec\": {{\"viewportW\": {}, \"padTop\": {}, \"surahHeaderFrames\": {}, \"reflowZoom\": {}, ",
             "\"fill\": \"{}\", \"wordGap\": {}, \"maxStretch\": {}}}}}"
         ),
         zoom(Zoom::default()),
         printed.viewport_w,
         printed.pad_top,
-        printed.surah_frames,
+        printed.surah_header_frames,
         knobs_out.zoom,
         fill_name(knobs_out.fill),
         knobs_out.word_gap,
@@ -238,7 +238,7 @@ fn main() {
             "{{\n  \"page\": \"042.qvp\",\n  \"tolerance\": 0.001,\n",
             "  \"spec\": {{\"viewportW\": {}, \"viewportH\": {}, \"padTop\": 24, \"padBottom\": 24, \"padLeft\": 16, \"padRight\": 16, ",
             "\"lineSpacing\": 1, \"fillHeight\": false, \"gridLines\": 0, \"cropLeft\": 0, \"cropRight\": 0, \"maxAspectSlack\": 0, ",
-            "\"surahFrames\": true, \"reflow\": {{\"zoom\": 0, \"fill\": \"justified\", \"wordGap\": 1.5, \"maxStretch\": 3}}}},\n",
+            "\"surahHeaderFrames\": true, \"reflow\": {{\"zoom\": 0, \"fill\": \"justified\", \"wordGap\": 1.5, \"maxStretch\": 3}}}},\n",
             "  \"fit\": {},\n",
             "  \"zoomAbout\": [\n{}\n  ],\n",
             "  \"pan\": {},\n",

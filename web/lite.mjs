@@ -13,6 +13,12 @@
 
 import { buildPath } from './lite-path.mjs'
 
+// written by scripts/gen-defaults.py from the engine's own defaults
+const INK = '#231f20', HIGHLIGHT_BAND = '#d6a3264d'
+
+// the codes of the page file (docs/internals/format.md); its side byte is 1 for a sign before the word
+const SIGN_KINDS = ['division', 'waqf', 'sajdah', 'sajdahLine'], SIGN_SIDES = ['after', 'before']
+
 const limits = {
   fileBytes: 2 * 1024 * 1024,
   paths: 20000,
@@ -52,7 +58,10 @@ export function decodeGeometry(buffer) {
   const u16 = offset => data.getUint16(offset, true)
   const u32 = offset => data.getUint32(offset, true)
   const f32 = offset => data.getFloat32(offset, true)
-  if (u32(0) !== 0x31505651 || u16(4) !== 1) throw new Error('Expected a QVP1 page')
+  if (u32(0) !== 0x31505651) throw new Error('Expected a QVP1 page')
+  const version = u16(4)
+  if (version === 1) throw new Error('page format 1 is the data of an engine before 1.0; this engine reads format 2: fetch or rebuild the page data of 1.0')
+  if (version !== 2) throw new Error(`Unsupported QVP page format ${version}: this engine reads format 2`)
 
   const quant = u16(6)
   const number = u16(8)
@@ -113,7 +122,7 @@ export function decodeGeometry(buffer) {
   })
 
   const metadataSize = sections[0].end - sections[0].start
-  const minimumMetadataSize = nLines * 2 + nAyahs * 8 + nWords * 12 +
+  const minimumMetadataSize = nLines * 2 + nAyahs * 8 + nWords * 11 +
     nPaths * 5 + nDecorations * 7 + nGlyphs * 5 + nInstances * 26
   if (minimumMetadataSize > metadataSize) throw new Error('Invalid QVP metadata counts')
 
@@ -158,9 +167,21 @@ export function decodeGeometry(buffer) {
     lineIndex += metadata.zigzag()
     ayahIndex += metadata.zigzag()
     const textIndex = metadata.varint() - 1
-    for (let i = 0; i < 4; i++) metadata.varint()
+    const standardIndex = metadata.varint() - 1
+    metadata.varint() // the search key
+    const signs = Array.from({ length: metadata.byte() }, () => {
+      const kind = SIGN_KINDS[metadata.byte()]
+      const side = SIGN_SIDES[metadata.byte()]
+      const sign = metadata.varint()
+      metadata.varint() // the sign's first path
+      metadata.varint() // and its path count
+      if (!kind || !side || sign > 0xffff) throw new Error('Invalid QVP sign')
+      return { kind, side, sign: String.fromCharCode(sign) }
+    })
     return {
       textIndex,
+      standardIndex,
+      signs,
       index,
       surah,
       ayah,
@@ -342,7 +363,8 @@ export function decodeGeometry(buffer) {
     if (box.some(value => !Number.isFinite(value))) throw new Error('Invalid QVP word box')
     if (record.lineIndex < 0 || record.lineIndex >= lines.length ||
         record.ayahIndex < 0 || record.ayahIndex >= ayahs.length ||
-        record.textIndex < -1 || record.textIndex >= texts.length) {
+        record.textIndex < -1 || record.textIndex >= texts.length ||
+        record.standardIndex < -1 || record.standardIndex >= texts.length) {
       throw new Error('Invalid QVP word metadata')
     }
     const line = lines[record.lineIndex]
@@ -354,6 +376,8 @@ export function decodeGeometry(buffer) {
     }
     return {
       text: texts[record.textIndex] ?? '',
+      textStandard: texts[record.standardIndex] ?? '',
+      signs: record.signs,
       index: record.index,
       surah: record.surah,
       ayah: record.ayah,
@@ -382,7 +406,11 @@ export function decodeGeometry(buffer) {
     }
     ayah.box = bounds(words.slice(ayah.firstWord, ayah.firstWord + ayah.nWords))
   }
-  return { width, height, number, paths, words, lines, ayahs, decorations }
+  // The same rectangle under the engine wrappers' names.
+  for (const record of [...words, ...lines, ...ayahs, ...decorations]) {
+    if (record.box) [record.x0, record.y0, record.x1, record.y1] = record.box
+  }
+  return { width, height, number, page: number, paths, words, lines, ayahs, decorations }
 }
 
 function bounds(records) {
@@ -409,6 +437,8 @@ export class QvpLitePage {
     this.width = width
     this.height = height
     this.number = number
+    /** The page number, as the engine wrappers name it. `number` stays until 2.0. */
+    this.page = number
     this.words = words
     this.#paths = paths.map(shape => ({ path: buildPath(shape), rule: shape.rule }))
     const wordPaths = new Uint8Array(this.#paths.length)
@@ -439,7 +469,7 @@ export class QvpLitePage {
    * Draw the whole page. `highlight` lists word indices that get a `band` box under their ink;
    * `ink` and `band` are CSS colours.
    */
-  draw(ctx, { scale = 1, x = 0, y = 0, ink = '#231f20', highlight = [], band = '#bedbfa' } = {}) {
+  draw(ctx, { scale = 1, x = 0, y = 0, ink = INK, highlight = [], band = HIGHLIGHT_BAND } = {}) {
     ctx.save()
     ctx.setTransform(scale, 0, 0, scale, x, y)
     ctx.fillStyle = band
@@ -476,7 +506,7 @@ export class QvpLitePage {
     this.#drawPaths(ctx, this.#decorationPaths, options)
   }
 
-  #drawPaths(ctx, pathIndices, { scale = 1, x = 0, y = 0, ink = '#231f20' } = {}) {
+  #drawPaths(ctx, pathIndices, { scale = 1, x = 0, y = 0, ink = INK } = {}) {
     ctx.save()
     ctx.setTransform(scale, 0, 0, scale, x, y)
     ctx.fillStyle = ink

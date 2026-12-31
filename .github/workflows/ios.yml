@@ -65,11 +65,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist/pages
-          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       # Only the page data. The SVG bundle serves the identity gate, which runs in ci.yml.
       - name: Fetch page data
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
       # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
@@ -89,7 +89,8 @@ jobs:
           scripts/set-xcframework.sh v0.0.0 "$(cat dist/ios/QvpEngine.xcframework.zip.checksum)" \
             "$GITHUB_SHA" "$RUNNER_TEMP/Package.swift"
           diff Package.swift "$RUNNER_TEMP/Package.swift" || true
-      # `xcodebuild test` builds the Demo app and DemoUITests, then runs the UI smoke tests
+      # `xcodebuild test` builds the Demo app and its tests, then runs the documents' Swift
+      # samples (DemoTests) and the UI smoke tests
       # (open a page, tap a word, highlight, pinch, swipe, dress) on a simulator. A test needs
       # a named device, where a build takes the generic destination, so the step picks the
       # first iPhone of the newest iOS runtime on the runner image. The list comes as JSON, so

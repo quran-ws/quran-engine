@@ -34,4 +34,5 @@ export const SELECTOR = {
   letterMark: 17,
   letterMarkNamed: 18,
   wordChars: 19,
+  wordSign: 20,
 } as const;

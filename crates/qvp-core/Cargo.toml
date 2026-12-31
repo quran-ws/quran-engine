@@ -9,3 +9,7 @@ description = "QVP engine core: page loader, hit-testing, style state, display l
 
 [dependencies]
 qvp-format.workspace = true
+
+[dev-dependencies]
+# the pixel check of the seams between letter pieces
+resvg = "0.45"

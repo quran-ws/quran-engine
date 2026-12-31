@@ -35,7 +35,9 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             baseKey = null
             readPage = null
             ornamentLayer = null; ornamentKey = null; ornamentProbe.page = null
-            selectionHandle = 0
+            bandColor = null
+            describe()
+            told = IntArray(0)
             // A step means the same size to the reader on any page: the engine chose every page's
             // steps so the ink barely changes across a turn. So the step carries over, and the new
             // page says what it means.
@@ -47,11 +49,21 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     // layout knobs (viewport size comes from the view)
     var padTop = 0f; var padBottom = 0f; var padSide = 0f; var lineSpacing = 1f; var fillHeight = false
     /** Draw source-native frames around surah names on the printed page. */
-    var surahFrames = true
+    var surahHeaderFrames = true
     /** How the words are broken onto rows as the reader zooms in. */
     var reflowBreaks = QvpBreaks.FITTED
     var paperColor: Int = Color.TRANSPARENT           // ARGB
     var selectionBand: Int = QvpDefaults.SELECTION_BAND  // 0xRRGGBBAA
+    /** The language of the label a screen reader reads for the page. A `contentDescription` the
+     * app sets itself is left alone. */
+    var labelLanguage: QvpLanguage = QvpLanguage.ENGLISH
+        set(v) { field = v; describe() }
+    private var described: CharSequence? = null
+    private fun describe() {
+        if (contentDescription != described) return
+        described = page?.takeIf { it.isOpen }?.pageLabel(labelLanguage)
+        contentDescription = described
+    }
     var onWordTap: ((QvpWord, QvpHit) -> Unit)? = null
     var onDecorationTap: ((QvpDecoration, QvpHit) -> Unit)? = null
     var onEmptyTap: (() -> Unit)? = null
@@ -81,7 +93,7 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             if (field == v) return
             field = v
             val p = page ?: return
-            if (p.isOpen && width > 0) { zoom = p.zoomMode(baseSpec(), zoom, v); relayout(); resetView() }
+            if (p.isOpen && width > 0) { zoom = p.zoomMode(baseSpec(), zoom, v); relayout(); resetView(); onZoomChanged?.invoke(zoom) }
         }
     /** Where the reader's zoom control stands, as the engine last answered. */
     var zoom = QvpZoom(); private set
@@ -139,7 +151,8 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** The same band in screen px: where it starts down the page and how tall it is. */
     private var bandTop = 0f
     private var bandHeight = 0f
-    private var selectionHandle = 0
+    /** The band colour the page in hand was given, or null before the first selection on it. */
+    private var bandColor: Int? = null
     private var selAnchor = -1
     private var selecting = false
     private var pinchZoom = QvpZoom()
@@ -277,7 +290,7 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val h = hitAt(e.x, e.y) ?: return
             if (h.word < 0) return
             selecting = true; selAnchor = h.word
-            page?.select(h.word, h.word); paintSelection()
+            page?.let { bandOn(it); it.select(h.word, h.word) }; paintSelection()
             parent?.requestDisallowInterceptTouchEvent(true)
         }
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -317,19 +330,28 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (h.word < 0) return
         p.select(selAnchor, h.word); paintSelection()
     }
+    /** Give the page the view's band, which the engine then keeps on the selection. */
+    private fun bandOn(p: QvpPage) {
+        if (bandColor == selectionBand) return
+        p.selectionBand(QvpHighlightStyle(mode = HighlightMode.BAND, band = selectionBand, padX = QvpDefaults.SELECTION_PAD_X, layer = QvpLayer.SELECTION))
+        bandColor = selectionBand
+    }
     private fun paintSelection() {
         val p = page ?: return
-        val ws = p.selection()
-        val t = Target.words(ws)
-        if (selectionHandle != 0) p.moveHighlight(selectionHandle, t)
-        else selectionHandle = p.highlight(t, QvpHighlightStyle(mode = HighlightMode.BAND, band = selectionBand, padX = QvpDefaults.SELECTION_PAD_X, layer = QvpLayer.SELECTION))
-        onSelectionChanged?.invoke(ws); invalidate()
+        tellSelection(p.selection()); invalidate()
     }
     /** Clear the selection band and the engine selection. */
     fun clearSelection() {
         val p = page ?: return
-        p.clearSelection(); if (selectionHandle != 0) { p.removeHighlight(selectionHandle); selectionHandle = 0 }
-        onSelectionChanged?.invoke(IntArray(0)); invalidate()
+        p.clearSelection()
+        tellSelection(IntArray(0)); invalidate()
+    }
+    /** The words [onSelectionChanged] was last told of. */
+    private var told = IntArray(0)
+    private fun tellSelection(words: IntArray) {
+        if (words.contentEquals(told)) return
+        told = words
+        onSelectionChanged?.invoke(words)
     }
 
     @SuppressLint("ClickableViewAccessibility") // GestureDetector calls performClick for confirmed taps.
@@ -361,10 +383,10 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** Recompute the engine layout for the current size/knobs. */
     /** The spec `relayout()` hands the engine for the current size and knobs. */
     fun layoutSpec() = QvpLayoutSpec(width.toFloat(), height.toFloat(), padTop, padBottom, padSide, padSide, lineSpacing, fillHeight,
-                                     surahFrames = surahFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks))
+                                     surahHeaderFrames = surahHeaderFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks))
     /** The layout the current size and knobs ask for, before the zoom control has its say. */
     internal fun baseSpec() = QvpLayoutSpec(width.toFloat(), height.toFloat(), padTop, padBottom, padSide, padSide, lineSpacing, fillHeight,
-                                            surahFrames = surahFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks))
+                                            surahHeaderFrames = surahHeaderFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks))
     /** The spec in force: the knobs with the reader's zoom control folded in. */
     fun layoutSpecInForce(): QvpLayoutSpec {
         val p = page ?: return baseSpec()
@@ -412,11 +434,15 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (l != null && width > 0 && height > 0) clampView()
         invalidate()
     }
-    /** Matrix mapping page units of [line] to view px (layout + pan/zoom). */
+    /** Matrix mapping page units of [line] to view px (layout + pan/zoom). A reflowed page has rows of words,
+     * not the printed lines: throws [IllegalStateException] on one. */
     fun lineMatrix(line: Int, out: Matrix = m): Matrix {
         val l = page?.currentLayout
-        val ls = l?.scale ?: 1f; val lox = l?.offsetX ?: 0f; val loy = (l?.offsetY ?: 0f) + (l?.lineDy?.getOrNull(line) ?: 0f) * ls
-        out.reset(); out.setScale(viewScale * ls, viewScale * ls); out.postTranslate(viewOx + viewScale * lox, viewOy + viewScale * loy)
+        check(l?.reflowed != true) { "lineMatrix: the page is reflowed, it has no printed lines" }
+        // a printed page has a placement a line: an opening page in a frame has bigger lines
+        val q = page?.layoutPlacements()?.getOrNull(line) ?: QvpPlacement.IDENTITY
+        val ls = l?.scale ?: 1f; val lox = (l?.offsetX ?: 0f) + q.dx * ls; val loy = (l?.offsetY ?: 0f) + q.dy * ls
+        out.reset(); out.setScale(viewScale * ls * q.kx, viewScale * ls * q.ky); out.postTranslate(viewOx + viewScale * lox, viewOy + viewScale * loy)
         return out
     }
     /**
@@ -593,11 +619,13 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 val q = drawListNow(key)
                 val places = q.places
                 var cur = -1; var n = 0
+                val fill = InkFiller(bc, paint)
                 for (d in q.draws) {
                     if (styledOn[d.path]) continue
-                    if (d.placement != cur) { bc.setMatrix(placementMatrix(places.getOrElse(d.placement) { QvpPlacement.IDENTITY }, place.drawDy)); cur = d.placement }
-                    bc.drawPath(p.path(d.path), paint); n++
+                    if (d.placement != cur) { fill.flush(); bc.setMatrix(placementMatrix(places.getOrElse(d.placement) { QvpPlacement.IDENTITY }, place.drawDy)); cur = d.placement }
+                    fill.add(p, d.path, paint.color); n++
                 }
+                fill.flush()
                 baseKey = key; lastBaseMs = (System.nanoTime() - t0) / 1e6; lastBasePaths = n
                 keepInk(key, b)
             }
@@ -611,11 +639,13 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val triples = styledDraws.triples
         var cur = -1; var i = 0
         canvas.save()
+        val fill = InkFiller(canvas, paint)
         while (i < styledDraws.size) {
             val pi = triples[i]; val g = triples[i + 1]; val col = triples[i + 2]; i += 3
-            if (g != cur) { canvas.restore(); canvas.save(); canvas.concat(placementMatrix(places.getOrElse(g) { QvpPlacement.IDENTITY })); cur = g }
-            paint.color = QvpColor.argb(col); canvas.drawPath(p.path(pi), paint)
+            if (g != cur) { fill.flush(); canvas.restore(); canvas.save(); canvas.concat(placementMatrix(places.getOrElse(g) { QvpPlacement.IDENTITY })); cur = g }
+            fill.add(p, pi, QvpColor.argb(col))
         }
+        fill.flush()
         canvas.restore()
         maskLayer.draw(canvas, paint, viewScale, viewOx, viewOy)
         lastOverlayMs = (System.nanoTime() - t1) / 1e6; lastOverlayPaths = styledDraws.size / 3; lastBands = highlightLayer.boxes

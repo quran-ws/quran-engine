@@ -11,6 +11,16 @@
 #   scripts/publish-cdn.sh v0.1.0                 # publish an extracted package in dist/pages
 #   scripts/publish-cdn.sh v0.1.0 --from-release  # fetch the release tarball instead
 #   scripts/publish-cdn.sh v0.1.0 --from-release --stage-only  # stage, upload nothing
+#   scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1405
+#   scripts/publish-cdn.sh v1.1.0 --from-release --ornaments   # the small ornament files
+#
+# --ornaments publishes what scripts/package-ornaments.sh wrote to qvp/<version>/ornaments/, the
+# one folder of the version that belongs to no mushaf, with the manifest that names every file.
+#
+# One run publishes one mushaf, named as scripts/mushafs.sh states, to qvp/<version>/<mushaf>/,
+# with a manifest of its own, and names that version in qvp/<mushaf>/latest.json. The default is
+# hafs-kfgqpc-1441, whose package is dist/pages; the others are in dist/<mushaf>/pages.
+# qvp/latest.json names the newest 0.x data release, and this script leaves it alone.
 #
 # Two shapes of the same data go up. The individual objects are what a reader fetches — it
 # wants page 42 or one surah title, not the whole data set. The bundle is for "download the
@@ -33,14 +43,20 @@ set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
 
-VERSION="${1:?usage: publish-cdn.sh <version> [--from-release] [--stage-only]}"; shift
-FROM_RELEASE=0; STAGE_ONLY=0
-for arg in "$@"; do
-  case "$arg" in
+# shellcheck source=scripts/mushafs.sh
+. "$(dirname "$0")/mushafs.sh"
+usage="usage: publish-cdn.sh <version> [--from-release] [--stage-only] [--mushaf hafs-kfgqpc-1405 | --ornaments]"
+VERSION="${1:?$usage}"; shift
+FROM_RELEASE=0; STAGE_ONLY=0; MUSHAF=$MUSHAF_1441; ORNAMENTS=0
+while [ $# -gt 0 ]; do
+  case "$1" in
     --from-release) FROM_RELEASE=1 ;;
     --stage-only)   STAGE_ONLY=1 ;;
-    *) echo "unknown flag: $arg" >&2; exit 2 ;;
+    --ornaments)    ORNAMENTS=1 ;;
+    --mushaf)       MUSHAF="${2:?$usage}"; shift ;;
+    *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
+  shift
 done
 
 # shellcheck source=scripts/cdn-put.sh
@@ -49,17 +65,51 @@ done
 FAMILY=qvp
 RELEASE="$VERSION"           # the tag, for `gh release download`
 VERSION="$(cdn_version "$VERSION")"   # the folder, without the data- prefix
-PREFIX="$FAMILY/$VERSION"
-SRC=dist/pages
-STAGE="dist/cdn/$VERSION"
+
+if [ "$ORNAMENTS" = 1 ]; then
+  PREFIX="$FAMILY/$VERSION/ornaments"; SRC=dist/ornaments; ARCHIVE=quran-engine-ornaments
+  if [ "$FROM_RELEASE" = 1 ]; then
+    mkdir -p dist && rm -rf "$SRC"
+    gh release download "$RELEASE" --repo quran-ws/quran-engine --clobber -D dist -p "$ARCHIVE.tar.gz*"
+    want=$(cut -d' ' -f1 < "dist/$ARCHIVE.tar.gz.sha256"); got=$(sha256 "dist/$ARCHIVE.tar.gz")
+    [ "$want" = "$got" ] || { echo "sha256 mismatch: want $want got $got" >&2; exit 1; }
+    mkdir -p "$SRC" && tar -xzf "dist/$ARCHIVE.tar.gz" -C "$SRC" --strip-components=1
+  fi
+  [ -f "$SRC/manifest.json" ] || { echo "no $SRC/manifest.json; run scripts/package-ornaments.sh, or pass --from-release" >&2; exit 1; }
+  [ "$(jq -r .version "$SRC/manifest.json")" = "${VERSION#v}" ] || {
+    echo "$SRC/manifest.json is of version $(jq -r .version "$SRC/manifest.json"), not ${VERSION#v}" >&2; exit 1; }
+  # what goes up is what the manifest names, each with the bytes it states
+  list="$(mktemp)"; trap 'rm -f "$list"' EXIT
+  jq -r '.files[] | "\(.file)\t\(.sha256)"' "$SRC/manifest.json" > "$list"
+  while IFS=$'\t' read -r file want; do
+    [ "$(sha256 "$SRC/$file")" = "$want" ] || { echo "$SRC/$file is not the file the manifest names" >&2; exit 1; }
+  done < "$list"
+  echo "== $(wc -l < "$list" | tr -d ' ') ornament files + manifest for $PREFIX"
+  [ "$STAGE_ONLY" = 1 ] && { echo "== staged only: $SRC"; exit 0; }
+  cdn_init
+  cdn_guard "$PREFIX" || exit 1
+  export PREFIX SRC
+  # shellcheck disable=SC2016
+  { cut -f1 "$list"; echo NOTICE.txt; } | xargs -P 16 -I{} bash -c 'cdn_put "$PREFIX/{}" "$SRC/{}"'
+  cdn_put "$PREFIX/manifest.json" "$SRC/manifest.json" "public, max-age=300"
+  echo "== published https://$CDN_HOST/$PREFIX/manifest.json"
+  exit 0
+fi
+MUSHAF="$(mushaf_id "$MUSHAF")" || { echo "unknown mushaf: $MUSHAF" >&2; exit 2; }
+PREFIX="$FAMILY/$VERSION/$MUSHAF"; STAGE="dist/cdn/$VERSION-$MUSHAF"
+if [ "$MUSHAF" = "$MUSHAF_1441" ]; then
+  SRC=dist/pages; ARCHIVE="quran-engine-pages-$(pages_name "$RELEASE")"
+else
+  SRC="dist/$MUSHAF/pages"; ARCHIVE="quran-engine-pages-$MUSHAF"
+fi
 
 # 1. Source the files. The release tarball is canonical; a local dist/pages must be an
 #    extracted package, including VERSION.json. Either way we publish exactly the signed bytes.
 if [ "$FROM_RELEASE" = 1 ]; then
-  TAR=dist/quran-engine-pages-hafs-kfgqpc.tar.gz
+  TAR="dist/$ARCHIVE.tar.gz"
   mkdir -p dist && rm -rf "$SRC"
   gh release download "$RELEASE" --repo quran-ws/quran-engine --clobber -D dist \
-    -p 'quran-engine-pages-hafs-kfgqpc.tar.gz*'
+    -p "$ARCHIVE.tar.gz*"
   echo "== verifying $TAR"
   want=$(cut -d' ' -f1 < "$TAR.sha256"); got=$(sha256 "$TAR")
   [ "$want" = "$got" ] || { echo "sha256 mismatch: want $want got $got" >&2; exit 1; }
@@ -74,9 +124,7 @@ fi
   exit 1
 }
 pages=( "$SRC"/*.qvp )
-sidecars=( "$SRC"/*.words.json )
 [ "${#pages[@]}" = 604 ] || { echo "expected 604 QVP pages in $SRC, found ${#pages[@]}" >&2; exit 1; }
-[ "${#sidecars[@]}" = 604 ] || { echo "expected 604 word sidecars in $SRC, found ${#sidecars[@]}" >&2; exit 1; }
 surah_name_qvps=( "$SRC"/surah-names/qvp/[0-9][0-9][0-9].qvp )
 surah_name_svgs=( "$SRC"/surah-names/svg/[0-9][0-9][0-9].svg )
 [ "${#surah_name_qvps[@]}" = 114 ] || {
@@ -112,13 +160,17 @@ done
 # and are not in the bundle: a reader that needs letters fetches the layer of its page.
 layers=( "$SRC"/[0-9][0-9][0-9].qvl )
 [ "${#layers[@]}" = 0 ] || [ "${#layers[@]}" = 604 ] || { echo "expected 604 letter layers or none in $SRC, found ${#layers[@]}" >&2; exit 1; }
-for f in "${pages[@]}" "${layers[@]}" "${sidecars[@]}" "$SRC"/atlas.qva "$SRC"/atlas.json "$SRC"/VERSION.json "${surah_name_assets[@]}"; do
+for f in "${pages[@]}" "${layers[@]}" "$SRC"/atlas.qva "$SRC"/atlas.json "$SRC"/VERSION.json "${surah_name_assets[@]}"; do
   name="${f#"$SRC/"}"
   printf '%s\t%s\t%s\n' "$name" "$(wc -c < "$f" | tr -d ' ')" "$(sha256 "$f")" >> "$STAGE/.files.tsv"
 done
 if [ -f "$SRC/ornaments.qvo" ]; then
   printf '%s\t%s\t%s\n' "ornaments.qvo" "$(wc -c < "$SRC/ornaments.qvo" | tr -d ' ')" "$(sha256 "$SRC/ornaments.qvo")" >> "$STAGE/.files.tsv"
 fi
+# the frames of the opening pages, single objects like the letter layers
+for f in "$SRC"/opening/opening-*.qvo; do
+  printf '%s\t%s\t%s\n' "${f#"$SRC/"}" "$(wc -c < "$f" | tr -d ' ')" "$(sha256 "$f")" >> "$STAGE/.files.tsv"
+done
 for f in $extras; do
   printf '%s\t%s\t%s\n' "$f" "$(wc -c < "$SRC/$f" | tr -d ' ')" "$(sha256 "$SRC/$f")" >> "$STAGE/.files.tsv"
 done
@@ -126,18 +178,17 @@ done
 # 2b. The solid bundle, named for the edition alone: the host says the format and the prefix
 #     says the version, so anything more just repeats the URL. Built once per release; quality
 #     11 over the complete data tree takes a few minutes.
-BUNDLE="hafs-kfgqpc.tar.br"
+BUNDLE="$MUSHAF.tar.br"
 echo "== building $BUNDLE (solid brotli, this takes a few minutes)"
-# COPYFILE_DISABLE: macOS tar otherwise stores extended attributes as AppleDouble "._name"
-# members. `tar tf` on macOS hides them, but Linux, iOS and every JS untar see them — the
-# archive would contain one junk twin for every real file and differ from a CI build.
-# --format ustar keeps it to the portable header, with no pax extensions to parse.
+# pack.py writes a portable ustar with no owner, host date or extended attributes, so the
+# archive is the same from any machine.
+PACK="$PWD/scripts/pack.py"
 (
   cd "$SRC"
-  files=( *.qvp *.words.json atlas.qva atlas.json VERSION.json surah-names/qvp/*.qvp surah-names/svg/*.svg surah-names/surah-names.woff2 surah-names/surah-names.css surah-names/map.json )
+  files=( *.qvp atlas.qva atlas.json VERSION.json surah-names/qvp/*.qvp surah-names/svg/*.svg surah-names/surah-names.woff2 surah-names/surah-names.css surah-names/map.json )
   [ -f ornaments.qvo ] && files+=( ornaments.qvo )
   for f in $extras; do files+=("$f"); done
-  COPYFILE_DISABLE=1 tar --format ustar -cf - "${files[@]}"
+  python3 "$PACK" tar - . "${files[@]}"
 ) | brotli -q 11 -c > "$STAGE/$BUNDLE"
 bundle_bytes=$(wc -c < "$STAGE/$BUNDLE" | tr -d ' ')
 bundle_sha=$(sha256 "$STAGE/$BUNDLE")
@@ -145,18 +196,19 @@ bundle_sha=$(sha256 "$STAGE/$BUNDLE")
 brotli -dc "$STAGE/$BUNDLE" > "$STAGE/.tar.tmp"
 tar_bytes=$(wc -c < "$STAGE/.tar.tmp" | tr -d ' ')
 tar_sha=$(sha256 "$STAGE/.tar.tmp")
+python3 "$PACK" check "$STAGE/.tar.tmp"
 rm -f "$STAGE/.tar.tmp"
 echo "   $(echo "scale=1; $bundle_bytes/1048576" | bc) MB"
 
 # 3. A manifest so a service worker can prefetch a range of pages and verify what it got,
 #    without 604 HEAD requests. Carries the data release's own VERSION.json verbatim.
-jq -n --arg version "$VERSION" \
+jq -n --arg version "$VERSION" --arg mushaf "$MUSHAF" \
       --arg base "https://$CDN_HOST/$PREFIX/" \
       --arg bundle "$BUNDLE" --arg bbytes "$bundle_bytes" --arg bsha "$bundle_sha" \
       --arg tbytes "$tar_bytes" --arg tsha "$tar_sha" \
       --slurpfile release "$SRC/VERSION.json" \
       --rawfile tsv "$STAGE/.files.tsv" '
-  {version: $version, base: $base, encoding: "identity", release: $release[0],
+  {version: $version, mushaf: $mushaf, base: $base, encoding: "identity", release: $release[0],
    bundle: {name: $bundle, bytes: ($bbytes|tonumber), sha256: $bsha,
             compression: "brotli — the client decodes it; no Content-Encoding is used",
             contains: "ustar archive of every file below",
@@ -180,6 +232,6 @@ export PREFIX SRC
 cut -f1 "$STAGE/.files.tsv" | xargs -P 16 -I{} bash -c 'cdn_put "$PREFIX/{}" "$SRC/{}"'
 cdn_put "$PREFIX/$BUNDLE" "$STAGE/$BUNDLE"
 cdn_put "$PREFIX/manifest.json" "$STAGE/manifest.json" "public, max-age=300"
-cdn_latest "$FAMILY" "$VERSION"
+cdn_latest "$FAMILY/$MUSHAF" "$VERSION" "$PREFIX"
 
 echo "== published https://$CDN_HOST/$PREFIX/manifest.json"

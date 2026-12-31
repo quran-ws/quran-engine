@@ -33,5 +33,5 @@ on a dressed page:
 
 ```sh
 adb shell am start -n ws.quran.qvp.demo/.MainActivity --ei page 440 \
-  --es dress mushaf-qalon --es labels surah_name,juz,page_number --es theme dark
+  --es dress qalun-kfgqpc-1441 --es labels surah_name,juz,page_number --es theme dark
 ```

@@ -138,6 +138,7 @@ extension QvpPage {
     /// the zoom is 0 and they wait for the next pinch.
     public func zoomSpec(_ spec: QvpLayoutSpec, _ zoom: QvpZoom) -> QvpLayoutSpec {
         var s = spec.c, z = zoom.c, out = QvpFFI.QvpLayoutSpec()
+        out.struct_size = UInt32(MemoryLayout<QvpFFI.QvpLayoutSpec>.stride)
         qvp_zoom_spec(p, &s, &z, &out)
         // The control owns the reflow zoom alone, and the engine hands every other field back as
         // the host set it. So the host's own spec carries every knob, and only the zoom is read

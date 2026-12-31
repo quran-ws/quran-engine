@@ -105,13 +105,23 @@ public final class QvpPageCache {
     }
 
     /// Re-run the host's `configure` on every live page and redraw — call
-    /// after a theme change.
+    /// after a theme change, or when the ornament set `configure` dresses with
+    /// has arrived. A page that `configure` moves or resizes, as a dress can,
+    /// is fitted again in the same frame. Otherwise the reader's zoom stays.
     public func reconfigure() {
         for (pageNumber, page) in pages {
             guard let controller = controllers[pageNumber] else { continue }
+            let before = page.currentLayout
             configure(page, controller)
-            controller.invalidate()
+            if isSamePlace(before, page.currentLayout) { controller.invalidate() } else { controller.resetView() }
         }
+    }
+
+    /// Whether two layouts put the page in the same place at the same size.
+    private func isSamePlace(_ a: QvpLayout?, _ b: QvpLayout?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return a.scale == b.scale && a.offsetX == b.offsetX && a.offsetY == b.offsetY
+            && a.contentW == b.contentW && a.contentH == b.contentH && a.fitScale == b.fitScale
     }
 
     /// Load a page's engine data and attach it to the permanent controller,

@@ -54,6 +54,8 @@ pub struct Hit {
     pub line: u32,
     pub distance: f32,
     pub is_exact: bool,
+    /// The index among `word`'s signs that `path` draws, `NONE` when it draws none.
+    pub sign: u32,
 }
 
 impl Page {
@@ -66,7 +68,7 @@ impl Page {
             .iter()
             .enumerate()
             .map(|(i, l)| {
-                let mid = self.line_centre(i);
+                let mid = self.line_center(i);
                 LineBand {
                     line: i as u32,
                     line_number: l.line_number,
@@ -145,7 +147,13 @@ impl Page {
         } else {
             self.geometry().table[self.data().decorations[h.decoration as usize].first_path as usize].line
         };
-        Hit { word: h.word, path: h.path, decoration: h.decoration, line, distance: 0.0, is_exact: h.path != NONE }
+        // a sign drawn outside its word, such as a rosette, is a hit on that word too
+        let drawn = (h.path != NONE).then(|| self.path_sign(h.path)).flatten();
+        let (word, sign) = match drawn {
+            Some((w, i)) if h.word == NONE || h.word == w => (w, i as u32),
+            _ => (h.word, NONE),
+        };
+        Hit { word, path: h.path, decoration: h.decoration, line, distance: 0.0, is_exact: h.path != NONE, sign }
     }
 
     /// Nearest-with-direction hit test in page units (no dead zones on a printed line).
@@ -234,7 +242,7 @@ impl Page {
         if distance > opt.max_distance {
             return None;
         }
-        Some(Hit { word: chosen, path: NONE, decoration: NONE, line: li as u32, distance, is_exact: false })
+        Some(Hit { word: chosen, path: NONE, decoration: NONE, line: li as u32, distance, is_exact: false, sign: NONE })
     }
 
     /// Gap-aware hit test on a reflowed page: the row holding the point, then the word,
@@ -287,10 +295,11 @@ impl Page {
         if distance > opt.max_distance {
             return None;
         }
-        let exact = opt.prefer_exact.then(|| self.hit_test_exact_view(vx, vy)).flatten();
+        let exact = opt.prefer_exact.then(|| self.hit_test_exact_view(vx, vy)).flatten().filter(|h| h.word == chosen);
         Some(Hit {
             word: chosen,
-            path: exact.filter(|h| h.word == chosen).map(|h| h.path).unwrap_or(NONE),
+            path: exact.map_or(NONE, |h| h.path),
+            sign: exact.map_or(NONE, |h| self.exact_to_hit(h).sign),
             decoration: NONE,
             line: self.data().words[chosen as usize].line_index as u32,
             distance,
@@ -324,7 +333,7 @@ impl Page {
             }
         }
         let li = li?;
-        let py = y - l.line_dy[li];
+        let (x, py) = l.line_placement(li).invert(x, y);
         let mut o = *opt;
         o.prefer_exact = false;
         let mut h = self.hit_test_gap(x, py, &o)?;

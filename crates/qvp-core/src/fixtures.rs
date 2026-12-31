@@ -69,7 +69,15 @@ pub(crate) fn page_data() -> PageData {
     };
     let (ta, ta_s, tb, tb_s, tc, tc_s) = (st("ذَٰلِكَ"), st("ذلك"), st("ٱلْكِتَٰبُ"), st("الكتاب"), st("لَا"), st("لا"));
     PageData {
-        header: Header { version: VERSION, quant: 100, page: 1, flags: 0, width: 100.0, height: 100.0 },
+        header: Header {
+            version: VERSION,
+            quant: 100,
+            page: 1,
+            blank_top: 0,
+            blank_bottom: 0,
+            width: 100.0,
+            height: 100.0,
+        },
         lines: vec![
             LineRec { line_number: 1, first_word: 0, n_words: 2, bbox: l1 },
             LineRec { line_number: 2, first_word: 2, n_words: 1, bbox: c },
@@ -100,6 +108,7 @@ pub(crate) fn page_data() -> PageData {
                 bbox: c,
             },
         ],
+        signs: vec![],
         words: vec![
             WordRec {
                 surah: 1,
@@ -108,10 +117,10 @@ pub(crate) fn page_data() -> PageData {
                 line_index: 0,
                 ayah_index: 0,
                 text: ta,
-                rasm_imlai: ta,
-                qpc: ta,
-                rasm: ta_s,
+                text_standard: ta,
                 search: ta_s,
+                first_sign: 0,
+                n_signs: 0,
                 first_path: 0,
                 n_paths: 1,
                 bbox: a,
@@ -123,10 +132,10 @@ pub(crate) fn page_data() -> PageData {
                 line_index: 0,
                 ayah_index: 0,
                 text: tb,
-                rasm_imlai: tb,
-                qpc: tb,
-                rasm: tb_s,
+                text_standard: tb,
                 search: tb_s,
+                first_sign: 0,
+                n_signs: 0,
                 first_path: 1,
                 n_paths: 3,
                 bbox: b,
@@ -138,10 +147,10 @@ pub(crate) fn page_data() -> PageData {
                 line_index: 1,
                 ayah_index: 1,
                 text: tc,
-                rasm_imlai: tc,
-                qpc: tc,
-                rasm: tc_s,
+                text_standard: tc,
                 search: tc_s,
+                first_sign: 0,
+                n_signs: 0,
                 first_path: 4,
                 n_paths: 1,
                 bbox: c,
@@ -187,10 +196,10 @@ pub(crate) fn packed_page() -> Page {
                 line_index: li as u16,
                 ayah_index: li as u16,
                 text: 0,
-                rasm_imlai: 0,
-                qpc: 0,
-                rasm: 0,
+                text_standard: 0,
                 search: 0,
+                first_sign: 0,
+                n_signs: 0,
                 first_path: pi,
                 n_paths: 1,
                 bbox: bb,
@@ -211,9 +220,18 @@ pub(crate) fn packed_page() -> Page {
         });
     }
     let data = PageData {
-        header: Header { version: VERSION, quant: 100, page: 1, flags: 0, width: 100.0, height: 100.0 },
+        header: Header {
+            version: VERSION,
+            quant: 100,
+            page: 1,
+            blank_top: 0,
+            blank_bottom: 0,
+            width: 100.0,
+            height: 100.0,
+        },
         lines,
         ayahs,
+        signs: vec![],
         words,
         paths,
         decorations: vec![],
@@ -285,9 +303,18 @@ pub(crate) fn mushaf_page(number: u16, quarter: u16) -> PageData {
     let centre = COLUMN_CENTRE[usize::from(number.is_multiple_of(2))];
     let (left, right) = (centre - COLUMN_W / 2.0, centre + COLUMN_W / 2.0);
     let mut data = PageData {
-        header: Header { version: VERSION, quant: 100, page: number, flags: 0, width: 345.0, height: 550.0 },
+        header: Header {
+            version: VERSION,
+            quant: 100,
+            page: number,
+            blank_top: 0,
+            blank_bottom: 0,
+            width: 345.0,
+            height: 550.0,
+        },
         lines: vec![],
         ayahs: vec![],
+        signs: vec![],
         words: vec![],
         paths: vec![],
         decorations: vec![],
@@ -334,10 +361,10 @@ pub(crate) fn mushaf_page(number: u16, quarter: u16) -> PageData {
                 line_index: line as u16,
                 ayah_index: data.ayahs.len() as u16,
                 text: 0,
-                rasm_imlai: 0,
-                qpc: 0,
-                rasm: 0,
+                text_standard: 0,
                 search: 0,
+                first_sign: 0,
+                n_signs: 0,
                 first_path,
                 n_paths: 1,
                 bbox,
@@ -390,6 +417,27 @@ pub(crate) fn mushaf_page(number: u16, quarter: u16) -> PageData {
     data
 }
 
+/// [`mushaf_page`] as the print of 1405 AH sets some ayah ends: the medallion of one ayah is
+/// drawn at the start of the next line. Returns the page and the first path of that medallion.
+pub(crate) fn page_with_wrapped_mark(number: u16) -> (Page, u32) {
+    let mut data = mushaf_page(number, 0);
+    let at = data.decorations.iter().position(|d| d.kind == DecoKind::AyahMark).unwrap();
+    let line = data.decorations[at].line as usize + 1;
+    let at_unit = |v: f32| (v * data.header.quant as f32) as i32;
+    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| square(at_unit(x0), at_unit(y0), at_unit(x1), at_unit(y1));
+    let right = data.lines[line].bbox.x1 as f32 / data.header.quant as f32;
+    let cy = 18.0 + 36.6 * line as f32;
+    let ring = rect(right + 2.0, cy - 8.0, right + 18.0, cy + 8.0);
+    let digits = rect(right + 7.0, cy - 3.0, right + 13.0, cy + 3.0);
+    let (first_path, mut bbox) = add_path(&mut data, &ring, PathKind::AyahMarkOrnament);
+    let numeral = add_path(&mut data, &digits, PathKind::AyahNumber);
+    bbox.union(&numeral.1);
+    let mark = &mut data.decorations[at];
+    (mark.first_path, mark.bbox, mark.line) = (first_path, bbox, line as u16);
+    data.canonicalize_ops();
+    (Page::from_data(data).unwrap(), first_path)
+}
+
 /// [`mushaf_page`], loaded, with no quarter on it.
 pub(crate) fn mushaf(number: u16) -> Page {
     Page::from_data(mushaf_page(number, 0)).unwrap()
@@ -436,10 +484,10 @@ pub(crate) fn letters_page_data() -> PageData {
         line_index: line,
         ayah_index: ayah - 1,
         text: i,
-        rasm_imlai: i,
-        qpc: i,
-        rasm: i,
+        text_standard: i,
         search: i,
+        first_sign: 0,
+        n_signs: 0,
         first_path,
         n_paths,
         bbox,
@@ -457,12 +505,21 @@ pub(crate) fn letters_page_data() -> PageData {
         bbox,
     };
     PageData {
-        header: Header { version: VERSION, quant: 100, page: 1, flags: 0, width: 100.0, height: 100.0 },
+        header: Header {
+            version: VERSION,
+            quant: 100,
+            page: 1,
+            blank_top: 0,
+            blank_bottom: 0,
+            width: 100.0,
+            height: 100.0,
+        },
         lines: vec![
             LineRec { line_number: 1, first_word: 0, n_words: 2, bbox: l1 },
             LineRec { line_number: 2, first_word: 2, n_words: 1, bbox: w2 },
         ],
         ayahs: vec![ayah(1, 0, 2, l1), ayah(2, 2, 1, w2)],
+        signs: vec![],
         words: vec![word(0, 1, 1, 0, 0, 3, w0), word(1, 1, 2, 0, 3, 3, w1), word(2, 2, 1, 1, 6, 2, w2)],
         paths,
         decorations: vec![],

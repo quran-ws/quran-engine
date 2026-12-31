@@ -7,8 +7,18 @@
  *  - strings come back as QvpStr {ptr,len}: UTF-8, not NUL-terminated, valid until the next
  *    string-returning call on the same thread (QvpWordInfo.text / QvpDecorationInfo.text live as long as the page)
  *  - array outputs take (out, cap) and return the TOTAL count (may exceed cap: call again bigger)
+ *  - option structs (QvpLayoutSpec, QvpHitOptions, QvpHighlightStyle, QvpTheme, QvpDressSpec, QvpPassageSpec):
+ *    set struct_size = sizeof(the struct) and zero what you do not set. A later engine adds a field only at
+ *    the end, reads it as zero from a shorter struct, and zero means "as before". A struct_size smaller than
+ *    the struct at 1.0 is refused: the call fails as its comment says for bad input. Structs the engine
+ *    fills never grow.
+ *  - the defaults of an option struct: set struct_size, call its _default function, then change what you
+ *    want. A zeroed struct is not the defaults, since zero is a value of its own in several fields.
+ *    QvpTheme is the exception: zeroed, it changes nothing.
  *  - coordinates are page units (viewBox space, y down) unless the name says "view" (viewport px
  *    through the current layout: view_x = offset_x + x*scale ; view_y = offset_y + (y + dy[line])*scale)
+ *  - a panic is a bug in the engine: the native libraries catch it, the call answers as it answers a failure
+ *    and qvp_last_error says "the engine panicked: ...". docs/reference/c-abi.md lists what each call answers.
  *  - threads: use a page from one thread at a time. A call that takes a const QvpPage* can still update
  *    the page's caches (the draw list, pending rule changes), so two threads must not call into one page at
  *    once, not even with const calls. Different pages can be used on different threads.
@@ -54,7 +64,8 @@ extern "C" {
 #define QVP_DEFAULT_REVEAL_GREY    0xc9c4b8ffu
 #define QVP_DEFAULT_CROP_PAD       2.0f
 #define QVP_DEFAULT_AYAH_MARK_SCALE_SCAN 1.5f   /* a dressed scanned medallion's size when ayah_mark_scale is 0 */
-#define QVP_DEFAULT_BORDER_GAP     12.0f   /* the air between the text and a page border */
+#define QVP_DEFAULT_BORDER_GAP     12.0f   /* the air beside the text, between it and a page border */
+#define QVP_DEFAULT_BORDER_GAP_Y   1.0f    /* the same above and below the text */
 typedef struct QvpPage QvpPage;
 typedef struct QvpAtlas QvpAtlas;
 typedef struct QvpOrnaments QvpOrnaments;
@@ -69,22 +80,26 @@ enum { QVP_FAMILY_NONE = 0, QVP_FAMILY_DIACRITIC, QVP_FAMILY_TANWIN, QVP_FAMILY_
 enum { QVP_CATEGORY_NONE = 0, QVP_CATEGORY_HARAKAH, QVP_CATEGORY_TANWIN, QVP_CATEGORY_LETTER_DOT, QVP_CATEGORY_ORTHOGRAPHIC, QVP_CATEGORY_DABT, QVP_CATEGORY_WAQF, QVP_CATEGORY_READING_SIGN, QVP_CATEGORY_STANDALONE };
 enum { QVP_DECORATION_AYAH_MARK = 0, QVP_DECORATION_SURAH_NAME, QVP_DECORATION_BASMALAH, QVP_DECORATION_DIVISION_MARK, QVP_DECORATION_SAJDAH_MARK,
        QVP_DECORATION_PAGE_NUMBER, QVP_DECORATION_RUNNING_HEAD, QVP_DECORATION_OTHER = 255 };
-enum { QVP_FORM_RASM_UTHMANI = 0, QVP_FORM_RASM_IMLAI, QVP_FORM_QPC, QVP_FORM_RASM, QVP_FORM_SEARCH };
+/* the signs beside a word (qvp_word_signs): what a sign is, and on which side of the word it is written */
+enum { QVP_SIGN_DIVISION = 0, QVP_SIGN_WAQF, QVP_SIGN_SAJDAH, QVP_SIGN_SAJDAH_LINE };
+enum { QVP_SIGN_BEFORE = 0, QVP_SIGN_AFTER };
 enum { QVP_SEARCH_INCLUDES = 0, QVP_SEARCH_EXACT, QVP_SEARCH_PREFIX };
 enum { QVP_ARABIC_STRIP = 0, QVP_ARABIC_FOLD, QVP_ARABIC_NORMALIZE, QVP_ARABIC_LOOSE, QVP_ARABIC_SEARCH_KEY };
 enum { QVP_TARGET_PAGE = 0, QVP_TARGET_WORD, QVP_TARGET_WORDS, QVP_TARGET_AYAH, QVP_TARGET_AYAH_RANGE, QVP_TARGET_LINE, QVP_TARGET_SURAH, QVP_TARGET_RANGE };
 enum { QVP_SELECTOR_PAGE = 0, QVP_SELECTOR_PATH, QVP_SELECTOR_WORD_PATH, QVP_SELECTOR_WORD_MARK, QVP_SELECTOR_WORD_MARK_NAMED, QVP_SELECTOR_WORD_BODY, QVP_SELECTOR_WORD_MARKS,
        QVP_SELECTOR_WORD, QVP_SELECTOR_AYAH, QVP_SELECTOR_LINE, QVP_SELECTOR_MARK, QVP_SELECTOR_CATEGORY, QVP_SELECTOR_FAMILY, QVP_SELECTOR_KIND, QVP_SELECTOR_DECORATION, QVP_SELECTOR_DECORATION_INDEX,
-       QVP_SELECTOR_LETTER, QVP_SELECTOR_LETTER_MARK, QVP_SELECTOR_LETTER_MARK_NAMED, QVP_SELECTOR_WORD_CHARS };
+       QVP_SELECTOR_LETTER, QVP_SELECTOR_LETTER_MARK, QVP_SELECTOR_LETTER_MARK_NAMED, QVP_SELECTOR_WORD_CHARS,
+       QVP_SELECTOR_WORD_SIGN };
+/* WORD_SIGN: a = word, b = index among its signs: the paths that draw that sign. */
 /* The letter selectors read a letter layer (qvp_attach_letters). With no layer they select nothing, and a rule
    added before the layer takes it when it comes. A cut path is taken only when every one of its pieces is.
    LETTER: a word, b the letter's index in the word, c a part (QVP_LETTER_PART_*; c > 2 is a bad selector).
    LETTER_MARK: a word, b a letter, c the nth mark of the letter in text order (dots count; a body never does).
    LETTER_MARK_NAMED: a word, b a letter, c a mark id: every member whose path has that mark, a body the page stores
-     as a mark included. 0, or an id above 255, selects nothing. An id with no name (36 to 254 today) counts as 255,
+     as a mark included. 0, or an id above 255, selects nothing. An id with no name (37 to 254 today) counts as 255,
      unknown, as it does in QVP_SELECTOR_MARK and QVP_SELECTOR_WORD_MARK_NAMED: it takes the members whose mark the
      converter did not recognise.
-   WORD_CHARS: a word, b and c the first and last qpc code-point offset, both included (b > c is a bad selector; an
+   WORD_CHARS: a word, b and c the first and last code-point offset in its text, both included (b > c is a bad selector; an
      offset above 0xFFFE counts as 0xFFFE): every path that draws one of those characters, a word-level mark included.
    A word or a letter past the page selects nothing, as QVP_SELECTOR_WORD does. */
 /* what part of a letter a selector or a query takes. BODY_AND_DOTS: every member at the letter's own offset (the
@@ -98,7 +113,8 @@ enum { QVP_MASK_HIDE = 0, QVP_MASK_BLOCK, QVP_MASK_BLUR };
 enum { QVP_LAYER_BASE = 0, QVP_LAYER_THEME = 10, QVP_LAYER_HIGHLIGHT = 50, QVP_LAYER_SELECTION = 60, QVP_LAYER_TOP = 100 };
 enum { QVP_DIVISION_JUZ = 0, QVP_DIVISION_HIZB, QVP_DIVISION_NISF, QVP_DIVISION_RUBU_AL_HIZB };
 /* what an ornament replaces (QvpOrnament.kind; low byte of a dress draw's `flags`) */
-enum { QVP_ORNAMENT_AYAH_MARK = 0, QVP_ORNAMENT_SURAH_HEADER, QVP_ORNAMENT_PAGE_FRAME, QVP_ORNAMENT_MARGIN_FRAME /* around the words of a margin mark */, QVP_ORNAMENT_LETTERING /* the labels around the text */ };
+enum { QVP_ORNAMENT_AYAH_MARK = 0, QVP_ORNAMENT_SURAH_HEADER, QVP_ORNAMENT_PAGE_FRAME, QVP_ORNAMENT_MARGIN_FRAME /* around the words of a margin mark */, QVP_ORNAMENT_LETTERING /* the labels around the text */,
+       QVP_ORNAMENT_OPENING_FRAME /* the decorated frame of the two opening pages, from a file of its own */ };
 /* where an ornament's artwork came from (QvpOrnament.lineage) */
 enum { QVP_LINEAGE_SCAN = 0, QVP_LINEAGE_FONT, QVP_LINEAGE_VECTOR /* the publisher's own outlines */ };
 /* a dress draw's `flags`: the kind in the low byte, these above it */
@@ -119,27 +135,31 @@ enum { QVP_MARGIN_MARK_RUBU_AL_HIZB = 0, QVP_MARGIN_MARK_NISF_AL_HIZB, QVP_MARGI
    20 rectangular_zero, 21 waqf_jaiz_mustawi_al_tarafayn, 22 waqf_jaiz_waqf_awla,
    23 waqf_jaiz_wasl_awla, 24 waqf_lazim, 25 waqf_al_muanaqah, 26 saktah, 27 small_meem,
    28 hizb, 29 sajdah, 30 sajdah_mark, 31 sajdah_line, 32 seen_al_qiraah, 33 tashil,
-   34 ishmam, 35 imalah, 255 unknown */
+   34 ishmam, 35 imalah, 36 waqf_mamnu, 255 unknown */
 
 /* structs ------------------------------------------------------------------------------- */
 /* n_paths counts a letter layer's pieces after the page's own paths, as QvpGeometry.n_paths does */
 typedef struct { float width, height; uint32_t page, n_lines, n_ayahs, n_words, n_paths, n_decorations; } QvpPageInfo;
 /* table: n_paths × 8 uint32: op_start, op_count, pt_start, pt_count, flags, word, line, extra
-   flags = kind | mark<<8 | family<<16 | (evenodd?1:0)<<24 | (glyph_instance?2:0)<<24
+   flags = kind | mark<<8 | family<<16 | (evenodd?1:0)<<24 | (glyph_instance?2:0)<<24 | (continues?4:0)<<24
+   continues: a letter piece cut from the same outline as the path before it in the table. Fill neighbours of the draw
+   list that are such pieces and have one colour in ONE call, so that no light shows along the cut between them
    extra = category | nth_in_word<<8 | nth_mark<<16 (0xff = not a mark)
    ops: 0=MoveTo 1=LineTo 2=QuadTo 3=CubicTo 4=Close ; pts: x,y pairs consumed in order */
 typedef struct { const uint8_t* ops; uint32_t ops_len; const float* pts; uint32_t pts_len; const uint32_t* table; uint32_t n_paths; } QvpGeometry;
 typedef struct { uint16_t surah, ayah, word, line_number; uint32_t ayah_index, line_index; float x0, y0, x1, y1; QvpStr text; uint32_t first_path, n_paths; } QvpWordInfo;
 typedef struct { uint16_t surah, ayah; uint8_t fragment, fragments, flags, _pad; uint16_t rubu_al_hizb; uint32_t first_word, n_words, ayah_mark_decoration; float x0, y0, x1, y1; } QvpAyahInfo;
-typedef struct { uint8_t line_number, is_header; uint32_t first_word, n_words; float x0, y0, x1, y1, band_y0, band_y1, centre; } QvpLineInfo;
+typedef struct { uint8_t line_number, is_header; uint32_t first_word, n_words; float x0, y0, x1, y1, band_y0, band_y1, center; } QvpLineInfo;
 typedef struct { uint8_t decoration /* QVP_DECORATION_* */, _pad; uint16_t surah, ayah, _pad2; uint32_t line; float x0, y0, x1, y1; QvpStr text; uint32_t first_path, n_paths; } QvpDecorationInfo;
 /* one hit result for every hit test. Every hit has a line: the word's line, or the line of the
    decoration's first path. is_exact is 1 only when the point is inside an outline. A hit on
    a word's or a decoration's box, outside its ink, has is_exact 0. The exact variants report
    distance 0. */
-typedef struct { uint32_t word, path, decoration, line; float distance; uint8_t is_exact; } QvpHit;
+/* sign: the index among word's signs that path draws, QVP_NONE when it draws none. A sign drawn outside its word, such as
+   a rosette or a sajdah mark, gives that word too. */
+typedef struct { uint32_t word, path, decoration, line, sign; float distance; uint8_t is_exact; } QvpHit;
 /* max_distance <= 0 means unlimited; gap_bias < 0 means the engine default, QVP_DEFAULT_GAP_BIAS */
-typedef struct { float max_distance /* <=0: unlimited */, gap_bias /* <0: default, 0.6 */; uint8_t prefer_exact; } QvpHitOptions;
+typedef struct { uint32_t struct_size; float max_distance /* <=0: unlimited */, gap_bias /* <0: default, 0.6 */; uint8_t prefer_exact, _pad[3]; } QvpHitOptions;
 typedef struct { uint32_t id, line; float x0, y0, x1, y1; uint32_t color; float radius; } QvpBox;
 typedef struct { uint32_t word, line; float x0, y0, x1, y1, ink_x0, ink_y0, ink_x1, ink_y1; } QvpHitArea;
 typedef struct { uint32_t line, line_number; float y0, y1, mid, ink_y0, ink_y1; } QvpLineBand;
@@ -149,15 +169,15 @@ typedef struct { uint32_t line, line_number; float y0, y1, mid, ink_y0, ink_y1; 
    (0 = no bound). */
 /* reflow_zoom: break the words onto rows of the page's own width, with ink reflow_zoom times the size it has at
    fit-to-width (1 or less = lay the page out as printed). The other reflow fields are read at every zoom: on a printed page they are what the
-   zoom control reflows the page with. reflow_fill: 0 ragged, 1 justified, 2 centred, 255 the engine's own default. reflow_breaks: 0 greedy, 1 even, 2 fitted, 3 printed, 255 default.
+   zoom control reflows the page with. reflow_fill: 0 ragged, 1 justified, 2 centered, 255 the engine's own default. reflow_breaks: 0 greedy, 1 even, 2 fitted, 3 printed, 255 default.
    reflow_relax: how far a row much shorter than the row beside it is opened towards it, 0 to 1 (negative = default). banner_zoom: how big a banner (surah
    name, basmalah) may get as the reader zooms, as a multiple of its printed size (0 or below = uncapped, 1 = held at the print). reflow_gaps: 0 the printed gap
    between the two words, 1 the page's median gap. reflow_word_gap: multiplier on every gap (0 = 1). reflow_max_stretch: how far a justified row's gaps may stretch,
-   as a multiple of what they started with (0 = the engine's default, negative = no cap). surah_frames: 1 draws source-native
+   as a multiple of what they started with (0 = the engine's default, negative = no cap). surah_header_frames: 1 draws source-native
    frames around surah names on the printed page, 0 omits them; reflow omits them. */
-typedef struct { float viewport_w, viewport_h, pad_top, pad_bottom, pad_left, pad_right, line_spacing; uint8_t fill_height; uint32_t grid_lines; float crop_left, crop_right, max_aspect_slack, reflow_zoom; uint8_t reflow_fill, reflow_breaks, reflow_gaps; float reflow_word_gap, reflow_max_stretch, reflow_relax, banner_zoom; uint8_t surah_frames; } QvpLayoutSpec;
+typedef struct { uint32_t struct_size; float viewport_w, viewport_h, pad_top, pad_bottom, pad_left, pad_right, line_spacing; uint8_t fill_height; uint32_t grid_lines; float crop_left, crop_right, max_aspect_slack, reflow_zoom; uint8_t reflow_fill, reflow_breaks, reflow_gaps; float reflow_word_gap, reflow_max_stretch, reflow_relax, banner_zoom; uint8_t surah_header_frames, _pad[3]; } QvpLayoutSpec;
 /* the grid a page is designed on: the mushaf's line count (15 here, or more when a page has more) and the printed spacing */
-typedef struct { uint32_t lines; float line_spacing; } QvpGrid;
+typedef struct { uint32_t n_lines; float line_spacing; } QvpGrid;
 /* fit_*: the view transform for the content: draw at fit_x + fit_scale·view_x, fit_y + fit_scale·view_y, and the
    host's pan and zoom go on top. On a printed page, fit_scale shrinks the content to fit both the viewport width and
    height and is never more than 1, and the content is centred. On a reflowed page, fit_scale is 1 and the host scrolls:
@@ -169,7 +189,7 @@ typedef struct { uint32_t lines; float line_spacing; } QvpGrid;
 typedef struct { float scale, offset_x, offset_y, content_w, content_h, line_spacing; uint32_t n_lines; const float* lines; /* n_lines × {dy, slot_top, slot_bottom}; the rows when reflowed */ float fit_scale, fit_x, fit_y; uint32_t reflowed, n_rows; } QvpLayout;
 typedef struct { uint8_t target /* QVP_TARGET_* */; uint32_t a, b, c; const uint32_t* words; uint32_t n_words; } QvpTarget;
 typedef struct { uint8_t selector /* QVP_SELECTOR_* */; uint32_t a, b, c; } QvpSelector;
-/* one letter of a word (qvp_letter_info). index: the letter's index in its word. at: the letter's qpc code-point
+/* one letter of a word (qvp_letter_info). index: the letter's index in its word. at: the letter's code-point offset in the word's text
    offset. more_at: the first other offset its body draws (the tatweel of 2:97:5), QVP_NONE when none; n_more_at counts
    them and can be more than 1 (the Hafs data has at most 1). qvp_letter_at_offset gives the letter of any of them, so
    a host never needs the others from here. n_marks: the members that are not body, dots included. The box is in page units: the union of the members'
@@ -196,17 +216,17 @@ typedef struct { uint32_t path, at; uint8_t mark, is_body, is_cut, _pad; } QvpLe
    at: the offset of the path hit, or of the letter; QVP_NONE when none. mark: the mark id of the path hit. Body ink has
    0, but a body the page stores as a mark (omitted_alif, 12) has that mark's id. is_body: 1 when path is a body member
    of its letter, 0 for a mark member, a word-level mark and a near hit. */
-typedef struct { uint32_t word, letter, path, at, line; float distance; uint8_t mark, is_exact, is_body, _pad; } QvpLetterHit;
+typedef struct { uint32_t word, letter, path, at, line, sign; float distance; uint8_t mark, is_exact, is_body, _pad; } QvpLetterHit;
 /* letters by what they are (qvp_find_letters, qvp_style_add_letters). scope: the words to look in. text: a code
    point, 0 = any letter. mark: a mark id that one of the letter's members must carry, 0 = any; an id with no name
    counts as 255, unknown, as in QVP_SELECTOR_LETTER_MARK_NAMED. part:
    QVP_LETTER_PART_*, what of each letter a rule takes; it does not filter qvp_find_letters. */
 typedef struct { QvpTarget scope; uint32_t text; uint8_t mark, part, _pad[2]; } QvpLetterQuery;
-typedef struct { uint8_t mode, height; uint32_t ink, band; float pad_x, pad_y, radius, seam; uint32_t transition_ms; int32_t layer; } QvpHighlightStyle;
-typedef struct { uint32_t ink, diacritics, dots, waqf, sifr, ayah_mark, numeral, headers, transition_ms; const uint32_t* marks /* (mark,colour) pairs */; uint32_t n_marks; } QvpTheme;
-typedef struct { uint16_t number, ayah_count; uint8_t has_banner, has_basmalah, place /* 0 makkah 1 madinah */, _pad; uint32_t banner_decoration; QvpStr arabic, latin, english; } QvpSurah;
+typedef struct { uint32_t struct_size; uint8_t mode, height; uint32_t ink, band; float pad_x, pad_y, radius, seam; uint32_t transition_ms; int32_t layer; } QvpHighlightStyle;
+typedef struct { uint32_t struct_size, ink, diacritics, dots, waqf, sifr, ayah_mark, ayah_number, surah_header, transition_ms; const uint32_t* marks /* (mark,colour) pairs */; uint32_t n_marks, _pad; } QvpTheme;
+typedef struct { uint16_t number, ayah_count; uint8_t has_surah_header, has_basmalah, place /* 0 makkah 1 madinah */, _pad; uint32_t surah_header_decoration; QvpStr arabic, latin, english; } QvpSurah;
 typedef struct { uint8_t division /* QVP_DIVISION_* */, line; uint16_t number, surah, ayah; uint32_t ayah_index; } QvpDivision;
-typedef struct { uint32_t decoration; uint16_t surah, ayah; uint32_t line; float cx, cy, r; uint32_t ornament_path, numeral_path; } QvpAyahMark;
+typedef struct { uint32_t decoration; uint16_t surah, ayah; uint32_t line; float cx, cy, r; uint32_t ornament_path, ayah_number_path; } QvpAyahMark;
 typedef struct { uint32_t decoration; uint16_t surah, _pad; uint32_t line; float x0, y0, x1, y1 /* the box a frame fills */, title_x0, title_y0, title_x1, title_y1 /* the title ink in it */; } QvpSurahHeader;
 typedef struct { uint32_t decoration; uint16_t surah, ayah, juz, hizb, nisf, rubu_al_hizb, rubu_al_hizb_in_hizb, _pad; } QvpRosette;
 typedef struct { uint32_t decoration; uint16_t surah, ayah; uint32_t sign_path; } QvpSajdah;
@@ -214,13 +234,23 @@ typedef struct { uint32_t word, index; uint8_t is_loose_match; } QvpMatch;
 typedef struct { float x0, y0, x1, y1; uint32_t n_words, ayah_mark_decoration; } QvpCropBounds;
 /* ornaments: the strings live as long as the QvpOrnaments, not until the next string call */
 typedef struct { uint32_t kind, lineage, n_parts, has_plaques /* the border holds the labels inside itself */, redistributable, _pad; QvpStr style, riwayah, license_id, license_status, attribution; } QvpOrnament;
+/* one style of a set: the ornaments drawn to go together, by index, QVP_NONE for a kind it lacks; the
+   strings live as long as the QvpOrnaments */
+typedef struct { QvpStr style, riwayah; uint32_t lineage, ayah_mark, surah_header, page_frame, margin_frame; } QvpOrnamentStyle;
+/* a tajweed scheme's header, read; the strings live as long as the QvpTajweed */
+typedef struct { QvpStr scheme, riwayah; uint32_t n_classes, n_legend; } QvpTajweedInfo;
+typedef struct { QvpStr id; uint32_t color; int32_t priority; } QvpTajweedClass;
+typedef struct { uint32_t color, n_classes; } QvpTajweedLegend;
+enum { QVP_TAJWEED_NAME = 0, QVP_TAJWEED_SHORT_NAME, QVP_TAJWEED_CLASS, QVP_TAJWEED_LEGEND };
+enum { QVP_LANGUAGE_EN = 0, QVP_LANGUAGE_AR };
 typedef struct { uint32_t color, stroke; QvpStr name; } QvpOrnamentPart;
 /* what a page wears. ayah_mark, surah_header, page_frame: ornament indices, QVP_NONE for none. margin_frame: the ornament
    around the words of a margin mark; it shows with QVP_LABELS_MARGIN_MARK, and with QVP_NONE the words stand in the plain
    medallion of the lettering. lettering: the ornament the labels are drawn in; QVP_NONE takes the one printed with the
-   border, or the first of the set. labels: QVP_LABELS_* bits, 0 for none; every label works with a border and without one,
-   and pages 1 and 2 show none, as in print. gap: air between the text and the border, in page units, the same on all four
-   sides, as close as whole repeats of the pattern allow. band_gap: how far a surah band stays inside the text column on
+   border, or the worn mushaf's, or hafs-kfgqpc-1441's, or the first by style id. labels: QVP_LABELS_* bits, 0 for none; every label works with a border and without one,
+   and pages 1 and 2 show none, as in print. gap: air between the text and the border beside it, in page units, as close as
+   whole repeats of the pattern allow. gap_y: the same above and below the text: 0 = the mushaf's own, negative = none. The mushaf's own is QVP_DEFAULT_BORDER_GAP_Y on a page that states its blank, and gap on one released before 1.0.
+   The text a border goes around is the room the whole mushaf draws in, so the border keeps its size and place from page to page. band_gap: how far a surah band stays inside the text column on
    each side, in page units. ayah_mark_scale: 1 = as tall as the printed ring; 0 = the design's own,
    QVP_DEFAULT_AYAH_MARK_SCALE_SCAN for a scan and 1 for a font. page_frame_scale: 1 = the printed proportion; the pattern
    scales as a whole and nothing is stretched; 0 = the printed proportion, but no more than a narrow screen has room for.
@@ -232,8 +262,8 @@ typedef struct { uint32_t color, stroke; QvpStr name; } QvpOrnamentPart;
    leaves blank beside itself, are on the outer side of every page, with a mark or without one. 0 = it stands in the middle
    of its room. colors: (ornament, part, rgba) triples, used as they are, NULL for the designs' own. A lettering has two parts: 0 is the labels, in the page's ink, and 1 the plain medallion of a margin
    mark, in a tint of the colour the border is mostly painted in, or of the page's ink. */
-typedef struct { uint32_t ayah_mark, surah_header, page_frame, margin_frame, lettering, labels; float gap, band_gap, ayah_mark_scale, page_frame_scale, label_scale;
-                 uint32_t line_art; uint8_t dark, at_binding, _pad[2]; const uint32_t* colors; uint32_t n_colors; } QvpDressSpec;
+typedef struct { uint32_t struct_size, ayah_mark, surah_header, page_frame, margin_frame, lettering, labels; float gap, band_gap, ayah_mark_scale, page_frame_scale, label_scale;
+                 uint32_t line_art; uint8_t dark, at_binding, _pad[2]; const uint32_t* colors; uint32_t n_colors; float gap_y; } QvpDressSpec;
 /* lettering: the one the labels are drawn in, QVP_NONE when the page shows none. revision: counts up on a new dress, on a
    layout that differs from the one before it, and on a new page ink, which the labels and the line art take: cache the
    ornament raster against it. Each page counts its own, and a new page can take the address of a freed one, so drop the
@@ -261,18 +291,30 @@ typedef struct { uint16_t rubu_al_hizb, surah, ayah, page; } QvpAtlasRubuAlHizb;
 /* memory (hosts without malloc, e.g. wasm) */
 uint8_t* qvp_alloc(size_t len);
 void     qvp_dealloc(uint8_t* p, size_t len);
+/* Why the last load on this thread failed, in English; empty when it did not. The loads are those of a page,
+   an atlas, ornaments, a tajweed scheme, a passage and a letter layer. */
+void     qvp_last_error(QvpStr* out);
 
 /* page ---------------------------------------------------------------------------------- */
 QvpPage* qvp_page_load(const uint8_t* bytes, size_t len);              /* NULL on error; bytes are copied */
 void     qvp_page_free(QvpPage*);
 void     qvp_page_info(const QvpPage*, QvpPageInfo* out);
+/* What a page view says of itself to a screen reader; language = QVP_LANGUAGE_*. 0, and out is empty, for
+   another language. */
+uint8_t  qvp_page_label(const QvpPage*, uint8_t language, QvpStr* out);
 void     qvp_geometry(const QvpPage*, QvpGeometry* out);               /* pointers live as long as the page, or until qvp_attach_letters returns 0 */
 int      qvp_word_info(const QvpPage*, uint32_t index, QvpWordInfo* out);
-int      qvp_word_form(const QvpPage*, uint32_t index, uint8_t form, QvpStr* out);
+/* QvpWordInfo.text is the word alone as quran-text writes it, in the encoding of the KFGQPC font: the offsets of letters
+   and tajweed count in it. It draws right only with that font. text_standard is the same word in standard Unicode,
+   without signs, for labels and copying. */
+int      qvp_word_text_standard(const QvpPage*, uint32_t index, QvpStr* out);
+typedef struct { uint8_t kind /* QVP_SIGN_* */, side /* QVP_SIGN_BEFORE or _AFTER */; uint16_t sign /* code point */; } QvpSign;
+uint32_t qvp_word_signs(const QvpPage*, uint32_t index, QvpSign* out, uint32_t cap);   /* in printed order; returns the number */
+int      qvp_path_sign(const QvpPage*, uint32_t path, uint32_t* out_word, uint32_t* out_index);   /* 0: the path draws no sign */
 int      qvp_ayah_info(const QvpPage*, uint32_t index, QvpAyahInfo* out);
 int      qvp_line_info(const QvpPage*, uint32_t index, QvpLineInfo* out);
 int      qvp_decoration_info(const QvpPage*, uint32_t index, QvpDecorationInfo* out);
-int32_t  qvp_find_word(const QvpPage*, uint16_t surah, uint16_t ayah, uint16_t word);   /* -1 = not on page */
+int32_t  qvp_find_word(const QvpPage*, uint32_t surah, uint32_t ayah, uint32_t word);   /* -1 = not on page */
 uint32_t qvp_target_words(const QvpPage*, const QvpTarget*, uint32_t* out, uint32_t cap);   /* → word indices */
 float    qvp_page_line_spacing(const QvpPage*);                                     /* the printed line spacing, page units */
 void     qvp_page_grid(const QvpPage*, QvpGrid* out);
@@ -288,26 +330,26 @@ uint32_t qvp_ayah_marks_view(const QvpPage*, QvpAyahMark* out, uint32_t cap);  /
 uint32_t qvp_rosettes(const QvpPage*, QvpRosette* out, uint32_t cap);     /* drawn hizb rosettes */
 uint32_t qvp_sajdahs(const QvpPage*, QvpSajdah* out, uint32_t cap);
 uint32_t qvp_ayah_keys(const QvpPage*, uint32_t* out, uint32_t cap);      /* surah<<16 | ayah, reading order */
-uint32_t qvp_ayah_word_count(const QvpPage*, uint16_t surah, uint16_t ayah, uint8_t* is_complete);
-int32_t  qvp_recite_map(const QvpPage*, uint16_t surah, uint16_t ayah, uint32_t n_segments, uint32_t* out, uint32_t cap); /* -1 = mismatch */
+uint32_t qvp_ayah_word_count(const QvpPage*, uint32_t surah, uint32_t ayah, uint8_t* is_complete);
+int32_t  qvp_recite_map(const QvpPage*, uint32_t surah, uint32_t ayah, uint32_t n_segments, uint32_t* out, uint32_t cap); /* -1 = mismatch */
 void     qvp_word_label(const QvpPage*, uint32_t word_index, QvpStr* out);       /* accessibility */
 void     qvp_ayah_label(const QvpPage*, uint32_t ayah_index, QvpStr* out);
 
 /* text & search ------------------------------------------------------------------------- */
-void     qvp_text(const QvpPage*, const QvpTarget* /* NULL = page */, uint8_t form, const uint8_t* word_sep, uint32_t word_sep_len, const uint8_t* line_sep, uint32_t line_sep_len, QvpStr* out);
-uint32_t qvp_search(const QvpPage*, const uint8_t* query, uint32_t query_len, uint8_t form, uint8_t mode, uint8_t normalize, uint8_t loose_match, uint32_t limit /* 0 = all */, QvpMatch* out, uint32_t cap);
+/* standard != 0: text_standard, else text. signs != 0: with standard, the waqf and sajdah signs follow their word (not
+   U+06DE and not the sajdah line U+06E4); without it, every sign, in printed order, with a space after U+06DE. */
+void     qvp_text(const QvpPage*, const QvpTarget* /* NULL = page */, uint8_t standard, uint8_t signs, const uint8_t* word_sep, uint32_t word_sep_len, const uint8_t* line_sep, uint32_t line_sep_len, QvpStr* out);
+uint32_t qvp_search(const QvpPage*, const uint8_t* query, uint32_t query_len, uint8_t mode, uint8_t normalize, uint8_t loose_match, uint32_t limit /* 0 = all */, QvpMatch* out, uint32_t cap);
 void     qvp_arabic(uint8_t op /* QVP_ARABIC_* */, const uint8_t* s, uint32_t len, QvpStr* out);
 void     qvp_citation(const QvpPage*, const uint32_t* words, uint32_t n, QvpStr* out);   /* "2:255-257, 3:1" */
-int32_t  qvp_attach_words(QvpPage*, const uint8_t* json, uint32_t len);   /* sidecar {"s:a:w": {"rasm_uthmani","rasm_imlai","qpc","rasm","search"}} → words updated, -1 = bad JSON */
-uint8_t  qvp_has_form(const QvpPage*, uint8_t form);
 
 /* letters: the optional letter layer of a page (NNN.qvl, docs/FORMAT.md "QVL1") ------------- */
 /* A layer names the letters of each word, the paths that draw each letter, and the pieces cut from an outline that
    joins letters. Attaching appends the P pieces to the path table after the page's own N paths, as paths N to
    N + P - 1: no page path changes its index, and no word range (QvpWordInfo.first_path, n_paths) holds a piece. A cut
    path draws as its pieces only while one of them differs from it in colour (qvp_layout_draw_list).
-   Offsets (at, more_at) are code-point offsets in the word's qpc text. With a words sidecar that gives the word's qpc,
-   an offset at or past its length counts as none (QVP_NONE). With no sidecar, offsets are used as stored.
+   Offsets (at, more_at) are code-point offsets in the word's text (QvpWordInfo.text); an offset at or past its length
+   counts as none (QVP_NONE). A path that draws a sign has no offset.
    With no layer, or a NULL page, every call below answers 0 and writes nothing; so does an index out of range. The
    array calls return the count with a NULL out or cap 0 and write nothing. Every other out-pointer may be NULL. */
 int32_t  qvp_attach_letters(QvpPage*, const uint8_t* bytes, uint32_t len);   /* 0: attached; the bytes are copied */
@@ -325,9 +367,9 @@ int      qvp_letter_info(const QvpPage*, uint32_t word, uint32_t letter /* index
 uint32_t qvp_letter_members(const QvpPage*, uint32_t word, uint32_t letter, QvpLetterMember* out, uint32_t cap);
 /* the bodies first, then the marks in text order: by offset, and a mark with no offset last. So the nth mark here is
    the one QVP_SELECTOR_LETTER_MARK n takes. */
-int      qvp_path_letter(const QvpPage*, uint32_t path, uint32_t* out_letter, uint32_t* out_at);
+int      qvp_path_letter(const QvpPage*, uint32_t path, uint32_t* out_letter, uint32_t* out_at, uint32_t* out_sign);
 /* 1: path is a member of a letter (a page path or a piece), or a word-level mark (letter QVP_NONE); the word is the
-   path's word in the geometry table. at: its offset, QVP_NONE when none. 0: a cut path, a path with no letter role (a
+   path's word in the geometry table. at: its offset, QVP_NONE when none. sign: the sign it draws, or QVP_NONE. 0: a cut path, a path with no letter role (a
    decoration), a path past the table. */
 int      qvp_letter_at_offset(const QvpPage*, uint32_t word, uint32_t at, uint32_t* out_letter);
 /* the letter that draws the character at that offset (its own or a more_at) or holds a mark at it. 0: no letter has it,
@@ -376,13 +418,13 @@ typedef struct { QvpZoom zoom; QvpView view; uint32_t relaid; } QvpZoomChange;
 void     qvp_zoom_mode(QvpPage*, const QvpLayoutSpec*, const QvpZoom*, uint32_t mode, QvpZoom* out);   /* another policy, keeping the size the reader is at */
 void     qvp_zoom_pinch(QvpPage*, const QvpLayoutSpec*, const QvpZoom*, const QvpView*, float factor /* against the fingers' distance when they went down */, float focal_x, float focal_y, QvpZoomChange* out);
 void     qvp_zoom_to_step(QvpPage*, const QvpLayoutSpec*, const QvpZoom*, uint32_t step /* 0 = the printed page */, const QvpView*, QvpZoomChange* out);
-void     qvp_zoom_spec(QvpPage*, const QvpLayoutSpec*, const QvpZoom*, QvpLayoutSpec* out);   /* the spec this control asks for */
+void     qvp_zoom_spec(QvpPage*, const QvpLayoutSpec*, const QvpZoom*, QvpLayoutSpec* out);   /* the spec this control asks for; set out->struct_size first */
 void     qvp_zoom_carried(QvpPage*, const QvpLayoutSpec*, const QvpZoom*, QvpZoom* out);   /* the same control on this page: what a page turn keeps */
 float    qvp_zoom_at_step(QvpPage*, const QvpLayoutSpec*, uint32_t step);        /* the reflow zoom one step means; 0 = the printed page */
 int      qvp_zoom_is_zoomed(const QvpZoom*, const QvpView*, float fit_scale /* 0 = the page is at its fitted size */);   /* has the reader zoomed in, by either road */
 uint32_t qvp_sideways_drag(const QvpPage*, const QvpZoom*, const QvpView*, float fit_scale);   /* what a sideways drag means: 0 pan, 1 turn the page */
 
-void     qvp_layout(QvpPage*, const QvpLayoutSpec*, QvpLayout* out);        /* out.lines valid until next call */
+void     qvp_layout(QvpPage*, const QvpLayoutSpec*, QvpLayout* out);        /* out.lines valid until next call; a refused spec gives a layout of zeros */
 int      qvp_layout_current(const QvpPage*, QvpLayout* out);                /* the layout the page already has, without computing one; 0 when it has none */
 uint32_t qvp_layout_groups(const QvpPage*, float* out /* n × {dx, dy, kx, ky} */, uint32_t cap);   /* where each group of paths is placed */
 uint32_t qvp_layout_repeats(const QvpPage*, float* out /* n × {first_path, n_paths, dx, dy, kx, ky} */, uint32_t cap);   /* paths drawn again elsewhere (a sajdah line over two rows) */
@@ -412,12 +454,15 @@ uint32_t qvp_layout_draw_revision(const QvpPage*);
 typedef struct { float top, height; } QvpInkBand;
 void     qvp_layout_ink_band(const QvpPage*, const QvpView*, float viewport_w, float viewport_h, float max_height, float max_pixels, QvpInkBand* out);
 uint32_t qvp_layout_placements(const QvpPage*, float* out /* n × {dx, dy, kx, ky} */, uint32_t cap);   /* what a draw list's `placement` indexes: the groups, then the repeats */
+/* Where the current layout put a decoration, as dx, dy, kx, ky like one entry of qvp_layout_placements.
+   0, and out4 is left, with no layout, no such decoration, or one a reflow leaves out. */
+uint8_t  qvp_decoration_placement(const QvpPage*, uint32_t decoration, float* out4);
 uint32_t qvp_layout_row_words(const QvpPage*, uint32_t row, uint32_t* out, uint32_t cap);     /* the words of a reflowed row */
 uint32_t qvp_layout_word_row(const QvpPage*, uint32_t word);                    /* the row a word landed on, or QVP_NONE */
 float    qvp_reflow_max_zoom(const QvpPage*, const QvpLayoutSpec*);              /* the largest reflow zoom whose rows still hold every word */
 uint32_t qvp_zoom_levels(QvpPage*, const QvpLayoutSpec*, const float* nominals, uint32_t n_nominals,
                          float band, float* out, uint32_t n_out);                 /* the zoom each step of a zoom control lands on; returns how many were written */
-uint32_t qvp_zoom_steps(QvpPage*, const QvpLayoutSpec*, float* out, uint32_t n_out);  /* the zoom steps this page ships with */
+uint32_t qvp_zoom_steps(QvpPage*, const QvpLayoutSpec*, float* out, uint32_t n_out);  /* the zoom steps this page ships with; a page of another mushaf searches its own */
 uint32_t qvp_zoom_level_candidates(QvpPage*, const QvpLayoutSpec*, float nominal, float band, float floor,
                          float* out_zoom, float* out_cost, uint32_t n_out);        /* every zoom the search weighs for one step, with its cost */
 float    qvp_layout_line_spacing_to_fill(const QvpPage*, const QvpLayoutSpec*, float max /* <=0 unlimited */);   /* the multiplier that fills the padded viewport */
@@ -466,21 +511,24 @@ uint32_t qvp_word_bands_view(const QvpPage*, const uint32_t* words, uint32_t n, 
 
 /* selection (whole-word ranges) --------------------------------------------------------- */
 void     qvp_select(QvpPage*, uint32_t anchor, uint32_t focus);             /* QVP_NONE clears */
+/* The band that follows the selection: from this call on, qvp_select draws it, moves it and takes it away.
+   NULL takes the band off. 0 for a style with no size, and nothing changes. */
+uint8_t  qvp_selection_band(QvpPage*, const QvpHighlightStyle* style);
 uint32_t qvp_selection(const QvpPage*, uint32_t* out, uint32_t cap);
-void     qvp_selection_text(const QvpPage*, uint8_t form, uint8_t include_citation, QvpStr* out);
+void     qvp_selection_text(const QvpPage*, uint8_t standard, uint8_t signs, uint8_t include_citation, QvpStr* out);   /* standard and signs as qvp_text */
 
 /* memorisation -------------------------------------------------------------------------- */
 void     qvp_mask(QvpPage*, const QvpTarget*, uint8_t mode);
 void     qvp_mask_from(QvpPage*, uint32_t word_index, uint8_t mode);
 void     qvp_mask_options(QvpPage*, uint32_t block_color, float pad_x, float pad_y, float radius, uint8_t reverse);
-void     qvp_mask_transition(QvpPage*, uint32_t ms);                        /* hide fade; 0 = instant; reset by unmask */
+void     qvp_mask_transition(QvpPage*, uint32_t transition_ms);                        /* hide fade; 0 = instant; reset by qvp_mask_remove */
 uint32_t qvp_unmask_next(QvpPage*, uint32_t n);
 uint32_t qvp_mask_back(QvpPage*, uint32_t n);
 uint8_t  qvp_unmask_word(QvpPage*, uint32_t word_index);
 uint8_t  qvp_mask_word(QvpPage*, uint32_t word_index);
 void     qvp_unmask_all(QvpPage*);
 void     qvp_mask_all(QvpPage*);
-void     qvp_unmask(QvpPage*);
+void     qvp_mask_remove(QvpPage*);
 uint32_t qvp_mask_hidden(const QvpPage*, uint32_t* out, uint32_t cap);
 uint32_t qvp_mask_words(const QvpPage*, uint32_t* out, uint32_t cap);
 uint32_t qvp_mask_boxes_view(const QvpPage*, QvpBox* out, uint32_t cap);       /* block/blur boxes, viewport px */
@@ -497,10 +545,23 @@ int      qvp_crop_svg(QvpPage*, const QvpTarget*, float pad, uint8_t keep_ayah_m
 
 /* dress: another mushaf's ornaments (ornaments.qvo from the converter) ------------------- */
 QvpOrnaments* qvp_ornaments_load(const uint8_t* bytes, size_t len);   /* NULL on error; the bytes are copied */
+/* Add the ornaments of another file to a set, at any time: the small files of one mushaf, one kind
+   each, or a style's opening-<style>.qvo. An ornament the set has already, of the same kind and style,
+   is left as it is. No ornament and no outline of the set changes its number. A page or passage that
+   wears the set keeps what it wears, and takes the new ornaments when it is dressed again. Strings the
+   set gave before are good until this call. Run it beside no other call on the same set; pages that
+   wear it can be drawn on other threads meanwhile. 0 and a reason in qvp_last_error when the bytes are
+   no ornament file, and the set then stays as it was. */
+int       qvp_ornaments_add(QvpOrnaments*, const uint8_t* bytes, size_t len);
 void      qvp_ornaments_free(QvpOrnaments*);
 uint32_t  qvp_ornament_count(const QvpOrnaments*);
 int       qvp_ornament_info(const QvpOrnaments*, uint32_t i, QvpOrnament* out);                    /* 0 = no such ornament */
 int32_t   qvp_ornament_find(const QvpOrnaments*, uint32_t kind, const uint8_t* style, uint32_t len);  /* -1 = none of that kind in that style */
+uint32_t qvp_ornament_style_count(const QvpOrnaments*);
+int      qvp_ornament_style(const QvpOrnaments*, uint32_t i, QvpOrnamentStyle* out);   /* 0 = no such style */
+/* Name one style's ayah mark, surah header, page frame and margin frame in a spec filled by
+   qvp_dress_spec_default, leaving the rest of it. 0 for a style the set does not hold. */
+int      qvp_dress_spec_style(const QvpOrnaments*, const uint8_t* style, uint32_t len, QvpDressSpec* spec);
 int       qvp_ornament_part(const QvpOrnaments*, uint32_t i, uint32_t part, QvpOrnamentPart* out);
 int       qvp_dress(QvpPage*, const QvpOrnaments*, const QvpDressSpec*);   /* 0 = refused: an index out of range or of another kind, a band with no slot, a frame with no pieces, or nothing asked for; replaces any previous dress */
 void      qvp_undress(QvpPage*);
@@ -520,7 +581,14 @@ void      qvp_tajweed_free(QvpTajweed*);
 void      qvp_tajweed_header(const QvpTajweed*, QvpStr* out);     /* JSON: the scheme, the text its offsets count in, the classes with labels and colours, the legend */
 uint32_t  qvp_tajweed_class_count(const QvpTajweed*);
 uint32_t  qvp_tajweed_class_color(const QvpTajweed*, uint32_t class_index);   /* 0xRRGGBBAA; 0 = no such class */
-uint32_t  qvp_tajweed_class_at(const QvpPage*, const QvpTajweed*, uint32_t word, uint32_t at);   /* the class that colours qpc character `at` of a word, or QVP_NONE */
+uint8_t  qvp_tajweed_info(const QvpTajweed*, QvpTajweedInfo* out);
+uint8_t  qvp_tajweed_class(const QvpTajweed*, uint32_t class_index, QvpTajweedClass* out);
+uint8_t  qvp_tajweed_legend(const QvpTajweed*, uint32_t entry, QvpTajweedLegend* out);
+uint32_t qvp_tajweed_legend_classes(const QvpTajweed*, uint32_t entry, uint32_t* out, uint32_t cap);
+/* The texts of a scheme by language; of = QVP_TAJWEED_*. Returns how many languages the text has, and writes
+   language k and its text when k is below that. */
+uint32_t qvp_tajweed_text(const QvpTajweed*, uint8_t of, uint32_t index, uint32_t k, QvpStr* out_language, QvpStr* out_text);
+uint32_t  qvp_tajweed_class_at(const QvpPage*, const QvpTajweed*, uint32_t word, uint32_t at);   /* the class that colours character `at` of a word's text, or QVP_NONE */
 uint32_t  qvp_style_add_tajweed(QvpPage*, int32_t layer, const QvpTajweed*, uint32_t class_index /* QVP_NONE = every class */,
                                 uint32_t rgba /* 0 = each class's own colour */, uint32_t transition_ms);
 /* → one handle for the scheme's colours on this page; 0 for a class the scheme lacks. qvp_style_remove takes it back,
@@ -529,15 +597,15 @@ uint32_t  qvp_style_add_tajweed(QvpPage*, int32_t layer, const QvpTajweed*, uint
 /* atlas (cross-page lookup; atlas.qva from the converter) -------------------------------- */
 QvpAtlas* qvp_atlas_load(const uint8_t* bytes, size_t len);
 void      qvp_atlas_free(QvpAtlas*);
-int32_t   qvp_atlas_page_of(const QvpAtlas*, uint16_t surah, uint16_t ayah);
-int       qvp_atlas_page_range(const QvpAtlas*, uint16_t page, uint16_t out[4]);
+int32_t   qvp_atlas_page_of(const QvpAtlas*, uint32_t surah, uint32_t ayah);
+int       qvp_atlas_page_range(const QvpAtlas*, uint32_t page, uint16_t out[4]);
 uint32_t  qvp_atlas_page_count(const QvpAtlas*);
 uint32_t  qvp_atlas_surah_count(const QvpAtlas*);
-int       qvp_atlas_surah(const QvpAtlas*, uint16_t number, QvpAtlasSurah* out);
+int       qvp_atlas_surah(const QvpAtlas*, uint32_t number, QvpAtlasSurah* out);
 int       qvp_atlas_surah_at(const QvpAtlas*, uint32_t i, QvpAtlasSurah* out);
-int       qvp_atlas_division(const QvpAtlas*, uint8_t division /* QVP_DIVISION_* */, uint16_t number, QvpAtlasRubuAlHizb* out);
-int32_t   qvp_atlas_division_of(const QvpAtlas*, uint8_t division, uint16_t surah, uint16_t ayah);
-int       qvp_atlas_pages_of_juz(const QvpAtlas*, uint16_t number, uint16_t out[2]);
+int       qvp_atlas_division(const QvpAtlas*, uint8_t division /* QVP_DIVISION_* */, uint32_t number, QvpAtlasRubuAlHizb* out);
+int32_t   qvp_atlas_division_of(const QvpAtlas*, uint8_t division, uint32_t surah, uint32_t ayah);
+int       qvp_atlas_pages_of_juz(const QvpAtlas*, uint32_t number, uint16_t out[2]);
 uint32_t  qvp_atlas_search_surahs(const QvpAtlas*, const uint8_t* text, uint32_t len, uint16_t* out, uint32_t cap);
 void      qvp_atlas_json(const QvpAtlas*, QvpStr* out);
 
@@ -549,7 +617,7 @@ void      qvp_atlas_json(const QvpAtlas*, QvpStr* out);
    names a page number and a path index: draw that path with that page's geometry, a point (x, y) at
    scale·(kx·x + dx), scale·(ky·y + dy), with the layout's scale. The getters read the last layout. */
 enum { QVP_ALIGN_RIGHT = 0, QVP_ALIGN_CENTER, QVP_ALIGN_JUSTIFIED };   /* justified: every row but the last reaches both edges; what is left over is split between the sides */
-typedef struct { float width /* <= 0: one row, as wide as the passage */, scale /* layout px per page unit */, line_spacing /* >= 1 */, padding;
+typedef struct { uint32_t struct_size; float width /* <= 0: one row, as wide as the passage */, scale /* layout px per page unit */, line_spacing /* >= 1 */, padding;
                  uint8_t align /* QVP_ALIGN_* */, keep_ayah_mark /* after a cut, the last ayah's medallion follows the ellipsis */,
                  omit_ayah_marks /* no medallions, and no room kept for them: qvp_passage_load_ayah_mark draws one alone */, _pad[1];
                  uint32_t max_rows /* 0 = every row */; float ellipsis_width /* room the host needs for its ellipsis */;
@@ -560,9 +628,9 @@ typedef struct { float x0, y0, x1, y1, baseline; } QvpPassageRow;
 typedef struct { uint16_t surah, ayah, word, page; uint32_t row; float x0, y0, x1, y1 /* the word and its signs */,
                  word_x0, word_y0, word_x1, word_y1 /* the word alone: no ayah medallion */; } QvpPassageWord;
 typedef struct { uint16_t surah, ayah; float x0, y0, x1, y1; } QvpPassageAyah;                            /* the ayahs with a word shown */
-QvpPassage* qvp_passage_load(const QvpPage* const* pages, uint32_t n_pages, uint16_t surah, uint16_t from, uint16_t to);   /* NULL: an ayah missing or incomplete, a page repeated, over 4096 words, over the measuring budget */
-QvpPassage* qvp_passage_load_basmalah(const QvpPage* const* pages, uint32_t n_pages, uint16_t surah);   /* the basmalah printed above a surah, on one row; no ayahs, no words. NULL: surah 1 or 9, not on the pages, a page repeated */
-QvpPassage* qvp_passage_load_ayah_mark(const QvpPage* const* pages, uint32_t n_pages, uint16_t surah, uint16_t ayah);   /* the medallion that closes an ayah, on one row; no ayahs, no words */
+QvpPassage* qvp_passage_load(const QvpPage* const* pages, uint32_t n_pages, uint32_t surah, uint32_t from, uint32_t to);   /* NULL: an ayah missing or incomplete, a page repeated, over 4096 words, over the measuring budget */
+QvpPassage* qvp_passage_load_basmalah(const QvpPage* const* pages, uint32_t n_pages, uint32_t surah);   /* the basmalah printed above a surah, on one row; no ayahs, no words. NULL: surah 1 or 9, not on the pages, a page repeated */
+QvpPassage* qvp_passage_load_ayah_mark(const QvpPage* const* pages, uint32_t n_pages, uint32_t surah, uint32_t ayah);   /* the medallion that closes an ayah, on one row; no ayahs, no words */
 /* It sits on the baseline of the line its ayah ends on and has its page's line spacing, so at the scale of the ayah's layout
    it has the size it has after the ayah's last word. It is the page's printed medallion, or the design qvp_passage_dress puts
    on it. NULL: the medallion is not on the pages, a page repeated. */
@@ -601,6 +669,12 @@ enum { QVP_NAMES_MARK = 0, QVP_NAMES_KIND, QVP_NAMES_FAMILY, QVP_NAMES_CATEGORY,
 uint32_t qvp_name_count(uint8_t table);
 void     qvp_name(uint8_t table, uint8_t id, QvpStr* out);                 /* empty outside the table */
 uint8_t  qvp_name_id(uint8_t table, const uint8_t* s, uint32_t len);       /* 255 = not in the table */
+/* A colour string: #rgb, #rgba, #rrggbb or #rrggbbaa. → 0 = not a colour (out is left), 1 = a colour that states its
+   alpha, 2 = an opaque colour that states none, so a host that was given an alpha beside it applies that one. */
+int      qvp_color_parse(const uint8_t* s, uint32_t len, uint32_t* out_rgba);
+/* A target string: page, 2:255, 2:255:3, 2:255-257, line:7, surah:2. → 0 = not a target, 1 = out is a target, 2 = a word
+   key: out->a, b and c are the surah, the ayah and the word, for qvp_find_word. */
+int      qvp_target_parse(const uint8_t* s, uint32_t len, QvpTarget* out);
 void     qvp_mark_name(uint8_t mark, QvpStr* out);
 void     qvp_family_name(uint8_t f, QvpStr* out);
 void     qvp_kind_name(uint8_t k, QvpStr* out);
@@ -610,6 +684,15 @@ uint8_t  qvp_mark_category(uint8_t mark);
 void     qvp_version(QvpStr* out);                                         /* the engine version, e.g. "0.2.0" */
 uint32_t qvp_format_version(void);                                         /* the page format version the engine reads */
 const char* qvp_engine_name(void);
+
+/* the defaults of the option structs (see Conventions). Each writes as far as out->struct_size goes and returns 1;
+   0, with nothing written, for a NULL out or a struct_size below the struct at 1.0. A layout spec still needs your
+   viewport, a dress spec your ornaments. */
+int      qvp_hit_options_default(QvpHitOptions* out);
+int      qvp_layout_spec_default(QvpLayoutSpec* out);
+int      qvp_highlight_style_default(QvpHighlightStyle* out);
+int      qvp_passage_spec_default(QvpPassageSpec* out);
+int      qvp_dress_spec_default(QvpDressSpec* out);
 
 #ifdef __cplusplus
 }

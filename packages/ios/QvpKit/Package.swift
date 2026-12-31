@@ -2,7 +2,7 @@
 // QvpKit — Swift wrapper over the QVP engine C ABI (crates/qvp-ffi/include/qvp.h).
 // The engine itself is `QvpEngine.xcframework`, produced by scripts/build-engine-ios.sh
 // (device arm64, simulator arm64+x86_64, macOS arm64 so `swift test` runs on the Mac).
-// The package ships no page data: apps load NNN.qvp / atlas.qva / NNN.words.json themselves.
+// The package ships no page data: apps load NNN.qvp / atlas.qva themselves.
 import PackageDescription
 
 let package = Package(

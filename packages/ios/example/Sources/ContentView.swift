@@ -139,7 +139,7 @@ struct ReaderView: View {
             }
             Button { m.unmaskNext() } label: { Label("Reveal next word", systemImage: "arrow.right.circle") }
             Button { m.maskBack() } label: { Label("Hide last revealed", systemImage: "arrow.left.circle") }
-            Button { m.unmask() } label: { Label("Show everything", systemImage: "eye") }
+            Button { m.removeMask() } label: { Label("Show everything", systemImage: "eye") }
             Divider()
             Toggle(isOn: $m.revealOn) { Label("Greyed page", systemImage: "circle.lefthalf.filled") }
         } label: { Label("Memorise", systemImage: m.revealOn ? "brain.head.profile.fill" : "brain.head.profile") }
@@ -284,7 +284,7 @@ struct SearchSheet: View {
                                 Text(r.wordKey).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 if r.isLooseMatch { Text("≈").foregroundStyle(.secondary) }
                                 Spacer()
-                                Text(r.text).font(.title3)
+                                Text(m.page?.wordTextStandard(r.word) ?? "").font(.title3)
                             }
                         }.tint(.primary)
                     }
@@ -333,14 +333,14 @@ struct SettingsSheet: View {
                 ForEach(Array(m.tajweedLegend.enumerated()), id: \.offset) { i, e in
                     Toggle(isOn: legendOn(i)) {
                         HStack(spacing: 10) {
-                            Circle().fill(Color(hex: e.color)).frame(width: 14, height: 14)
+                            Circle().fill(Color(rgba: e.color)).frame(width: 14, height: 14)
                             Text(DemoModel.bilingual(e.label)).font(.callout)
                         }
                     }
                 }
             }
         } header: {
-            Text(m.tajweedScheme?.header.map { DemoModel.bilingual($0.name) } ?? "Tajweed")
+            Text(m.tajweedScheme.map { DemoModel.bilingual($0.header.name) } ?? "Tajweed")
         } footer: {
             if m.tajweedScheme != nil { Text("Long-press a letter to see its tajweed rule.") }
         }
@@ -522,6 +522,10 @@ struct DressSheet: View {
 
 extension Color {
     /// A "#rrggbb" colour, as a tajweed scheme's header gives it. Grey for anything else.
+    /// 0xRRGGBBAA, as the engine gives a colour.
+    init(rgba: UInt32) {
+        self.init(red: Double(rgba >> 24 & 0xff) / 255, green: Double(rgba >> 16 & 0xff) / 255, blue: Double(rgba >> 8 & 0xff) / 255, opacity: Double(rgba & 0xff) / 255)
+    }
     init(hex: String) {
         let v = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0x808080
         self.init(red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)

@@ -1,3 +1,18 @@
+## 1.0.0
+
+**Breaking changes.** 1.0 has new names, gives an error where 0.x took a default, and
+`word.text` has a new content. Read "Moving from 0.15 to 1.0" in the
+[root changelog](https://github.com/quran-ws/quran-engine/blob/v1.0.0/CHANGELOG.md) first.
+
+- Ornaments can be added to a set that a page has worn, and a data release has one small file
+  for each kind of each style.
+- Decorated frames for pages 1 and 2.
+- Enlarged text in a page border has the same air on all four sides.
+- `labelLanguage` on the page view, `maskTransition` for a hide that fades, and `gapY` in a dress.
+- `QvpPageView` starts with no padding, no width cap, no shadow and a transparent paper.
+- A style or highlight with a transition, set before the view had the page, now runs.
+- The zoom goes with the reader to the next page.
+
 ## 0.15.0
 
 ### Added

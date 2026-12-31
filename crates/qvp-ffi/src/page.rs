@@ -1,20 +1,20 @@
 //! Page and metadata: load a page and read its words, ayahs, lines, decorations and surahs.
 
-use crate::abi::{fill, fill_with, guard, out_str, QvpStr, STR_BUF};
+use crate::abi::{failed, fill, fill_with, guard, guard_or, loaded, loading, out_str, QvpStr, STR_BUF};
 use crate::convert::{ayah_mark, header, target};
 use crate::types::*;
+use qvp_core::meta::Language;
 use qvp_core::*;
 
 #[no_mangle]
 pub unsafe extern "C" fn qvp_page_load(bytes: *const u8, len: usize) -> *mut Page {
+    loading();
     guard(|| {
         if bytes.is_null() {
+            failed("no bytes");
             return std::ptr::null_mut();
         }
-        match Page::load(std::slice::from_raw_parts(bytes, len)) {
-            Ok(p) => Box::into_raw(Box::new(p)),
-            Err(_) => std::ptr::null_mut(),
-        }
+        loaded(Page::load(std::slice::from_raw_parts(bytes, len)))
     })
 }
 #[no_mangle]
@@ -59,7 +59,7 @@ pub unsafe extern "C" fn qvp_geometry(page: *const Page, out: *mut QvpGeometry) 
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_word_info(page: *const Page, index: u32, out: *mut QvpWordInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let d = p.data();
         let Some(w) = d.words.get(index as usize) else { return 0 };
@@ -83,22 +83,52 @@ pub unsafe extern "C" fn qvp_word_info(page: *const Page, index: u32, out: *mut 
         1
     })
 }
-/// form: 0 rasm_uthmani, 1 rasm_imlai, 2 qpc, 3 rasm, 4 search
+/// The word in standard Unicode, without signs. 0 for no such word.
 #[no_mangle]
-pub unsafe extern "C" fn qvp_word_form(page: *const Page, index: u32, form: u8, out: *mut QvpStr) -> i32 {
+pub unsafe extern "C" fn qvp_word_text_standard(page: *const Page, index: u32, out: *mut QvpStr) -> i32 {
+    guard_or(0, || {
+        let p = &*page;
+        if index as usize >= p.data().words.len() {
+            return 0;
+        }
+        let t = p.word_text_standard(index);
+        *out = QvpStr { ptr: t.as_ptr(), len: t.len() as u32 };
+        1
+    })
+}
+/// The signs of a word in printed order; the return is their number.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_word_signs(page: *const Page, index: u32, out: *mut QvpSign, cap: u32) -> u32 {
     guard(|| {
         let p = &*page;
         if index as usize >= p.data().words.len() {
             return 0;
         }
-        let t = p.word_form(index, Form::from_u8(form));
-        *out = QvpStr { ptr: t.as_ptr(), len: t.len() as u32 };
+        fill_with(
+            out,
+            cap,
+            p.word_signs(index).iter().map(|s| QvpSign { kind: s.kind as u8, side: !s.before as u8, sign: s.sign }),
+        )
+    })
+}
+/// The word and sign a path draws: 1, or 0 for a path that draws no sign, the outs then left as
+/// they were.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_path_sign(page: *const Page, path: u32, out_word: *mut u32, out_index: *mut u32) -> i32 {
+    guard_or(0, || {
+        let Some((word, index)) = (*page).path_sign(path) else { return 0 };
+        if !out_word.is_null() {
+            *out_word = word;
+        }
+        if !out_index.is_null() {
+            *out_index = index as u32;
+        }
         1
     })
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ayah_info(page: *const Page, index: u32, out: *mut QvpAyahInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let Some(a) = p.data().ayahs.get(index as usize) else { return 0 };
         let q = p.quant();
@@ -123,12 +153,12 @@ pub unsafe extern "C" fn qvp_ayah_info(page: *const Page, index: u32, out: *mut 
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_line_info(page: *const Page, index: u32, out: *mut QvpLineInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let Some(l) = p.data().lines.get(index as usize) else { return 0 };
         let q = p.quant();
         let spacing = p.line_spacing();
-        let c = p.line_centre(index as usize);
+        let c = p.line_center(index as usize);
         *out = QvpLineInfo {
             line_number: l.line_number,
             is_header: p.line_is_header(index as usize) as u8,
@@ -140,14 +170,14 @@ pub unsafe extern "C" fn qvp_line_info(page: *const Page, index: u32, out: *mut 
             y1: l.bbox.y1 as f32 / q,
             band_y0: c - spacing / 2.0,
             band_y1: c + spacing / 2.0,
-            centre: c,
+            center: c,
         };
         1
     })
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_decoration_info(page: *const Page, index: u32, out: *mut QvpDecorationInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let Some(d) = p.data().decorations.get(index as usize) else { return 0 };
         let q = p.quant();
@@ -171,8 +201,17 @@ pub unsafe extern "C" fn qvp_decoration_info(page: *const Page, index: u32, out:
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_find_word(page: *const Page, surah: u16, ayah: u16, word: u16) -> i32 {
-    guard(|| (*page).find_word(surah, ayah, word).map(|i| i as i32).unwrap_or(-1))
+pub unsafe extern "C" fn qvp_find_word(page: *const Page, surah: u32, ayah: u32, word: u32) -> i32 {
+    let Ok(surah) = u16::try_from(surah) else {
+        return -1;
+    };
+    let Ok(ayah) = u16::try_from(ayah) else {
+        return -1;
+    };
+    let Ok(word) = u16::try_from(word) else {
+        return -1;
+    };
+    guard_or(-1, || (*page).find_word(surah, ayah, word).map(|i| i as i32).unwrap_or(-1))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_target_words(page: *const Page, t: *const QvpTarget, out: *mut u32, cap: u32) -> u32 {
@@ -190,7 +229,7 @@ pub unsafe extern "C" fn qvp_page_line_spacing(page: *const Page) -> f32 {
 pub unsafe extern "C" fn qvp_page_grid(page: *const Page, out: *mut QvpGrid) {
     guard(|| {
         let g = (*page).grid();
-        *out = QvpGrid { lines: g.lines, line_spacing: g.line_spacing };
+        *out = QvpGrid { n_lines: g.n_lines, line_spacing: g.line_spacing };
     })
 }
 
@@ -203,7 +242,7 @@ pub unsafe extern "C" fn qvp_surah_count(page: *const Page) -> u32 {
 /// Strings point into a thread-local buffer valid until the next string-returning call.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_surah_at(page: *const Page, i: u32, out: *mut QvpSurah) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let v = (*page).surahs();
         let Some(s) = v.get(i as usize) else { return 0 };
         let joined = format!("{}\u{0}{}\u{0}{}", s.arabic, s.latin, s.english);
@@ -216,7 +255,7 @@ pub unsafe extern "C" fn qvp_surah_at(page: *const Page, i: u32, out: *mut QvpSu
             *out = QvpSurah {
                 number: s.number,
                 ayah_count: s.ayah_count,
-                has_banner: s.has_banner as u8,
+                has_surah_header: s.has_surah_header as u8,
                 has_basmalah: s.has_basmalah as u8,
                 place: match s.revelation_place.as_str() {
                     "makkah" => 0,
@@ -224,7 +263,7 @@ pub unsafe extern "C" fn qvp_surah_at(page: *const Page, i: u32, out: *mut QvpSu
                     _ => 255,
                 },
                 _pad: 0,
-                banner_decoration: s.banner_decoration,
+                surah_header_decoration: s.surah_header_decoration,
                 arabic: QvpStr { ptr: base, len: a as u32 },
                 latin: QvpStr { ptr: base.add(a + 1), len: l as u32 },
                 english: QvpStr { ptr: base.add(a + l + 2), len: e as u32 },
@@ -306,9 +345,12 @@ pub unsafe extern "C" fn qvp_ayah_keys(page: *const Page, out: *mut u32, cap: u3
     guard(|| fill_with(out, cap, (*page).ayah_keys().iter().map(|(s, a)| (*s as u32) << 16 | *a as u32)))
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_ayah_word_count(page: *const Page, surah: u16, ayah: u16, is_complete: *mut u8) -> u32 {
+pub unsafe extern "C" fn qvp_ayah_word_count(page: *const Page, surah: u32, ayah: u32, is_complete: *mut u8) -> u32 {
     guard(|| {
-        let (n, c) = (*page).ayah_word_count(surah, ayah);
+        let (n, c) = match (u16::try_from(surah), u16::try_from(ayah)) {
+            (Ok(surah), Ok(ayah)) => (*page).ayah_word_count(surah, ayah),
+            _ => (0, false),
+        };
         if !is_complete.is_null() {
             *is_complete = c as u8;
         }
@@ -320,13 +362,19 @@ pub unsafe extern "C" fn qvp_ayah_word_count(page: *const Page, surah: u16, ayah
 #[no_mangle]
 pub unsafe extern "C" fn qvp_recite_map(
     page: *const Page,
-    surah: u16,
-    ayah: u16,
+    surah: u32,
+    ayah: u32,
     n_segments: u32,
     out: *mut u32,
     cap: u32,
 ) -> i32 {
-    guard(|| match (*page).recite_map(surah, ayah, n_segments) {
+    let Ok(surah) = u16::try_from(surah) else {
+        return -1;
+    };
+    let Ok(ayah) = u16::try_from(ayah) else {
+        return -1;
+    };
+    guard_or(-1, || match (*page).recite_map(surah, ayah, n_segments) {
         Some(v) => fill(out, cap, &v) as i32,
         None => -1,
     })
@@ -341,6 +389,28 @@ pub unsafe extern "C" fn qvp_word_label(page: *const Page, word_index: u32, out:
 pub unsafe extern "C" fn qvp_ayah_label(page: *const Page, ayah_index: u32, out: *mut QvpStr) {
     guard(|| {
         out_str(out, &(*page).ayah_label(ayah_index));
+    })
+}
+
+/// What a page view says of itself to a screen reader: `language` 0 = English, 1 = Arabic
+/// (`QVP_LANGUAGE_*`). 0, and `out` is empty, for another language.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_page_label(page: *const Page, language: u8, out: *mut QvpStr) -> u8 {
+    guard(|| {
+        if out.is_null() {
+            return 0;
+        }
+        let language = match language {
+            0 => Some(Language::English),
+            1 => Some(Language::Arabic),
+            _ => None,
+        };
+        let label = match language {
+            Some(language) if !page.is_null() => (*page).page_label(language),
+            _ => String::new(),
+        };
+        out_str(out, &label);
+        !label.is_empty() as u8
     })
 }
 

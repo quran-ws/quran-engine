@@ -1,6 +1,6 @@
 //! Highlights, selection and memorisation: bands over words, the selected range, masks and reveal.
 
-use crate::abi::{fill, fill_with, guard, out_str, QvpStr, BOX_BUF};
+use crate::abi::{fill, fill_with, guard, guard_or, out_str, QvpStr, BOX_BUF};
 use crate::convert::{band_height, hstyle, raw_band, target, vb};
 use crate::types::*;
 use qvp_core::*;
@@ -12,7 +12,12 @@ pub unsafe extern "C" fn qvp_highlight_add(
     style: *const QvpHighlightStyle,
 ) -> u32 {
     guard(|| {
-        let st = if style.is_null() { HighlightStyle::default() } else { hstyle(style) };
+        let st = if style.is_null() {
+            HighlightStyle::default()
+        } else {
+            let Some(st) = hstyle(style) else { return 0 };
+            st
+        };
         (*page).highlight(&target(t), st)
     })
 }
@@ -22,7 +27,7 @@ pub unsafe extern "C" fn qvp_highlight_move(page: *mut Page, handle: u32, t: *co
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_highlight_restyle(page: *mut Page, handle: u32, style: *const QvpHighlightStyle) -> u8 {
-    guard(|| (*page).restyle_highlight(handle, hstyle(style)) as u8)
+    guard(|| hstyle(style).map_or(0, |s| (*page).restyle_highlight(handle, s) as u8))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_highlight_remove(page: *mut Page, handle: u32) -> u8 {
@@ -108,9 +113,23 @@ pub unsafe extern "C" fn qvp_word_bands_view(
 #[no_mangle]
 pub unsafe extern "C" fn qvp_select(page: *mut Page, anchor: u32, focus: u32) {
     guard(|| {
-        let p = &mut *page;
-        p.selection_mut().anchor = (anchor != NONE).then_some(anchor);
-        p.selection_mut().focus = (focus != NONE).then_some(focus);
+        (*page).select((anchor != NONE).then_some(anchor), (focus != NONE).then_some(focus));
+    })
+}
+/// The band that follows the selection: from this call on, `qvp_select` draws it, moves it and
+/// takes it away. NULL takes the band off. 0 for a style with no size, and nothing changes.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_selection_band(page: *mut Page, style: *const QvpHighlightStyle) -> u8 {
+    guard(|| {
+        let style = match style.is_null() {
+            true => None,
+            false => match hstyle(style) {
+                Some(s) => Some(s),
+                None => return 0,
+            },
+        };
+        (*page).set_selection_band(style);
+        1
     })
 }
 #[no_mangle]
@@ -118,11 +137,17 @@ pub unsafe extern "C" fn qvp_selection(page: *const Page, out: *mut u32, cap: u3
     guard(|| fill(out, cap, &(*page).selection().words()))
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_selection_text(page: *const Page, form: u8, include_citation: u8, out: *mut QvpStr) {
+pub unsafe extern "C" fn qvp_selection_text(
+    page: *const Page,
+    standard: u8,
+    signs: u8,
+    include_citation: u8,
+    out: *mut QvpStr,
+) {
     guard(|| {
         let p = &*page;
         let ws = p.selection().words();
-        let mut s = p.text_of(&ws, Form::from_u8(form), " ", "\n");
+        let mut s = p.text_of(&ws, standard != 0, signs != 0, " ", "\n");
         if include_citation != 0 && !ws.is_empty() {
             s = format!("{s} ({})", p.citation(&ws));
         }
@@ -172,9 +197,9 @@ pub unsafe extern "C" fn qvp_mask_options(
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_mask_transition(page: *mut Page, ms: u32) {
+pub unsafe extern "C" fn qvp_mask_transition(page: *mut Page, transition_ms: u32) {
     guard(|| {
-        (*page).set_mask_transition(ms);
+        (*page).set_mask_transition(transition_ms);
     })
 }
 #[no_mangle]
@@ -206,9 +231,9 @@ pub unsafe extern "C" fn qvp_mask_all(page: *mut Page) {
     })
 }
 #[no_mangle]
-pub unsafe extern "C" fn qvp_unmask(page: *mut Page) {
+pub unsafe extern "C" fn qvp_mask_remove(page: *mut Page) {
     guard(|| {
-        (*page).unmask();
+        (*page).remove_mask();
     })
 }
 #[no_mangle]
@@ -248,7 +273,7 @@ pub unsafe extern "C" fn qvp_reveal_goto(page: *mut Page, at: i64) -> u8 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_position(page: *const Page) -> i64 {
-    guard(|| (*page).reveal_position().unwrap_or(-2))
+    guard_or(-2, || (*page).reveal_position().unwrap_or(-2))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_step_count(page: *const Page) -> u32 {
@@ -256,7 +281,7 @@ pub unsafe extern "C" fn qvp_reveal_step_count(page: *const Page) -> u32 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_step_of(page: *const Page, word_index: u32) -> i64 {
-    guard(|| (*page).reveal_step_of(word_index).map(|s| s as i64).unwrap_or(-1))
+    guard_or(-1, || (*page).reveal_step_of(word_index).map(|s| s as i64).unwrap_or(-1))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_stop(page: *mut Page) {

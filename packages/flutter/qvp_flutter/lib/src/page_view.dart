@@ -27,25 +27,30 @@ import 'styled_draws.dart';
 /// Spacing only opens up: `lineSpacing` < 1 is clamped by the engine.
 @immutable
 class QvpViewLayout {
-  /// The defaults leave 24 px above and below the page and 16 px at each side, at the printed
+  /// The defaults are those of every platform's view: no margins, no width cap and the printed
   /// line spacing.
   const QvpViewLayout({
-    this.padTop = 24,
-    this.padBottom = 24,
-    this.padSide = 16,
+    this.padTop = 0,
+    this.padBottom = 0,
+    this.padSide = 0,
+    this.maxAspectSlack = 0,
     this.lineSpacing = 1,
     this.fillHeight = false,
     this.gridLines = 0,
-    this.surahFrames = true,
+    this.surahHeaderFrames = true,
   });
 
   /// [padTop], [padBottom] and [padSide] are the space around the page in viewport px;
   /// [padSide] goes on the left and on the right. [lineSpacing] multiplies the printed spacing.
   final double padTop, padBottom, padSide, lineSpacing;
 
+  /// How much wider than the printed page's shape the content may be, as a factor;
+  /// [QvpDefaults.aspectSlack] is the usual cap and 0 is none.
+  final double maxAspectSlack;
+
   /// [fillHeight] opens the line spacing until the page fills the padded height.
-  /// [surahFrames] draws the print's own frames around surah names; a reflowed page has none.
-  final bool fillHeight, surahFrames;
+  /// [surahHeaderFrames] draws the print's own frames around surah names; a reflowed page has none.
+  final bool fillHeight, surahHeaderFrames;
 
   /// The grid to lay the page out inside, in lines; 0 is the page's own ([QvpPage.grid]).
   final int gridLines;
@@ -58,7 +63,8 @@ class QvpViewLayout {
     double? lineSpacing,
     bool? fillHeight,
     int? gridLines,
-    bool? surahFrames,
+    bool? surahHeaderFrames,
+    double? maxAspectSlack,
   }) => QvpViewLayout(
     padTop: padTop ?? this.padTop,
     padBottom: padBottom ?? this.padBottom,
@@ -66,11 +72,11 @@ class QvpViewLayout {
     lineSpacing: lineSpacing ?? this.lineSpacing,
     fillHeight: fillHeight ?? this.fillHeight,
     gridLines: gridLines ?? this.gridLines,
-    surahFrames: surahFrames ?? this.surahFrames,
+    surahHeaderFrames: surahHeaderFrames ?? this.surahHeaderFrames,
+    maxAspectSlack: maxAspectSlack ?? this.maxAspectSlack,
   );
 
-  /// The engine spec for a viewport of [viewportW] by [viewportH] px, with the content kept
-  /// no wider than [QvpDefaults.aspectSlack] allows.
+  /// The engine spec for a viewport of [viewportW] by [viewportH] px.
   QvpLayoutSpec toSpec(double viewportW, double viewportH) => QvpLayoutSpec(
     viewportW: viewportW,
     viewportH: viewportH,
@@ -81,8 +87,8 @@ class QvpViewLayout {
     lineSpacing: lineSpacing,
     fillHeight: fillHeight,
     gridLines: gridLines,
-    maxAspectSlack: QvpDefaults.aspectSlack,
-    surahFrames: surahFrames,
+    maxAspectSlack: maxAspectSlack,
+    surahHeaderFrames: surahHeaderFrames,
   );
 
   @override
@@ -94,7 +100,8 @@ class QvpViewLayout {
       other.lineSpacing == lineSpacing &&
       other.fillHeight == fillHeight &&
       other.gridLines == gridLines &&
-      other.surahFrames == surahFrames;
+      other.surahHeaderFrames == surahHeaderFrames &&
+      other.maxAspectSlack == maxAspectSlack;
 
   @override
   int get hashCode => Object.hash(
@@ -104,7 +111,8 @@ class QvpViewLayout {
     lineSpacing,
     fillHeight,
     gridLines,
-    surahFrames,
+    surahHeaderFrames,
+    maxAspectSlack,
   );
 }
 
@@ -232,7 +240,7 @@ class QvpPageView extends StatefulWidget {
     super.key,
     required this.page,
     this.layout = const QvpViewLayout(),
-    this.paper = const Color(0xfffffdf7),
+    this.paper,
     this.defaultInk,
     this.controller,
     this.onWordTap,
@@ -244,9 +252,10 @@ class QvpPageView extends StatefulWidget {
     this.selectionEnabled = true,
     this.panZoomEnabled = true,
     this.selectionBand = QvpDefaults.selectionBand,
-    this.paperShadow = true,
+    this.paperShadow = false,
     this.maxZoom = QvpDefaults.maxZoom,
     this.onZoomChanged,
+    this.labelLanguage = QvpLanguage.english,
   });
 
   /// The page to draw. The view lays it out, ticks it and draws it; it does not free it.
@@ -258,6 +267,9 @@ class QvpPageView extends StatefulWidget {
   /// The size the reader is at changed: a pinch committed, or a step was asked for. The page
   /// reflows as they zoom, so this is where a host redraws its own furniture.
   final void Function(QvpZoom)? onZoomChanged;
+
+  /// The language of the label a screen reader reads for the page.
+  final QvpLanguage labelLanguage;
 
   /// Paper colour behind the ink (null = transparent).
   final Color? paper;
@@ -309,9 +321,13 @@ class QvpPageView extends StatefulWidget {
     double scale = 1.0,
     double dpr = 1.0,
     Color? inkColor,
-    bool surahFrames = true,
+    bool surahHeaderFrames = true,
   }) {
-    _InkCache.prepare(page, inkColor: inkColor, surahFrames: surahFrames);
+    _InkCache.prepare(
+      page,
+      inkColor: inkColor,
+      surahHeaderFrames: surahHeaderFrames,
+    );
   }
 
   @override
@@ -324,12 +340,20 @@ class QvpPageViewState extends State<QvpPageView>
     with SingleTickerProviderStateMixin {
   late QvpViewController _ctl;
   late final Ticker _ticker;
-  final Stopwatch _clock = Stopwatch()..start();
+  // One clock for every view: a page stamps a transition with the time of its last tick, and it
+  // can be shown again in another view.
+  static final Stopwatch _clock = Stopwatch()..start();
   final ValueNotifier<int> _frame = ValueNotifier(0);
   final _InkCache _cache = _InkCache();
   Size _size = Size.zero;
   QvpViewLayout? _laidOut;
-  int _selHandle = 0, _selAnchor = -1;
+  int _selAnchor = -1;
+
+  /// The band colour the page in hand was given, or null before the first selection on it.
+  int? _bandColor;
+
+  /// The words [QvpPageView.onSelectionChanged] was last told of.
+  List<int> _told = const [];
   bool _selecting = false;
 
   /// The layout the view was last fitted to, or went on with after a zoom.
@@ -375,11 +399,18 @@ class QvpPageViewState extends State<QvpPageView>
     widget.page.addListener(_onPageChanged);
     _ctl._attach(this);
     _cache.attach(widget.page);
-    _selHandle = 0;
+    _bandColor = null;
     _selAnchor = -1;
+    _told = const [];
     _laidOut = null;
     _fitted = null;
     _ctl._fitRequested = true;
+    // A page styled or highlighted before the view had it has told nobody of the transition
+    // that is still to run, so the view looks for one itself once it shows the page.
+    final attached = widget.page;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(widget.page, attached)) _ensureTicking();
+    });
   }
 
   /// Whether [a] and [b] put the page in the same place at the same size.
@@ -463,6 +494,13 @@ class QvpPageViewState extends State<QvpPageView>
     if (oldWidget.page != widget.page) {
       oldWidget.page.removeListener(_onPageChanged);
       _attachPage();
+      // what the reader was reading at goes with them to the next page
+      if (_size != Size.zero) {
+        _zoom = widget.page.zoomCarried(
+          widget.layout.toSpec(_size.width, _size.height),
+          _zoom,
+        );
+      }
     }
     if (oldWidget.defaultInk != widget.defaultInk) _applyInk();
     if (oldWidget.layout != widget.layout) _ctl._fitRequested = true;
@@ -491,15 +529,6 @@ class QvpPageViewState extends State<QvpPageView>
   void _onPageChanged() {
     if (_isRelayouting) return;
     // the app cleared the selection behind our back → drop our band
-    if (_selHandle != 0 &&
-        !_selecting &&
-        !page.isDisposed &&
-        page.selection().isEmpty) {
-      final h = _selHandle;
-      _selHandle = 0;
-      page.removeHighlight(h);
-      return; // removeHighlight notifies again
-    }
     // The border and the labels are part of the layout, so a dress or an undress lays the page
     // out again. Fit it only when that moved the page: a new colour keeps the reader's zoom.
     if (!page.isDisposed &&
@@ -528,7 +557,7 @@ class QvpPageViewState extends State<QvpPageView>
     }
   }
 
-  /// Milliseconds since the view was made: the time the view passes to [QvpPage.tick].
+  /// The time the view passes to [QvpPage.tick], in milliseconds, on one clock for every view.
   double get nowMs => _clock.elapsedMicroseconds / 1000;
 
   void _onTick(Duration _) {
@@ -713,11 +742,8 @@ class QvpPageViewState extends State<QvpPageView>
       _gFocal.dy,
     );
     _gView = c.view;
-    if (c.relaid) {
-      _zoom = c.zoom;
-      _fitted = page.readLayout();
-      widget.onZoomChanged?.call(c.zoom);
-    }
+    if (c.relaid) _fitted = page.readLayout();
+    _takeZoom(c.zoom);
     _hold(page.engine.viewPan(c.view, drift.dx, drift.dy));
   }
 
@@ -746,14 +772,22 @@ class QvpPageViewState extends State<QvpPageView>
       step,
       QvpView(scale: _ctl.scale, offsetX: _ctl.offsetX, offsetY: _ctl.offsetY),
     );
-    setState(() => _zoom = c.zoom);
     _fitted = page.readLayout();
     _ctl.set(
       scale: c.view.scale,
       offsetX: c.view.offsetX,
       offsetY: c.view.offsetY,
     );
-    widget.onZoomChanged?.call(c.zoom);
+    _takeZoom(c.zoom);
+  }
+
+  /// Keeps the zoom the engine answered and tells the host when it changed: the mode, the step
+  /// or the size.
+  void _takeZoom(QvpZoom z) {
+    final changed =
+        z.mode != _zoom.mode || z.step != _zoom.step || z.zoom != _zoom.zoom;
+    setState(() => _zoom = z);
+    if (changed) widget.onZoomChanged?.call(z);
   }
 
   /// Where the reader's zoom control stands.
@@ -793,38 +827,39 @@ class QvpPageViewState extends State<QvpPageView>
   }
 
   void _updateSelection(int focus) {
-    page.select(_selAnchor, focus);
-    final ws = page.selection();
-    if (_selHandle != 0) {
-      page.moveHighlight(_selHandle, T.words(ws));
-    } else {
-      _selHandle = page.highlight(
-        T.words(ws),
+    // the engine keeps the band on the selection; give it the view's colour once
+    if (_bandColor != widget.selectionBand) {
+      _bandColor = widget.selectionBand;
+      page.selectionBand(
         QvpHighlightStyle(
           mode: 'band',
           band: widget.selectionBand,
           padX: QvpDefaults.selectionPadX,
-          ms: 0,
+          transitionMs: 0,
           layer: QvpLayer.selection,
         ),
       );
     }
+    page.select(_selAnchor, focus);
+    final ws = page.selection();
+    _tellSelection(ws);
   }
 
   void _onLongPressEnd(LongPressEndDetails d) {
-    if (!_selecting) return;
     _selecting = false;
-    widget.onSelectionChanged?.call(page.selection());
+  }
+
+  /// Tells the host of the selected words when they are not the ones it was last told of.
+  void _tellSelection(List<int> words) {
+    if (listEquals(words, _told)) return;
+    _told = words;
+    widget.onSelectionChanged?.call(words);
   }
 
   /// Clears the drag selection and its band.
   void clearSelection() {
-    if (_selHandle != 0) {
-      page.removeHighlight(_selHandle);
-      _selHandle = 0;
-    }
     page.clearSelection();
-    widget.onSelectionChanged?.call(const []);
+    _tellSelection(const []);
   }
 
   @override
@@ -847,8 +882,10 @@ class QvpPageViewState extends State<QvpPageView>
         final scaleEnabled = widget.panZoomEnabled || widget.onSwipe != null;
         return ClipRect(
           child: Semantics(
-            label: 'Quran Mushaf page ${page.page}',
-            textDirection: TextDirection.rtl,
+            label: page.pageLabel(widget.labelLanguage),
+            textDirection: widget.labelLanguage == QvpLanguage.arabic
+                ? TextDirection.rtl
+                : TextDirection.ltr,
             child: Listener(
               onPointerDown: _onPointerDown,
               onPointerMove: _onPointerMove,
@@ -884,7 +921,7 @@ class QvpPageViewState extends State<QvpPageView>
                       dpr: dpr,
                       paper: widget.paper,
                       paperShadow: widget.paperShadow,
-                      surahFrames: widget.layout.surahFrames,
+                      surahHeaderFrames: widget.layout.surahHeaderFrames,
                     ),
                   ),
                 ),
@@ -911,7 +948,7 @@ class _InkKey {
     this.top,
     this.bandH,
     this.styled,
-    this.surahFrames,
+    this.surahHeaderFrames,
     this.draws,
   );
 
@@ -920,7 +957,7 @@ class _InkKey {
   final int page, ink, bandH, styled, draws;
   final double? scale, offsetX, offsetY;
   final double top;
-  final bool surahFrames;
+  final bool surahHeaderFrames;
 
   bool matches(
     int page,
@@ -931,7 +968,7 @@ class _InkKey {
     double top,
     int bandH,
     int styled,
-    bool surahFrames,
+    bool surahHeaderFrames,
     int draws,
   ) =>
       page == this.page &&
@@ -942,7 +979,7 @@ class _InkKey {
       top == this.top &&
       bandH == this.bandH &&
       styled == this.styled &&
-      surahFrames == this.surahFrames &&
+      surahHeaderFrames == this.surahHeaderFrames &&
       draws == this.draws;
 
   @override
@@ -957,7 +994,7 @@ class _InkKey {
         top,
         bandH,
         styled,
-        surahFrames,
+        surahHeaderFrames,
         draws,
       );
 
@@ -971,7 +1008,7 @@ class _InkKey {
     top,
     bandH,
     styled,
-    surahFrames,
+    surahHeaderFrames,
     draws,
   );
 }
@@ -1147,7 +1184,7 @@ class _InkCache {
   static void prepare(
     QvpPage page, {
     Color? inkColor,
-    bool surahFrames = true,
+    bool surahHeaderFrames = true,
   }) {
     if (page.isDisposed) return;
     final l = page.currentLayout;
@@ -1170,8 +1207,8 @@ class _InkCache {
       l.offsetY,
       0.0,
       math.max(l.contentH, 1.0).toInt(),
-      _keyOfStyled(styled),
-      surahFrames,
+      styledPathsHash(styled),
+      surahHeaderFrames,
       // the recording below draws every path of the list, so it is keyed as a frame is
       draws == null ? 0 : drawListHash(draws),
     );
@@ -1186,15 +1223,6 @@ class _InkCache {
       0,
     );
     keepGlobalInk(key, pic, paths);
-  }
-
-  /// A hash of which paths [styled] holds. 1 for none.
-  static int _keyOfStyled(List<QvpStyledPath> styled) {
-    var key = 1;
-    for (var i = 0; i < styled.length; i++) {
-      key = 31 * key + styled[i].path;
-    }
-    return key;
   }
 
   /// Records the base ink in layout px, from [top] down: every entry of [draws] but the
@@ -1217,9 +1245,11 @@ class _InkCache {
         ? null
         : {for (var i = 0; i < styled.length; i++) styled[i].path};
     var cur = -1, n = 0, open = false;
+    final fill = _InkFiller(c, paint);
     for (final d in draws) {
       if (omitted != null && omitted.contains(d.path)) continue;
       if (d.placement != cur) {
+        fill.flush();
         if (open) c.restore();
         c.save();
         placeInLayout(
@@ -1232,9 +1262,10 @@ class _InkCache {
         open = true;
         cur = d.placement;
       }
-      c.drawPath(page.path(d.path), paint);
+      fill.add(page, page.path(d.path), d.path, paint.color);
       n++;
     }
+    fill.flush();
     if (open) c.restore();
     return (rec.endRecording(), n);
   }
@@ -1333,7 +1364,7 @@ class _InkCache {
     final clock = pageClock(page);
     if (changed || clock != _readClock) {
       styled = page.styledPaths();
-      styledKey = _keyOfStyled(styled);
+      styledKey = styledPathsHash(styled);
       // the header's order: the styled paths, then the draw revision, then the draw list
       drawRevision = pageHasLetters(page) ? page.layoutDrawRevision() : 0;
       bands.set(page.highlightBoxesView());
@@ -1428,6 +1459,16 @@ void paintPassage(
     cur = placement;
   }
 
+  // an excerpt is never shown with words left out: every page is there before anything is drawn
+  for (final d in draws ?? layout.draws) {
+    final page = pages[d.page];
+    if (page == null || page.isDisposed) {
+      throw ArgumentError(
+        'page ${d.page} of the passage is missing or disposed',
+      );
+    }
+  }
+
   final painter = OrnamentPainter();
   for (final o in layout.ornaments) {
     final placement = o.placement;
@@ -1435,9 +1476,14 @@ void paintPassage(
     place(placement);
     painter.draw(canvas, o);
   }
+  final fill = _InkFiller(canvas, paint);
+  int? drawn, placed;
   for (final d in draws ?? layout.draws) {
-    final page = pages[d.page];
-    if (page == null) continue;
+    final page = pages[d.page]!;
+    // a fill ends with its page and its placement
+    if (d.page != drawn || d.placement != placed) fill.flush();
+    drawn = d.page;
+    placed = d.placement;
     if (pageColors) {
       final c = colors.putIfAbsent(d.page, page.colors);
       paint.color = d.path < c.length ? QvpColor.toColor(c[d.path]) : ink;
@@ -1446,8 +1492,9 @@ void paintPassage(
         ? paths[d.page]![d.path]
         : page.path(d.path);
     place(d.placement);
-    canvas.drawPath(path, paint);
+    fill.add(page, path, d.path, paint.color);
   }
+  fill.flush();
   if (open) canvas.restore();
 }
 
@@ -1461,7 +1508,7 @@ class _QvpPainter extends CustomPainter {
     required this.dpr,
     required this.paper,
     required this.paperShadow,
-    this.surahFrames = true,
+    this.surahHeaderFrames = true,
   }) : super(repaint: Listenable.merge([page, view, frame]));
 
   final QvpPageViewState host;
@@ -1471,7 +1518,7 @@ class _QvpPainter extends CustomPainter {
   final double dpr;
   final Color? paper;
   final bool paperShadow;
-  final bool surahFrames;
+  final bool surahHeaderFrames;
 
   final ui.Paint _boxPaint = ui.Paint()..isAntiAlias = true;
   final ui.Path _boxPath = ui.Path();
@@ -1571,7 +1618,7 @@ class _QvpPainter extends CustomPainter {
           top,
           bandH.toInt(),
           styledKey,
-          surahFrames,
+          surahHeaderFrames,
           drawsKey,
         )) {
       cache.basePaths = held.paths;
@@ -1585,7 +1632,7 @@ class _QvpPainter extends CustomPainter {
         top,
         bandH.toInt(),
         styledKey,
-        surahFrames,
+        surahHeaderFrames,
         drawsKey,
       );
       final kept = _InkCache.getGlobalInk(key);
@@ -1640,10 +1687,12 @@ class _QvpPainter extends CustomPainter {
       final colors = cache.styledDrawColors;
       overlayPaths = styledDraws.length;
       var cur = -1, open = false;
+      final fill = _InkFiller(canvas, _styledPaint);
       for (var i = 0; i < styledDraws.length; i++) {
         final s = styledDraws[i];
         final pi = s.placement;
         if (pi != cur) {
+          fill.flush();
           if (open) canvas.restore();
           canvas.save();
           _placeAt(
@@ -1654,9 +1703,9 @@ class _QvpPainter extends CustomPainter {
           open = true;
           cur = pi;
         }
-        _styledPaint.color = colors[i];
-        canvas.drawPath(page.path(s.path), _styledPaint);
+        fill.add(page, page.path(s.path), s.path, colors[i]);
       }
+      fill.flush();
       if (open) canvas.restore();
     }
 
@@ -1676,7 +1725,7 @@ class _QvpPainter extends CustomPainter {
       old.paper != paper ||
       old.paperShadow != paperShadow ||
       old.cache != cache ||
-      old.surahFrames != surahFrames;
+      old.surahHeaderFrames != surahHeaderFrames;
 }
 
 /// Render statistics of a [QvpPageView] (base / overlay timings of the last frame).
@@ -1698,4 +1747,58 @@ extension QvpPageViewStats on QvpPageViewState {
     overlayMs: _cache.overlayMs,
     bands: _cache.bandCount,
   );
+}
+
+/// Fills the paths of a draw list, each in its colour. The pieces of one cut outline that have
+/// one colour go into one fill: filled one by one, two pieces would leave a faint light line
+/// along the cut between them. Call [add] for the entries to draw, in the list's order, and
+/// [flush] before the transform changes and at the end.
+class _InkFiller {
+  _InkFiller(this.canvas, this.paint);
+
+  final ui.Canvas canvas;
+  final ui.Paint paint;
+  // one entry per colour of the outline at hand; `_owned` marks a path this object made
+  final List<Color> _colors = [];
+  final List<ui.Path> _paths = [];
+  final List<bool> _owned = [];
+  int _last = -1;
+
+  void add(QvpPage page, ui.Path path, int i, Color color) {
+    if (!_joins(page, i)) flush();
+    _last = i;
+    final at = _colors.indexOf(color);
+    if (at < 0) {
+      _colors.add(color);
+      _paths.add(path);
+      _owned.add(false);
+      return;
+    }
+    if (!_owned[at]) {
+      _paths[at] = ui.Path()
+        ..fillType = _paths[at].fillType
+        ..addPath(_paths[at], Offset.zero);
+      _owned[at] = true;
+    }
+    _paths[at].addPath(path, Offset.zero);
+  }
+
+  /// Whether path [i] is a later piece of the outline the last path was cut from.
+  bool _joins(QvpPage page, int i) {
+    if (_last < 0 || i <= _last) return false;
+    for (var k = i; k > _last; k--) {
+      if (!page.pathContinues(k)) return false;
+    }
+    return true;
+  }
+
+  void flush() {
+    for (var i = 0; i < _colors.length; i++) {
+      paint.color = _colors[i];
+      canvas.drawPath(_paths[i], paint);
+    }
+    _colors.clear();
+    _paths.clear();
+    _owned.clear();
+  }
 }

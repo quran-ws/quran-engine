@@ -51,6 +51,7 @@
     "ayah_markers",
     "data-[a-z-]+",
     "Uthmani mushaf",
+    "UthmanicHafs",
     "word-by-word",
     "Ya-Sin",
     "\\bAl-Baqarah\\b",
@@ -76,6 +77,7 @@
     "word-timings",
     "mushaf-douri",
     "mushaf-sousi",
+    "mushaf-hafs-rub-yasin",
     "audio\\.pause",
     "'(madd|idgham|ikhfa|iqlab|qalqalah|noon|meem|mutajanisain|mutamathilain)-[a-z-]*'",
     "rules\\.hukums",
@@ -86,6 +88,7 @@
     "'Madd Muttasil'"
   ],
   "_external_names": [
+    "UthmanicHafs — the family name of the KFGQPC font that draws a word's text; the font's own name.",
     "ayah_markers  — the id of the medallion layer in the quran-svg-elements source SVG; a locator in their file, not our name.",
     "data-*        — quran-svg-elements attribute names, quoted from schema/FORMAT.md.",
     "Uthmani mushaf / word-by-word — prose describing the print, where the standard allows the established English.",
@@ -105,15 +108,12 @@
     "tajweed-schemes, @quran.ws/tajweed — the npm packages of quran-ws/quran-tajweed (renamed from @quran.ws/tajwid-* in 2026) that publish the tajweed schemes (draws/<scheme>.qtd) and write them; their names, not names this project chose.",
     "v4-tajweed — a font folder of quranpedia.net, quoted in a URL.",
     "word-timings — a path of the MP3Quran API, version 4, quoted in a URL.",
+    "mushaf-hafs-rub-yasin — a style key of the quran-assets catalogue: the page frame of a book that holds the quarter of Yasin, whose name the catalogue writes rub.",
     "mushaf-douri, mushaf-sousi — style keys of the quran-assets catalogue, as mushaf-qalon above; the rawis are written duri and susi everywhere else here.",
     "audio.pause — the DOM method of an audio element; nothing to do with waqf.",
     "'madd-…', 'idgham-…', 'ikhfa-…' and the like, in quotes — hukum ids of quran-ws/quran-tajweed, which the showcase matches rule ids against. The ids are that corpus's own spelling.",
     "rules.hukums — the key of rules.json in quran-ws/quran-tajweed that lists the rulings; the showcase reads it, and the key is that file's own spelling.",
     "Al-Fatihah, Al-Duri, Al-Susi — English display names in the string table of the showcase (web/demo/en.js): a surah label, as Ya-Sin above, and the names of two mushafs by their rawi. They are text a reader sees, not names in code.",
     "'Madd Lazim', 'Madd Muttasil', in quotes — the standard's own display forms, as labels of the tajweed legend in web/demo/en.js. The audit reads a .js file as code and splits the two words."
-  ],
-  "compatibility": [
-    "crates/qvp-core/src/sidecar.rs"
-  ],
-  "_compatibility": "parse_words_sidecar keeps accepting the pre-1.0 sidecar keys `uthmani` and `imlaei` alongside the canonical `rasm_uthmani` / `rasm_imlai`, so page data already shipped inside apps still attaches. Deprecated names keep resolving; they are not written in new code."
+  ]
 }

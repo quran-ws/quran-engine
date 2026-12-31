@@ -13,6 +13,7 @@ pub(crate) struct Tables<'a> {
     pub lines: &'a [LineRec],
     pub ayahs: &'a [AyahRec],
     pub words: &'a [WordRec],
+    pub signs: &'a [SignRec],
     pub paths: &'a [PathRec],
     pub decorations: &'a [DecoRec],
     pub insts: &'a [InstRec],
@@ -55,8 +56,16 @@ pub(crate) fn check(t: &Tables) -> Result<(), Error> {
         if w.ayah_index as usize >= t.ayahs.len() {
             return Err(Error::Bounds("word ayah"));
         }
-        if [w.text, w.rasm_imlai, w.qpc, w.rasm, w.search].iter().any(|&s| !index_or_none(s, t.n_strings)) {
+        if !run_fits(w.first_sign as u32, w.n_signs as u32, t.signs.len()) {
+            return Err(Error::Bounds("word signs"));
+        }
+        if [w.text, w.text_standard, w.search].iter().any(|&s| !index_or_none(s, t.n_strings)) {
             return Err(Error::Bounds("word text"));
+        }
+    }
+    for s in t.signs {
+        if !run_fits(s.first_path, s.n_paths as u32, n_paths) {
+            return Err(Error::Bounds("sign paths"));
         }
     }
     for p in t.paths {
@@ -101,6 +110,7 @@ impl PageData {
             lines: &self.lines,
             ayahs: &self.ayahs,
             words: &self.words,
+            signs: &self.signs,
             paths: &self.paths,
             decorations: &self.decorations,
             insts: &self.insts,

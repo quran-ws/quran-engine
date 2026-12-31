@@ -4,9 +4,19 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
-### Changed
-- The description and keywords on npm use the words that developers search for. The README starts
-  with a short example, and it says which package to use for which task. No code changed.
+## [1.0.0] - 2026-12-31
+
+**Breaking changes.** 1.0 has new names, gives an error where 0.x took a default, and
+`word.text` has a new content. Read "Moving from 0.15 to 1.0" in the
+[root changelog](https://github.com/quran-ws/quran-engine/blob/v1.0.0/CHANGELOG.md) first.
+
+- Ornaments can be added to a set that a page has worn, and a data release has one small file
+  for each kind of each style.
+- Decorated frames for pages 1 and 2.
+- Enlarged text in a page border has the same air on all four sides.
+- `labelLanguage` on the page view, `maskTransition` for a hide that fades, and `gapY` in a dress.
+- The `mask` prop takes `transitionMs`. `styles()` also answers what was added to a set.
+- The description and keywords on npm use the words that developers search for.
 
 ## [0.15.0] - 2026-12-26
 

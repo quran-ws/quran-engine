@@ -1,7 +1,7 @@
 # Web example
 
 A Canvas2D reader built on `web/qvp.js`, the reference wrapper. It implements
-`docs/EXAMPLE-APP.md`.
+`docs/internals/example-app.md`.
 
 ```sh
 cargo build -p qvp-ffi --profile dist --target wasm32-unknown-unknown
@@ -26,7 +26,7 @@ Open http://127.0.0.1:8765/?p=42. `build.py embed 1-21,440-445,582,604` writes a
 
 ## Letters
 
-The letter controls need the letter layer of the page, `NNN.qvl` (`docs/DATA.md`).
+The letter controls need the letter layer of the page, `NNN.qvl` (`docs/internals/page-data.md`).
 `build.py` links `dist/letters/` into `dist/web/` when it is there, and the app attaches
 `letters/NNN.qvl` when it opens a page. A layer attaches only to the page file it was built
 with. To build the pages and the layers from the same source:

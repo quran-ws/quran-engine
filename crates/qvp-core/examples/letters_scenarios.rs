@@ -14,7 +14,8 @@
 //! write a wrong file.
 //!
 //! Run: cargo run -p qvp-core --release --example letters_scenarios -- conformance
-//! It writes conformance/scenarios/letters.json and the hex files it names.
+//! It writes conformance/scenarios/letters.json, conformance/scenarios/signs.json and the hex
+//! files they name.
 use qvp_core::*;
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -24,16 +25,50 @@ use std::sync::Mutex;
 mod fixtures;
 use fixtures::*;
 use qvp_format::letters::LetterData;
-use qvp_format::{Mark, PageData};
+use qvp_format::{Mark, PageData, SignKind, SignRec};
 
 const RED: Rgba = 0xd02020ff;
 const BLUE: Rgba = 0x2050d0ff;
 const QVP_NONE: u32 = u32::MAX;
 
-/// The words sidecar of the letter fixture, as a host passes it to `qvp_attach_words`. Word
-/// 1:1:2 gets a shorter `qpc` text, so its ha (offset 2) and its waqf sign (offset 3) are past
-/// the text. Word 1:2:1 gets a longer one, so offset 1 is a character that no path draws.
-const WORDS: &str = r#"{"1:1:2": {"qpc": "لـ"}, "1:2:1": {"qpc": "وا"}}"#;
+/// The letter fixture with other word texts. Word 1:1:2 gets a shorter text, so its ha
+/// (offset 2) and its waqf sign (offset 3) are past it. Word 1:2:1 gets a longer one, so offset
+/// 1 is a character that no path draws.
+fn short_text_page_data() -> PageData {
+    let mut data = letters_page_data();
+    for (word, text) in [(1, "لـ"), (2, "وا")] {
+        data.words[word].text = u16::try_from(data.strings.len()).expect("few strings");
+        data.strings.push(text.to_owned());
+    }
+    data
+}
+
+/// The letter fixture with signs: a division sign before word 1:1:1, which no path draws; the
+/// waqf sign of word 1:1:2, drawn by path 5 and so not in its text; and a sajdah line and a
+/// sajdah sign after word 1:2:1.
+fn signed_page_data() -> PageData {
+    let mut data = letters_page_data();
+    let text: String = data.strings[data.words[1].text as usize].chars().take(3).collect();
+    let standard = u16::try_from(data.strings.len()).expect("few strings");
+    data.strings.push(text);
+    for word in data.words.iter_mut().take(3) {
+        word.text_standard = word.text;
+    }
+    data.words[1].text = standard;
+    data.words[1].text_standard = standard;
+    let sign = |kind, before, sign, first_path, n_paths| SignRec { kind, before, sign, first_path, n_paths };
+    data.signs = vec![
+        sign(SignKind::Division, true, 0x06de, 0, 0),
+        sign(SignKind::Waqf, false, 0x06d6, 5, 1),
+        sign(SignKind::SajdahLine, false, 0x06e4, 0, 0),
+        sign(SignKind::Sajdah, false, 0x06e9, 0, 0),
+    ];
+    for (word, first_sign, n_signs) in [(0, 0, 1), (1, 1, 1), (2, 2, 2)] {
+        data.words[word].first_sign = first_sign;
+        data.words[word].n_signs = n_signs;
+    }
+    data
+}
 
 /// Bytes that are no letter layer.
 const GARBAGE: [u8; 12] = [0x51, 0x56, 0x4c, 0x31, 0xde, 0xad, 0xbe, 0xef, 0, 1, 2, 3];
@@ -398,6 +433,8 @@ fn fixtures() -> Vec<Fixture> {
     let (decoration, decoration_layer) = letters_decoration_fixture();
     vec![
         make("letters", "qvp1-letters.hex", "qvl1-letters.hex", letters_page_data(), letters_layer()),
+        make("shortText", "qvp1-letters-text.hex", "qvl1-letters.hex", short_text_page_data(), letters_layer()),
+        make("signed", "qvp1-letters-signs.hex", "qvl1-letters.hex", signed_page_data(), letters_layer()),
         make("seam", "qvp1-letters.hex", "qvl1-letters-seam.hex", letters_page_data(), seam_layer()),
         make("bodyMark", "qvp1-letters.hex", "qvl1-letters-body-mark.hex", letters_page_data(), body_mark_layer()),
         make(
@@ -479,17 +516,10 @@ impl<'a> Host<'a> {
         }
     }
 
-    fn attach_words(&mut self) -> i64 {
-        self.p.attach_words_json(WORDS.as_bytes()).map_or(-1, |n| n as i64)
-    }
-
-    /// A fixture page with its layer, the sidecar when `words`, laid out, at time 0.
-    fn ready(all: &'a [Fixture], name: &str, words: bool, layout: Option<&str>) -> Host<'a> {
+    /// A fixture page with its layer, laid out, at time 0.
+    fn ready(all: &'a [Fixture], name: &str, layout: Option<&str>) -> Host<'a> {
         let mut h = Host::load(all, name);
         assert_eq!(h.attach(name), 0, "the {name} layer attaches to its page");
-        if words {
-            assert!(h.attach_words() > 0);
-        }
         if let Some(l) = layout {
             h.p.layout(&spec(l));
         }
@@ -606,7 +636,10 @@ impl<'a> Host<'a> {
         cover("qvp_path_letter");
         match self.p.path_letter(path) {
             None => null(),
-            Some((l, at)) => J::Obj(vec![("letter", idx(l)), ("at", idx(at))]),
+            Some((l, at)) => {
+                let sign = self.p.path_sign(path).map_or(QVP_NONE, |(_, i)| i as u32);
+                J::Obj(vec![("letter", idx(l)), ("at", idx(at)), ("sign", idx(sign))])
+            }
         }
     }
 
@@ -644,6 +677,7 @@ fn hit_json(h: Option<LetterHit>) -> J {
             ("path", idx(h.path)),
             ("at", idx(h.at)),
             ("line", idx(h.line)),
+            ("sign", idx(h.sign)),
             ("distance", num(h.distance)),
             ("mark", s(h.mark.as_str())),
             ("isExact", boolean(h.is_exact)),
@@ -654,8 +688,8 @@ fn hit_json(h: Option<LetterHit>) -> J {
 
 // ── "letters": what a layer reads back ──
 
-fn letters_case(all: &[Fixture], name: &'static str, fx: &'static str, words: bool) -> J {
-    let h = Host::ready(all, fx, words, None);
+fn letters_case(all: &[Fixture], name: &'static str, fx: &'static str) -> J {
+    let h = Host::ready(all, fx, None);
     cover("qvp_has_letters");
     let n_words = h.p.data().words.len() as u32;
     let mut counts = vec![];
@@ -688,7 +722,6 @@ fn letters_case(all: &[Fixture], name: &'static str, fx: &'static str, words: bo
     J::Obj(vec![
         ("name", s(name)),
         ("fixture", s(fx)),
-        ("words", boolean(words)),
         ("hasLetters", boolean(h.p.has_letters())),
         ("nPaths", num(n)),
         ("counts", nums(&counts)),
@@ -704,12 +737,11 @@ fn letters_case(all: &[Fixture], name: &'static str, fx: &'static str, words: bo
 struct Selection {
     name: &'static str,
     fixture: &'static str,
-    words: bool,
     sel: Sel,
 }
 
 fn selection_case(all: &[Fixture], c: &Selection) -> (J, Vec<u32>, Vec<(u32, u32)>) {
-    let mut h = Host::ready(all, c.fixture, c.words, Some("printed"));
+    let mut h = Host::ready(all, c.fixture, Some("printed"));
     let handle = h.style(c.sel, RED, 0);
     h.p.tick(0.0);
     let red = h.painted(RED);
@@ -718,7 +750,6 @@ fn selection_case(all: &[Fixture], c: &Selection) -> (J, Vec<u32>, Vec<(u32, u32
     let j = J::Obj(vec![
         ("name", s(c.name)),
         ("fixture", s(c.fixture)),
-        ("words", boolean(c.words)),
         ("selector", c.sel.json()),
         ("handle", boolean(handle != 0)),
         ("red", nums(&red)),
@@ -737,7 +768,7 @@ struct QueryCase {
 }
 
 fn query_case(all: &[Fixture], c: &QueryCase) -> (J, Vec<(u32, u32)>, Vec<u32>) {
-    let mut h = Host::ready(all, c.fixture, false, Some("printed"));
+    let mut h = Host::ready(all, c.fixture, Some("printed"));
     let found = h.find(&c.q);
     let handle = h.style_letters(&c.q, RED, 0);
     h.p.tick(0.0);
@@ -760,7 +791,6 @@ fn query_case(all: &[Fixture], c: &QueryCase) -> (J, Vec<(u32, u32)>, Vec<u32>) 
 struct HitCase {
     name: &'static str,
     fixture: &'static str,
-    words: bool,
     layout: Option<&'static str>,
     /// page units, or, for a view hit, a point of `path` in page units to place under the layout
     x: f32,
@@ -770,7 +800,7 @@ struct HitCase {
 }
 
 fn hit_case(all: &[Fixture], c: &HitCase) -> (J, Option<LetterHit>) {
-    let h = Host::ready(all, c.fixture, c.words, c.layout);
+    let h = Host::ready(all, c.fixture, c.layout);
     let (view, (x, y)) = match c.view_of {
         Some(path) => (true, h.view_point(path, c.x, c.y)),
         None => (false, (c.x, c.y)),
@@ -780,7 +810,6 @@ fn hit_case(all: &[Fixture], c: &HitCase) -> (J, Option<LetterHit>) {
     let j = J::Obj(vec![
         ("name", s(c.name)),
         ("fixture", s(c.fixture)),
-        ("words", boolean(c.words)),
         ("layout", layout),
         ("units", s(if view { "view" } else { "page" })),
         ("x", num(x)),
@@ -797,7 +826,6 @@ enum Step {
     Tick(f64),
     Attach(&'static str),
     AttachBytes(&'static [u8]),
-    AttachWords,
     Layout(&'static str),
     Style(Sel, Rgba, u32, &'static str),
     StyleLetters(Query, Rgba, u32, &'static str),
@@ -850,10 +878,6 @@ fn run_step(h: &mut Host<'_>, step: &Step) -> J {
             let r = h.attach_bytes(bytes);
             let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
             call("attachBytes", vec![("hex", s(&hex)), ("result", num(r))])
-        }
-        AttachWords => {
-            let r = h.attach_words();
-            call("attachWords", vec![("result", num(r))])
         }
         Layout(name) => {
             h.p.layout(&spec(name));
@@ -920,8 +944,8 @@ fn run_step(h: &mut Host<'_>, step: &Step) -> J {
             call("mask", vec![("word", num(word))])
         }
         Unmask => {
-            h.p.unmask();
-            call("unmask", vec![])
+            h.p.remove_mask();
+            call("removeMask", vec![])
         }
         HasLetters => {
             cover("qvp_has_letters");
@@ -1018,6 +1042,108 @@ fn value_of(steps: &[J], i: usize) -> String {
     rest[rest.find(": ").unwrap() + 2..rest.len() - 1].to_string()
 }
 
+// ── signs.json: the text of a word and the signs written beside it ──
+
+fn signs_doc(all: &[Fixture]) -> String {
+    let mut h = Host::ready(all, "signed", Some("printed"));
+    let n_words = h.p.data().words.len() as u32;
+    let kinds = ["division", "waqf", "sajdah", "sajdahLine"];
+    let words = (0..n_words)
+        .map(|w| {
+            let signs =
+                h.p.word_signs(w)
+                    .iter()
+                    .map(|g| {
+                        J::Obj(vec![
+                            ("kind", s(kinds[g.kind as usize])),
+                            ("side", s(if g.before { "before" } else { "after" })),
+                            ("sign", num(g.sign)),
+                        ])
+                    })
+                    .collect();
+            J::Obj(vec![
+                ("text", s(h.p.word_text(w))),
+                ("textStandard", s(h.p.word_text_standard(w))),
+                ("signs", J::Arr(signs)),
+            ])
+        })
+        .collect();
+    let path_signs: Vec<J> = (0..h.p.geometry().table.len() as u32)
+        .map(|path| h.p.path_sign(path).map_or_else(null, |(w, i)| nums(&[w, i as u32])))
+        .collect();
+    let flags = [(true, true), (true, false), (false, true), (false, false)];
+    let page: Vec<u32> = (0..n_words).collect();
+    let texts = flags
+        .iter()
+        .map(|&(standard, signs)| {
+            J::Obj(vec![
+                ("standard", boolean(standard)),
+                ("signs", boolean(signs)),
+                ("value", s(&h.p.text_of(&page, standard, signs, " ", "\n").replace('\n', "|"))),
+            ])
+        })
+        .collect();
+    let opt = HitOptions::default();
+    // the point of the waqf sign, on its ink
+    let (x, y) = (15.0, 5.0);
+    let hit = h.p.hit_test(x, y, &opt).expect("the sign is under the point");
+    let letter = h.p.hit_test_letter(x, y, &opt).expect("the sign is under the point");
+    assert_eq!((hit.sign, letter.sign), (0, 0), "the point hits the sign");
+    let selectors = [(1, 0), (0, 0), (1, 1), (3, 0)]
+        .iter()
+        .map(|&(word, index)| {
+            let sel = h.p.word_sign(word, index);
+            let handle = h.p.style(sel, Paint::new(RED));
+            h.p.tick(0.0);
+            let red: Vec<u32> =
+                h.p.colors().iter().enumerate().filter(|(_, &c)| c == RED).map(|(i, _)| i as u32).collect();
+            h.p.remove_style(handle);
+            h.p.tick(0.0);
+            J::Obj(vec![("word", num(word)), ("index", num(index)), ("red", nums(&red))])
+        })
+        .collect();
+    let doc = [
+        (
+            "note",
+            s(concat!(
+                "Replayed by every wrapper (docs/standards/TESTING.md). Load the page and attach its layer. ",
+                "Indices are -1 for QVP_NONE. In texts, a line break is written |. words: by word index. ",
+                "pathSigns: by path, [word, index] or null. texts: the whole page, word separator one space. ",
+                "hit: the word hit test and the letter hit test at the point, printed page units, default options. ",
+                "selectors: a rule of Sel.wordSign, then the paths that have its colour."
+            )),
+        ),
+        ("fixture", J::Obj(vec![("page", s("qvp1-letters-signs.hex")), ("letters", s("qvl1-letters.hex"))])),
+        ("red", num(RED)),
+        ("words", J::Lines(words)),
+        ("pathSigns", J::Arr(path_signs)),
+        ("texts", J::Lines(texts)),
+        (
+            "hit",
+            J::Obj(vec![
+                ("x", num(x)),
+                ("y", num(y)),
+                ("word", idx(hit.word)),
+                ("path", idx(hit.path)),
+                ("sign", idx(hit.sign)),
+                ("letterWord", idx(letter.word)),
+                ("letter", idx(letter.letter)),
+                ("letterAt", idx(letter.at)),
+                ("letterSign", idx(letter.sign)),
+            ]),
+        ),
+        ("selectors", J::Lines(selectors)),
+    ];
+    let mut out = String::from("{\n");
+    for (i, (k, v)) in doc.iter().enumerate() {
+        out.push_str(&format!("  \"{k}\": "));
+        v.write(2, &mut out);
+        out.push_str(if i + 1 < doc.len() { ",\n" } else { "\n" });
+    }
+    out.push_str("}\n");
+    out
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let out_dir = std::path::PathBuf::from(args.get(1).map(String::as_str).unwrap_or("conformance"));
@@ -1028,23 +1154,17 @@ fn main() {
     // ── letters ──
     in_key("letters");
     let letters = vec![
-        letters_case(&all, "the letter fixture", "letters", false),
-        letters_case(
-            &all,
-            "the letter fixture with the words sidecar: offsets past the qpc text are none",
-            "letters",
-            true,
-        ),
+        letters_case(&all, "the letter fixture", "shortText"),
+        letters_case(&all, "the letter fixture with other texts: offsets past a text are none", "shortText"),
         letters_case(
             &all,
             "marks out of offset order, a sign at the letter's own offset, a mark with no offset",
             "variant",
-            false,
         ),
-        letters_case(&all, "a body the page stores as a mark", "bodyMark", false),
+        letters_case(&all, "a body the page stores as a mark", "bodyMark"),
     ];
     {
-        let h = Host::ready(&all, "letters", false, None);
+        let h = Host::ready(&all, "letters", None);
         let i = h.p.letter_info(0, 0).unwrap();
         assert_eq!(
             (i.x0, i.y0, i.x1, i.y1),
@@ -1058,7 +1178,7 @@ fn main() {
             "the lam's piece reaches one unit past its word"
         );
         assert_eq!(h.n_paths(), 10, "8 page paths and 2 pieces");
-        let h = Host::ready(&all, "variant", false, None);
+        let h = Host::ready(&all, "variant", None);
         let order: Vec<u32> = h.p.letter_members(2, 0).iter().map(|m| m.path).collect();
         assert_eq!(order, [6, 9, 8, 7], "the body, then the marks in text order");
     }
@@ -1067,57 +1187,52 @@ fn main() {
     in_key("selections");
     let none = QVP_NONE;
     let cases = [
-        ("a letter, all of it: the ba's piece and its marks", "letters", false, sel(sel_l, 0, 0, 0)),
-        ("a letter's body and dots: the members at its own offset", "letters", false, sel(sel_l, 0, 0, 1)),
-        ("a letter's marks: the members at another offset", "letters", false, sel(sel_l, 0, 0, 2)),
-        (
-            "one letter of a cut path: its piece only, and the path draws as its pieces",
-            "letters",
-            false,
-            sel(sel_l, 0, 1, 0),
-        ),
-        ("a mark with no offset is in the marks part", "letters", false, sel(sel_l, 2, 0, 2)),
-        ("a part past 2 is a bad selector", "letters", false, sel(sel_l, 0, 0, 3)),
-        ("a letter past its word selects nothing", "letters", false, sel(sel_l, 0, 5, 0)),
-        ("a letter of a word past the page selects nothing", "letters", false, sel(sel_l, 9, 0, 0)),
-        ("a sign at the letter's own offset is body and dots", "variant", false, sel(sel_l, 2, 0, 1)),
-        ("the marks part: a mark at another offset and a mark with no offset", "variant", false, sel(sel_l, 2, 0, 2)),
-        ("the first mark in text order: the hamzah sign at offset 0", "variant", false, sel(sel_m, 2, 0, 0)),
-        ("the second mark in text order: the kasrah at offset 1", "variant", false, sel(sel_m, 2, 0, 1)),
-        ("the third mark in text order: the mark with no offset, last", "variant", false, sel(sel_m, 2, 0, 2)),
-        ("a mark past the last selects nothing", "variant", false, sel(sel_m, 2, 0, 3)),
-        ("the ba's first mark: its dot", "letters", false, sel(sel_m, 0, 0, 0)),
-        ("a named mark: dot (16)", "letters", false, sel(sel_n, 0, 0, 16)),
-        ("a named mark: fathah (1)", "letters", false, sel(sel_n, 0, 0, 1)),
-        ("a named mark the letter does not have: kasrah (2)", "letters", false, sel(sel_n, 0, 0, 2)),
-        ("mark id 0 selects nothing", "letters", false, sel(sel_n, 0, 0, 0)),
-        ("an unnamed mark id (36) acts as unknown (255)", "letters", false, sel(sel_n, 0, 0, 36)),
-        ("an unnamed mark id (254) acts as unknown (255)", "letters", false, sel(sel_n, 0, 0, 254)),
-        ("unknown (255): the fixture has no such mark", "letters", false, sel(sel_n, 0, 0, 255)),
-        ("a named mark that is a mark member: omitted_alif (12)", "letters", false, sel(sel_n, 2, 0, 12)),
-        ("a named mark that is the letter's body, stored as a mark", "bodyMark", false, sel(sel_n, 2, 0, 12)),
-        ("a body stored as a mark is body and dots", "bodyMark", false, sel(sel_l, 2, 0, 1)),
-        ("a letter's offset: the same paths as its body and dots", "letters", false, sel(sel_c, 0, 0, 0)),
-        ("a mark's own offset: the fathah at 1", "letters", false, sel(sel_c, 0, 1, 1)),
-        ("a more_at offset: the kashida at 1 is the lam's body", "letters", false, sel(sel_c, 1, 1, 1)),
-        ("a word-level mark by its offset: the waqf sign at 3", "letters", false, sel(sel_c, 1, 3, 3)),
-        ("a range of a word: the lam, the ha and the waqf sign", "letters", false, sel(sel_c, 1, 0, 3)),
-        ("a mark with no offset is never in a range", "letters", false, sel(sel_c, 2, 0, 9)),
-        ("every character of a cut path: the path is taken whole", "letters", false, sel(sel_c, 0, 0, 2)),
-        ("from > to is a bad selector", "letters", false, sel(sel_c, 0, 2, 1)),
-        ("offsets past the text select nothing", "letters", false, sel(sel_c, 1, 4, 9)),
-        ("an offset past 0xfffe counts as 0xfffe", "letters", false, sel(sel_c, 0, 0, none)),
-        ("the sidecar's text: offsets past it select nothing", "letters", true, sel(sel_c, 1, 2, 3)),
-        ("the sidecar's text: a character no path draws selects nothing", "letters", true, sel(sel_c, 2, 1, 1)),
-        ("the sidecar's text: an offset inside it still selects", "letters", true, sel(sel_c, 1, 1, 1)),
-        ("the sidecar's text: a letter keeps its index", "letters", true, sel(sel_l, 1, 1, 0)),
-        ("a letter's offset in the variant: the body and the hamzah sign", "variant", false, sel(sel_c, 2, 0, 0)),
-        ("PATH on a cut path reaches its pieces", "letters", false, sel(SEL_PATH, 0, 0, 0)),
-        ("WORD reaches the pieces, and the path draws whole", "letters", false, sel(SEL_WORD, 0, 0, 0)),
+        ("a letter, all of it: the ba's piece and its marks", "letters", sel(sel_l, 0, 0, 0)),
+        ("a letter's body and dots: the members at its own offset", "letters", sel(sel_l, 0, 0, 1)),
+        ("a letter's marks: the members at another offset", "letters", sel(sel_l, 0, 0, 2)),
+        ("one letter of a cut path: its piece only, and the path draws as its pieces", "letters", sel(sel_l, 0, 1, 0)),
+        ("a mark with no offset is in the marks part", "letters", sel(sel_l, 2, 0, 2)),
+        ("a part past 2 is a bad selector", "letters", sel(sel_l, 0, 0, 3)),
+        ("a letter past its word selects nothing", "letters", sel(sel_l, 0, 5, 0)),
+        ("a letter of a word past the page selects nothing", "letters", sel(sel_l, 9, 0, 0)),
+        ("a sign at the letter's own offset is body and dots", "variant", sel(sel_l, 2, 0, 1)),
+        ("the marks part: a mark at another offset and a mark with no offset", "variant", sel(sel_l, 2, 0, 2)),
+        ("the first mark in text order: the hamzah sign at offset 0", "variant", sel(sel_m, 2, 0, 0)),
+        ("the second mark in text order: the kasrah at offset 1", "variant", sel(sel_m, 2, 0, 1)),
+        ("the third mark in text order: the mark with no offset, last", "variant", sel(sel_m, 2, 0, 2)),
+        ("a mark past the last selects nothing", "variant", sel(sel_m, 2, 0, 3)),
+        ("the ba's first mark: its dot", "letters", sel(sel_m, 0, 0, 0)),
+        ("a named mark: dot (16)", "letters", sel(sel_n, 0, 0, 16)),
+        ("a named mark: fathah (1)", "letters", sel(sel_n, 0, 0, 1)),
+        ("a named mark the letter does not have: kasrah (2)", "letters", sel(sel_n, 0, 0, 2)),
+        ("mark id 0 selects nothing", "letters", sel(sel_n, 0, 0, 0)),
+        ("an unnamed mark id (37) acts as unknown (255)", "letters", sel(sel_n, 0, 0, 37)),
+        ("an unnamed mark id (254) acts as unknown (255)", "letters", sel(sel_n, 0, 0, 254)),
+        ("unknown (255): the fixture has no such mark", "letters", sel(sel_n, 0, 0, 255)),
+        ("a named mark that is a mark member: omitted_alif (12)", "letters", sel(sel_n, 2, 0, 12)),
+        ("a named mark that is the letter's body, stored as a mark", "bodyMark", sel(sel_n, 2, 0, 12)),
+        ("a body stored as a mark is body and dots", "bodyMark", sel(sel_l, 2, 0, 1)),
+        ("a letter's offset: the same paths as its body and dots", "letters", sel(sel_c, 0, 0, 0)),
+        ("a mark's own offset: the fathah at 1", "letters", sel(sel_c, 0, 1, 1)),
+        ("a more_at offset: the kashida at 1 is the lam's body", "letters", sel(sel_c, 1, 1, 1)),
+        ("a word-level mark by its offset: the waqf sign at 3", "letters", sel(sel_c, 1, 3, 3)),
+        ("a range of a word: the lam, the ha and the waqf sign", "letters", sel(sel_c, 1, 0, 3)),
+        ("a mark with no offset is never in a range", "letters", sel(sel_c, 2, 0, 9)),
+        ("every character of a cut path: the path is taken whole", "letters", sel(sel_c, 0, 0, 2)),
+        ("from > to is a bad selector", "letters", sel(sel_c, 0, 2, 1)),
+        ("offsets past the text select nothing", "letters", sel(sel_c, 1, 4, 9)),
+        ("an offset past 0xfffe counts as 0xfffe", "letters", sel(sel_c, 0, 0, none)),
+        ("other texts: offsets past it select nothing", "shortText", sel(sel_c, 1, 2, 3)),
+        ("other texts: a character no path draws selects nothing", "shortText", sel(sel_c, 2, 1, 1)),
+        ("other texts: an offset inside it still selects", "shortText", sel(sel_c, 1, 1, 1)),
+        ("other texts: a letter keeps its index", "shortText", sel(sel_l, 1, 1, 0)),
+        ("a letter's offset in the variant: the body and the hamzah sign", "variant", sel(sel_c, 2, 0, 0)),
+        ("PATH on a cut path reaches its pieces", "letters", sel(SEL_PATH, 0, 0, 0)),
+        ("WORD reaches the pieces, and the path draws whole", "letters", sel(SEL_WORD, 0, 0, 0)),
     ];
     let mut selections = vec![];
-    for (name, fixture, words, sel) in cases {
-        let (j, red, draws) = selection_case(&all, &Selection { name, fixture, words, sel });
+    for (name, fixture, sel) in cases {
+        let (j, red, draws) = selection_case(&all, &Selection { name, fixture, sel });
         match (fixture, sel.kind, sel.a, sel.b, sel.c) {
             ("letters", SEL_LETTER, 0, 1, 0) => {
                 assert_eq!(red, [9], "the lam is piece 9");
@@ -1164,12 +1279,10 @@ fn main() {
     in_key("hits");
     let far = Some(Opt { max_distance: 1.0, gap_bias: -1.0, prefer_exact: true });
     let gap = Some(Opt { max_distance: 0.0, gap_bias: -1.0, prefer_exact: false });
-    let page_hit =
-        |name, fixture, words, x, y, opt| HitCase { name, fixture, words, layout: None, x, y, view_of: None, opt };
+    let page_hit = |name, fixture, x, y, opt| HitCase { name, fixture, layout: None, x, y, view_of: None, opt };
     let view_hit = |name, fixture, layout, path, x, y| HitCase {
         name,
         fixture,
-        words: false,
         layout: Some(layout),
         x,
         y,
@@ -1177,31 +1290,31 @@ fn main() {
         opt: None,
     };
     let cases = [
-        page_hit("on a piece: the ba", "letters", false, 55.0, 15.0, None),
-        page_hit("on a piece: the lam", "letters", false, 45.0, 15.0, None),
-        page_hit("on the lam's piece past its word's box", "letters", false, 39.5, 15.0, None),
-        page_hit("on an uncut body", "letters", false, 25.0, 15.0, None),
-        page_hit("on a dot: a mark member at the letter's own offset", "letters", false, 55.0, 23.0, None),
-        page_hit("on a mark at its own offset", "letters", false, 55.0, 7.0, None),
-        page_hit("on a mark with no offset", "letters", false, 15.0, 47.0, None),
-        page_hit("on a word-level mark: no letter", "letters", false, 15.0, 5.0, None),
-        page_hit("between words: the nearest letter of the word hit test's word", "letters", false, 35.0, 15.0, None),
-        page_hit("in a letter's box, off its ink: a near hit at distance 0", "letters", false, 55.0, 21.0, None),
-        page_hit("max_distance limits the distance to the word", "letters", false, 35.0, 15.0, far),
-        page_hit("a miss: no word within max_distance", "letters", false, 50.0, 90.0, far),
-        page_hit("the sidecar: on a body past the text, at is none", "letters", true, 15.0, 15.0, None),
-        page_hit("the sidecar: on a word-level mark past the text, at is none", "letters", true, 15.0, 5.0, None),
-        page_hit("the sidecar: a near hit reports its letter's at, none", "letters", true, 15.0, 25.0, None),
-        page_hit("a seam: the nearest piece, the ba's", "seam", false, 49.5, 15.0, None),
-        page_hit("a seam: the nearest piece, the lam's", "seam", false, 48.5, 15.0, None),
-        page_hit("overlapping marks over a body: the one drawn last", "overlap", false, 55.0, 15.0, None),
-        page_hit("a mark of one letter over another letter's body: the mark", "overlap", false, 53.5, 13.5, None),
-        page_hit("a body under no mark", "overlap", false, 51.0, 11.0, None),
-        page_hit("a counter under another word's box names its own letter", "counter", false, 44.5, 15.0, None),
-        page_hit("ink wins over the gap split", "counter", false, 45.0, 11.0, gap),
-        page_hit("off ink and out of a counter, the gap split decides", "counter", false, 35.0, 15.0, gap),
-        page_hit("a body stored as a mark: is_body, and its mark", "bodyMark", false, 15.0, 47.0, None),
-        page_hit("a decoration is no letter", "decoration", false, 75.0, 55.0, None),
+        page_hit("on a piece: the ba", "letters", 55.0, 15.0, None),
+        page_hit("on a piece: the lam", "letters", 45.0, 15.0, None),
+        page_hit("on the lam's piece past its word's box", "letters", 39.5, 15.0, None),
+        page_hit("on an uncut body", "letters", 25.0, 15.0, None),
+        page_hit("on a dot: a mark member at the letter's own offset", "letters", 55.0, 23.0, None),
+        page_hit("on a mark at its own offset", "letters", 55.0, 7.0, None),
+        page_hit("on a mark with no offset", "letters", 15.0, 47.0, None),
+        page_hit("on a word-level mark: no letter", "letters", 15.0, 5.0, None),
+        page_hit("between words: the nearest letter of the word hit test's word", "letters", 35.0, 15.0, None),
+        page_hit("in a letter's box, off its ink: a near hit at distance 0", "letters", 55.0, 21.0, None),
+        page_hit("max_distance limits the distance to the word", "letters", 35.0, 15.0, far),
+        page_hit("a miss: no word within max_distance", "letters", 50.0, 90.0, far),
+        page_hit("other texts: on a body past the text, at is none", "shortText", 15.0, 15.0, None),
+        page_hit("other texts: on a word-level mark past the text, at is none", "shortText", 15.0, 5.0, None),
+        page_hit("other texts: a near hit reports its letter's at, none", "shortText", 15.0, 25.0, None),
+        page_hit("a seam: the nearest piece, the ba's", "seam", 49.5, 15.0, None),
+        page_hit("a seam: the nearest piece, the lam's", "seam", 48.5, 15.0, None),
+        page_hit("overlapping marks over a body: the one drawn last", "overlap", 55.0, 15.0, None),
+        page_hit("a mark of one letter over another letter's body: the mark", "overlap", 53.5, 13.5, None),
+        page_hit("a body under no mark", "overlap", 51.0, 11.0, None),
+        page_hit("a counter under another word's box names its own letter", "counter", 44.5, 15.0, None),
+        page_hit("ink wins over the gap split", "counter", 45.0, 11.0, gap),
+        page_hit("off ink and out of a counter, the gap split decides", "counter", 35.0, 15.0, gap),
+        page_hit("a body stored as a mark: is_body, and its mark", "bodyMark", 15.0, 47.0, None),
+        page_hit("a decoration is no letter", "decoration", 75.0, 55.0, None),
         view_hit("printed view: on the ba's piece", "letters", "printed", 8, 55.0, 15.0),
         view_hit("printed view: on a word-level mark", "letters", "printed", 5, 15.0, 5.0),
         view_hit("printed view: on the waw of line 2", "letters", "printed", 6, 15.0, 55.0),
@@ -1227,12 +1340,12 @@ fn main() {
             assert_eq!(got, Some((0, 1, 9, true)), "the seam goes to the lam");
         }
         if at("counter", 44.5, 15.0) {
-            let h = Host::ready(&all, "counter", false, None);
+            let h = Host::ready(&all, "counter", None);
             assert_eq!(h.p.hit_test(44.5, 15.0, &HitOptions::default()).map(|h| h.word), Some(1), "word 1's box");
             assert_eq!(got, Some((0, 1, 9, false)), "the counter names the lam");
         }
         if at("counter", 45.0, 11.0) {
-            let h = Host::ready(&all, "counter", false, None);
+            let h = Host::ready(&all, "counter", None);
             assert_eq!(
                 h.p.hit_test(45.0, 11.0, &c_options(gap)).map(|h| h.word),
                 Some(1),
@@ -1327,11 +1440,10 @@ fn main() {
     sequences.push(j);
     let (j, _) = sequence(
         &all,
-        "a words sidecar attached before the layer checks its offsets",
-        "letters",
+        "a layer on a page with other texts checks its offsets against them",
+        "shortText",
         &[
-            AttachWords,
-            Attach("letters"),
+            Attach("shortText"),
             LetterInfo(1, 0),
             LetterInfo(1, 1),
             LetterMembers(1, 1),
@@ -1575,7 +1687,7 @@ fn main() {
                 "A null answer is a call that returns 0. Marks are names from qvp_mark_name. Colours are RGBA numbers. ",
                 "Boxes, distances and points are floats within tolerance; every other number is exact. ",
                 "Each case of letters, selections, queries and hits starts from a fresh page: load the fixture's page, attach its layer, ",
-                "attach the words sidecar when words is true, lay out (printed, for selections and queries), then qvp_tick(0). ",
+                "lay out (printed, for selections and queries), then qvp_tick(0). ",
                 "A selection adds its selector with qvp_style_add (layer 0, red, 0 ms), then qvp_tick(0), then reads qvp_colors, ",
                 "qvp_layout_draw_revision and qvp_layout_draw_list over the whole page. ",
                 "A sequence starts from the fixture's page with no layer and makes its calls in order."
@@ -1587,7 +1699,6 @@ fn main() {
         ("defaultInk", num(DEFAULT_INK)),
         ("layouts", J::Obj(vec![("printed", spec_json("printed")), ("reflow", spec_json("reflow"))])),
         ("fixtures", files),
-        ("words", s(WORDS)),
         ("letters", J::Lines(letters)),
         ("selections", J::Lines(selections)),
         ("queries", J::Lines(queries)),
@@ -1607,6 +1718,7 @@ fn main() {
     std::fs::create_dir_all(&scenarios).expect("mkdir");
     let json_path = scenarios.join("letters.json");
     std::fs::write(&json_path, out).expect("write the scenarios");
+    std::fs::write(scenarios.join("signs.json"), signs_doc(&all)).expect("write the sign scenarios");
     let mut written = BTreeSet::new();
     for f in &all {
         if written.insert(f.page_file) {

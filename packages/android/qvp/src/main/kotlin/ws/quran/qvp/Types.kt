@@ -13,8 +13,17 @@ object QvpCategory { const val NONE = 0; const val HARAKAH = 1; const val TANWIN
 object QvpDecorationKind { const val AYAH_MARK = 0; const val SURAH_NAME = 1; const val BASMALAH = 2; const val DIVISION_MARK = 3; const val SAJDAH_MARK = 4; const val PAGE_NUMBER = 5; const val RUNNING_HEAD = 6; const val OTHER = 255 }
 /** The style layers (QVP_LAYER_*). A rule on a higher layer wins over one below it. */
 object QvpLayer { const val BASE = 0; const val THEME = 10; const val HIGHLIGHT = 50; const val SELECTION = 60; const val TOP = 100 }
-/** The text forms (QVP_FORM_*). Every form but [RASM_UTHMANI] needs the words sidecar. */
-enum class Form(val id: Int) { RASM_UTHMANI(0), RASM_IMLAI(1), QPC(2), RASM(3), SEARCH(4) }
+/** What a sign written beside a word is (QVP_SIGN_*), in the order of the codes. */
+enum class QvpSignKind { DIVISION, WAQF, SAJDAH, SAJDAH_LINE }
+
+/** On which side of its word a sign is written. */
+enum class QvpSignSide { BEFORE, AFTER }
+
+/** A sign written beside a word ([QvpPage.wordSigns]); [sign] is its character. */
+data class QvpSign(val kind: QvpSignKind, val side: QvpSignSide, val sign: String)
+
+/** The sign a path draws ([QvpPage.pathSign]): [index] as [QvpPage.wordSigns] counts them. */
+data class QvpPathSign(val word: Int, val index: Int)
 /** How a search matches a word: it contains the query, equals it, or starts with it. */
 enum class SearchMode(val id: Int) { INCLUDES(0), EXACT(1), PREFIX(2) }
 /** What a highlight paints: the words' ink, a band behind them, or both. */
@@ -34,7 +43,7 @@ object QvpDefaults {
     const val GRID_LINES = 15; const val ASPECT_SLACK = 1.15f
     const val MASK_BLOCK = 0xd9d4c8ff.toInt(); const val MASK_PAD = 0.6f; const val MASK_RADIUS = 0.8f
     const val REVEAL_LIT = 1; const val REVEAL_GREY = 0xc9c4b8ff.toInt(); const val CROP_PAD = 2f
-    const val AYAH_MARK_SCALE_SCAN = 1.5f; const val BORDER_GAP = 12f
+    const val AYAH_MARK_SCALE_SCAN = 1.5f; const val BORDER_GAP = 12f; const val BORDER_GAP_Y = 1f
     // the reader's pinch and swipe: the engine's own limits, which every platform holds to
     const val MIN_ZOOM = 0.5f; const val MAX_ZOOM = 12f; const val ZOOMED_THRESHOLD = 1.02f
     const val SWIPE_AXIS_RATIO = 1.5f; const val SWIPE_DISTANCE = 40f; const val SWIPE_VELOCITY = 500f
@@ -53,7 +62,7 @@ object QvpDefaults {
         "gridLines" to GRID_LINES, "aspectSlack" to ASPECT_SLACK,
         "maskBlock" to MASK_BLOCK, "maskPad" to MASK_PAD, "maskRadius" to MASK_RADIUS,
         "revealLit" to REVEAL_LIT, "revealGrey" to REVEAL_GREY, "cropPad" to CROP_PAD,
-        "ayahMarkScaleScan" to AYAH_MARK_SCALE_SCAN, "borderGap" to BORDER_GAP,
+        "ayahMarkScaleScan" to AYAH_MARK_SCALE_SCAN, "borderGap" to BORDER_GAP, "borderGapY" to BORDER_GAP_Y,
         "minZoom" to MIN_ZOOM, "maxZoom" to MAX_ZOOM, "zoomedThreshold" to ZOOMED_THRESHOLD,
         "swipeAxisRatio" to SWIPE_AXIS_RATIO, "swipeDistance" to SWIPE_DISTANCE, "swipeVelocity" to SWIPE_VELOCITY,
         "zoomSnapHysteresis" to ZOOM_SNAP_HYSTERESIS, "zoomQuantum" to ZOOM_QUANTUM,
@@ -67,8 +76,11 @@ object QvpDefaults {
     }
 }
 
-/** A mark id by its name, from the engine (255 = unknown). */
-fun markId(name: String): Int = QvpEngine.markFromName(name)
+/** A mark id by its name, from the engine. Throws [IllegalArgumentException] for a name it does not have. */
+fun markId(name: String): Int = QvpEngine.markFromName(name).also {
+    require(it != UNKNOWN_MARK || name == "unknown") { "no mark is called '$name'" }
+}
+private const val UNKNOWN_MARK = 255
 
 /** 0xRRGGBBAA ↔ Android ARGB. */
 object QvpColor {
@@ -79,12 +91,13 @@ object QvpColor {
     /** 0..1 → 0..255, rounded to the nearest step, as in every wrapper. NaN and out-of-range values clamp
      * first, so a bad alpha is 0 or 255, never a throw. */
     fun alpha8(alpha: Float): Int = ((if (alpha.isNaN()) 0f else alpha.coerceIn(0f, 1f)) * 255f).roundToInt()
-    /** '#rrggbb' or '#rrggbbaa' → 0xRRGGBBAA; [alpha] applies to the 3 and 6 digit forms. */
+    /** '#rgb', '#rgba', '#rrggbb' or '#rrggbbaa' → 0xRRGGBBAA; [alpha] applies to the forms without one.
+     * Throws [IllegalArgumentException] for any other string. */
     fun parse(hex: String, alpha: Float = 1f): Int {
-        var h = hex.trim().removePrefix("#")
-        if (h.length == 3) h = h.map { "$it$it" }.joinToString("")
-        if (h.length == 6) h += "%02x".format(alpha8(alpha))
-        return h.toLong(16).toInt()
+        val read = QvpNative.colorParse(hex)
+        require(read >= 0) { "bad colour '$hex': '#rgb', '#rgba', '#rrggbb' or '#rrggbbaa'" }
+        val rgba = read.toInt()
+        return if (read shr 32 != 0L) rgba else withAlpha(rgba, alpha)
     }
     /** Replace the alpha of a 0xRRGGBBAA colour with [alpha], 0 to 1. */
     fun withAlpha(rgba: Int, alpha: Float): Int = (rgba and 0xffffff00.toInt()) or alpha8(alpha)
@@ -138,7 +151,9 @@ class Selector private constructor(internal val arr: IntArray) {
         fun letterMarkNamed(w: Int, letter: Int, mark: String) = letterMarkNamed(w, letter, markId(mark))
         /** The same, by the mark's id. 0 selects nothing. */
         fun letterMarkNamed(w: Int, letter: Int, markId: Int) = Selector(intArrayOf(18, w, letter, markId))
-        /** The ink of the `qpc` characters [from] to [to] of word [w], both included, by
+        /** The paths that draw sign [index] of a word, as [QvpPage.wordSigns] counts them. */
+        fun wordSign(word: Int, index: Int) = Selector(intArrayOf(20, word, index, 0))
+        /** The ink of the characters of its `text` [from] to [to] of word [w], both included, by
          * code-point offset. A word-level mark counts. [from] after [to] is a bad selector. */
         fun wordChars(w: Int, from: Int, to: Int) = Selector(intArrayOf(19, w, from, to))
     }
@@ -150,7 +165,7 @@ class Selector private constructor(internal val arr: IntArray) {
 object QvpLetterPart { const val ALL = 0; const val BODY_AND_DOTS = 1; const val MARKS = 2 }
 
 /** One path of a letter: a page path, or a piece cut from a joined outline ([isCut]), at an
- * index past the page's own paths. [at] is its code-point offset in the word's `qpc` text, -1
+ * index past the page's own paths. [at] is its code-point offset in the word's `text`, -1
  * when it has none. [mark] is the mark id of the path and [markName] its name; body ink has 0
  * and the name "". */
 data class QvpLetterMember(val path: Int, val at: Int, val mark: Int, val markName: String, val isBody: Boolean, val isCut: Boolean) {
@@ -165,7 +180,7 @@ data class QvpLetterMember(val path: Int, val at: Int, val mark: Int, val markNa
 
 /**
  * One letter of a word, from the letter layer. [index] is the letter's index in its word, [at]
- * its code-point offset in the word's `qpc` text, [text] its character and [codePoint] the
+ * its code-point offset in the word's `text`, [text] its character and [codePoint] the
  * same as a number. [moreAt] is the first other offset its body draws (a tatweel), -1 when
  * none, and [nMoreAt] counts them. The box is in page units: the union of its members' boxes.
  * [hasInk] is false when no member has an outline. [members] holds the bodies first, then the
@@ -188,8 +203,9 @@ data class QvpLetter(val word: Int, val index: Int, val at: Int, val codePoint: 
 }
 
 /** What role a path has in the letter layer ([QvpPage.pathLetter]): the letter's index in the
- * path's word, -1 for a word-level mark, and the path's offset, -1 when none. */
-data class QvpPathLetter(val letter: Int, val at: Int)
+ * path's word, -1 for a word-level mark, the path's offset, -1 when none, and the index among
+ * the word's signs that it draws, -1 when none. */
+data class QvpPathLetter(val letter: Int, val at: Int, val sign: Int)
 
 /**
  * The letter under a point ([QvpPage.hitTestLetter]). [letter] is its index in [word], -1 for a
@@ -199,13 +215,13 @@ data class QvpPathLetter(val letter: Int, val at: Int)
  * [mark] is the mark id of the path hit and [markName] its name. [isBody] is true when the path
  * is a body member of its letter.
  */
-data class QvpLetterHit(val word: Int, val letter: Int, val path: Int, val at: Int, val line: Int, val distance: Float,
+data class QvpLetterHit(val word: Int, val letter: Int, val path: Int, val at: Int, val line: Int, val sign: Int, val distance: Float,
                         val mark: Int, val markName: String, val isExact: Boolean, val isBody: Boolean) {
     internal companion object {
         /** The hit from the bridge's record, 9 ints: word, letter, path, at, line, distance (float
          * bits), mark, isExact, isBody. */
         fun of(v: IntArray, name: (Int) -> String): QvpLetterHit =
-            QvpLetterHit(v[0], v[1], v[2], v[3], v[4], Float.fromBits(v[5]), v[6], name(v[6]), v[7] != 0, v[8] != 0)
+            QvpLetterHit(v[0], v[1], v[2], v[3], v[4], v[5], Float.fromBits(v[6]), v[7], name(v[7]), v[8] != 0, v[9] != 0)
     }
 }
 
@@ -269,15 +285,12 @@ class Target private constructor(internal val arr: IntArray) {
         /** The words from index [a] to index [b], both included, in either order. */
         fun range(a: Int, b: Int) = Target(intArrayOf(7, a, b, 0))
         /** parse a string key; word keys need the page to resolve, see [QvpPage.target].
-         * A number is in ASCII digits. `[0-9]`, not `\d`: on a device `\d` also matches Arabic-Indic digits. */
+         * Throws [IllegalArgumentException] for a string that names no target. */
         fun parse(s: String, page: QvpPage? = null): Target {
-            if (s == "page") return page()
-            Regex("^line:([0-9]+)$").find(s)?.let { return line(it.groupValues[1].toInt()) }
-            Regex("^surah:([0-9]+)$").find(s)?.let { return surah(it.groupValues[1].toInt()) }
-            Regex("^([0-9]+):([0-9]+)-([0-9]+)$").find(s)?.let { val g = it.groupValues; return ayahRange(g[1].toInt(), g[2].toInt(), g[3].toInt()) }
-            Regex("^([0-9]+):([0-9]+):([0-9]+)$").find(s)?.let { val g = it.groupValues; val i = page?.findWord(g[1].toInt(), g[2].toInt(), g[3].toInt()) ?: -1; return if (i >= 0) word(i) else words(IntArray(0)) }
-            Regex("^([0-9]+):([0-9]+)$").find(s)?.let { val g = it.groupValues; return ayah(g[1].toInt(), g[2].toInt()) }
-            throw IllegalArgumentException("bad target $s")
+            val t = requireNotNull(QvpNative.targetParse(s)) { "bad target $s" }
+            if (t[0] != 2) return Target(intArrayOf(t[1], t[2], t[3], t[4]))
+            val i = page?.findWord(t[2], t[3], t[4]) ?: -1
+            return if (i >= 0) word(i) else words(IntArray(0))
         }
     }
 }
@@ -293,12 +306,12 @@ data class QvpAyah(val index: Int, val surah: Int, val ayah: Int, val fragment: 
                    val ayahMarkDecoration: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
 /** One printed line: its words, its box, and its band, in page units. */
 data class QvpLine(val index: Int, val lineNumber: Int, val isHeader: Boolean, val firstWord: Int, val nWords: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float,
-                   val bandY0: Float, val bandY1: Float, val centre: Float)
+                   val bandY0: Float, val bandY1: Float, val center: Float)
 /** One decoration of the page: an ayah mark, a surah name, a basmalah or other furniture. The box is in page units. */
 data class QvpDecoration(val index: Int, val decoration: Int, val surah: Int, val ayah: Int, val line: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float,
                          val text: String, val firstPath: Int, val nPaths: Int)
 /** The one hit shape for every hit test; the exact variants report distance 0. `isExact` is true only when the point is inside an outline. Indices are -1 when absent. */
-data class QvpHit(val word: Int, val path: Int, val decoration: Int, val line: Int, val distance: Float, val isExact: Boolean)
+data class QvpHit(val word: Int, val path: Int, val decoration: Int, val line: Int, val sign: Int, val distance: Float, val isExact: Boolean)
 /** How a gap-aware hit test resolves a point: the farthest distance (0 for no bound), the gap bias, and whether an exact hit wins. */
 data class QvpHitOptions(val maxDistance: Float = 0f, val gapBias: Float = QvpDefaults.GAP_BIAS, val preferExact: Boolean = true)
 /** One rectangle to draw: its line and corner radius, and for a highlight or mask box the id it belongs to and its colour (0xRRGGBBAA). A word band from [QvpPage.wordBands] or `wordBandsView` has id 0 and colour 0. [QvpPage.wordBands] gives it in page units, and the calls that end in `View` give it in viewport px. */
@@ -308,7 +321,7 @@ data class QvpHitArea(val word: Int, val line: Int, val x0: Float, val y0: Float
 /** The vertical band of one line, and its ink, in page units. */
 data class QvpLineBand(val line: Int, val lineNumber: Int, val y0: Float, val y1: Float, val mid: Float, val inkY0: Float, val inkY1: Float)
 /** How a reflowed row fills the width. */
-enum class QvpFill(val id: Int) { RAGGED(0), JUSTIFIED(1), CENTRED(2) }
+enum class QvpFill(val id: Int) { RAGGED(0), JUSTIFIED(1), CENTERED(2) }
 /** How a reflow breaks the words onto rows. */
 enum class QvpBreaks(val id: Int) { GREEDY(0), EVEN(1), FITTED(2), PRINTED(3) }
 /** Where the air between two reflowed words comes from: the print, or one width for every gap. */
@@ -317,7 +330,7 @@ enum class QvpGapMode(val id: Int) { PRINTED(0), UNIFORM(1) }
 /** Ask for a reflowed page: the same page width with bigger ink, so fewer words fit a row and the
  * rest move down. [zoom] is the ink size as a multiple of fit-to-width; 1 is the printed page.
  * Every other field has a default the engine picked and a reader never needs to change. */
-data class QvpReflowSpec(val zoom: Float, val fill: QvpFill = QvpFill.CENTRED, val breaks: QvpBreaks = QvpBreaks.FITTED,
+data class QvpReflowSpec(val zoom: Float, val fill: QvpFill = QvpFill.CENTERED, val breaks: QvpBreaks = QvpBreaks.FITTED,
                          val gaps: QvpGapMode = QvpGapMode.UNIFORM, val wordGap: Float = 1f,
                          val relax: Float = QvpDefaults.REFLOW_RELAX, val maxStretch: Float = QvpDefaults.REFLOW_MAX_STRETCH)
 
@@ -333,7 +346,7 @@ data class QvpLayoutSpec(val viewportW: Float, val viewportH: Float, val padTop:
                           * the zoom control does, from this one. */
                          val bannerZoom: Float = 0f,
                          /** Draw source-native frames around surah names on the printed page. Reflow stays frameless. */
-                         val surahFrames: Boolean = true) {
+                         val surahHeaderFrames: Boolean = true) {
     internal fun floats(): FloatArray {
         val base = floatArrayOf(viewportW, viewportH, padTop, padBottom, padLeft, padRight, lineSpacing, if (fillHeight) 1f else 0f, gridLines.toFloat(), cropLeft, cropRight, maxAspectSlack)
         val r = reflow
@@ -342,7 +355,7 @@ data class QvpLayoutSpec(val viewportW: Float, val viewportH: Float, val padTop:
         // outlives the reflow — bannerZoom — reaches the engine on a printed page too.
         return base + floatArrayOf(r?.zoom ?: 0f, (r?.fill?.id ?: 255).toFloat(), (r?.breaks?.id ?: 255).toFloat(),
                                    (r?.gaps?.id ?: 1).toFloat(), r?.wordGap ?: 1f, r?.maxStretch ?: 0f, r?.relax ?: -1f, bannerZoom,
-                                   if (surahFrames) 1f else 0f)
+                                   if (surahHeaderFrames) 1f else 0f)
     }
 }
 
@@ -375,8 +388,9 @@ data class QvpPlacement(val dx: Float, val dy: Float, val kx: Float, val ky: Flo
     companion object { val IDENTITY = QvpPlacement(0f, 0f, 1f, 1f) }
 }
 /** The grid a page is laid out inside: the mushaf's line count and the printed line spacing (page units). */
-data class QvpGrid(val lines: Int, val lineSpacing: Float)
-/** Page → viewport. On a printed page, viewX = offsetX + x*scale ; viewY = offsetY + (y + lineDy[line])*scale. A reflowed
+data class QvpGrid(val nLines: Int, val lineSpacing: Float)
+/** Page → viewport. On a printed page, viewX = offsetX + x*scale ; viewY = offsetY + (y + lineDy[line])*scale, except on an opening page in a
+ *  page frame, whose lines are bigger too: there [QvpPage.layoutPlacements]`[line]` maps a line. A reflowed
  *  page ([reflowed]) moves words, not lines, so [lineDy] places no path there: draw through [QvpPage.layoutDrawList] and
  *  [QvpPage.layoutPlacements], and ask [QvpPage.wordBoundsView] where a word is. [lineDy] and the slots then hold the rows.
  *  Draw at fitX + fitScale*viewX, fitY + fitScale*viewY, and put the host's pan and zoom on top. On a printed page
@@ -394,10 +408,10 @@ data class QvpHighlightStyle(val mode: HighlightMode = HighlightMode.BAND, val i
     internal fun floats() = floatArrayOf(padX, padY, radius, seam)
 }
 /** Colours with alpha 0 (or null) leave that colour alone. */
-data class QvpTheme(val ink: Int? = null, val diacritics: Int? = null, val dots: Int? = null, val waqf: Int? = null, val sifr: Int? = null, val ayahMark: Int? = null, val numeral: Int? = null,
-                    val headers: Int? = null, val marks: Map<String, Int> = emptyMap(), val transitionMs: Int = 0)
+data class QvpTheme(val ink: Int? = null, val diacritics: Int? = null, val dots: Int? = null, val waqf: Int? = null, val sifr: Int? = null, val ayahMark: Int? = null, val ayahNumber: Int? = null,
+                    val surahHeader: Int? = null, val marks: Map<String, Int> = emptyMap(), val transitionMs: Int = 0)
 /** One surah with text on the page: its ayah count, its banner and basmalah flags, its place and its names. */
-data class QvpSurah(val number: Int, val ayahCount: Int, val hasBanner: Boolean, val hasBasmalah: Boolean, val place: String, val bannerDecoration: Int, val arabic: String, val latin: String, val english: String)
+data class QvpSurah(val number: Int, val ayahCount: Int, val hasSurahHeader: Boolean, val hasBasmalah: Boolean, val place: String, val surahHeaderDecoration: Int, val arabic: String, val latin: String, val english: String)
 /** A division that starts on this page, and the ayah and line it starts at. */
 data class QvpDivision(val division: Division, val number: Int, val surah: Int, val ayah: Int, val line: Int, val ayahIndex: Int)
 /** A surah heading: the box a frame fills, and the title ink inside it. */
@@ -408,7 +422,7 @@ data class QvpSurahHeader(
 )
 
 /** One ayah-mark medallion: its centre and radius, and its ornament and numeral paths. The centre and radius are in page units from [QvpPage.ayahMarks], in viewport px from [QvpPage.ayahMarksView]. */
-data class QvpAyahMark(val decoration: Int, val surah: Int, val ayah: Int, val line: Int, val cx: Float, val cy: Float, val r: Float, val ornamentPath: Int, val numeralPath: Int)
+data class QvpAyahMark(val decoration: Int, val surah: Int, val ayah: Int, val line: Int, val cx: Float, val cy: Float, val r: Float, val ornamentPath: Int, val ayahNumberPath: Int)
 /** One drawn hizb rosette, with the division numbers it marks. */
 data class QvpRosette(val decoration: Int, val surah: Int, val ayah: Int, val juz: Int, val hizb: Int, val nisf: Int, val rubuAlHizb: Int, val rubuAlHizbInHizb: Int)
 /** One sajdah sign on the page, and the ayah it belongs to. */
@@ -507,12 +521,17 @@ class QvpPassageLayout(
     val ornaments: List<QvpOrnamentDraw> = emptyList(),
 )
 
+/** The language of a text the engine writes for a reader (QVP_LANGUAGE_*). */
+enum class QvpLanguage(val id: Int) { ENGLISH(0), ARABIC(1) }
+
 // ── dress: another mushaf's ornaments, and the labels around the text ──
 /** What an ornament replaces, or for a lettering the labels it draws (QVP_ORNAMENT_*). */
 enum class QvpOrnamentKind(val id: Int) {
-    AYAH_MARK(0), SURAH_HEADER(1), PAGE_FRAME(2), MARGIN_FRAME(3), LETTERING(4);
+    AYAH_MARK(0), SURAH_HEADER(1), PAGE_FRAME(2), MARGIN_FRAME(3), LETTERING(4),
+    /** The decorated frame of the two opening pages, from a file of its own: see [QvpOrnaments.add]. */
+    OPENING_FRAME(5);
     /** The QVP_LINE_ART_* bit of this kind. A lettering has none. */
-    internal val lineArtBit: Int get() = if (this == LETTERING) 0 else 1 shl id
+    internal val lineArtBit: Int get() = if (this == LETTERING || this == OPENING_FRAME) 0 else 1 shl id
 }
 /** Where an ornament's artwork came from (QVP_LINEAGE_*): a scan of a print, a font, or the publisher's own outlines. */
 enum class QvpLineage(val id: Int) { SCAN(0), FONT(1), VECTOR(2) }
@@ -562,7 +581,7 @@ enum class QvpDressLabel(val id: Int) { SURAH_NAME(0), SURAH_NUMBER(1), JUZ(2), 
  * [labels] are the labels around the text. They work with a border and without one, and pages 1 and
  * 2 show none, as in print. A margin mark stands in the [marginFrame], and without one in the plain
  * medallion of the lettering. [lettering] is what the labels are drawn in: null takes the lettering
- * printed with the border, or the first of the set.
+ * printed with the border, or the worn mushaf's, or the one of `hafs-kfgqpc-1441`, or the first by style id.
  *
  * [gap] is the air between the text and the border, the same on all four sides, and [bandGap] how
  * far a surah band stays inside the text column on each side, both in page units.
@@ -604,21 +623,27 @@ data class QvpDressSpec(
     val lineArt: Set<QvpOrnamentKind> = emptySet(),
     val dark: Boolean = false,
     val colors: List<QvpPartColor> = emptyList(),
+    /** The air above and below the text, in page units. 0 takes the default, and a negative value is none. */
+    val gapY: Float = 0f,
 ) {
     /** The choices record of the bridge, for [set]: a style name is resolved here, before the spec
-     * goes to the engine. */
+     * goes to the engine. A name the set does not have, or an index below zero, becomes an index
+     * no set holds, so the engine refuses the whole dress; a style that lacks one kind leaves
+     * that kind off. */
     internal fun choices(set: QvpOrnaments) = intArrayOf(
         indexOf(set, QvpOrnamentKind.AYAH_MARK), indexOf(set, QvpOrnamentKind.SURAH_HEADER), indexOf(set, QvpOrnamentKind.PAGE_FRAME),
         indexOf(set, QvpOrnamentKind.MARGIN_FRAME), indexOf(set, QvpOrnamentKind.LETTERING), labelBits(), lineArtBits(), if (dark) 1 else 0,
         if (atBinding) 1 else 0)
     /** The sizes record of the bridge. */
-    internal fun sizes() = floatArrayOf(gap, bandGap, ayahMarkScale, pageFrameScale, labelScale)
+    internal fun sizes() = floatArrayOf(gap, bandGap, ayahMarkScale, pageFrameScale, labelScale, gapY)
     /** The QVP_LABELS_* bits of [labels]. */
     internal fun labelBits(): Int = labels.fold(0) { m, l -> m or (1 shl l.id) }
     /** The QVP_LINE_ART_* bits of [lineArt]. */
     internal fun lineArtBits(): Int = lineArt.fold(0) { m, k -> m or k.lineArtBit }
     internal fun colorTriples(): IntArray? =
         if (colors.isEmpty()) null else IntArray(colors.size * 3) { k -> colors[k / 3].let { c -> when (k % 3) { 0 -> c.ornament; 1 -> c.part; else -> c.color } } }
+    /** An index no set holds (QVP_NONE - 1). */
+    private val WRONG: Int get() = -2
     /** The index of the ornament of [kind] this spec takes from [set], or -1, QVP_NONE as the bridge
      * passes it. The style takes four kinds together; a lettering is chosen by itself. */
     private fun indexOf(set: QvpOrnaments, kind: QvpOrnamentKind): Int {
@@ -629,12 +654,15 @@ data class QvpDressSpec(
             QvpOrnamentKind.PAGE_FRAME -> pageFrame ?: whole
             QvpOrnamentKind.MARGIN_FRAME -> marginFrame ?: whole
             QvpOrnamentKind.LETTERING -> lettering
+            QvpOrnamentKind.OPENING_FRAME -> null // the page frame of its style brings it
         }
+        if (kind == QvpOrnamentKind.AYAH_MARK && style != null &&
+            QvpOrnamentKind.entries.none { it != QvpOrnamentKind.LETTERING && set.find(it, style) != null }) return WRONG
         return when (ref) {
             null, QvpOrnamentRef.None -> -1
             is QvpOrnament -> ref.index
-            is QvpOrnamentRef.Index -> ref.index
-            is QvpOrnamentRef.Style -> set.find(kind, ref.style)?.index ?: -1
+            is QvpOrnamentRef.Index -> if (ref.index < 0) WRONG else ref.index
+            is QvpOrnamentRef.Style -> set.find(kind, ref.style)?.index ?: if (ref === whole) -1 else WRONG
         }
     }
     companion object {

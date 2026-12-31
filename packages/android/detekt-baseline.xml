@@ -105,7 +105,7 @@
     <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun text(s: String, form: Form = Form.RASM_UTHMANI, wordSep: String = " ", lineSep: String = "\n")</ID>
     <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun text(t: Target, form: Form = Form.RASM_UTHMANI, wordSep: String = " ", lineSep: String = "\n"): String</ID>
     <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun theme(t: QvpTheme): Int</ID>
-    <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun unmask()</ID>
+    <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun removeMask()</ID>
     <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun unmaskAll()</ID>
     <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun unmaskNext(n: Int = 1)</ID>
     <ID>UndocumentedPublicFunction:QvpPage.kt$QvpPage$fun unmaskWord(wordIndex: Int)</ID>

@@ -1,0 +1,308 @@
+{
+  "generatedBy": "scripts/abilities.py",
+  "platforms": [
+    "web",
+    "react-native",
+    "flutter",
+    "android",
+    "ios"
+  ],
+  "abilities": {
+    "draw page": {
+      "web": {
+        "status": "ran",
+        "test": "web/core.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/dress.test.tsx: the dress prop goes to the native view with the set id and a normalised spec"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: the clock a view ticks with does not restart with the view"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpAndroidBenchmarkTest.kt: pagePipeline"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpDressTests.swift: testPageViewScrollKeepsTheBorder"
+      }
+    },
+    "tap a word": {
+      "web": {
+        "status": "ran",
+        "test": "web/letters.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/letters.test.tsx: each letter call passes its arguments through and reads the answer back"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: hit scenarios match the engine (conformance/scenarios/hit.json)"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpHitConformanceTest.kt: same"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpKitTests.swift: testHitTestEx"
+      }
+    },
+    "search": {
+      "web": {
+        "status": "ran",
+        "test": "web/parsing.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/snippets_test.dart: the search, copy, undress, hide, colour and highlight samples"
+      },
+      "android": {
+        "status": "compiled"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpKitTests.swift: testSearchAllah7"
+      }
+    },
+    "copy": {
+      "web": {
+        "status": "ran",
+        "test": "web/core.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/signs.test.tsx: text and selectionText send standard and signs by name"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: a call after engine.dispose throws a StateError, and a free still works"
+      },
+      "android": {
+        "status": "ran",
+        "test": "packages/android/qvp/src/test/kotlin/ws/quran/qvp/CoreConformanceTest.kt: text"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpKitTests.swift: testPage042Counts"
+      }
+    },
+    "colour a letter": {
+      "web": {
+        "status": "ran",
+        "test": "web/letters.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/letterControls.test.tsx: with a layer, a letter tap adds one rule and shows the hit"
+      },
+      "flutter": {
+        "status": "compiled"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpLettersConformanceTest.kt: queries"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpLettersTests.swift: testLetterQueryScenariosMatchTheEngine"
+      }
+    },
+    "hide": {
+      "web": {
+        "status": "ran",
+        "test": "web/letters.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: benchmark: 200 frames of a page where nothing moves"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpAndroidBenchmarkTest.kt: pagePipeline"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpKitTests.swift: testStyles"
+      }
+    },
+    "highlight": {
+      "web": {
+        "status": "ran",
+        "test": "web/core.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: a removed highlight leaves no band once the clock passes its fade"
+      },
+      "android": {
+        "status": "ran",
+        "test": "packages/android/qvp/src/test/kotlin/ws/quran/qvp/CoreConformanceTest.kt: theBandFollowsTheSelection"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpCoreTests.swift: testTheBandFollowsTheSelection"
+      }
+    },
+    "undress and dress": {
+      "web": {
+        "status": "ran",
+        "test": "web/core.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/dress.test.tsx: dress sends indices, style names and colours the native side reads"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: a dress that names what the set lacks is not applied in part"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpDressTest.kt: theSetReadsBack"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpDressTests.swift: testOrnamentSet"
+      }
+    },
+    "tajweed": {
+      "web": {
+        "status": "ran",
+        "test": "web/core.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/tajweed.test.tsx: tajweedClassAt sends the page, the scheme id, the word and the offset"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/core_conformance_test.dart: a tajweed scheme"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpTajweedTest.kt: theSchemeColoursThePageAndTheHandleTakesItBack"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpTajweedTests.swift: testStyleAndClassAt"
+      }
+    },
+    "reflow": {
+      "web": {
+        "status": "ran",
+        "test": "web/parsing.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: zoom scenarios match the engine (conformance/scenarios/zoom.json)"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpDressTest.kt: dressScenariosMatchTheEngine"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpDressTests.swift: testDressScenariosMatchTheEngine"
+      }
+    },
+    "crop and export": {
+      "web": {
+        "status": "ran",
+        "test": "web/snippets.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/snippets_test.dart: the search, copy, undress, hide, colour and highlight samples"
+      },
+      "android": {
+        "status": "compiled"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpKitTests.swift: testCropSvg"
+      }
+    },
+    "passage": {
+      "web": {
+        "status": "ran",
+        "test": "web/letters.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/snippets.test.tsx: AyahCard renders a passage view"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/qvp_flutter_test.dart: passage scenarios match the engine (conformance/scenarios/passage.json)"
+      },
+      "android": {
+        "status": "compiled",
+        "pendingTest": "packages/android/qvp/src/androidTest/kotlin/ws/quran/qvp/QvpAndroidTest.kt: aClosedPassageThrowsAndASecondCloseDoesNothing"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpDressTests.swift: testDressedPassagesMatchTheEngine"
+      }
+    },
+    "recite follow": {
+      "web": {
+        "status": "compiled"
+      },
+      "react-native": {
+        "status": "compiled"
+      },
+      "flutter": {
+        "status": "compiled"
+      },
+      "android": {
+        "status": "compiled"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpKitTests.swift: testMaskReveal"
+      }
+    },
+    "ornaments": {
+      "web": {
+        "status": "ran",
+        "test": "web/core.test.mjs"
+      },
+      "react-native": {
+        "status": "compiled",
+        "jsTest": "packages/react-native/example/__tests__/dress.test.tsx: an ornament set loads, lists, finds and groups by style"
+      },
+      "flutter": {
+        "status": "ran",
+        "test": "packages/flutter/qvp_flutter/test/core_conformance_test.dart: ornament styles"
+      },
+      "android": {
+        "status": "ran",
+        "test": "packages/android/qvp/src/test/kotlin/ws/quran/qvp/CoreConformanceTest.kt: ornamentStyles"
+      },
+      "ios": {
+        "status": "ran",
+        "test": "packages/ios/QvpKit/Tests/QvpKitTests/QvpCoreTests.swift: testOrnamentStyles"
+      }
+    }
+  }
+}

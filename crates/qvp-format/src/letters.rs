@@ -257,8 +257,8 @@ pub fn digest64(bytes: &[u8]) -> u64 {
 /// The page digest: the digest of what a layer depends on in its page, in the order that
 /// `docs/FORMAT.md` gives: the page number, `quant`, the word and path counts, each word's
 /// path run, and each path's kind, mark, family, flags and geometry, then the glyph
-/// outlines. Strings, boxes and every other field are not in it, so a words sidecar does
-/// not change it. A path's geometry does not depend on its origin: its first point is
+/// outlines. Strings, boxes and every other field are not in it, so a change of a page's
+/// texts does not change it. A path's geometry does not depend on its origin: its first point is
 /// absolute. It is an error when a path's run leaves the opcode stream, or a glyph
 /// instance has no instance record.
 ///

@@ -1,45 +1,50 @@
 //! Converters from the header's structs and codes to the core's types, and back.
 
+use crate::abi::read_spec;
 use crate::types::*;
 use qvp_core::qvp_format::{Category, DecoKind, Family, Mark, PathKind};
 use qvp_core::*;
 
+/// The header's target as the core's. A number its field cannot hold names no word: the
+/// target is empty, never another one.
 pub(crate) unsafe fn target(t: *const QvpTarget) -> Target {
     let t = &*t;
-    match t.target {
-        1 => Target::Word(t.a),
-        2 => Target::Words(if t.words.is_null() {
+    let small = |v: u32| u16::try_from(v).ok();
+    let found = match t.target {
+        1 => Some(Target::Word(t.a)),
+        2 => Some(Target::Words(if t.words.is_null() {
             vec![]
         } else {
             std::slice::from_raw_parts(t.words, t.n_words as usize).to_vec()
-        }),
-        3 => Target::Ayah(t.a as u16, t.b as u16),
-        4 => Target::AyahRange(t.a as u16, t.b as u16, t.c as u16),
-        5 => Target::Line(t.a as u8),
-        6 => Target::Surah(t.a as u16),
-        7 => Target::Range(t.a, t.b),
-        _ => Target::Page,
-    }
+        })),
+        3 => small(t.a).zip(small(t.b)).map(|(s, a)| Target::Ayah(s, a)),
+        4 => small(t.a).zip(small(t.b)).zip(small(t.c)).map(|((s, a), b)| Target::AyahRange(s, a, b)),
+        5 => u8::try_from(t.a).ok().map(Target::Line),
+        6 => small(t.a).map(Target::Surah),
+        7 => Some(Target::Range(t.a, t.b)),
+        _ => Some(Target::Page),
+    };
+    found.unwrap_or(Target::Words(vec![]))
 }
 
-pub(crate) unsafe fn selector(s: *const QvpSelector) -> Option<Selector> {
+pub(crate) unsafe fn selector(page: &Page, s: *const QvpSelector) -> Option<Selector> {
     let s = &*s;
     Some(match s.selector {
         0 => Selector::Page,
         1 => Selector::Path(s.a),
-        2 => Selector::WordPath(s.a, s.b as u16),
-        3 => Selector::WordMark(s.a, s.b as u16),
-        4 => Selector::WordMarkNamed(s.a, Mark::from_u8(s.b as u8), s.c as u16),
+        2 => Selector::WordPath(s.a, u16::try_from(s.b).ok()?),
+        3 => Selector::WordMark(s.a, u16::try_from(s.b).ok()?),
+        4 => Selector::WordMarkNamed(s.a, Mark::from_u8(u8::try_from(s.b).ok()?), u16::try_from(s.c).ok()?),
         5 => Selector::WordBody(s.a),
         6 => Selector::WordMarks(s.a),
         7 => Selector::Word(s.a),
-        8 => Selector::Ayah(s.a as u16, s.b as u16),
-        9 => Selector::Line(s.a as u8),
-        10 => Selector::Mark(Mark::from_u8(s.a as u8)),
-        11 => Selector::Category(Category::from_u8(s.a as u8)),
-        12 => Selector::Family(Family::from_u8(s.a as u8)),
-        13 => Selector::Kind(PathKind::from_u8(s.a as u8)),
-        14 => Selector::Deco(DecoKind::from_u8(s.a as u8)),
+        8 => Selector::Ayah(u16::try_from(s.a).ok()?, u16::try_from(s.b).ok()?),
+        9 => Selector::Line(u8::try_from(s.a).ok()?),
+        10 => Selector::Mark(Mark::from_u8(u8::try_from(s.a).ok()?)),
+        11 => Selector::Category(Category::from_u8(u8::try_from(s.a).ok()?)),
+        12 => Selector::Family(Family::from_u8(u8::try_from(s.a).ok()?)),
+        13 => Selector::Kind(PathKind::from_u8(u8::try_from(s.a).ok()?)),
+        14 => Selector::Deco(DecoKind::from_u8(u8::try_from(s.a).ok()?)),
         15 => Selector::DecoIdx(s.a),
         // A letter index or an nth mark past u16 clamps to u16::MAX, which no letter has.
         16 => Selector::Letter(s.a, clamp16(s.b), LetterPart::from_u8(u8::try_from(s.c).ok()?)?),
@@ -49,6 +54,8 @@ pub(crate) unsafe fn selector(s: *const QvpSelector) -> Option<Selector> {
         // Both ends are in. An offset past 0xFFFE clamps to it, since 0xFFFF is "no offset".
         19 if s.b > s.c => return None,
         19 => Selector::WordChars(s.a, s.b.min(0xFFFE) as u16, s.c.min(0xFFFE) as u16),
+        // a sign of a word: (word, index among its signs)
+        20 => page.word_sign(s.a, u8::try_from(s.b).ok()?),
         _ => return None,
     })
 }
@@ -76,9 +83,10 @@ pub(crate) unsafe fn letter_query(q: *const QvpLetterQuery) -> Option<LetterQuer
     })
 }
 
-pub(crate) unsafe fn hstyle(s: *const QvpHighlightStyle) -> HighlightStyle {
-    let s = &*s;
-    HighlightStyle {
+/// `None` for a null pointer or a `struct_size` too small.
+pub(crate) unsafe fn hstyle(s: *const QvpHighlightStyle) -> Option<HighlightStyle> {
+    let s = read_spec(s)?;
+    Some(HighlightStyle {
         mode: match s.mode {
             0 => HighlightMode::Ink,
             2 => HighlightMode::Both,
@@ -93,7 +101,7 @@ pub(crate) unsafe fn hstyle(s: *const QvpHighlightStyle) -> HighlightStyle {
         seam: s.seam,
         transition_ms: s.transition_ms,
         layer: s.layer,
-    }
+    })
 }
 
 /// The header's band height code: 1 the ink, anything else the line spacing.
@@ -145,7 +153,7 @@ pub(crate) fn ayah_mark(m: &MarkerInfo) -> QvpAyahMark {
         cy: m.cy,
         r: m.r,
         ornament_path: m.ornament_path,
-        numeral_path: m.numeral_path,
+        ayah_number_path: m.ayah_number_path,
     }
 }
 

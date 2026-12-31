@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 
 import '../bindings.dart';
 import '../ornament_paint.dart';
+import '../tajweed.dart';
 import '../types.dart';
 import 'qvp_backend.dart';
 import 'spec_zoom.dart';
@@ -106,7 +107,7 @@ class QvpNativeBackend implements QvpBackend {
     _letterInfo = pffi.calloc<QvpLetterInfoC>();
     _letterHit = pffi.calloc<QvpLetterHitC>();
     _letterQuery = pffi.calloc<QvpLetterQueryC>();
-    _outU32 = pffi.calloc<ffi.Uint32>(2);
+    _outU32 = pffi.calloc<ffi.Uint32>(3);
   }
 
   static ffi.DynamicLibrary resolveLibrary({String? path}) {
@@ -229,6 +230,13 @@ class QvpNativeBackend implements QvpBackend {
       ? ''
       : utf8.decode(s.ptr.asTypedList(s.len));
   String _s() => str(_str.ref);
+
+  /// A failed load, with the engine's reason.
+  FormatException _loadError(String call) {
+    b.lastError(_str);
+    final why = _s();
+    return FormatException(why.isEmpty ? '$call failed' : '$call failed: $why');
+  }
 
   /// How much of the input scratch the calls above us on the stack are using. A nested
   /// marshalling call that wrote from offset 0 would overwrite its caller's bytes while the
@@ -440,6 +448,46 @@ class QvpNativeBackend implements QvpBackend {
   @override
   int markFromName(String s) => _withString(s, (p, n) => b.markFromName(p, n));
 
+  // A string needs no page and no engine state, so these two go on working after the engine is
+  // disposed: `rgba` and `QvpTarget.parse` belong to no engine.
+  R _reading<R>(String text, R Function(ffi.Pointer<ffi.Uint8> p, int n) use) {
+    final bytes = utf8.encode(text);
+    final p = pffi.malloc<ffi.Uint8>(bytes.isEmpty ? 1 : bytes.length);
+    try {
+      p.asTypedList(bytes.length).setAll(0, bytes);
+      return use(p, bytes.length);
+    } finally {
+      pffi.malloc.free(p);
+    }
+  }
+
+  @override
+  ({int rgba, bool statesAlpha})? parseColor(String text) =>
+      _reading(text, (p, n) {
+        final out = pffi.calloc<ffi.Uint32>();
+        try {
+          final found = b.colorParse(p, n, out);
+          return found == 0 ? null : (rgba: out.value, statesAlpha: found == 1);
+        } finally {
+          pffi.calloc.free(out);
+        }
+      });
+
+  @override
+  QvpTarget? parseTarget(String text) => _reading(text, (p, n) {
+    final out = pffi.calloc<QvpTargetC>();
+    try {
+      final found = b.targetParse(p, n, out);
+      if (found == 0) return null;
+      final t = out.ref;
+      return found == 2
+          ? QvpTarget(t.target, wordKey: [t.a, t.b, t.c])
+          : QvpTarget(t.target, a: t.a, b: t.b, c: t.c);
+    } finally {
+      pffi.calloc.free(out);
+    }
+  });
+
   @override
   String arabic(int op, String s) => _withString(s, (p, n) {
     b.arabic(op, p, n, _str);
@@ -542,7 +590,7 @@ class QvpNativeBackend implements QvpBackend {
   @override
   (PageHandle, QvpPageData) pageLoad(Uint8List bytes) {
     final h = _withBytes(bytes, (p, n) => b.pageLoad(p, n));
-    if (h == ffi.nullptr) throw const FormatException('qvp_page_load failed');
+    if (h == ffi.nullptr) throw _loadError('qvp_page_load');
     b.pageInfo(h, _pageInfo);
     final i = _pageInfo.ref;
     final g = _readGeometry(h);
@@ -665,7 +713,7 @@ class QvpNativeBackend implements QvpBackend {
       y1: l.y1,
       bandY0: l.bandY0,
       bandY1: l.bandY1,
-      centre: l.centre,
+      center: l.center,
     );
   }
 
@@ -693,9 +741,28 @@ class QvpNativeBackend implements QvpBackend {
   // ── Page text & query ──
 
   @override
-  String wordForm(PageHandle handle, int wordIndex, int form) {
-    b.wordForm(_page(handle), wordIndex, form, _str);
-    return _s();
+  String wordTextStandard(PageHandle handle, int wordIndex) =>
+      b.wordTextStandard(_page(handle), _index(wordIndex), _str) != 0
+      ? _s()
+      : '';
+
+  @override
+  List<QvpSign> wordSigns(PageHandle handle, int wordIndex) =>
+      _readArray<QvpSignC, QvpSign>(
+        ffi.sizeOf<QvpSignC>(),
+        (out, cap) => b.wordSigns(_page(handle), _index(wordIndex), out, cap),
+        (p, i) => QvpSign(
+          kind: QvpSignKind.values[p[i].kind],
+          side: QvpSignSide.values[p[i].side],
+          sign: String.fromCharCode(p[i].sign),
+        ),
+      );
+
+  @override
+  ({int word, int index})? pathSign(PageHandle handle, int path) {
+    final h = _page(handle);
+    if (b.pathSign(h, _index(path), _outU32, _outU32 + 1) == 0) return null;
+    return (word: _outU32[0], index: _outU32[1]);
   }
 
   @override
@@ -721,10 +788,10 @@ class QvpNativeBackend implements QvpBackend {
       return QvpSurah(
         number: s.number,
         ayahCount: s.ayahCount,
-        hasBanner: s.hasBanner != 0,
+        hasSurahHeader: s.hasSurahHeader != 0,
         hasBasmalah: s.hasBasmalah != 0,
         place: s.place < places.length ? places[s.place] : '',
-        bannerDecoration: s.bannerDecoration,
+        surahHeaderDecoration: s.surahHeaderDecoration,
         arabic: str(s.arabic),
         latin: str(s.latin),
         english: str(s.english),
@@ -794,7 +861,7 @@ class QvpNativeBackend implements QvpBackend {
             cy: m.cy,
             r: m.r,
             ornamentPath: m.ornamentPath,
-            numeralPath: m.numeralPath,
+            ayahNumberPath: m.ayahNumberPath,
           );
         },
       );
@@ -873,7 +940,8 @@ class QvpNativeBackend implements QvpBackend {
   String text(
     PageHandle handle,
     QvpTarget target,
-    int form,
+    bool standard,
+    bool signs,
     String wordSep,
     String lineSep,
   ) => _withTarget(
@@ -882,7 +950,17 @@ class QvpNativeBackend implements QvpBackend {
     (t) => _withString(
       wordSep,
       (wPtr, wLen) => _withString(lineSep, (lPtr, lLen) {
-        b.text(_page(handle), t, form, wPtr, wLen, lPtr, lLen, _str);
+        b.text(
+          _page(handle),
+          t,
+          standard ? 1 : 0,
+          signs ? 1 : 0,
+          wPtr,
+          wLen,
+          lPtr,
+          lLen,
+          _str,
+        );
         return _s();
       }),
     ),
@@ -892,7 +970,6 @@ class QvpNativeBackend implements QvpBackend {
   List<QvpMatch> search(
     PageHandle handle,
     String query, {
-    int form = 4,
     String mode = 'includes',
     bool normalize = true,
     bool looseMatch = true,
@@ -911,7 +988,6 @@ class QvpNativeBackend implements QvpBackend {
           _page(handle),
           qPtr,
           qLen,
-          form,
           modeCode,
           normalize ? 1 : 0,
           looseMatch ? 1 : 0,
@@ -934,14 +1010,6 @@ class QvpNativeBackend implements QvpBackend {
         b.citation(_page(handle), p, n, _str);
         return _s();
       });
-
-  @override
-  int attachWords(PageHandle handle, List<int> bytes) =>
-      _withBytes(bytes, (p, n) => b.attachWords(_page(handle), p, n));
-
-  @override
-  bool hasForm(PageHandle handle, int form) =>
-      b.hasForm(_page(handle), form) != 0;
 
   // ── Letters ──
 
@@ -1023,10 +1091,16 @@ class QvpNativeBackend implements QvpBackend {
   );
 
   @override
-  ({int letter, int at})? pathLetter(PageHandle handle, int path) {
+  ({int letter, int at, int sign})? pathLetter(PageHandle handle, int path) {
     final h = _page(handle);
-    if (b.pathLetter(h, _index(path), _outU32, _outU32 + 1) == 0) return null;
-    return (letter: _none(_outU32[0]), at: _none(_outU32[1]));
+    if (b.pathLetter(h, _index(path), _outU32, _outU32 + 1, _outU32 + 2) == 0) {
+      return null;
+    }
+    return (
+      letter: _none(_outU32[0]),
+      at: _none(_outU32[1]),
+      sign: _none(_outU32[2]),
+    );
   }
 
   @override
@@ -1080,12 +1154,12 @@ class QvpNativeBackend implements QvpBackend {
     PageHandle handle,
     QvpLetterQuery query,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) => _withLetterQuery(
     handle,
     query,
-    (q) => b.styleAddLetters(_page(handle), layer, q, color, ms),
+    (q) => b.styleAddLetters(_page(handle), layer, q, color, transitionMs),
   );
 
   QvpLetterHit _readLetterHit(QvpLetterHitC h) => QvpLetterHit(
@@ -1094,6 +1168,7 @@ class QvpNativeBackend implements QvpBackend {
     path: _none(h.path),
     at: _none(h.at),
     line: _none(h.line),
+    sign: _none(h.sign),
     distance: h.distance,
     mark: h.mark,
     markName: markName(h.mark),
@@ -1295,6 +1370,7 @@ class QvpNativeBackend implements QvpBackend {
     _writeSpec(_spec, spec);
     _writeZoom(_zoom, zoom);
     final p = _scratch.cast<QvpLayoutSpecC>();
+    p.ref.structSize = ffi.sizeOf<QvpLayoutSpecC>();
     b.zoomSpec(_page(handle), _spec, _zoom, p);
     return withReflowZoom(spec, p.ref.reflowZoom);
   }
@@ -1395,10 +1471,10 @@ class QvpNativeBackend implements QvpBackend {
   }
 
   @override
-  ({int lines, double lineSpacing}) pageGrid(PageHandle handle) {
+  ({int nLines, double lineSpacing}) pageGrid(PageHandle handle) {
     final p = _scratch.cast<QvpGridC>();
     b.pageGrid(_page(handle), p);
-    return (lines: p.ref.lines, lineSpacing: p.ref.lineSpacing);
+    return (nLines: p.ref.nLines, lineSpacing: p.ref.lineSpacing);
   }
 
   @override
@@ -1505,11 +1581,11 @@ class QvpNativeBackend implements QvpBackend {
     PageHandle handle,
     QvpSelector sel,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) {
     _writeSelector(_sel, sel);
-    return b.styleAdd(_page(handle), layer, _sel, color, ms);
+    return b.styleAdd(_page(handle), layer, _sel, color, transitionMs);
   }
 
   @override
@@ -1517,12 +1593,12 @@ class QvpNativeBackend implements QvpBackend {
     PageHandle handle,
     QvpTarget target,
     int color, {
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) => _withTarget(
     handle,
     target,
-    (t) => b.styleAddTarget(_page(handle), layer, t, color, ms),
+    (t) => b.styleAddTarget(_page(handle), layer, t, color, transitionMs),
   );
 
   @override
@@ -1530,8 +1606,12 @@ class QvpNativeBackend implements QvpBackend {
       b.styleRemove(_page(handle), styleHandle);
 
   @override
-  int recolorStyle(PageHandle handle, int styleHandle, int color, int ms) =>
-      b.styleRecolor(_page(handle), styleHandle, color, ms);
+  int recolorStyle(
+    PageHandle handle,
+    int styleHandle,
+    int color,
+    int transitionMs,
+  ) => b.styleRecolor(_page(handle), styleHandle, color, transitionMs);
 
   @override
   int hide(PageHandle handle, QvpSelector sel) {
@@ -1668,6 +1748,116 @@ class QvpNativeBackend implements QvpBackend {
   // ── Selection ──
 
   @override
+  void selectionBand(PageHandle handle, QvpHighlightStyle? style) {
+    if (style == null) {
+      b.selectionBand(_page(handle), ffi.nullptr);
+    } else {
+      _writeHighlight(_hl, style);
+      b.selectionBand(_page(handle), _hl);
+    }
+  }
+
+  @override
+  String pageLabel(PageHandle handle, int language) {
+    b.pageLabel(_page(handle), language, _str);
+    return _s();
+  }
+
+  @override
+  QvpPlacement? decorationPlacement(PageHandle handle, int decoration) {
+    final h = _page(handle);
+    final out = pffi.calloc<ffi.Float>(4);
+    try {
+      if (b.decorationPlacement(h, _index(decoration), out) == 0) return null;
+      return QvpPlacement(out[0], out[1], out[2], out[3]);
+    } finally {
+      pffi.calloc.free(out);
+    }
+  }
+
+  @override
+  List<QvpStyleData> ornamentStyles(OrnamentsHandle handle) {
+    final h = _ornaments(handle);
+    final out = pffi.calloc<QvpOrnamentStyleC>();
+    try {
+      return List<QvpStyleData>.generate(b.ornamentStyleCount(h), (i) {
+        b.ornamentStyle(h, i, out);
+        final s = out.ref;
+        return (
+          style: str(s.style),
+          riwayah: str(s.riwayah),
+          lineage: s.lineage,
+          ornaments: [s.ayahMark, s.surahHeader, s.pageFrame, s.marginFrame],
+        );
+      });
+    } finally {
+      pffi.calloc.free(out);
+    }
+  }
+
+  @override
+  QvpTajweedData tajweedInfo(TajweedHandle handle) {
+    final t = _tajweed(handle);
+    final info = pffi.calloc<QvpTajweedInfoC>();
+    final cls = pffi.calloc<QvpTajweedClassC>();
+    final entry = pffi.calloc<QvpTajweedLegendC>();
+    final language = pffi.calloc<QvpStrC>();
+    Map<String, String> texts(int of, int index) {
+      final n = b.tajweedText(t, of, index, 0, language, _str);
+      final out = <String, String>{};
+      for (var k = 0; k < n; k++) {
+        b.tajweedText(t, of, index, k, language, _str);
+        out[str(language.ref)] = _s();
+      }
+      return Map.unmodifiable(out);
+    }
+
+    try {
+      b.tajweedInfo(t, info);
+      final scheme = str(info.ref.scheme), riwayah = str(info.ref.riwayah);
+      final classes = List<QvpTajweedClass>.generate(info.ref.nClasses, (i) {
+        b.tajweedClass(t, i, cls);
+        final id = str(cls.ref.id);
+        final color = cls.ref.color, priority = cls.ref.priority;
+        return QvpTajweedClass(
+          index: i,
+          id: id,
+          label: texts(2, i),
+          color: color,
+          priority: priority,
+        );
+      }, growable: false);
+      final legend = List<QvpTajweedLegendEntry>.generate(info.ref.nLegend, (
+        i,
+      ) {
+        b.tajweedLegend(t, i, entry);
+        final color = entry.ref.color;
+        final members = _readU32(
+          (p, cap) => b.tajweedLegendClasses(t, i, p, cap),
+        );
+        return QvpTajweedLegendEntry(
+          label: texts(3, i),
+          color: color,
+          classes: List.unmodifiable(members),
+        );
+      }, growable: false);
+      return (
+        scheme: scheme,
+        riwayah: riwayah,
+        name: texts(0, 0),
+        shortName: texts(1, 0),
+        classes: List.unmodifiable(classes),
+        legend: List.unmodifiable(legend),
+      );
+    } finally {
+      pffi.calloc.free(info);
+      pffi.calloc.free(cls);
+      pffi.calloc.free(entry);
+      pffi.calloc.free(language);
+    }
+  }
+
+  @override
   void select(PageHandle handle, int anchor, int focus) =>
       b.select(_page(handle), anchor, focus);
 
@@ -1676,8 +1866,19 @@ class QvpNativeBackend implements QvpBackend {
       _readU32((p, cap) => b.selection(_page(handle), p, cap));
 
   @override
-  String selectionText(PageHandle handle, int form, bool includeCitation) {
-    b.selectionText(_page(handle), form, includeCitation ? 1 : 0, _str);
+  String selectionText(
+    PageHandle handle,
+    bool standard,
+    bool signs,
+    bool citation,
+  ) {
+    b.selectionText(
+      _page(handle),
+      standard ? 1 : 0,
+      signs ? 1 : 0,
+      citation ? 1 : 0,
+      _str,
+    );
     return _s();
   }
 
@@ -1709,6 +1910,10 @@ class QvpNativeBackend implements QvpBackend {
   );
 
   @override
+  void maskTransition(PageHandle handle, int transitionMs) =>
+      b.maskTransition(_page(handle), transitionMs);
+
+  @override
   int unmaskNext(PageHandle handle, int n) => b.unmaskNext(_page(handle), n);
 
   @override
@@ -1729,7 +1934,7 @@ class QvpNativeBackend implements QvpBackend {
   void maskAll(PageHandle handle) => b.maskAll(_page(handle));
 
   @override
-  void unmask(PageHandle handle) => b.unmask(_page(handle));
+  void removeMask(PageHandle handle) => b.maskRemove(_page(handle));
 
   @override
   List<int> maskHidden(PageHandle handle) =>
@@ -1753,7 +1958,7 @@ class QvpNativeBackend implements QvpBackend {
     required int grey,
     required int ink,
     required bool ayahMarks,
-    required int ms,
+    required int transitionMs,
   }) => b.revealStart(
     _page(handle),
     lit,
@@ -1761,7 +1966,7 @@ class QvpNativeBackend implements QvpBackend {
     grey,
     ink,
     ayahMarks ? 1 : 0,
-    ms,
+    transitionMs,
   );
 
   @override
@@ -1940,7 +2145,7 @@ class QvpNativeBackend implements QvpBackend {
   @override
   (AtlasHandle, int) atlasLoad(Uint8List bytes) {
     final h = _withBytes(bytes, (p, n) => b.atlasLoad(p, n));
-    if (h == ffi.nullptr) throw const FormatException('qvp_atlas_load failed');
+    if (h == ffi.nullptr) throw _loadError('qvp_atlas_load');
     return (NativeAtlasHandle(h), b.atlasPageCount(h));
   }
 
@@ -2071,7 +2276,7 @@ class QvpNativeBackend implements QvpBackend {
     final p = b.passageLoad(pList, pages.length, surah, from, to);
     pffi.malloc.free(pList);
     if (p == ffi.nullptr) {
-      throw const FormatException('qvp_passage_load failed');
+      throw _loadError('qvp_passage_load');
     }
 
     final n = b.passageAyahCount(p);
@@ -2095,7 +2300,7 @@ class QvpNativeBackend implements QvpBackend {
     final p = b.passageLoadBasmalah(pList, pages.length, surah);
     pffi.malloc.free(pList);
     if (p == ffi.nullptr) {
-      throw const FormatException('qvp_passage_load_basmalah failed');
+      throw _loadError('qvp_passage_load_basmalah');
     }
     return (NativePassageHandle(p), const [], b.passageLineSpacing(p));
   }
@@ -2113,7 +2318,7 @@ class QvpNativeBackend implements QvpBackend {
     final p = b.passageLoadAyahMark(pList, pages.length, surah, ayah);
     pffi.malloc.free(pList);
     if (p == ffi.nullptr) {
-      throw const FormatException('qvp_passage_load_ayah_mark failed');
+      throw _loadError('qvp_passage_load_ayah_mark');
     }
     return (NativePassageHandle(p), const [], b.passageLineSpacing(p));
   }
@@ -2274,9 +2479,22 @@ class QvpNativeBackend implements QvpBackend {
   (OrnamentsHandle, List<QvpOrnament>) ornamentsLoad(Uint8List bytes) {
     final h = _withBytes(bytes, (p, n) => b.ornamentsLoad(p, n));
     if (h == ffi.nullptr) {
-      throw const FormatException('qvp_ornaments_load failed');
+      throw _loadError('qvp_ornaments_load');
     }
 
+    return (NativeOrnamentsHandle(h), _ornamentList(h));
+  }
+
+  @override
+  List<QvpOrnament> ornamentsAdd(OrnamentsHandle handle, Uint8List bytes) {
+    final h = (handle as NativeOrnamentsHandle).pointer;
+    if (_withBytes(bytes, (p, n) => b.ornamentsAdd(h, p, n)) == 0) {
+      throw _loadError('qvp_ornaments_add');
+    }
+    return _ornamentList(h);
+  }
+
+  List<QvpOrnament> _ornamentList(ffi.Pointer<QvpOrnamentsC> h) {
     final n = b.ornamentCount(h);
     final pPart = _scratch.cast<QvpOrnamentPartC>();
     final list = List<QvpOrnament>.generate(n, (i) {
@@ -2311,7 +2529,7 @@ class QvpNativeBackend implements QvpBackend {
       );
     }, growable: false);
 
-    return (NativeOrnamentsHandle(h), list);
+    return list;
   }
 
   @override
@@ -2338,9 +2556,7 @@ class QvpNativeBackend implements QvpBackend {
     _live();
     final h = _withBytes(bytes, (p, n) => b.tajweedLoad(p, n));
     if (h == ffi.nullptr) {
-      throw const FormatException(
-        'qvp_tajweed_load failed: not a QTD1 file, or a damaged one',
-      );
+      throw _loadError('qvp_tajweed_load');
     }
     return NativeTajweedHandle(h);
   }
@@ -2391,7 +2607,7 @@ class QvpNativeBackend implements QvpBackend {
     TajweedHandle tajweed, {
     int? classIndex,
     int color = 0,
-    int ms = 0,
+    int transitionMs = 0,
     int layer = 0,
   }) => b.styleAddTajweed(
     _page(page),
@@ -2399,7 +2615,7 @@ class QvpNativeBackend implements QvpBackend {
     _tajweed(tajweed),
     classIndex == null ? qvpNone : _index(classIndex),
     color,
-    ms,
+    transitionMs,
   );
 
   // ── Struct encoders & decoders ──
@@ -2464,6 +2680,7 @@ class QvpNativeBackend implements QvpBackend {
   void _writeHighlight(ffi.Pointer<QvpHighlightStyleC> p, QvpHighlightStyle s) {
     _live();
     final r = p.ref;
+    r.structSize = ffi.sizeOf<QvpHighlightStyleC>();
     r.mode = s.modeCode;
     r.height = s.heightCode;
     r.ink = s.inkRgba;
@@ -2472,22 +2689,23 @@ class QvpNativeBackend implements QvpBackend {
     r.padY = s.padY;
     r.radius = s.radius;
     r.seam = s.seam;
-    r.transitionMs = s.ms;
+    r.transitionMs = s.transitionMs;
     r.layer = s.layer;
   }
 
   void _writeTheme(ffi.Pointer<QvpThemeC> p, QvpTheme t) {
     _live();
     final r = p.ref;
+    r.structSize = ffi.sizeOf<QvpThemeC>();
     r.ink = t.ink != null ? rgba(t.ink!) : 0;
     r.diacritics = t.diacritics != null ? rgba(t.diacritics!) : 0;
     r.dots = t.dots != null ? rgba(t.dots!) : 0;
     r.waqf = t.waqf != null ? rgba(t.waqf!) : 0;
     r.sifr = t.sifr != null ? rgba(t.sifr!) : 0;
     r.ayahMark = t.ayahMark != null ? rgba(t.ayahMark!) : 0;
-    r.numeral = t.numeral != null ? rgba(t.numeral!) : 0;
-    r.headers = t.headers != null ? rgba(t.headers!) : 0;
-    r.transitionMs = t.ms;
+    r.ayahNumber = t.ayahNumber != null ? rgba(t.ayahNumber!) : 0;
+    r.surahHeader = t.surahHeader != null ? rgba(t.surahHeader!) : 0;
+    r.transitionMs = t.transitionMs;
     final marks = t.marks;
     if (marks.isNotEmpty) {
       final entries = marks.entries.toList();
@@ -2515,6 +2733,7 @@ class QvpNativeBackend implements QvpBackend {
   void _writeSpec(ffi.Pointer<QvpLayoutSpecC> p, QvpLayoutSpec s) {
     _live();
     final r = p.ref;
+    r.structSize = ffi.sizeOf<QvpLayoutSpecC>();
     r.viewportW = s.viewportW;
     r.viewportH = s.viewportH;
     r.padTop = s.padTop;
@@ -2528,7 +2747,7 @@ class QvpNativeBackend implements QvpBackend {
     r.cropRight = s.cropRight;
     r.maxAspectSlack = s.maxAspectSlack;
     r.bannerZoom = s.bannerZoom;
-    r.surahFrames = s.surahFrames ? 1 : 0;
+    r.surahHeaderFrames = s.surahHeaderFrames ? 1 : 0;
     r.reflowZoom = s.reflowZoomValue;
     r.reflowFill = s.reflowFillCode;
     r.reflowBreaks = s.reflowBreaksCode;
@@ -2540,6 +2759,7 @@ class QvpNativeBackend implements QvpBackend {
 
   void _writeHitOptions(ffi.Pointer<QvpHitOptionsC> p, QvpHitOptions opt) {
     _live();
+    p.ref.structSize = ffi.sizeOf<QvpHitOptionsC>();
     p.ref.maxDistance = opt.maxDistance;
     p.ref.gapBias = opt.gapBias;
     p.ref.preferExact = opt.preferExact ? 1 : 0;
@@ -2567,21 +2787,41 @@ class QvpNativeBackend implements QvpBackend {
     R Function(ffi.Pointer<QvpDressSpecC> p) f,
   ) {
     _live();
-    int resolve(Object? ref, int kind) => switch (ref) {
-      final int i => i,
-      final QvpOrnament o => o.index,
-      final String style => ornamentFind(set, kind, style),
-      _ => qvpNone,
-    };
+    // An index no set holds: the engine refuses the whole dress, as it does for a wrong
+    // number. So does a name the set lacks. A style that lacks one kind leaves that kind off.
+    const wrong = qvpNone - 1;
+    int resolve(Object? own, int kind, [String? whole]) {
+      final ref = own ?? whole;
+      return switch (ref) {
+        final int i => i < 0 ? wrong : i,
+        final QvpOrnament o => o.index,
+        // not found is below zero
+        final String style => switch (ornamentFind(set, kind, style)) {
+          < 0 => own != null ? wrong : qvpNone,
+          final found => found,
+        },
+        _ => qvpNone,
+      };
+    }
+
+    final style = s.style;
+    final known =
+        style == null ||
+        List.generate(
+          4,
+          (kind) => ornamentFind(set, kind, style),
+        ).any((found) => found >= 0);
 
     final r = _dressSpec.ref
-      ..ayahMark = resolve(s.ayahMark ?? s.style, 0)
-      ..surahHeader = resolve(s.surahHeader ?? s.style, 1)
-      ..pageFrame = resolve(s.pageFrame ?? s.style, 2)
-      ..marginFrame = resolve(s.marginFrame ?? s.style, 3)
+      ..structSize = ffi.sizeOf<QvpDressSpecC>()
+      ..ayahMark = known ? resolve(s.ayahMark, 0, style) : wrong
+      ..surahHeader = resolve(s.surahHeader, 1, style)
+      ..pageFrame = resolve(s.pageFrame, 2, style)
+      ..marginFrame = resolve(s.marginFrame, 3, style)
       ..lettering = resolve(s.lettering, 4)
       ..labels = s.labelBits
       ..gap = s.gap
+      ..gapY = s.gapY
       ..bandGap = s.bandGap
       ..ayahMarkScale = s.ayahMarkScale
       ..pageFrameScale = s.pageFrameScale
@@ -2609,6 +2849,7 @@ class QvpNativeBackend implements QvpBackend {
   void _writePassageSpec(ffi.Pointer<QvpPassageSpecC> p, QvpPassageSpec s) {
     _live();
     final r = p.ref;
+    r.structSize = ffi.sizeOf<QvpPassageSpecC>();
     r.width = s.width;
     r.scale = s.scale;
     r.lineSpacing = s.lineSpacing;
@@ -2626,6 +2867,7 @@ class QvpNativeBackend implements QvpBackend {
     path: h.path == qvpNone ? -1 : h.path,
     decoration: h.decoration == qvpNone ? -1 : h.decoration,
     line: h.line == qvpNone ? -1 : h.line,
+    sign: h.sign == qvpNone ? -1 : h.sign,
     distance: h.distance,
     isExact: h.isExact != 0,
   );

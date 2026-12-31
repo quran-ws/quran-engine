@@ -1,8 +1,13 @@
 // Lay out complete ayahs as a standalone passage without loading Wasm.
 import { buildPath } from './lite-path.mjs'
-import { bounds, clearance, median, preparePage, resizedSlices } from './lite-passage-geometry.mjs'
+import { WORD_AIR, bounds, clearance, median, near, preparePage, resizedSlices } from './lite-passage-geometry.mjs'
+
+// written by scripts/gen-defaults.py from the engine's own limits and defaults
+const MAX_SURAH = 114, MAX_AYAH = 286, MAX_WORDS = 4096
+const INK = '#231f20', MAX_STRETCH = 2
 
 const canvas_paths = new WeakMap()
+
 
 /** Lay out and draw a contiguous ayah range from decoded QVP pages. */
 export class QvpPassage {
@@ -15,8 +20,8 @@ export class QvpPassage {
 
   /** Select complete ayahs; pages come from decodeGeometry(), in any order. */
   constructor(pages, { surah, from, to = from }) {
-    if (!Number.isInteger(surah) || surah < 1 || surah > 114 ||
-        !Number.isInteger(from) || from < 1 || !Number.isInteger(to) || to < from || to > 286) {
+    if (!Number.isInteger(surah) || surah < 1 || surah > MAX_SURAH ||
+        !Number.isInteger(from) || from < 1 || !Number.isInteger(to) || to < from || to > MAX_AYAH) {
       throw new RangeError('Invalid passage ayah range')
     }
     if (new Set(pages.map(page => page.number)).size !== pages.length) throw new Error('Duplicate QVP pages')
@@ -34,7 +39,7 @@ export class QvpPassage {
           words.some(({ word }, i) => word.word !== i + 1)) {
         throw new Error(`Incomplete passage ayah ${surah}:${ayah}`)
       }
-      if (this.#atoms.length + words.length > 4096) throw new RangeError('A passage may contain at most 4096 words')
+      if (this.#atoms.length + words.length > MAX_WORDS) throw new RangeError(`A passage may contain at most ${MAX_WORDS} words`)
       for (const { page, word } of words) this.#atoms.push(preparePage(page).atoms[word.index])
       this.ayahs.push({ surah, ayah, text: words.map(({ word }) => word.text).join(' ') })
     }
@@ -54,7 +59,12 @@ export class QvpPassage {
       if (joined) return [natural, false]
       const air = clearance(previous.slices, atom.slices)
       const wanted = (previous.gap + atom.gap) / 2
-      return [air === null ? wanted : natural + wanted - air, true]
+      // never so near that the ink of one stands on the other's, from any side; a contact the
+      // print itself has on one line stays as printed
+      const closest = near(previous.slices, atom.slices)
+      const same_line = previous.page === atom.page && previous.word.lineIndex === atom.word.lineIndex
+      const floor = closest === null || (same_line && closest <= 0) ? -Infinity : natural + WORD_AIR - closest
+      return [Math.max(floor, air === null ? wanted : natural + wanted - air), true]
     })
     this.#gaps = spacing.map(([gap]) => gap)
     this.#open = spacing.map(([, open]) => open)
@@ -66,7 +76,7 @@ export class QvpPassage {
    * usual air between words (0 or less lifts the cap); what is left over is split between its
    * sides, as for a centred row.
    */
-  layout({ width, scale = 1, lineSpacing = 1, padding = 2, align = 'right', maxStretch = 2 }) {
+  layout({ width, scale = 1, lineSpacing = 1, padding = 2, align = 'right', maxStretch = MAX_STRETCH }) {
     if (!Number.isFinite(width) || width <= 0 || width > 32768 ||
         !Number.isFinite(scale) || scale <= 0 || scale > 32 ||
         !Number.isFinite(padding) || padding < 0 || 2 * padding >= width ||
@@ -116,7 +126,10 @@ export class QvpPassage {
         const dy = baseline - atom.baseline
         const size = atom.size
         placements.set(atom.source, { dx, dy, row, size })
-        for (const path of atom.indices) drawings.push({ page: atom.page, path, dx, dy, kx: size, ky: size, row })
+        for (const path of atom.indices) {
+          const [mx, my] = atom.moves?.get(path) ?? [0, 0]
+          drawings.push({ page: atom.page, path, dx: dx + mx * size, dy: dy + my * size, kx: size, ky: size, row })
+        }
         const box = [atom.box[0] + dx, atom.box[1] + dy, atom.box[2] + dx, atom.box[3] + dy]
         // The word alone, without its signs: the word that closes an ayah leaves its medallion out.
         const wordBox = [atom.word.box[0] * size + dx, atom.word.box[1] * size + dy,
@@ -141,6 +154,9 @@ export class QvpPassage {
         const { dx, dy, size } = placement
         const box = [atom.word.box[0] * size + dx, atom.word.box[1] * size + dy,
           atom.word.box[2] * size + dx, atom.word.box[3] * size + dy]
+        for (const [end, side] of stroke.ends.entries()) {
+          if (side?.word === index) box[2 * end] += side.past * size
+        }
         const old = spans.get(placement.row)
         spans.set(placement.row, { box: bounds([old?.box, box]), dy, size })
       }
@@ -188,12 +204,20 @@ export class QvpPassage {
     result.height = (ink[3] - ink[1]) * scale + 2 * padding
     result.ayahs = this.ayahs.map(ayah => ({ ...ayah,
       box: bounds(result.words.filter(word => word.surah === ayah.surah && word.ayah === ayah.ayah).map(word => word.box)) }))
+    // the engine's names for the same boxes (`QvpPassage.layout` of the full engine)
+    const edges = ([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 })
+    for (const word of result.words) {
+      const [wordX0, wordY0, wordX1, wordY1] = word.wordBox
+      Object.assign(word, edges(word.box), { wordX0, wordY0, wordX1, wordY1 })
+    }
+    for (const row of result.rows) Object.assign(row, edges(row.box))
+    for (const ayah of result.ayahs) Object.assign(ayah, edges(ayah.box))
     this.#layouts.set(result, drawings)
     return result
   }
 
   /** Draw a layout without clearing or sizing the canvas; pixelRatio is its backing ratio. */
-  draw(ctx, layout, { pixelRatio = 1, ink = '#231f20' } = {}) {
+  draw(ctx, layout, { pixelRatio = 1, ink = INK } = {}) {
     const drawings = this.#layouts.get(layout)
     if (!drawings) throw new Error('Layout belongs to another passage')
     if (!Number.isFinite(pixelRatio) || pixelRatio <= 0) throw new RangeError('Invalid pixel ratio')

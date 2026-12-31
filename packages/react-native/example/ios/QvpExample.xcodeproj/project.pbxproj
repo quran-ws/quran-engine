@@ -11,7 +11,8 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
-		A1B2C3D4E5F60718293A4B5C /* pages in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* pages */; };
+		A1B2C3D4E5F60718293A4B5C /* qvp in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* qvp */; };
+		A1B2C3D4E5F60718293A4B5E /* tajweed in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5F /* tajweed */; };
 		D02908580A87E7A36B7F7FE1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
@@ -25,7 +26,8 @@
 		5DCACB8F33CDC322A6C60F78 /* libPods-QvpExample.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-QvpExample.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = QvpExample/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = QvpExample/LaunchScreen.storyboard; sourceTree = "<group>"; };
-		A1B2C3D4E5F60718293A4B5D /* pages */ = {isa = PBXFileReference; lastKnownFileType = folder; name = pages; path = QvpExample/pages; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* qvp */ = {isa = PBXFileReference; lastKnownFileType = folder; name = qvp; path = QvpExample/qvp; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5F /* tajweed */ = {isa = PBXFileReference; lastKnownFileType = folder; name = tajweed; path = QvpExample/tajweed; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -49,7 +51,8 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
-				A1B2C3D4E5F60718293A4B5D /* pages */,
+				A1B2C3D4E5F60718293A4B5D /* qvp */,
+				A1B2C3D4E5F60718293A4B5F /* tajweed */,
 			);
 			name = QvpExample;
 			sourceTree = "<group>";
@@ -163,7 +166,8 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
-				A1B2C3D4E5F60718293A4B5C /* pages in Resources */,
+				A1B2C3D4E5F60718293A4B5C /* qvp in Resources */,
+				A1B2C3D4E5F60718293A4B5E /* tajweed in Resources */,
 				D02908580A87E7A36B7F7FE1 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -5,7 +5,7 @@
 //
 // Engine: assets/js/qvp.js and assets/wasm/qvp_ffi.wasm, the two files the package bundles
 // (build them with scripts/sync-flutter-web-engine.sh).
-// Data: <repo>/dist/pages/042.qvp, 042.words.json, 042.qvl, atlas.qva,
+// Data: <repo>/dist/pages/042.qvp, 042.qvl, atlas.qva,
 // <repo>/dist/tajweed/dar-al-maarifa.qtd,
 // <repo>/conformance/scenarios/layout.json, dress.json and letters.json, the ornament set
 // dress.json names and the hex fixtures that letters.json names, in <repo>/conformance/.
@@ -22,10 +22,10 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
 // WebPageHandle: the replay reaches one wasm export qvp.js leaves out
-import 'package:qvp_flutter/src/backend/qvp_backend_web.dart';
 
 import 'shared/api_cases.dart';
 import 'shared/dress_cases.dart';
@@ -45,7 +45,6 @@ void hybridMain(StreamChannel<Object?> channel) {
     'qvp.js': 'assets/js/qvp.js',
     'qvp_ffi.wasm': 'assets/wasm/qvp_ffi.wasm',
     '042.qvp': '$repo/dist/pages/042.qvp',
-    '042.words.json': '$repo/dist/pages/042.words.json',
     'atlas.qva': '$repo/dist/pages/atlas.qva',
     '042.qvl': '$repo/dist/pages/042.qvl',
     'dar-al-maarifa.qtd': '$repo/dist/tajweed/dar-al-maarifa.qtd',
@@ -53,6 +52,7 @@ void hybridMain(StreamChannel<Object?> channel) {
     'dress.json': '$repo/conformance/scenarios/dress.json',
     'qvo2-dress.hex': '$repo/conformance/qvo2-dress.hex',
     'letters.json': '$repo/conformance/scenarios/letters.json',
+    'signs.json': '$repo/conformance/scenarios/signs.json',
   };
   // the hex fixtures letters.json names, as text
   final letters = File(files['letters.json']!);
@@ -118,13 +118,39 @@ void main() {
     engine.dispose();
   });
 
+  // Hundreds of styled paths, and then one more: the base ink's recording must be made again,
+  // or the word is drawn by both passes.
+  testWidgets('a word coloured among hundreds is drawn once', (tester) async {
+    final p = engine.loadPage(need('042.qvp'));
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(width: 400, height: 640, child: QvpPageView(page: p)),
+      ),
+    );
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final all = p.layoutDrawList().length;
+    Future<int> colour(int word) async {
+      p.style(Sel.word(word), '#c62828');
+      await tester.pump();
+      final styled = state.stats.overlayPaths;
+      expect(state.stats.basePaths, all - styled, reason: 'word $word');
+      return styled;
+    }
+
+    var styled = 0, word = 0;
+    while (styled <= 300) {
+      styled = await colour(word++);
+    }
+    expect(await colour(word), greaterThan(styled));
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
+  });
+
   apiCases(
     () => ApiFixture(
       engine: engine,
       page: page,
-      words042: files['042.words.json'] == null
-          ? null
-          : utf8.decode(files['042.words.json']!),
       atlas: files['atlas.qva'],
       page042: files['042.qvp'],
       letters042: files['042.qvl'],
@@ -147,16 +173,8 @@ void main() {
     return LetterFixture(
       engine: engine,
       scenario: scenario,
+      signs: utf8.decode(need('signs.json')),
       hex: {for (final f in letterHexFiles(scenario)) f: utf8.decode(need(f))},
-      // qvp.js leaves qvp_mask_transition out (a declared gap): call the wasm export
-      maskTransition: (p, ms) {
-        final js = (p.handle as WebPageHandle).js;
-        ((js['e'] as JSObject)['ex'] as JSObject).callMethod(
-          'qvp_mask_transition'.toJS,
-          js['h'],
-          ms.toJS,
-        );
-      },
     );
   });
 }

@@ -5,11 +5,15 @@
 #![forbid(unsafe_code)]
 
 mod border;
+pub mod color;
 pub mod crop;
 pub mod defaults;
 pub mod dress;
+#[cfg(test)]
+mod frame_air;
 pub mod highlight;
 pub mod hit;
+mod json;
 pub mod labels;
 pub mod layout;
 pub mod letters;
@@ -17,11 +21,11 @@ mod load;
 mod margin_frame;
 pub mod memorize;
 pub mod meta;
+mod opening;
 pub mod ornaments;
 pub mod passage;
 pub mod reflow;
 pub mod selection;
-mod sidecar;
 pub mod style;
 mod surround;
 pub mod tajweed;
@@ -30,6 +34,12 @@ pub mod text;
 pub mod view;
 pub mod zoom;
 mod zoom_table;
+mod zoom_table_1405;
+
+// The first path of every outline traced on this thread, for the tests that hold a trace to
+// once a page.
+#[cfg(test)]
+thread_local!(pub(crate) static TRACED: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) });
 
 pub use crop::CropBounds;
 pub use dress::{
@@ -60,11 +70,11 @@ pub use selection::Selection;
 pub use style::{
     Handle, Paint, Selector, StyleEngine, Theme, LAYER_BASE, LAYER_HIGHLIGHT, LAYER_SELECTION, LAYER_THEME, LAYER_TOP,
 };
-pub use tajweed::Tajweed;
+pub use tajweed::{Tajweed, TajweedClass, TajweedInfo, TajweedLegendEntry};
 pub use target::Target;
 pub use text::{
-    fold, is_mark, loose_key, normalize_query, parse_words_sidecar, search_key, search_variants, strip_marks, Form,
-    Match, SearchMode, SearchOptions, WordForms,
+    fold, is_mark, loose_key, normalize_query, search_key, search_variants, strip_marks, Match, SearchMode,
+    SearchOptions,
 };
 pub use view::{swipe_direction, swipe_pages, InkBand, View};
 pub use zoom::{Sideways, Zoom, ZoomChange, ZoomMode};
@@ -86,7 +96,7 @@ pub struct PathGeom {
     pub op_count: u32,
     pub pt_start: u32,
     pub pt_count: u32,
-    /// kind | mark<<8 | family<<16 | (evenodd?1:0)<<24 | (instance?2:0)<<24
+    /// kind | mark<<8 | family<<16 | (evenodd?1:0)<<24 | (instance?2:0)<<24 | [`PATH_CONTINUES`]
     pub flags: u32,
     /// Owning word index, or NONE for decoration paths.
     pub word: u32,
@@ -95,6 +105,11 @@ pub struct PathGeom {
     /// category | nth_in_word<<8 | nth_mark<<16
     pub extra: u32,
 }
+
+/// Bit of [`PathGeom::flags`]: the path is a letter piece cut from the same outline as the path
+/// before it in the table. A renderer fills such neighbours that have one colour in one call, so
+/// that no light shows along the cut between them.
+pub const PATH_CONTINUES: u32 = 4 << 24;
 
 /// Flattened page geometry in page units (f32), ready for any canvas.
 #[derive(Debug, Default)]
@@ -161,6 +176,8 @@ pub struct Page {
     pub(crate) reveal: Option<Reveal>,
     pub(crate) highlights: Vec<highlight::Highlight>,
     pub(crate) selection: Selection,
+    /// The style of the band that follows the selection, and its highlight (0 = none).
+    pub(crate) selection_band: (Option<highlight::HighlightStyle>, u32),
     pub(crate) dress: Option<dress::Dress>,
     /// Counts up across every rebuild of the ornament layer of this page, so a host's
     /// raster cache of that layer knows when it went stale.
@@ -224,6 +241,7 @@ impl Page {
             reveal: None,
             highlights: vec![],
             selection: Selection::default(),
+            selection_band: (None, 0),
             dress: None,
             dress_revision: 0,
             clock_ms: 0.0,
@@ -254,17 +272,6 @@ impl Page {
     /// The selection, to change.
     pub fn selection_mut(&mut self) -> &mut Selection {
         &mut self.selection
-    }
-    pub(crate) fn data_mut(&mut self) -> &mut PageData {
-        &mut self.data
-    }
-    /// Intern a string into the page's string table.
-    pub(crate) fn intern(&mut self, s: &str) -> u16 {
-        if let Some(i) = self.data.strings.iter().position(|x| x == s) {
-            return i as u16;
-        }
-        self.data.strings.push(s.to_owned());
-        (self.data.strings.len() - 1) as u16
     }
     pub fn geometry(&self) -> &Geometry {
         &self.geom
@@ -305,6 +312,8 @@ impl Page {
     // control points are far apart, so a band between two of them would read as empty and
     // two words would be measured against ink that is not facing them.
     fn trace(&self, first_path: u32, n_paths: u32, base: f32, body_only: bool) -> Vec<(i16, f32, f32)> {
+        #[cfg(test)]
+        TRACED.with(|t| t.borrow_mut().push(first_path));
         let (data, geom) = (&self.data, &self.geom);
         let band = self.line_spacing / defaults::SLICES_PER_LINE as f32;
         let mut rows: std::collections::BTreeMap<i16, (f32, f32)> = std::collections::BTreeMap::new();
@@ -314,12 +323,24 @@ impl Page {
             e.0 = e.0.min(x);
             e.1 = e.1.max(x);
         };
-        // a straight run of the outline, marked into every band it crosses
+        // a straight run of the outline: its ends, and where it crosses each band boundary, into
+        // the bands on both sides, so a band reaches as far as the run does inside it
         let segment = |a: (f32, f32), b: (f32, f32), rows: &mut std::collections::BTreeMap<i16, (f32, f32)>| {
-            let steps = (((b.1 - a.1).abs() / band).ceil() as u32).clamp(1, 512);
-            for i in 0..=steps {
-                let t = i as f32 / steps as f32;
-                mark(a.1 + (b.1 - a.1) * t, a.0 + (b.0 - a.0) * t, rows);
+            mark(a.1, a.0, rows);
+            mark(b.1, b.0, rows);
+            let (low, high) = (a.1.min(b.1), a.1.max(b.1));
+            let first = ((low - base) / band).floor() as i32 + 1;
+            let last = (((high - base) / band).floor() as i32).min(first.saturating_add(511));
+            for edge in first..=last {
+                let y = base + edge as f32 * band;
+                let x = a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1)).clamp(0.0, 1.0);
+                for r in [edge - 1, edge] {
+                    let e = rows
+                        .entry(r.clamp(i16::MIN as i32, i16::MAX as i32) as i16)
+                        .or_insert((f32::INFINITY, f32::NEG_INFINITY));
+                    e.0 = e.0.min(x);
+                    e.1 = e.1.max(x);
+                }
             }
         };
         for pi in first_path..first_path + n_paths {
@@ -406,21 +427,43 @@ impl Page {
                 // word, and a band knows the height it reaches at
                 .map(|w| self.trace(w.first_path, w.n_paths as u32, self.line_baseline[w.line_index as usize], false))
                 .collect(),
-            decorations: self
-                .data
-                .decorations
-                .iter()
-                .map(|deco| {
-                    let li = self.geom.table[deco.first_path as usize].line as usize;
-                    let base = self.line_baseline.get(li).copied().unwrap_or(0.0);
-                    self.trace(deco.first_path, deco.n_paths as u32, base, false)
-                })
-                .collect(),
+            decorations: (0..self.data.decorations.len()).map(|di| self.deco_trace(di, None)).collect(),
         })
+    }
+
+    /// The bands of a decoration's own marks, measured from `baseline`, or else from that of
+    /// the line they are printed on. Its sajdah line is not among them: the line stands above
+    /// the words it belongs to, often on another line than the sign, and travels with them.
+    pub(crate) fn deco_trace(&self, deco: usize, baseline: Option<f32>) -> Vec<(i16, f32, f32)> {
+        let k = &self.data.decorations[deco];
+        let mut base = baseline;
+        let mut out: Vec<(i16, f32, f32)> = Vec::new();
+        for pi in k.first_path..k.first_path + k.n_paths as u32 {
+            if self.data.paths[pi as usize].mark == Mark::SajdahLine {
+                continue;
+            }
+            let li = self.geom.table[pi as usize].line as usize;
+            let base = *base.get_or_insert_with(|| self.line_baseline.get(li).copied().unwrap_or(0.0));
+            for (r, x0, x1) in self.trace(pi, 1, base, false) {
+                match out.binary_search_by_key(&r, |e| e.0) {
+                    Ok(i) => {
+                        out[i].1 = out[i].1.min(x0);
+                        out[i].2 = out[i].2.max(x1);
+                    }
+                    Err(i) => out.insert(i, (r, x0, x1)),
+                }
+            }
+        }
+        out
     }
 
     /// The air between the letters of two words placed side by side, in page units: the
     /// narrowest distance between them over the bands they share, with `b` shifted by `dx`.
+    ///
+    /// It is measured in bands of a 96th of the line, and errs on the near side: it is never more
+    /// than the ink stands apart, to about 0.1 units where a curve is walked as straight pieces.
+    /// It can be less, by more than a unit for one pair in a hundred and by up to 11 units,
+    /// where outlines run nearly level and a band holds two heights of them.
     ///
     /// This is what the eye reads as the space between two words, and what the calligraphy
     /// keeps even. Their boxes say something else: an initial `ك` reaches its arm back over a
@@ -453,6 +496,19 @@ impl Page {
             }
         }
         out
+    }
+
+    /// [`Page::slice_clearance`] with each band also measured against the ones just above and
+    /// below it: how near the ink of one comes to the other from any side, as far as a band.
+    pub(crate) fn slice_near(sa: &[(i16, f32, f32)], sb: &[(i16, f32, f32)], dx: f32) -> Option<f32> {
+        let mut air = f32::INFINITY;
+        for &(r, x0, _) in sa {
+            let from = sb.partition_point(|e| e.0 < r - 1);
+            for e in sb[from..].iter().take_while(|e| e.0 <= r + 1) {
+                air = air.min(x0 - (e.2 + dx));
+            }
+        }
+        air.is_finite().then_some(air)
     }
 
     /// The air between two sets of bands, with the second shifted by `dx`.
@@ -498,9 +554,6 @@ impl Page {
         }
         let overlap = -self.words_clearance(a, b, 0.0)?;
         (overlap >= self.line_spacing * defaults::INTERLOCK_DEPTH).then_some(overlap)
-    }
-    pub fn word_text(&self, wi: u32) -> &str {
-        self.word_form(wi, Form::RasmUthmani)
     }
     pub fn deco_text(&self, di: u32) -> &str {
         let d = &self.data.decorations[di as usize];
@@ -592,7 +645,7 @@ impl Page {
             return None;
         }
         for (li, line) in self.data.lines.iter().enumerate() {
-            let py = y - l.line_dy[li];
+            let (x, py) = l.line_placement(li).invert(x, y);
             let (y0, y1) = (line.bbox.y0 as f32 / q, line.bbox.y1 as f32 / q);
             if py < y0 - 0.5 || py > y1 + 0.5 {
                 continue;
@@ -603,7 +656,7 @@ impl Page {
         }
         for (di, d) in self.data.decorations.iter().enumerate() {
             let li = self.geom.table[d.first_path as usize].line as usize;
-            let py = y - l.line_dy[li];
+            let (x, py) = l.line_placement(li).invert(x, y);
             if let Some(hit) = self.exact_decoration_hit(di, x, py, &l.omitted_paths) {
                 return Some(hit);
             }

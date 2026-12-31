@@ -2,7 +2,7 @@
 <title>Mushaf Vector Reader</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-  :root { --bg:#f6f1e7; --paper:#fffdf7; --fg:#1f1b16; --muted:#6b6257; --panel:#fffdf9; --line:#e6ded0; --field:#fff; --accent:#0a7d32; --accent2:#1a73e8; --sel:rgba(26,115,232,.16); --hover:rgba(10,125,50,.12); --tape:#1b1e23; --tape-fg:#d8d3c8; --tape-dim:#8c867b; --tape-key:#8fd3a5; }
+  :root { --bg:#f6f1e7; --paper:#fff; --fg:#1f1b16; --muted:#6b6257; --panel:#fffdf9; --line:#e6ded0; --field:#fff; --accent:#0a7d32; --accent2:#1a73e8; --sel:rgba(26,115,232,.16); --hover:rgba(10,125,50,.12); --tape:#1b1e23; --tape-fg:#d8d3c8; --tape-dim:#8c867b; --tape-key:#8fd3a5; }
   [data-qvp-theme="dark"] { --bg:#15171b; --paper:#1e2126; --fg:#e8e4dc; --muted:#9a948b; --panel:#1b1e23; --line:#2c3138; --field:#22262c; --sel:rgba(120,170,255,.22); --hover:rgba(80,200,120,.18); --tape:#101215; }
   [data-qvp-theme="sepia"] { --bg:#e9dcc3; --paper:#f3e7cf; --fg:#3b2a14; --muted:#7a6a52; --panel:#f8efdd; --line:#d9c9a8; --field:#fbf5e8; }
   * { box-sizing:border-box }
@@ -27,6 +27,10 @@
   main { flex:1; display:grid; grid-template-columns:1fr 380px; min-height:0 }
   .work { display:flex; flex-direction:column; min-width:0; min-height:0 }
   #stage { position:relative; flex:1; min-height:0; overflow:hidden; touch-action:none; cursor:grab }
+  #pageError { position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; background:var(--panel); text-align:center; overflow-wrap:anywhere }
+  #pageError[hidden] { display:none }
+  #dressNotice { position:absolute; left:8px; right:8px; bottom:8px; z-index:2; margin:0; padding:8px 12px; background:var(--panel); border:1px solid currentColor; border-radius:6px; overflow-wrap:anywhere }
+  #dressNotice[hidden] { display:none }
   #stage.dragging { cursor:grabbing } #stage.selecting { cursor:text }
   canvas { display:block; position:absolute; inset:0 }
   #paper { position:absolute; background:var(--paper); box-shadow:0 8px 30px rgba(0,0,0,.12); border-radius:4px; pointer-events:none }
@@ -109,6 +113,7 @@
 <header>
   <div><h1>Mushaf Vector Reader</h1><div class="sub">the QVP engine in wasm, drawn on a canvas</div></div>
   <div class="nav">
+    <select id="mushaf" title="The printed mushaf"><option value="hafs-kfgqpc-1441">1441</option><option value="hafs-kfgqpc-1405">1405</option></select>
     <input id="goto" type="text" placeholder="2:255 · Yasin · juz 30" style="width:160px" title="Go to an ayah key, a surah name or 'juz N'">
     <span class="sep"></span>
     <button id="prev" title="Previous page">◀</button>
@@ -124,6 +129,8 @@
   <div class="work">
     <div id="stage">
       <div id="paper"></div><canvas id="cv"></canvas>
+      <p id="dressNotice" role="alert" hidden></p>
+      <div id="pageError" role="alert" hidden><p id="pageErrorText"></p><button id="pageErrorRetry">Try again</button></div>
       <div class="tapbar" id="tapbar" title="What a tap on the page selects">
         <span>tap selects</span>
         <span class="seg" id="tapTarget"><button data-tap="word" class="on">word</button><button data-tap="letter">letter</button><button data-tap="mark">mark</button></span>
@@ -231,7 +238,7 @@
         <div class="row">
           <button id="unmaskNext">Reveal next</button>
           <button id="maskBack">Hide back</button>
-          <button id="unmask">Unmask</button>
+          <button id="removeMask">Unmask</button>
         </div>
         <div class="hint">With no selection the mask takes the whole page.</div>
       </section>
@@ -252,7 +259,7 @@
           <b>pad top</b><input id="padTop" type="range" min="0" max="120" step="4" value="24"><span id="padTopVal">24</span>
           <b>pad bottom</b><input id="padBottom" type="range" min="0" max="120" step="4" value="24"><span id="padBottomVal">24</span>
         </div>
-        <div class="row"><button id="fillH">Fill screen height</button><button id="fitGap">Leading to fill</button><button id="surahFrames" class="on">Native surah frame</button></div>
+        <div class="row"><button id="fillH">Fill screen height</button><button id="fitGap">Leading to fill</button><button id="surahHeaderFrames" class="on">Native surah frame</button></div>
         <details class="more"><summary>How it works</summary>
           <p>Leading only grows: the printed line spacing is the floor, so the lines never close up, and the text width is always the viewport's. The controls spend the empty paper that a tall screen leaves above and below the printed page.</p>
           <p>With the native frame off, the host draws its own around the boxes that <code>page.surahHeadersView()</code> reports: one for the frame, one for the title ink. This mushaf's artwork carries no frame yet, so only the host frame shows.</p>
@@ -277,7 +284,7 @@
           <b>gap cap</b><input id="rStretch" type="range" min="1" max="3.5" step="0.1"><span id="rStretchVal">×2.0</span>
         </div>
         <div class="row">
-          <label>fill <select id="rFill"><option value="centred">centred</option><option value="ragged">ragged</option><option value="justified">justified</option></select></label>
+          <label>fill <select id="rFill"><option value="centered">centered</option><option value="ragged">ragged</option><option value="justified">justified</option></select></label>
           <label>gaps <select id="rGaps"><option value="uniform">even</option><option value="printed">as printed</option></select></label>
           <label>breaks <select id="rBreaks"><option value="fitted">fitted rows</option><option value="even">even rows</option><option value="greedy">greedy</option></select></label>
         </div>

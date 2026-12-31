@@ -12,7 +12,7 @@ One standard for Rust, C, JavaScript, Kotlin, Dart and Swift.
 - Details only for what the signature cannot say: units, ownership, lifetime, what a
   sentinel return means. The C header lists out-parameters and error returns in that order.
 - One summary sentence per engine function. It is canonical in the header's block and
-  repeated in `docs/API.md`. A wrapper must have a doc block on every binding and may phrase
+  repeated in `docs/reference/`. A wrapper must have a doc block on every binding and may phrase
   it in its own idiom. It does not paste the string.
 
 ## Inline comments

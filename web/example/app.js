@@ -7,32 +7,60 @@
   const EMB = window.QVP_EMBED || null;
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const pad = n => String(n).padStart(3, '0');
+  // ── where the files are (docs/EXAMPLE-APP.md, "Data"). The one setting: an address whose folders
+  // are those of the CDN, or '' for the folder of this page. A release sets https://cdn.quran.ws.
+  const QVP_BASE = '';
+  const DATA_VERSION = 'v1.1.0', TAJWEED_VERSION = 'v0.6.0';
+  const MUSHAFS = ['hafs-kfgqpc-1441', 'hafs-kfgqpc-1405'];
+  const params = new URLSearchParams(location.search);
+  const base = (params.get('base') ?? QVP_BASE).replace(/\/?$/, x => x || '/').replace(/^\/$/, '');
+  let mushaf = !EMB && MUSHAFS.includes(params.get('mushaf')) ? params.get('mushaf') : MUSHAFS[0];
+  const dataUrl = name => `${base}qvp/${DATA_VERSION}/${mushaf}/${name}`;
+  const tajweedUrl = id => `${base}tajweed/${TAJWEED_VERSION}/${mushaf}/${id}.qtd`;
+  // the bytes of a file, or an error that says which file and why
+  async function read(url) {
+    let r;
+    try { r = await fetch(url); } catch (e) { throw new Error(`${url}: ${e.message}`); }
+    if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  const optional = url => read(url).catch(() => null);
   const src = {
-    wasm: async () => EMB ? b64(EMB.wasm) : new Uint8Array(await (await fetch('qvp_ffi.wasm')).arrayBuffer()),
-    ornaments: async () => { if (EMB) return EMB.ornaments ? b64(EMB.ornaments) : null; try { const r = await fetch('pages/ornaments.qvo'); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; } },
-    atlas: async () => { if (EMB) return EMB.atlas ? b64(EMB.atlas) : null; try { const r = await fetch('pages/atlas.qva'); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; } },
+    wasm: async () => EMB ? b64(EMB.wasm) : read('qvp_ffi.wasm'),
+    ornaments: async () => EMB ? (EMB.ornaments ? b64(EMB.ornaments) : null) : optional(dataUrl('ornaments.qvo')),
+    // not optional: a frame that does not load is said on the page
+    opening: async style => EMB ? null : read(dataUrl(`opening/opening-${style}.qvo`)),
+    atlas: async () => EMB ? (EMB.atlas ? b64(EMB.atlas) : null) : optional(dataUrl('atlas.qva')),
     pages: EMB ? Object.keys(EMB.pages).map(Number).sort((a, b) => a - b) : Array.from({ length: 604 }, (_, i) => i + 1),
-    page: async n => EMB ? b64(EMB.pages[pad(n)]) : new Uint8Array(await (await fetch(`pages/${pad(n)}.qvp`)).arrayBuffer()),
-    // a tajweed scheme (NNN.qtd) is optional: build.py links tajweed/ when the schemes are there
-    tajweed: async id => {
-      if (EMB) return EMB.tajweed && EMB.tajweed[id] ? b64(EMB.tajweed[id]) : null;
-      try { const r = await fetch(`tajweed/${id}.qtd`); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
-    },
-    // the letter layer of a page is optional: build.py links letters/ when the layers are built
-    letters: async n => {
-      if (EMB) return EMB.letters && EMB.letters[pad(n)] ? b64(EMB.letters[pad(n)]) : null;
-      try { const r = await fetch(`letters/${pad(n)}.qvl`); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
-    },
+    page: async n => EMB ? b64(EMB.pages[pad(n)]) : read(dataUrl(`${pad(n)}.qvp`)),
+    // a tajweed scheme (.qtd) and the letter layer of a page (.qvl) are optional
+    tajweed: async id => EMB ? (EMB.tajweed && EMB.tajweed[id] ? b64(EMB.tajweed[id]) : null) : optional(tajweedUrl(id)),
+    letters: async n => EMB ? (EMB.letters && EMB.letters[pad(n)] ? b64(EMB.letters[pad(n)]) : null) : optional(dataUrl(`${pad(n)}.qvl`)),
   };
 
+  // the place of the page says why it has no page: a reader never sees an empty one
+  function showError(message, retry) {
+    $('pageErrorText').textContent = message;
+    $('pageErrorRetry').onclick = () => { hideError(); retry(); };
+    $('pageError').hidden = false;
+  }
+  function hideError() { $('pageError').hidden = true; }
   const t0 = performance.now();
-  const wasmBytes = await src.wasm();
-  const engine = await QvpEngine.init(wasmBytes);
+  let engine, wasmBytes;
+  try { wasmBytes = await src.wasm(); engine = await QvpEngine.init(wasmBytes); }
+  catch (e) { showError(`The engine did not start. ${e.message}`, () => location.reload()); return; }
   const wasmMs = performance.now() - t0;
-  let atlas = null;
-  try { const ab = await src.atlas(); if (ab) atlas = engine.loadAtlas(ab); } catch (e) { console.warn('no atlas', e); }
-  let ornaments = null;
-  try { const ob = await src.ornaments(); if (ob) ornaments = engine.loadOrnaments(ob); } catch (e) { console.warn('no ornaments', e); }
+  // the files of the mushaf in view: its atlas and its ornament set
+  let atlas = null, ornaments = null, ornamentsMissing = '', openingNote = '';
+  const openings = new Map();   // style -> the promise of its decorated frame
+  async function loadMushafFiles() {
+    const [ab, ob] = await Promise.all([src.atlas(), src.ornaments()]);
+    atlas?.free(); atlas = null; ornaments?.free(); ornaments = null; openings.clear(); openingNote = '';
+    ornamentsMissing = EMB ? 'no ornament set in this build' : `no ornament set (${dataUrl('ornaments.qvo')})`;
+    try { if (ab) atlas = engine.loadAtlas(ab); } catch (e) { console.warn('no atlas', e); }
+    try { if (ob) ornaments = engine.loadOrnaments(ob); } catch (e) { ornamentsMissing = `ornament set refused: ${e.message}`; }
+  }
+  await loadMushafFiles();
 
   const canvas = $('cv'), stage = $('stage'), paper = $('paper');
   const renderer = new CanvasRenderer(canvas);
@@ -47,8 +75,8 @@
     hover: -1, theme: 'light', themeHandle: 0, tajweedHandle: 0, hideHandle: 0, ayahMarksHandle: 0,
     playing: false, playIdx: 0, lastHitUs: 0, animating: false,
     dress: { ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null, labels: [], gap: QVP.DEFAULTS.BORDER_GAP, bandGap: 0, ayahMarkScale: 0, pageFrameScale: 0, labelScale: 1, lineArt: [], colors: [] },
-    layout: { lineSpacing: 1, fillHeight: false, padTop: 24, padBottom: 24, padSide: 16, surahFrames: true },
-    reflow: { on: false, zoom: 1.6, fill: 'centred', breaks: 'fitted', gaps: 'uniform', wordGap: 1, relax: QVP.DEFAULTS.REFLOW_RELAX, maxStretch: QVP.DEFAULTS.REFLOW_MAX_STRETCH },
+    layout: { lineSpacing: 1, fillHeight: false, padTop: 24, padBottom: 24, padSide: 16, surahHeaderFrames: true },
+    reflow: { on: false, zoom: 1.6, fill: 'centered', breaks: 'fitted', gaps: 'uniform', wordGap: 1, relax: QVP.DEFAULTS.REFLOW_RELAX, maxStretch: QVP.DEFAULTS.REFLOW_MAX_STRETCH },
     hlMode: 'both', hlMs: 250, revealOn: false, level: 1, levels: null,
     // the reader's zoom control, which the engine owns: mode, step and the size in force
     zoom: { mode: 'stepped', step: 0, zoom: 1 },
@@ -84,7 +112,7 @@
     paper.style.width = (L ? L.contentW : p.width) * v.scale + 'px'; paper.style.height = (L ? L.contentH : p.height) * v.scale + 'px';
     renderer.draw(p, v, dpr);
     // the host's own surah frame, drawn where the engine says the heading sits
-    if (!S.layout.surahFrames) {
+    if (!S.layout.surahHeaderFrames) {
       const c = renderer.ctx;
       c.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.offsetX, dpr * v.offsetY);
       c.strokeStyle = INK[S.theme]; c.lineWidth = 0.6; c.beginPath();
@@ -112,7 +140,7 @@
   // ── view: engine layout + pan/zoom on top ──
   function layoutSpec() {
     const r = stage.getBoundingClientRect(), ls = S.layout;
-    return { viewportW: r.width, viewportH: r.height, padTop: ls.padTop, padBottom: ls.padBottom, padLeft: ls.padSide, padRight: ls.padSide, lineSpacing: ls.lineSpacing, fillHeight: ls.fillHeight, surahFrames: ls.surahFrames, maxAspectSlack: QVP.DEFAULTS.ASPECT_SLACK,
+    return { viewportW: r.width, viewportH: r.height, padTop: ls.padTop, padBottom: ls.padBottom, padLeft: ls.padSide, padRight: ls.padSide, lineSpacing: ls.lineSpacing, fillHeight: ls.fillHeight, surahHeaderFrames: ls.surahHeaderFrames, maxAspectSlack: QVP.DEFAULTS.ASPECT_SLACK,
       reflow: S.reflow.on
         ? { zoom: S.reflow.zoom, fill: S.reflow.fill, breaks: S.reflow.breaks, gaps: S.reflow.gaps, wordGap: S.reflow.wordGap, relax: S.reflow.relax, maxStretch: S.reflow.maxStretch }
         : null };
@@ -158,12 +186,23 @@
   }
   async function loadPage(n) {
     if (!src.pages.includes(n)) n = src.pages.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
-    const [bytes, layer] = await Promise.all([src.page(n), src.letters(n)]);
-    const t = performance.now();
-    const page = engine.loadPage(bytes);
+    let bytes, layer, page, t;
+    try {
+      [bytes, layer] = await Promise.all([src.page(n), src.letters(n)]);
+      t = performance.now();
+      page = engine.loadPage(bytes);
+    } catch (e) {
+      const at = EMB ? '' : dataUrl(`${pad(n)}.qvp`);
+      showError(e.message.includes(at) ? `Page ${n} did not open. ${e.message}` : `Page ${n} did not open. ${at}: ${e.message}`, () => loadPage(n));
+      return;
+    }
+    hideError();
     // the layer adds its pieces to the path table, so it goes on before the paths are built
     const attached = !!layer && page.attachLetters(layer);
     page.buildPaths();
+    // whatever the page wears is here before it takes the place of the page in view, so it is
+    // never drawn without it
+    await addOpening(n);
     S.loadMs = performance.now() - t;
     say(`const page = engine.loadPage(bytes)   // ${pad(n)}.qvp`);
     if (layer) say(`page.attachLetters(layer)   // ${pad(n)}.qvl → ${attached}`);
@@ -185,7 +224,7 @@
   function showMeta() {
     const p = S.page, su = p.surahs(), dv = p.divisions();
     const parts = [];
-    for (const s of su) parts.push(`${s.number}${s.latin ? ' ' + s.latin : ''}${s.hasBanner ? ' (banner)' : ''}`);
+    for (const s of su) parts.push(`${s.number}${s.latin ? ' ' + s.latin : ''}${s.hasSurahHeader ? ' (banner)' : ''}`);
     let t = `surahs: ${parts.join(', ')}`;
     if (dv.length) t += `\nstarts here: ${dv.map(d => `${d.division} ${d.number} at ${d.surah}:${d.ayah}`).join(', ')}`;
     if (atlas) { const j = atlas.juzOf(p.words[0].surah, p.words[0].ayah); if (j) t += `\njuz ${j} · pages ${atlas.pagesOfJuz(j).join('–')}`; }
@@ -200,7 +239,7 @@
     const sel = p.selection();
     if (sel.length > 1) {
       $('selWord').textContent = p.text(T.words(sel));
-      info.innerHTML = `<b>selection</b><span>${sel.length} words · ${p.citation(sel)}</span><b>search form</b><span class="v">${p.text(T.words(sel), { form: 'search' })}</span>`;
+      info.innerHTML = `<b>selection</b><span>${sel.length} words · ${p.citation(sel)}</span><b>text</b><span class="v">${p.text(T.words(sel))}</span>`;
       return;
     }
     if (!w) {
@@ -211,9 +250,9 @@
       } else { $('selWord').textContent = '—'; }
       return;
     }
-    $('selWord').textContent = w.text;
-    const rows = [['word_key', p.wordKey(w.index)], ['line', w.line], ['rasm_imlai', p.wordForm(w.index, 'rasm_imlai')], ['qpc', p.wordForm(w.index, 'qpc')], ['rasm', p.wordForm(w.index, 'rasm')], ['search', p.wordForm(w.index, 'search')], ['label', p.wordLabel(w.index)], ['paths', w.nPaths]];
-    for (const [k, v] of rows) if (v !== undefined && v !== '') info.insertAdjacentHTML('beforeend', `<b>${k}</b><span class="${/rasm_imlai|qpc|rasm|search/.test(k) ? 'v' : ''}">${v}</span>`);
+    $('selWord').textContent = p.text(T.word(w.index));
+    const rows = [['word_key', p.wordKey(w.index)], ['line', w.line], ['text', w.text], ['text_standard', p.wordTextStandard(w.index)], ['signs', p.wordSigns(w.index).map(g => `${g.sign} ${g.kind}`).join('، ')], ['label', p.wordLabel(w.index)], ['paths', w.nPaths]];
+    for (const [k, v] of rows) if (v !== undefined && v !== '') info.insertAdjacentHTML('beforeend', `<b>${k}</b><span class="${/text|signs/.test(k) ? 'v' : ''}">${v}</span>`);
     for (let i = w.firstPath; i < w.firstPath + w.nPaths; i++) {
       const kind = p.pathKind(i), mark = p.pathMark(i), nth = p.pathNthMark(i);
       const label = kind === KIND.MARK ? `${engine.markName(mark)} #${nth}` : engine.kindName(kind);
@@ -222,9 +261,9 @@
       el.textContent = label; el.title = `engine path ${i} · ${engine.categoryName(p.pathCategory(i)) || 'body'}`;
       el.onclick = () => {
         if (S.pathHandles.has(i)) { p.removeStyle(S.pathHandles.get(i)); S.pathHandles.delete(i); }
-        else S.pathHandles.set(i, kind === KIND.MARK && nth >= 0 ? p.style(Sel.wordMark(w.index, nth), '#ef6c00', { ms: 200, layer: LAYER.TOP }) : p.style(Sel.path(i), '#ef6c00', { ms: 200, layer: LAYER.TOP }));
+        else S.pathHandles.set(i, kind === KIND.MARK && nth >= 0 ? p.style(Sel.wordMark(w.index, nth), '#ef6c00', { transitionMs: 200, layer: LAYER.TOP }) : p.style(Sel.path(i), '#ef6c00', { transitionMs: 200, layer: LAYER.TOP }));
         el.classList.toggle('on'); draw();
-        if (S.pathHandles.has(i)) say(kind === KIND.MARK && nth >= 0 ? `page.style(Sel.wordMark(${w.index}, ${nth}), '#ef6c00', { ms: 200 })` : `page.style(Sel.path(${i}), '#ef6c00', { ms: 200 })`);
+        if (S.pathHandles.has(i)) say(kind === KIND.MARK && nth >= 0 ? `page.style(Sel.wordMark(${w.index}, ${nth}), '#ef6c00', { transitionMs: 200 })` : `page.style(Sel.path(${i}), '#ef6c00', { transitionMs: 200 })`);
         else say('page.removeStyle(handle)');
       };
       chips.appendChild(el);
@@ -238,9 +277,9 @@
     if (i < 0 || i === S.selWord) { S.selWord = -1; if (S.hlSel) { p.removeHighlight(S.hlSel); S.hlSel = 0; } }
     else {
       S.selWord = i;
-      const st = { mode: S.hlMode, ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, ms: S.hlMs, layer: LAYER.SELECTION };
+      const st = { mode: S.hlMode, ink: '#1a73e8', band: rgba('#1a73e8', 0.18), radius: 1.5, transitionMs: S.hlMs, layer: LAYER.SELECTION };
       if (S.hlSel) { p.moveHighlight(S.hlSel, T.word(i)); say(`page.moveHighlight(handle, T.word(${i}))   // ${p.wordKey(i)}`); }
-      else { S.hlSel = p.highlight(T.word(i), st); say(`page.highlight(T.word(${i}), ${lit({ mode: st.mode, ink: st.ink, ms: st.ms })})   // ${p.wordKey(i)}`); }
+      else { S.hlSel = p.highlight(T.word(i), st); say(`page.highlight(T.word(${i}), ${lit({ mode: st.mode, ink: st.ink, transitionMs: st.transitionMs })})   // ${p.wordKey(i)}`); }
     }
     showSelection(); draw();
   }
@@ -248,9 +287,9 @@
     const p = S.page;
     if (S.hlSel) { p.removeHighlight(S.hlSel); S.hlSel = 0; } S.selWord = -1; p.clearSelection();
     S.selAyah = [s, a];
-    const st = { mode: S.hlMode, ink: '#0a7d32', band: rgba('#0a7d32', 0.14), radius: 1.5, ms: S.hlMs, layer: LAYER.SELECTION };
+    const st = { mode: S.hlMode, ink: '#0a7d32', band: rgba('#0a7d32', 0.14), radius: 1.5, transitionMs: S.hlMs, layer: LAYER.SELECTION };
     if (S.hlAyah) p.moveHighlight(S.hlAyah, T.ayah(s, a)); else S.hlAyah = p.highlight(T.ayah(s, a), st);
-    say(`page.highlight(T.ayah(${s}, ${a}), ${lit({ mode: st.mode, ink: st.ink, ms: st.ms })})`);
+    say(`page.highlight(T.ayah(${s}, ${a}), ${lit({ mode: st.mode, ink: st.ink, transitionMs: st.transitionMs })})`);
     showSelection(); draw();
   }
 
@@ -261,8 +300,8 @@
     if (!q) { draw(); return; }
     const m = p.search(q, { mode: $('qmode').value });
     say(`page.search('${q}', { mode: '${$('qmode').value}' })   // ${m.length} match${m.length === 1 ? '' : 'es'}`);
-    if (m.length) S.hlSearch = p.highlight(T.words(m.map(x => x.word)), { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink', padY: 1, radius: 1, ms: S.hlMs });
-    box.innerHTML = m.length ? m.map(x => `<div data-w="${x.word}">${x.text} <span class="hint">${x.wordKey}${x.isLooseMatch ? ' ~' : ''}</span></div>`).join('') : `<div class="hint">no match on this page${atlas ? ' — try the goto box for surah names' : ''}</div>`;
+    if (m.length) S.hlSearch = p.highlight(T.words(m.map(x => x.word)), { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink', padY: 1, radius: 1, transitionMs: S.hlMs });
+    box.innerHTML = m.length ? m.map(x => `<div data-w="${x.word}">${p.wordTextStandard(x.word)} <span class="hint">${x.wordKey}${x.isLooseMatch ? ' ~' : ''}</span></div>`).join('') : `<div class="hint">no match on this page${atlas ? ' — try the goto box for surah names' : ''}</div>`;
     box.querySelectorAll('[data-w]').forEach(el => el.onclick = () => selectWord(+el.dataset.w));
     draw();
   }
@@ -330,7 +369,7 @@
         if (h && h.word >= 0) {
           S.page.select(selecting.anchor, h.word);
           const ws = S.page.selection();
-          if (S.hlSel) S.page.moveHighlight(S.hlSel, T.words(ws)); else S.hlSel = S.page.highlight(T.words(ws), { mode: 'band', band: QVP.DEFAULTS.SELECTION_BAND, padX: QVP.DEFAULTS.SELECTION_PAD_X, ms: 0, layer: LAYER.SELECTION });
+          if (S.hlSel) S.page.moveHighlight(S.hlSel, T.words(ws)); else S.hlSel = S.page.highlight(T.words(ws), { mode: 'band', band: QVP.DEFAULTS.SELECTION_BAND, padX: QVP.DEFAULTS.SELECTION_PAD_X, transitionMs: 0, layer: LAYER.SELECTION });
           moved = true; draw();
         }
         return;
@@ -395,9 +434,9 @@
   // ── copy / crop ──
   $('copy').onclick = async () => {
     const p = S.page; let text;
-    if (p.selection().length) text = p.selectionText('rasm_uthmani', true);
+    if (p.selection().length) text = p.selectionText({ citation: true });
     else if (S.selAyah) text = `${p.text(T.ayah(...S.selAyah))} (${S.selAyah[0]}:${S.selAyah[1]})`;
-    else if (S.selWord >= 0) text = `${p.words[S.selWord].text} (${p.citation([S.selWord])})`;
+    else if (S.selWord >= 0) text = `${p.text(T.word(S.selWord))} (${p.citation([S.selWord])})`;
     else return;
     try { await navigator.clipboard.writeText(text); $('copied').textContent = 'copied'; } catch { $('copied').textContent = text; }
     setTimeout(() => $('copied').textContent = '', 1500);
@@ -420,7 +459,7 @@
     if (S.playing) { stopPlay(); return; }
     S.playing = true; $('play').classList.add('on'); $('play').textContent = '■ Stop';
     S.playIdx = S.selWord >= 0 ? S.selWord : 0;
-    const st = { mode: S.hlMode, ink: '#d81b60', band: rgba('#d81b60', 0.14), radius: 1.5, ms: S.hlMs };
+    const st = { mode: S.hlMode, ink: '#d81b60', band: rgba('#d81b60', 0.14), radius: 1.5, transitionMs: S.hlMs };
     S.hlPlay = S.page.highlight(T.word(S.playIdx), st);
     timer = setInterval(async () => {
       S.playIdx++;
@@ -436,24 +475,25 @@
   const TJ = { scheme: null, id: '', off: new Set(), handles: [] };
   async function useTajweed(id) {
     const bytes = await src.tajweed(id);
-    if (TJ.scheme) { for (const h of TJ.handles) S.page.removeStyle(h); TJ.handles = []; TJ.scheme.free(); TJ.scheme = null; }
+    if (TJ.scheme) { for (const h of TJ.handles) S.page?.removeStyle(h); TJ.handles = []; TJ.scheme.free(); TJ.scheme = null; }
     TJ.id = id; TJ.off.clear();
     if (bytes) { TJ.scheme = engine.loadTajweed(bytes); say(`const tajweed = engine.loadTajweed(bytes)   // ${id}.qtd, ${TJ.scheme.classCount} classes`); }
     showTajweed(); applyTajweed();
   }
   function applyTajweed() {
-    const p = S.page;
+    const p = S.page; if (!p) return;
     for (const h of TJ.handles) p.removeStyle(h);
     TJ.handles = [];
     if (!TJ.scheme || !S.letters || !$('tajweedOn').classList.contains('on')) { draw(); return; }
-    if (!TJ.off.size) { const h = p.styleTajweed(TJ.scheme, { ms: 200 }); if (h) TJ.handles.push(h); }
-    else TJ.scheme.header.legend.forEach((e, i) => { if (!TJ.off.has(i)) for (const c of e.classes) { const h = p.styleTajweed(TJ.scheme, { classIndex: c, ms: 200 }); if (h) TJ.handles.push(h); } });
+    if (!TJ.off.size) { const h = p.styleTajweed(TJ.scheme, { transitionMs: 200 }); if (h) TJ.handles.push(h); }
+    else TJ.scheme.header.legend.forEach((e, i) => { if (!TJ.off.has(i)) for (const c of e.classes) { const h = p.styleTajweed(TJ.scheme, { classIndex: c, transitionMs: 200 }); if (h) TJ.handles.push(h); } });
     draw();
   }
   function showTajweed() {
     const lg = $('tajweedLegend'); lg.textContent = '';
     const s = TJ.scheme;
-    $('tajweedNote').textContent = !s ? `no ${TJ.id}.qtd: run scripts/sync-tajweed.sh` : !S.letters ? 'no letter layer for this page' : `${s.header.name.en} · ${s.classCount} classes · tap a letter to see its ruling`;
+    $('tajweedOn').disabled = !s;
+    $('tajweedNote').textContent = !s ? (EMB ? `no ${TJ.id}.qtd in this build` : `no scheme file (${tajweedUrl(TJ.id)})`) : !S.letters ? 'no letter layer for this page' : `${s.header.name.en} · ${s.classCount} classes · tap a letter to see its ruling`;
     if (!s) return;
     s.header.legend.forEach((e, i) => {
       const b = document.createElement('button'); b.className = TJ.off.has(i) ? '' : 'on';
@@ -464,25 +504,25 @@
   }
   for (const id of TAJWEED_SCHEMES) { const o = document.createElement('option'); o.value = o.textContent = id; $('tajweedScheme').append(o); }
   $('tajweedScheme').onchange = e => useTajweed(e.target.value);
-  $('tajweedOn').onclick = () => { const on = $('tajweedOn').classList.toggle('on'); applyTajweed(); say(on ? 'page.styleTajweed(tajweed, { ms: 200 })' : 'page.removeStyle(handle)'); };
+  $('tajweedOn').onclick = () => { const on = $('tajweedOn').classList.toggle('on'); applyTajweed(); say(on ? 'page.styleTajweed(tajweed, { transitionMs: 200 })' : 'page.removeStyle(handle)'); };
 
   function applyToggles() {
     const p = S.page;
     if (S.tajweedHandle) { p.removeStyle(S.tajweedHandle); S.tajweedHandle = 0; }
-    if ($('tajweed').classList.contains('on')) S.tajweedHandle = p.theme({ marks: {}, ms: 200, diacritics: PALETTE[CATEGORY.HARAKAH], dots: PALETTE[CATEGORY.LETTER_DOT], waqf: PALETTE[CATEGORY.WAQF], sifr: PALETTE[CATEGORY.DABT] });
+    if ($('tajweed').classList.contains('on')) S.tajweedHandle = p.theme({ marks: {}, transitionMs: 200, diacritics: PALETTE[CATEGORY.HARAKAH], dots: PALETTE[CATEGORY.LETTER_DOT], waqf: PALETTE[CATEGORY.WAQF], sifr: PALETTE[CATEGORY.DABT] });
     if (S.hideHandle) { p.removeStyle(S.hideHandle); S.hideHandle = 0; }
     if ($('hideMarks').classList.contains('on')) S.hideHandle = p.hide(Sel.kind(KIND.MARK));
     if (S.ayahMarksHandle) { p.removeStyle(S.ayahMarksHandle); S.ayahMarksHandle = 0; }
-    if ($('ayahMarks').classList.contains('on')) S.ayahMarksHandle = p.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { ms: 300, layer: LAYER.THEME + 1 });
+    if ($('ayahMarks').classList.contains('on')) S.ayahMarksHandle = p.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { transitionMs: 300, layer: LAYER.THEME + 1 });
     draw();
   }
   const TOGGLE_CALLS = {
-    tajweed: `page.theme({ diacritics: '${PALETTE[CATEGORY.HARAKAH]}', dots: '${PALETTE[CATEGORY.LETTER_DOT]}', waqf: '${PALETTE[CATEGORY.WAQF]}', sifr: '${PALETTE[CATEGORY.DABT]}', ms: 200 })`,
+    tajweed: `page.theme({ diacritics: '${PALETTE[CATEGORY.HARAKAH]}', dots: '${PALETTE[CATEGORY.LETTER_DOT]}', waqf: '${PALETTE[CATEGORY.WAQF]}', sifr: '${PALETTE[CATEGORY.DABT]}', transitionMs: 200 })`,
     hideMarks: 'page.hide(Sel.kind(KIND.MARK))',
-    ayahMarks: "page.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { ms: 300 })",
+    ayahMarks: "page.style(Sel.decoration(DECORATION.AYAH_MARK), '#b8860b', { transitionMs: 300 })",
   };
   for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).onclick = () => { const on = $(id).classList.toggle('on'); applyToggles(); say(on ? TOGGLE_CALLS[id] : 'page.removeStyle(handle)'); };
-  $('clear').onclick = () => { for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).classList.remove('on'); S.page.clearStyles(); S.page.clearHighlights(); S.page.unmask(); S.page.revealStop(); S.page.clearSelection(); S.hlSel = S.hlAyah = S.hlSearch = S.hlPlay = 0; S.themeHandle = S.tajweedHandle = S.hideHandle = S.ayahMarksHandle = 0; S.pathHandles.clear(); S.selWord = -1; S.selAyah = null; S.revealOn = false; $('revealMode').classList.remove('on'); $('revealPos').disabled = true; $('q').value = ''; $('results').innerHTML = ''; S.letterHandles = []; S.letterHit = null; TJ.handles = []; $('tajweedOn').classList.remove('on'); stopPlay(); applyTheme(); showSelection(); showLetters(); draw(); say('page.clearStyles(); page.clearHighlights(); page.unmask(); page.revealStop(); page.clearSelection()'); };
+  $('clear').onclick = () => { for (const id of ['tajweed', 'hideMarks', 'ayahMarks']) $(id).classList.remove('on'); S.page.clearStyles(); S.page.clearHighlights(); S.page.removeMask(); S.page.revealStop(); S.page.clearSelection(); S.hlSel = S.hlAyah = S.hlSearch = S.hlPlay = 0; S.themeHandle = S.tajweedHandle = S.hideHandle = S.ayahMarksHandle = 0; S.pathHandles.clear(); S.selWord = -1; S.selAyah = null; S.revealOn = false; $('revealMode').classList.remove('on'); $('revealPos').disabled = true; $('q').value = ''; $('results').innerHTML = ''; S.letterHandles = []; S.letterHit = null; TJ.handles = []; $('tajweedOn').classList.remove('on'); stopPlay(); applyTheme(); showSelection(); showLetters(); draw(); say('page.clearStyles(); page.clearHighlights(); page.removeMask(); page.revealStop(); page.clearSelection()'); };
   function applyTheme() {
     const p = S.page; if (!p) return;
     document.body.setAttribute('data-qvp-theme', S.theme);
@@ -502,10 +542,10 @@
   $('maskAyah').onclick = () => { const p = S.page; const t = S.selAyah ? T.ayah(...S.selAyah) : S.selWord >= 0 ? T.ayah(p.words[S.selWord].surah, p.words[S.selWord].ayah) : T.page(); p.maskOptions({ blockColor: getComputedStyle(document.body).getPropertyValue('--line').trim() }); p.mask(t, $('maskMode').value); draw(); say(`page.mask(${lit(t)}, '${$('maskMode').value}')`); };
   $('unmaskNext').onclick = () => { S.page.unmaskNext(1); draw(); say('page.unmaskNext(1)'); };
   $('maskBack').onclick = () => { S.page.maskBack(1); draw(); say('page.maskBack(1)'); };
-  $('unmask').onclick = () => { S.page.unmask(); draw(); say('page.unmask()'); };
+  $('removeMask').onclick = () => { S.page.removeMask(); draw(); say('page.removeMask()'); };
   $('revealMode').onclick = () => {
     const p = S.page; S.revealOn = !S.revealOn; $('revealMode').classList.toggle('on', S.revealOn);
-    if (S.revealOn) { const steps = p.revealStart({ lit: 2, grey: S.theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: $('ink').value, ms: 150 }); const r = $('revealPos'); r.max = steps - 1; r.value = -1; r.disabled = steps < 2; $('revealVal').textContent = `−/${steps}`; say(`page.revealStart({ lit: 2, ms: 150 })   // ${steps} steps`); }
+    if (S.revealOn) { const steps = p.revealStart({ lit: 2, grey: S.theme === 'dark' ? '#4a4f57' : '#c9c4b8', ink: $('ink').value, transitionMs: 150 }); const r = $('revealPos'); r.max = steps - 1; r.value = -1; r.disabled = steps < 2; $('revealVal').textContent = `−/${steps}`; say(`page.revealStart({ lit: 2, transitionMs: 150 })   // ${steps} steps`); }
     else { p.revealStop(); $('revealPos').disabled = true; $('revealVal').textContent = ''; say('page.revealStop()'); }
     draw();
   };
@@ -516,7 +556,7 @@
   const sayLayout = () => {
     const ls = S.layout, r = S.reflow, spec = { viewportW: Math.round(stage.clientWidth), viewportH: Math.round(stage.clientHeight), padTop: ls.padTop, padBottom: ls.padBottom };
     if (ls.fillHeight) spec.fillHeight = true; else if (ls.lineSpacing !== 1) spec.lineSpacing = +ls.lineSpacing.toFixed(2);
-    if (!ls.surahFrames) spec.surahFrames = false;
+    if (!ls.surahHeaderFrames) spec.surahHeaderFrames = false;
     if (r.on) spec.reflow = { zoom: +r.zoom.toFixed(2), fill: r.fill, breaks: r.breaks, gaps: r.gaps, wordGap: r.wordGap, relax: r.relax, maxStretch: r.maxStretch };
     const L = S.page && S.page.currentLayout;
     say(`page.layout(${lit(spec)})${L && L.reflowed ? `   // ${L.rows} rows` : ''}`);
@@ -524,7 +564,7 @@
   const relayoutUI = () => { $('spacingVal').textContent = '×' + S.layout.lineSpacing.toFixed(2); fit(); sayLayout(); };
   $('spacing').oninput = e => { S.layout.lineSpacing = +e.target.value; S.layout.fillHeight = false; $('fillH').classList.remove('on'); relayoutUI(); };
   $('fillH').onclick = () => { S.layout.fillHeight = !S.layout.fillHeight; $('fillH').classList.toggle('on', S.layout.fillHeight); relayoutUI(); };
-  $('surahFrames').onclick = () => { S.layout.surahFrames = !S.layout.surahFrames; $('surahFrames').classList.toggle('on', S.layout.surahFrames); relayoutUI(); };
+  $('surahHeaderFrames').onclick = () => { S.layout.surahHeaderFrames = !S.layout.surahHeaderFrames; $('surahHeaderFrames').classList.toggle('on', S.layout.surahHeaderFrames); relayoutUI(); };
   $('fitGap').onclick = () => { const p = S.page, r = stage.getBoundingClientRect(); S.layout.fillHeight = false; $('fillH').classList.remove('on'); S.layout.lineSpacing = p.layoutLineSpacingToFill(layoutSpec()); $('spacing').value = S.layout.lineSpacing; relayoutUI(); };
   $('padTop').oninput = e => { S.layout.padTop = +e.target.value; $('padTopVal').textContent = e.target.value; relayoutUI(); };
   $('padBottom').oninput = e => { S.layout.padBottom = +e.target.value; $('padBottomVal').textContent = e.target.value; relayoutUI(); };
@@ -611,13 +651,40 @@
 
   // ── dress: another mushaf's ornaments. The engine places everything; this panel only
   // says which ornaments, and the readout is the engine's. ──
+  // pages 1 and 2 wear the decorated frame of the worn style, a large file of its own that is
+  // read the first time one of them shows. It joins the set, and the page takes it when dressed.
+  async function addOpening(n = S.n) {
+    openingNote = '';
+    if (!ornaments || n > 2 || S.dress.pageFrame === null) return;
+    const style = ornaments.list[S.dress.pageFrame].style;
+    if (!openings.has(style)) {
+      openings.set(style, (async () => {
+        const set = ornaments, bytes = await src.opening(style);
+        if (!bytes) return `no decorated frame for pages 1 and 2 in this build (opening-${style}.qvo)`;
+        set.add(bytes);
+        return '';
+      })());
+    }
+    try { openingNote = await openings.get(style); }
+    catch (e) {
+      openings.delete(style);   // asked again the next time one of the two pages shows
+      openingNote = `The decorated frame of pages 1 and 2 did not load, so the page wears the ordinary border. ${e.message}`;
+      console.error(openingNote);
+    }
+  }
+  function sayDressNotice() {
+    const failed = openingNote.startsWith('The decorated') && S.n <= 2 && S.dress.pageFrame !== null;
+    $('dressNotice').textContent = failed ? openingNote : '';
+    $('dressNotice').hidden = !failed;
+  }
+  async function applyDressNow() { await addOpening(); applyDress(); }
   function applyDress(redraw = true) {
     const p = S.page; if (!p) return;
     const d = S.dress;
     const kinds = [d.ayahMark, d.surahHeader, d.pageFrame];
     if (!ornaments || (kinds.every(i => i === null) && !d.labels.length)) {
       p.undress();
-      $('dressInfo').textContent = ornaments ? 'as printed' : 'no ornament set (put ornaments.qvo beside the pages)';
+      $('dressInfo').textContent = ornaments ? 'as printed' : ornamentsMissing;
     } else {
       const info = p.dress(ornaments, { ...d, dark: S.theme === 'dark' });
       const shown = { ayahMark: d.ayahMark, surahHeader: d.surahHeader, pageFrame: d.pageFrame, marginFrame: d.marginFrame, labels: d.labels, gap: d.gap };
@@ -630,7 +697,9 @@
           ` · ${info.labels} labels\nviewBox ${info.viewBox.map(v => v.toFixed(1)).join(' ')}` +
           chosen.map(o => `\n${o.style} ${o.kind}: ${o.licence.id || 'licence unstated'}, ${o.licence.status}, redistributable: ${o.licence.redistributable}`).join('')
         : 'the engine refused that dress';
+      if (openingNote && S.n <= 2) $('dressInfo').textContent += '\n' + openingNote;
     }
+    sayDressNotice();
     renderer.baseKey = '';   // the dress hid or restored printed ink
     fit(redraw);
   }
@@ -685,18 +754,26 @@
     const own = o && o.lineage === 'scan' ? QVP.DEFAULTS.AYAH_MARK_SCALE_SCAN : 1;
     $('dressMarkScale').value = own; $('dressMarkScaleVal').textContent = '×' + own.toFixed(2) + ' (design)';
   }
+  // the style of the chosen mushaf is what the page wears until the reader says otherwise
+  function chooseStyle(style) {
+    const s = style && ornaments ? ornaments.styles().find(x => x.style === style) : null;
+    for (const [id, , key] of KIND_PICKERS) { const o = s ? s[key] : null; S.dress[key] = o ? o.index : null; $(id).value = o ? String(o.index) : ''; }
+    S.dress.lettering = null; S.dress.colors = []; S.dress.ayahMarkScale = 0;
+    if (ornaments) { showDressStyle(); showMarkScale(); }
+    dressSwatches();
+  }
+  function wornByDefault() {
+    chooseStyle(ornaments?.find('page_frame', mushaf)?.style ?? '');
+  }
   function fillDressPickers() {
-    if (!ornaments) { for (const id of ['dressStyle', 'dressLettering', ...KIND_PICKERS.map(k => k[0]), ...LABEL_BOXES.map(b => b[0])]) $(id).disabled = true; return; }
+    const all = ['dressStyle', 'dressLettering', ...KIND_PICKERS.map(k => k[0])];
+    for (const id of all) while ($(id).options.length > 1) $(id).remove(1);
+    for (const id of [...all, ...LABEL_BOXES.map(b => b[0])]) $(id).disabled = !ornaments;
+    if (!ornaments) return;
     // presets: every mushaf that has a page border, with what else the set has of it
     const sel = $('dressStyle');
     for (const s of ornaments.styles().filter(s => s.pageFrame)) sel.append(option(s.style, s.style + (s.riwayah ? ', ' + s.riwayah : '')));
-    sel.onchange = e => {
-      const style = e.target.value;
-      if (style === 'mixed') return;
-      const s = style ? ornaments.styles().find(x => x.style === style) : null;
-      for (const [id, , key] of KIND_PICKERS) { const o = s ? s[key] : null; S.dress[key] = o ? o.index : null; $(id).value = o ? String(o.index) : ''; }
-      S.dress.colors = []; S.dress.ayahMarkScale = 0; showDressStyle(); showMarkScale(); dressSwatches(); applyDress();
-    };
+    sel.onchange = e => { if (e.target.value !== 'mixed') { chooseStyle(e.target.value); applyDressNow(); } };
     const letterSel = $('dressLettering');
     for (const o of ornaments.ofKind('lettering')) letterSel.append(option(String(o.index), o.style + (o.riwayah ? ', ' + o.riwayah : '')));
     letterSel.onchange = e => { S.dress.lettering = e.target.value === '' ? null : +e.target.value; applyDress(); };
@@ -704,10 +781,11 @@
     for (const [id, kind, key] of KIND_PICKERS) {
       const kindSel = $(id);
       for (const o of ornaments.ofKind(kind)) kindSel.append(option(String(o.index), o.style + (o.riwayah ? ', ' + o.riwayah : '')));
-      kindSel.onchange = e => { S.dress[key] = e.target.value === '' ? null : +e.target.value; S.dress.colors = []; if (key === 'ayahMark') { S.dress.ayahMarkScale = 0; showMarkScale(); } showDressStyle(); dressSwatches(); applyDress(); };
+      kindSel.onchange = e => { S.dress[key] = e.target.value === '' ? null : +e.target.value; S.dress.colors = []; if (key === 'ayahMark') { S.dress.ayahMarkScale = 0; showMarkScale(); } showDressStyle(); dressSwatches(); applyDressNow(); };
     }
   }
   fillDressPickers();
+  wornByDefault();
   $('undress').onclick = () => { S.dress = { ...S.dress, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, labels: [], colors: [] }; for (const id of ['dressStyle', ...KIND_PICKERS.map(k => k[0])]) $(id).value = ''; for (const [id] of LABEL_BOXES) $(id).checked = false; if (ornaments) showDressStyle(); dressSwatches(); applyDress(); };
   $('dressGap').oninput = e => { S.dress.gap = +e.target.value; $('dressGapVal').textContent = e.target.value; applyDress(); };
   $('dressBandGap').oninput = e => { S.dress.bandGap = +e.target.value; $('dressBandGapVal').textContent = e.target.value; applyDress(); };
@@ -721,12 +799,12 @@
   // ── letters (docs/EXAMPLE-APP.md, feature 12) ──
   // The engine finds the letter and colours it. The app only chooses the selector.
   function letterTap(x, y) {
-    const p = S.page, opt = { ms: 200, layer: LAYER.TOP }, c = S.letterColor;
+    const p = S.page, opt = { transitionMs: 200, layer: LAYER.TOP }, c = S.letterColor;
     const t = performance.now(); const h = p.hitTestLetterView(x, y, { maxDistance: 6 }); S.lastHitUs = (performance.now() - t) * 1000;
     S.letterHit = h;
     say(`const hit = page.hitTestLetterView(${x.toFixed(1)}, ${y.toFixed(1)}, { maxDistance: 6 })`);
     if (h && h.letter >= 0) {
-      const w = h.word, l = h.letter, o = "{ ms: 200 }";
+      const w = h.word, l = h.letter, o = "{ transitionMs: 200 }";
       // a tap on the ink of a mark; any other hit with a letter counts as a tap on the body
       const onMark = h.isExact && !h.isBody && h.mark !== 0;
       let handle = 0;
@@ -784,6 +862,19 @@
     S.letterHandles = []; S.letterHit = null; showLetters(); draw();
   };
 
+  // ── the mushaf: every file of the old one goes before a page of the new one opens ──
+  async function useMushaf(id) {
+    mushaf = id;
+    S.page?.free(); S.page = null;
+    await loadMushafFiles();
+    fillDressPickers(); wornByDefault();
+    await useTajweed(TJ.id);
+    await loadPage(S.n);
+    say(`// ${id}`);
+  }
+  $('mushaf').value = mushaf;
+  $('mushaf').disabled = !!EMB;
+  $('mushaf').onchange = e => useMushaf(e.target.value);
   // ── the side panel shows one topic at a time ──
   function showTab(name) {
     $('panel').dataset.tab = name;
@@ -795,7 +886,7 @@
   // the tape and the page share the column, so the page is laid out again when the tape folds
   $('tapeToggle').onclick = () => { const shut = $('tape').classList.toggle('shut'); $('tapeToggle').textContent = shut ? 'Show' : 'Hide'; resize(); };
 
-  window.__qvp = { S, engine, atlas, renderer, loadPage, fit, selectWord, selectAyah, letterTap, showTab, draw };
+  window.__qvp = { S, engine, get atlas() { return atlas; }, renderer, useMushaf, loadPage, fit, selectWord, selectAyah, letterTap, showTab, draw };
   const prefersDark = document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   if (prefersDark) { S.theme = 'dark'; $('theme').value = 'dark'; $('ink').value = INK.dark; }
   themeToggleLabel();

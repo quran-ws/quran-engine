@@ -24,7 +24,7 @@ fn a_medallion_is_centred_between_its_word_and_the_quarter_star_after_it() {
         .position(|x| x.kind == DecoKind::AyahMark && x.surah == 2 && x.ayah == 91)
         .expect("the medallion of 2:91");
     let star = d.decorations.iter().position(|x| x.kind == DecoKind::DivisionMark).expect("the quarter star of 2:92");
-    for fill in [Fill::Centred, Fill::Justified] {
+    for fill in [Fill::Centered, Fill::Justified] {
         for zoom in [1.4, 1.8, 2.2] {
             let spec = LayoutSpec {
                 viewport_w: 390.0,

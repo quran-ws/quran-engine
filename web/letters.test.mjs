@@ -15,11 +15,10 @@ const fromHex = h => Uint8Array.from(h.match(/../g) || [], b => parseInt(b, 16))
 const layerOf = name => hex(S.fixtures[name].letters)
 /** a fixture's page with no layer */
 const bare = name => engine.loadPage(hex(S.fixtures[name].page))
-/** a fixture's page with its layer, and the words sidecar when asked */
-const loaded = (name, words) => {
+/** a fixture's page with its layer */
+const loaded = name => {
   const p = bare(name)
   assert.equal(p.attachLetters(layerOf(name)), true, `${name}: the layer attaches`)
-  if (words) p.attachWords(S.words)
   return p
 }
 const close = (a, b, what) => assert.ok(Math.abs(a - b) <= S.tolerance * Math.max(1, Math.abs(b)), `${what}: got ${a}, engine says ${b}`)
@@ -85,7 +84,7 @@ assert.throws(() => Sel.letter(0, 0, 'body'), TypeError)
 
 // ── letters: what a layer says about each word ──
 for (const c of S.letters) {
-  const p = loaded(c.fixture, c.words)
+  const p = loaded(c.fixture)
   const tag = c.name
   assert.equal(p.hasLetters(), c.hasLetters, `${tag} hasLetters`)
   assert.equal(p.nPaths, c.nPaths, `${tag} nPaths`)
@@ -121,10 +120,10 @@ console.log(`ok  ${S.letters.length} letter layers read as the engine says`)
 
 // ── selections: the four letter selectors, colours, draw revision and draw list ──
 for (const c of S.selections) {
-  const p = loaded(c.fixture, c.words)
+  const p = loaded(c.fixture)
   p.layout(S.layouts.printed)
   p.tick(0)
-  const h = p.style(selector(c.selector), S.red, { ms: 0, layer: 0 })
+  const h = p.style(selector(c.selector), S.red, { transitionMs: 0, layer: 0 })
   assert.equal(h !== 0, c.handle, `${c.name}: handle`)
   p.tick(0)
   assert.deepEqual(reds(p), c.red, `${c.name}: red`)
@@ -140,7 +139,7 @@ for (const c of S.queries) {
   p.layout(S.layouts.printed)
   p.tick(0)
   assert.deepEqual(found(p.findLetters(c.query)), c.found, `${c.name}: found`)
-  const h = p.styleLetters(c.query, S.red, { ms: 0, layer: 0 })
+  const h = p.styleLetters(c.query, S.red, { transitionMs: 0, layer: 0 })
   assert.equal(h !== 0, c.handle, `${c.name}: handle`)
   p.tick(0)
   assert.deepEqual(reds(p), c.red, `${c.name}: red`)
@@ -166,7 +165,7 @@ console.log(`ok  ${S.queries.length} letter queries find and colour as the engin
 
 // ── hits: the letter under a point, in page units and in view px ──
 for (const c of S.hits) {
-  const p = loaded(c.fixture, c.words)
+  const p = loaded(c.fixture)
   if (c.layout !== null) p.layout(S.layouts[c.layout])
   p.tick(0)
   const got = c.units === 'page' ? p.hitTestLetter(c.x, c.y, options(c.options)) : p.hitTestLetterView(c.x, c.y, options(c.options))
@@ -184,18 +183,16 @@ for (const seq of S.sequences) {
       case 'tick': assert.equal(p.tick(st.ms), st.animating, what); break
       case 'attach': assert.equal(p.attachLetters(layerOf(st.letters)) ? 0 : -1, st.result, what); break
       case 'attachBytes': assert.equal(p.attachLetters(fromHex(st.hex)) ? 0 : -1, st.result, what); break
-      case 'attachWords': assert.equal(p.attachWords(S.words), st.result, what); break
       case 'layout': p.layout(S.layouts[st.spec]); break
-      case 'style': { const h = p.style(selector(st.selector), st.rgba, { ms: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
-      case 'styleLetters': { const h = p.styleLetters(st.query, st.rgba, { ms: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
+      case 'style': { const h = p.style(selector(st.selector), st.rgba, { transitionMs: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
+      case 'styleLetters': { const h = p.styleLetters(st.query, st.rgba, { transitionMs: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
       case 'remove': assert.equal(p.removeStyle(handles[st.handle]), st.result, what); break
-      case 'theme': p.theme({ ink: st.ink, dots: st.dots, ms: st.ms }); break
-      case 'highlight': handles[st.as] = p.highlight(T.word(st.word), { mode: 'ink', ink: st.ink, ms: st.ms }); break
+      case 'theme': p.theme({ ink: st.ink, dots: st.dots, transitionMs: st.ms }); break
+      case 'highlight': handles[st.as] = p.highlight(T.word(st.word), { mode: 'ink', ink: st.ink, transitionMs: st.ms }); break
       case 'removeHighlight': assert.equal(p.removeHighlight(handles[st.handle]), st.result, what); break
-      // qvp_mask_transition is a declared gap of this wrapper (docs/API-PARITY.md): call the engine
-      case 'maskTransition': p.e.ex.qvp_mask_transition(p.h, st.ms); break
+      case 'maskTransition': p.maskTransition(st.ms); break
       case 'mask': p.mask(T.word(st.word), 'hide'); break
-      case 'unmask': p.unmask(); break
+      case 'removeMask': p.removeMask(); break
       case 'hasLetters': assert.equal(p.hasLetters(), st.value, what); break
       case 'nPaths':
         assert.equal(p.nPaths, st.value, what)
@@ -335,4 +332,68 @@ console.log(`ok  ${S.sequences.length} letter sequences replay as the engine say
   globalThis.Path2D = had.Path2D
   console.log('ok  CanvasRenderer draws the pieces after an attach and follows the draw revision')
 }
+// ── one fill for the pieces of one outline that share a colour ──
+{
+  const p = loaded('letters')
+  assert.deepEqual([...Array(p.nPaths).keys()].filter(i => p.pathContinues(i)), [9], 'the second piece goes on from the first')
+
+  // a canvas that records its fills: paths 1 to 3 are pieces of one outline, the rest stand alone
+  globalThis.Path2D = class { parts = []; addPath(q) { this.parts.push(...q.parts) } }
+  const paths = [0, 1, 2, 3, 4].map(i => Object.assign(new Path2D(), { parts: [i] }))
+  const fake = { page: 1, buildPaths: () => paths, pathEvenOdd: () => true, pathContinues: i => i === 2 || i === 3, colors: () => [] }
+  const fills = []
+  const c = { fillStyle: '', setTransform() {}, fill(path) { fills.push([this.fillStyle, ...path.parts]) } }
+  const layout = { scale: 1, placements: [{ kx: 1, ky: 1, dx: 0, dy: 0 }], ornaments: [] }
+  const drawn = (list, ink) => {
+    fills.length = 0
+    CanvasRenderer.drawPassage(c, layout, [null, fake], { ink, draws: list.map(path => ({ page: 1, path, placement: 0 })) })
+    return fills
+  }
+  const red = 0xff0000ff, blue = 0x0000ffff
+  const by = colors => (_, i) => colors[i]
+  assert.deepEqual(drawn([0, 1, 2, 3, 4], by([red, red, red, red, red])).map(f => f.slice(1)), [[0], [1, 2, 3], [4]], 'one fill for one outline')
+  assert.deepEqual(drawn([1, 2, 3], by([0, red, blue, red])).map(f => f.slice(1)), [[1, 3], [2]], 'one fill for each colour of an outline')
+  assert.deepEqual(drawn([1, 3], by([0, red, 0, red])).map(f => f.slice(1)), [[1, 3]], 'a piece left out does not end the outline')
+  assert.deepEqual(paths.map(q => q.parts), [[0], [1], [2], [3], [4]], 'the paths of the page are left as they were')
+  console.log('letters: one fill for one colour of an outline: ok')
+}
+
 engine.free()
+
+// ── the text of a word and the signs beside it: conformance/scenarios/signs.json ──
+{
+  const N = JSON.parse(readFileSync(new URL('../conformance/scenarios/signs.json', import.meta.url)))
+  const own = await QvpEngine.init(readFileSync(wasmUrl))
+  const p = own.loadPage(hex(N.fixture.page))
+  assert.equal(p.attachLetters(hex(N.fixture.letters)), true)
+  N.words.forEach((w, i) => {
+    assert.equal(p.wordText(i), w.text, `wordText(${i})`)
+    assert.equal(p.wordTextStandard(i), w.textStandard, `wordTextStandard(${i})`)
+    assert.deepEqual(p.wordSigns(i), w.signs.map(g => ({ ...g, sign: String.fromCharCode(g.sign) })), `wordSigns(${i})`)
+  })
+  assert.deepEqual([p.wordText(N.words.length), p.wordTextStandard(N.words.length), p.wordSigns(N.words.length)], ['', '', []])
+  N.pathSigns.forEach((want, path) => assert.deepEqual(p.pathSign(path), want && { word: want[0], index: want[1] }, `pathSign(${path})`))
+  const all = T.words(N.words.map((_, i) => i))
+  for (const t of N.texts) {
+    const value = t.value.replaceAll('|', '\n')
+    assert.equal(p.text('page', { standard: t.standard, signs: t.signs }), value, `text ${t.standard} ${t.signs}`)
+    assert.equal(p.text(all, { standard: t.standard, signs: t.signs }), value)
+    p.select(0, N.words.length - 1)
+    assert.equal(p.selectionText({ standard: t.standard, signs: t.signs }), value, `selectionText ${t.standard} ${t.signs}`)
+    assert.equal(p.selectionText({ standard: t.standard, signs: t.signs, citation: true }), `${value} (${p.citation(p.selection())})`)
+    p.clearSelection()
+  }
+  assert.equal(p.text(), N.texts[0].value.replaceAll('|', '\n'), 'standard text with signs is the default')
+  const h = p.hitTest(N.hit.x, N.hit.y), l = p.hitTestLetter(N.hit.x, N.hit.y)
+  assert.deepEqual([h.word, h.path, h.sign], [N.hit.word, N.hit.path, N.hit.sign])
+  assert.deepEqual([l.word, l.letter, l.at, l.sign], [N.hit.letterWord, N.hit.letter, N.hit.letterAt, N.hit.letterSign])
+  for (const s of N.selectors) {
+    const handle = p.style(Sel.wordSign(s.word, s.index), N.red, { transitionMs: 0, layer: 0 })
+    p.tick(0)
+    assert.deepEqual([...p.colors()].flatMap((c, i) => (c === N.red ? [i] : [])), s.red, `wordSign(${s.word}, ${s.index})`)
+    p.removeStyle(handle)
+    p.tick(0)
+  }
+  p.free()
+  console.log('ok  words, signs and text as the engine says')
+}

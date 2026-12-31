@@ -36,7 +36,7 @@ scripts/check-parity.py               # header vs Rust vs every wrapper
 - Lossless only. Never simplify a curve.
 - Never commit page data. Regenerating it would add about 92 MB to history each time.
 - The engine is URL-agnostic: every wrapper takes bytes or a path, never a base URL. The
-  CDN (`docs/CDN.md`) mirrors the signed releases of this repo, quran-svg and
+  CDN (`docs/guides/cdn.md`) mirrors the signed releases of this repo, quran-svg and
   quran-svg-elements, each under its own folder on `cdn.quran.ws`.
 - Naming: `docs/standards/NAMING.md`. Quranic words: the Quran.ws terminology standard and
   `.terminology.json`. Run the audit before adding a word.
@@ -54,9 +54,9 @@ scripts/check-parity.py               # header vs Rust vs every wrapper
 
 | for | see |
 |---|---|
-| how the engine works | `docs/HOW-IT-WORKS.md` |
-| the API | `docs/API.md`, `crates/qvp-ffi/include/qvp.h` |
-| the letter layer | `docs/API.md` "Letters", `docs/FORMAT.md` "QVL1", `docs/DATA.md` |
-| which wrapper binds what | `docs/API-PARITY.md` |
-| source data problems | `docs/UPSTREAM-DATA-ISSUES.md` |
-| platform toolchains | `docs/MACOS.md`, `packages/ios/AGENTS.md`, `packages/android/AGENTS.md` |
+| how the engine works | `docs/internals/how-it-works.md` |
+| the API | `docs/reference/`, `crates/qvp-ffi/include/qvp.h` |
+| the letter layer | `docs/reference/letters.md` "Letters", `docs/internals/format.md` "QVL1", `docs/guides/data.md` |
+| which wrapper binds what | `docs/internals/api-parity.md` |
+| source data problems | `docs/internals/upstream-data-issues.md` |
+| platform toolchains | `docs/internals/macos.md`, `packages/ios/AGENTS.md`, `packages/android/AGENTS.md` |

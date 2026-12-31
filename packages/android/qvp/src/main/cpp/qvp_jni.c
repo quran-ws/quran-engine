@@ -74,7 +74,7 @@ static void query_done(JNIEnv* env, QueryIn* qi) { (*env)->ReleaseIntArrayElemen
 /* style ints {mode, height, ink, band, ms, layer}; floats {padX, padY, radius, seam} */
 static QvpHighlightStyle hl_in(JNIEnv* env, jintArray ii, jfloatArray ff) {
     jint v[6]; jfloat f[4]; (*env)->GetIntArrayRegion(env, ii, 0, 6, v); (*env)->GetFloatArrayRegion(env, ff, 0, 4, f);
-    QvpHighlightStyle s = { (uint8_t)v[0], (uint8_t)v[1], (uint32_t)v[2], (uint32_t)v[3], f[0], f[1], f[2], f[3], (uint32_t)v[4], v[5] }; return s;
+    QvpHighlightStyle s = { sizeof s, (uint8_t)v[0], (uint8_t)v[1], (uint32_t)v[2], (uint32_t)v[3], f[0], f[1], f[2], f[3], (uint32_t)v[4], v[5] }; return s;
 }
 static jintArray boxes_out(JNIEnv* env, const QvpBox* b, uint32_t n) {
     jint* v = (jint*)malloc(n * 8 * sizeof(jint));
@@ -115,17 +115,30 @@ jfloatArray FN(wordInfo)(JNIEnv* env, jclass c, jlong h, jint i) {
     return floats(env, v, 12);
 }
 jstring FN(wordText)(JNIEnv* env, jclass c, jlong h, jint i) { QvpWordInfo w; if (!qvp_word_info(PG(h), i, &w)) return NULL; return qstr(env, w.text); }
-jstring FN(wordForm)(JNIEnv* env, jclass c, jlong h, jint i, jint form) { QvpStr s; if (!qvp_word_form(PG(h), i, (uint8_t)form, &s)) return NULL; return qstr(env, s); }
+jstring FN(wordTextStandard)(JNIEnv* env, jclass c, jlong h, jint i) { QvpStr s; if (!qvp_word_text_standard(PG(h), i, &s)) return NULL; return qstr(env, s); }
+/* 3 per: kind, side, sign (a code point) */
+jintArray FN(wordSigns)(JNIEnv* env, jclass c, jlong h, jint i) {
+    COLLECT(QvpSign, 8, g, n, qvp_word_signs(PG(h), (uint32_t)i, g, cap));
+    jint* v = (jint*)malloc((n ? n : 1) * 3 * sizeof(jint));
+    for (uint32_t k = 0; k < n; k++) { v[k*3] = (jint)g[k].kind; v[k*3+1] = (jint)g[k].side; v[k*3+2] = (jint)g[k].sign; }
+    jintArray a = ints(env, v, n * 3); free(v); COLLECT_END(g); return a;
+}
+/* {word, index}; null when the path draws no sign */
+jintArray FN(pathSign)(JNIEnv* env, jclass c, jlong h, jint path) {
+    uint32_t word = 0, index = 0;
+    if (!qvp_path_sign(PG(h), (uint32_t)path, &word, &index)) return NULL;
+    jint v[2] = { (jint)word, (jint)index }; return ints(env, v, 2);
+}
 /* {surah, ayah, fragment, fragments, flags, rubuAlHizb, firstWord, nWords, ayahMarkDecoration(-1), x0, y0, x1, y1} */
 jfloatArray FN(ayahInfo)(JNIEnv* env, jclass c, jlong h, jint i) {
     QvpAyahInfo a; if (!qvp_ayah_info(PG(h), i, &a)) return NULL;
     float v[13] = { a.surah, a.ayah, a.fragment, a.fragments, a.flags, a.rubu_al_hizb, (float)a.first_word, (float)a.n_words, a.ayah_mark_decoration == QVP_NONE ? -1.f : (float)a.ayah_mark_decoration, a.x0, a.y0, a.x1, a.y1 };
     return floats(env, v, 13);
 }
-/* {lineNumber, isHeader, firstWord, nWords, x0, y0, x1, y1, bandY0, bandY1, centre} */
+/* {lineNumber, isHeader, firstWord, nWords, x0, y0, x1, y1, bandY0, bandY1, center} */
 jfloatArray FN(lineInfo)(JNIEnv* env, jclass c, jlong h, jint i) {
     QvpLineInfo l; if (!qvp_line_info(PG(h), i, &l)) return NULL;
-    float v[11] = { l.line_number, l.is_header, (float)l.first_word, (float)l.n_words, l.x0, l.y0, l.x1, l.y1, l.band_y0, l.band_y1, l.centre };
+    float v[11] = { l.line_number, l.is_header, (float)l.first_word, (float)l.n_words, l.x0, l.y0, l.x1, l.y1, l.band_y0, l.band_y1, l.center };
     return floats(env, v, 11);
 }
 /* {decoration, surah, ayah, line, x0, y0, x1, y1, firstPath, nPaths} */
@@ -135,7 +148,7 @@ jfloatArray FN(decorationInfo)(JNIEnv* env, jclass c, jlong h, jint i) {
     return floats(env, v, 10);
 }
 jstring FN(decorationText)(JNIEnv* env, jclass c, jlong h, jint i) { QvpDecorationInfo d; if (!qvp_decoration_info(PG(h), i, &d)) return NULL; return qstr(env, d.text); }
-jint FN(findWord)(JNIEnv* env, jclass c, jlong h, jint s, jint a, jint w) { return qvp_find_word(PG(h), (uint16_t)s, (uint16_t)a, (uint16_t)w); }
+jint FN(findWord)(JNIEnv* env, jclass c, jlong h, jint s, jint a, jint w) { return qvp_find_word(PG(h), (uint32_t)s, (uint32_t)a, (uint32_t)w); }
 jintArray FN(targetWords)(JNIEnv* env, jclass c, jlong h, jintArray t) {
     TargetIn ti = target_in(env, t);
     uint32_t n = qvp_target_words(PG(h), &ti.t, NULL, 0);
@@ -144,14 +157,14 @@ jintArray FN(targetWords)(JNIEnv* env, jclass c, jlong h, jintArray t) {
 }
 jfloat FN(pageLineSpacing)(JNIEnv* env, jclass c, jlong h) { return qvp_page_line_spacing(PG(h)); }
 /* {lines, lineSpacing} */
-jfloatArray FN(pageGrid)(JNIEnv* env, jclass c, jlong h) { QvpGrid g; qvp_page_grid(PG(h), &g); float v[2] = { (float)g.lines, g.line_spacing }; return floats(env, v, 2); }
+jfloatArray FN(pageGrid)(JNIEnv* env, jclass c, jlong h) { QvpGrid g; qvp_page_grid(PG(h), &g); float v[2] = { (float)g.n_lines, g.line_spacing }; return floats(env, v, 2); }
 
 /* ───────── metadata ───────── */
 jint FN(surahCount)(JNIEnv* env, jclass c, jlong h) { return (jint)qvp_surah_count(PG(h)); }
-/* {number, ayahCount, hasBanner, hasBasmalah, place, bannerDecoration(-1)} */
+/* {number, ayahCount, hasSurahHeader, hasBasmalah, place, surahHeaderDecoration(-1)} */
 jfloatArray FN(surahNums)(JNIEnv* env, jclass c, jlong h, jint i) {
     QvpSurah s; if (!qvp_surah_at(PG(h), i, &s)) return NULL;
-    float v[6] = { s.number, s.ayah_count, s.has_banner, s.has_basmalah, s.place, s.banner_decoration == QVP_NONE ? -1.f : (float)s.banner_decoration };
+    float v[6] = { s.number, s.ayah_count, s.has_surah_header, s.has_basmalah, s.place, s.surah_header_decoration == QVP_NONE ? -1.f : (float)s.surah_header_decoration };
     return floats(env, v, 6);
 }
 jobjectArray FN(surahNames)(JNIEnv* env, jclass c, jlong h, jint i) {
@@ -180,11 +193,11 @@ static jfloatArray surah_headers(JNIEnv* env, jlong h, int view) {
 }
 jfloatArray FN(surahHeaders)(JNIEnv* env, jclass c, jlong h) { return surah_headers(env, h, 0); }
 jfloatArray FN(surahHeadersView)(JNIEnv* env, jclass c, jlong h) { return surah_headers(env, h, 1); }
-/* 9 per: decoration, surah, ayah, line, cx, cy, r, ornamentPath(-1), numeralPath(-1) */
+/* 9 per: decoration, surah, ayah, line, cx, cy, r, ornamentPath(-1), ayahNumberPath(-1) */
 static jfloatArray ayah_marks(JNIEnv* env, jlong h, int view) {
     COLLECT(QvpAyahMark, 128, m, n, view ? qvp_ayah_marks_view(PG(h), m, cap) : qvp_ayah_marks(PG(h), m, cap));
     float* v = (float*)malloc((n ? n : 1) * 9 * sizeof(float));
-    for (uint32_t i = 0; i < n; i++) { float* o = v + i * 9; o[0] = (float)m[i].decoration; o[1] = m[i].surah; o[2] = m[i].ayah; o[3] = (float)m[i].line; o[4] = m[i].cx; o[5] = m[i].cy; o[6] = m[i].r; o[7] = m[i].ornament_path == QVP_NONE ? -1.f : (float)m[i].ornament_path; o[8] = m[i].numeral_path == QVP_NONE ? -1.f : (float)m[i].numeral_path; }
+    for (uint32_t i = 0; i < n; i++) { float* o = v + i * 9; o[0] = (float)m[i].decoration; o[1] = m[i].surah; o[2] = m[i].ayah; o[3] = (float)m[i].line; o[4] = m[i].cx; o[5] = m[i].cy; o[6] = m[i].r; o[7] = m[i].ornament_path == QVP_NONE ? -1.f : (float)m[i].ornament_path; o[8] = m[i].ayah_number_path == QVP_NONE ? -1.f : (float)m[i].ayah_number_path; }
     jfloatArray a = floats(env, v, n * 9); free(v); COLLECT_END(m); return a;
 }
 jfloatArray FN(ayahMarks)(JNIEnv* env, jclass c, jlong h) { return ayah_marks(env, h, 0); }
@@ -205,27 +218,27 @@ jintArray FN(ayahKeys)(JNIEnv* env, jclass c, jlong h) {
     COLLECT(uint32_t, 512, k, n, qvp_ayah_keys(PG(h), k, cap));
     jintArray a = ints(env, (const jint*)k, n); COLLECT_END(k); return a;
 }
-jintArray FN(ayahWordCount)(JNIEnv* env, jclass c, jlong h, jint s, jint a) { uint8_t is_complete = 0; uint32_t n = qvp_ayah_word_count(PG(h), (uint16_t)s, (uint16_t)a, &is_complete); jint v[2] = { (jint)n, (jint)is_complete }; return ints(env, v, 2); }
+jintArray FN(ayahWordCount)(JNIEnv* env, jclass c, jlong h, jint s, jint a) { uint8_t is_complete = 0; uint32_t n = qvp_ayah_word_count(PG(h), (uint32_t)s, (uint32_t)a, &is_complete); jint v[2] = { (jint)n, (jint)is_complete }; return ints(env, v, 2); }
 jintArray FN(reciteMap)(JNIEnv* env, jclass c, jlong h, jint s, jint a, jint nseg) {
     /* -1 is a mismatch, else the total: COLLECT over the count once it is known to be one */
-    int32_t probe = qvp_recite_map(PG(h), (uint16_t)s, (uint16_t)a, (uint32_t)nseg, NULL, 0);
+    int32_t probe = qvp_recite_map(PG(h), (uint32_t)s, (uint32_t)a, (uint32_t)nseg, NULL, 0);
     if (probe < 0) return NULL;
-    COLLECT(uint32_t, 4096, buf, n, (uint32_t)qvp_recite_map(PG(h), (uint16_t)s, (uint16_t)a, (uint32_t)nseg, buf, cap));
+    COLLECT(uint32_t, 4096, buf, n, (uint32_t)qvp_recite_map(PG(h), (uint32_t)s, (uint32_t)a, (uint32_t)nseg, buf, cap));
     jintArray r = ints(env, (const jint*)buf, n); COLLECT_END(buf); return r;
 }
 jstring FN(wordLabel)(JNIEnv* env, jclass c, jlong h, jint i) { QvpStr s; qvp_word_label(PG(h), i, &s); return qstr(env, s); }
 jstring FN(ayahLabel)(JNIEnv* env, jclass c, jlong h, jint i) { QvpStr s; qvp_ayah_label(PG(h), i, &s); return qstr(env, s); }
 
 /* ───────── text & search ───────── */
-jstring FN(text)(JNIEnv* env, jclass c, jlong h, jintArray t, jint form, jstring wsep, jstring lsep) {
+jstring FN(text)(JNIEnv* env, jclass c, jlong h, jintArray t, jboolean standard, jboolean signs, jstring wsep, jstring lsep) {
     TargetIn ti = target_in(env, t); uint32_t wn, ln; uint8_t* w = jbytes(env, wsep, &wn); uint8_t* l = jbytes(env, lsep, &ln);
-    QvpStr s; qvp_text(PG(h), &ti.t, (uint8_t)form, w, wn, l, ln, &s);
+    QvpStr s; qvp_text(PG(h), &ti.t, standard ? 1 : 0, signs ? 1 : 0, w, wn, l, ln, &s);
     jstring r = qstr(env, s); free(w); free(l); target_done(env, &ti); return r;
 }
 /* 3 per: word, index, isLooseMatch */
-jintArray FN(search)(JNIEnv* env, jclass c, jlong h, jstring q, jint form, jint mode, jboolean normalize, jboolean looseMatch, jint limit) {
+jintArray FN(search)(JNIEnv* env, jclass c, jlong h, jstring q, jint mode, jboolean normalize, jboolean looseMatch, jint limit) {
     uint32_t qn; uint8_t* qb = jbytes(env, q, &qn);
-    COLLECT(QvpMatch, 1024, m, n, qvp_search(PG(h), qb, qn, (uint8_t)form, (uint8_t)mode, normalize ? 1 : 0, looseMatch ? 1 : 0, (uint32_t)limit, m, cap)); free(qb);
+    COLLECT(QvpMatch, 1024, m, n, qvp_search(PG(h), qb, qn, (uint8_t)mode, normalize ? 1 : 0, looseMatch ? 1 : 0, (uint32_t)limit, m, cap)); free(qb);
     jint* v = (jint*)malloc((n ? n : 1) * 3 * sizeof(jint)); for (uint32_t i = 0; i < n; i++) { v[i*3] = (jint)m[i].word; v[i*3+1] = (jint)m[i].index; v[i*3+2] = (jint)m[i].is_loose_match; }
     jintArray a = ints(env, v, n * 3); free(v); COLLECT_END(m); return a;
 }
@@ -234,12 +247,6 @@ jstring FN(citation)(JNIEnv* env, jclass c, jlong h, jintArray words) {
     jsize n = (*env)->GetArrayLength(env, words); jint* w = (*env)->GetIntArrayElements(env, words, NULL);
     QvpStr s; qvp_citation(PG(h), (const uint32_t*)w, (uint32_t)n, &s); (*env)->ReleaseIntArrayElements(env, words, w, JNI_ABORT); return qstr(env, s);
 }
-jint FN(attachWords)(JNIEnv* env, jclass c, jlong h, jbyteArray json) {
-    jsize n = (*env)->GetArrayLength(env, json); jbyte* p = (*env)->GetByteArrayElements(env, json, NULL);
-    jint r = qvp_attach_words(PG(h), (const uint8_t*)p, (uint32_t)n); (*env)->ReleaseByteArrayElements(env, json, p, JNI_ABORT); return r;
-}
-jboolean FN(hasForm)(JNIEnv* env, jclass c, jlong h, jint form) { return qvp_has_form(PG(h), (uint8_t)form) ? JNI_TRUE : JNI_FALSE; }
-
 /* ───────── letters ───────── */
 /* Each struct is read field by field, so the 32-bit and the 64-bit ABIs are right as the header lays them out.
    QVP_NONE reaches the JVM as -1. */
@@ -263,11 +270,11 @@ jintArray FN(letterMembers)(JNIEnv* env, jclass c, jlong h, jint w, jint l) {
     for (uint32_t i = 0; i < n; i++) { jint* o = v + i * 5; o[0] = (jint)m[i].path; o[1] = (jint)m[i].at; o[2] = (jint)m[i].mark; o[3] = (jint)m[i].is_body; o[4] = (jint)m[i].is_cut; }
     jintArray a = ints(env, v, n * 5); free(v); COLLECT_END(m); return a;
 }
-/* {letter, at}; null when the path has no letter role */
+/* {letter, at, sign}; null when the path has no letter role */
 jintArray FN(pathLetter)(JNIEnv* env, jclass c, jlong h, jint path) {
-    uint32_t letter = QVP_NONE, at = QVP_NONE;
-    if (!qvp_path_letter(PG(h), (uint32_t)path, &letter, &at)) return NULL;
-    jint v[2] = { (jint)letter, (jint)at }; return ints(env, v, 2);
+    uint32_t letter = QVP_NONE, at = QVP_NONE, sign = QVP_NONE;
+    if (!qvp_path_letter(PG(h), (uint32_t)path, &letter, &at, &sign)) return NULL;
+    jint v[3] = { (jint)letter, (jint)at, (jint)sign }; return ints(env, v, 3);
 }
 /* the letter's index, -1 when no letter has that offset */
 jint FN(letterAtOffset)(JNIEnv* env, jclass c, jlong h, jint w, jint at) {
@@ -283,14 +290,14 @@ jintArray FN(findLetters)(JNIEnv* env, jclass c, jlong h, jintArray query) {
 }
 
 /* ───────── hit testing ───────── */
-/* {word(-1), path(-1), decoration(-1), line, distance, is_exact}: the one hit shape for every hit test */
+/* {word(-1), path(-1), decoration(-1), line, sign(-1), distance, is_exact}: the one hit shape for every hit test */
 static jfloatArray hit_out(JNIEnv* env, int ok, QvpHit* h) {
-    if (!ok) return NULL; float v[6] = { h->word == QVP_NONE ? -1.f : (float)h->word, h->path == QVP_NONE ? -1.f : (float)h->path, h->decoration == QVP_NONE ? -1.f : (float)h->decoration, (float)h->line, h->distance, (float)h->is_exact }; return floats(env, v, 6);
+    if (!ok) return NULL; float v[7] = { h->word == QVP_NONE ? -1.f : (float)h->word, h->path == QVP_NONE ? -1.f : (float)h->path, h->decoration == QVP_NONE ? -1.f : (float)h->decoration, (float)h->line, h->sign == QVP_NONE ? -1.f : (float)h->sign, h->distance, (float)h->is_exact }; return floats(env, v, 7);
 }
 jfloatArray FN(hitTestExact)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y) { QvpHit r; return hit_out(env, qvp_hit_test_exact(PG(h), x, y, &r), &r); }
 jfloatArray FN(hitTestExactView)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y) { QvpHit r; return hit_out(env, qvp_hit_test_exact_view(PG(h), x, y, &r), &r); }
-jfloatArray FN(hitTest)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y, jfloat maxDist, jfloat gapBias, jboolean preferExact) { QvpHitOptions o = { maxDist, gapBias, preferExact ? 1u : 0u }; QvpHit r; return hit_out(env, qvp_hit_test(PG(h), x, y, &o, &r), &r); }
-jfloatArray FN(hitTestView)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y, jfloat maxDist, jfloat gapBias, jboolean preferExact) { QvpHitOptions o = { maxDist, gapBias, preferExact ? 1u : 0u }; QvpHit r; return hit_out(env, qvp_hit_test_view(PG(h), x, y, &o, &r), &r); }
+jfloatArray FN(hitTest)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y, jfloat maxDist, jfloat gapBias, jboolean preferExact) { QvpHitOptions o = { sizeof o, maxDist, gapBias, preferExact ? 1u : 0u, { 0 } }; QvpHit r; return hit_out(env, qvp_hit_test(PG(h), x, y, &o, &r), &r); }
+jfloatArray FN(hitTestView)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y, jfloat maxDist, jfloat gapBias, jboolean preferExact) { QvpHitOptions o = { sizeof o, maxDist, gapBias, preferExact ? 1u : 0u, { 0 } }; QvpHit r; return hit_out(env, qvp_hit_test_view(PG(h), x, y, &o, &r), &r); }
 /* 7 per: line, lineNumber, y0, y1, mid, inkY0, inkY1 */
 jfloatArray FN(lineBands)(JNIEnv* env, jclass c, jlong h) {
     COLLECT(QvpLineBand, 64, b, n, qvp_line_bands(PG(h), b, cap));
@@ -307,36 +314,36 @@ static jfloatArray hit_areas(JNIEnv* env, jlong h, jfloat gapBias, int view) {
 }
 jfloatArray FN(hitAreas)(JNIEnv* env, jclass c, jlong h, jfloat gapBias) { return hit_areas(env, h, gapBias, 0); }
 jfloatArray FN(hitAreasView)(JNIEnv* env, jclass c, jlong h, jfloat gapBias) { return hit_areas(env, h, gapBias, 1); }
-/* {word, letter(-1), path, at(-1), line, distance (float bits), mark, isExact, isBody}; null when there is no hit */
+/* {word, letter(-1), path, at(-1), line, sign(-1), distance (float bits), mark, isExact, isBody}; null when there is no hit */
 static jintArray letter_hit_out(JNIEnv* env, int ok, const QvpLetterHit* r) {
     if (!ok) return NULL;
-    jint v[9] = { (jint)r->word, (jint)r->letter, (jint)r->path, (jint)r->at, (jint)r->line, ibits(r->distance), (jint)r->mark, (jint)r->is_exact, (jint)r->is_body };
-    return ints(env, v, 9);
+    jint v[10] = { (jint)r->word, (jint)r->letter, (jint)r->path, (jint)r->at, (jint)r->line, (jint)r->sign, ibits(r->distance), (jint)r->mark, (jint)r->is_exact, (jint)r->is_body };
+    return ints(env, v, 10);
 }
 jintArray FN(hitTestLetter)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y, jfloat maxDist, jfloat gapBias, jboolean preferExact) {
-    QvpHitOptions o = { maxDist, gapBias, preferExact ? 1u : 0u }; QvpLetterHit r; return letter_hit_out(env, qvp_hit_test_letter(PG(h), x, y, &o, &r), &r);
+    QvpHitOptions o = { sizeof o, maxDist, gapBias, preferExact ? 1u : 0u, { 0 } }; QvpLetterHit r; return letter_hit_out(env, qvp_hit_test_letter(PG(h), x, y, &o, &r), &r);
 }
 jintArray FN(hitTestLetterView)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y, jfloat maxDist, jfloat gapBias, jboolean preferExact) {
-    QvpHitOptions o = { maxDist, gapBias, preferExact ? 1u : 0u }; QvpLetterHit r; return letter_hit_out(env, qvp_hit_test_letter_view(PG(h), x, y, &o, &r), &r);
+    QvpHitOptions o = { sizeof o, maxDist, gapBias, preferExact ? 1u : 0u, { 0 } }; QvpLetterHit r; return letter_hit_out(env, qvp_hit_test_letter_view(PG(h), x, y, &o, &r), &r);
 }
 
 /* ───────── layout ───────── */
 /* spec {vw, vh, padTop, padBottom, padLeft, padRight, lineSpacing, fillHeight, gridLines, cropLeft,
    cropRight, maxAspectSlack} and, when the array carries them, the reflow seven:
-   {zoom, fill, breaks, gaps, wordGap, maxStretch, relax}, bannerZoom and surahFrames. A shorter
+   {zoom, fill, breaks, gaps, wordGap, maxStretch, relax}, bannerZoom and surahHeaderFrames. A shorter
    array is a page as printed and keeps native surah frames. */
 static QvpLayoutSpec layout_spec(JNIEnv* env, jfloatArray spec) {
     jfloat f[21] = { 0 };
     jsize n = (*env)->GetArrayLength(env, spec);
     if (n > 21) n = 21;
     (*env)->GetFloatArrayRegion(env, spec, 0, n, f);
-    QvpLayoutSpec s = { f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7] > 0.5f ? 1u : 0u, (uint32_t)f[8], f[9], f[10], f[11],
+    QvpLayoutSpec s = { sizeof s, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7] > 0.5f ? 1u : 0u, (uint32_t)f[8], f[9], f[10], f[11],
                         /* reflow_zoom */ n > 12 ? f[12] : 0.0f,
                         /* fill, breaks, gaps: 255 asks the engine for its own default */
                         n > 13 ? (uint8_t)f[13] : 255u, n > 14 ? (uint8_t)f[14] : 255u, n > 15 ? (uint8_t)f[15] : 1u,
                         n > 16 ? f[16] : 1.0f, n > 17 ? f[17] : 0.0f, n > 18 ? f[18] : -1.0f,
                         /* banner_zoom: 0 leaves a banner growing with the page */ n > 19 ? f[19] : 0.0f,
-                        /* surah_frames: native frames are on unless the host turns them off */ n > 20 ? f[20] > 0.5f : 1u };
+                        /* surah_header_frames: native frames are on unless the host turns them off */ n > 20 ? f[20] > 0.5f : 1u, { 0 } };
     return s;
 }
 
@@ -400,13 +407,13 @@ jfloatArray FN(zoomToStep)(JNIEnv* env, jclass c, jlong h, jfloatArray spec, jfl
 }
 /* the spec this control asks for: the same array back, with its reflow zoom in place */
 jfloatArray FN(zoomSpec)(JNIEnv* env, jclass c, jlong h, jfloatArray spec, jfloatArray zoom) {
-    QvpLayoutSpec s = layout_spec(env, spec); QvpZoom z = zoom_of(env, zoom); QvpLayoutSpec out;
+    QvpLayoutSpec s = layout_spec(env, spec); QvpZoom z = zoom_of(env, zoom); QvpLayoutSpec out = { .struct_size = sizeof out };
     qvp_zoom_spec(PG(h), &s, &z, &out);
     float f[21] = { out.viewport_w, out.viewport_h, out.pad_top, out.pad_bottom, out.pad_left, out.pad_right, out.line_spacing,
                     out.fill_height ? 1.0f : 0.0f, (float)out.grid_lines, out.crop_left, out.crop_right, out.max_aspect_slack,
                     out.reflow_zoom, (float)out.reflow_fill, (float)out.reflow_breaks, (float)out.reflow_gaps,
                     out.reflow_word_gap, out.reflow_max_stretch, out.reflow_relax, out.banner_zoom,
-                    out.surah_frames ? 1.0f : 0.0f };
+                    out.surah_header_frames ? 1.0f : 0.0f };
     return floats(env, f, 21);
 }
 jfloatArray FN(zoomCarried)(JNIEnv* env, jclass c, jlong h, jfloatArray spec, jfloatArray zoom) {
@@ -551,10 +558,10 @@ void FN(styleClear)(JNIEnv* env, jclass c, jlong h) { qvp_style_clear(PG(h)); }
 void FN(styleClearLayer)(JNIEnv* env, jclass c, jlong h, jint layer) { qvp_style_clear_layer(PG(h), layer); }
 void FN(styleDefaultColor)(JNIEnv* env, jclass c, jlong h, jint rgba) { qvp_style_default_color(PG(h), (uint32_t)rgba); }
 jint FN(hide)(JNIEnv* env, jclass c, jlong h, jintArray sel) { QvpSelector s = sel_in(env, sel); return (jint)qvp_style_hide(PG(h), &s); }
-/* theme IntArray: {ink, diacritics, dots, waqf, sifr, ayahMark, numeral, headers, ms, (mark, colour)*} */
+/* theme IntArray: {ink, diacritics, dots, waqf, sifr, ayahMark, ayahNumber, surahHeader, ms, (mark, colour)*} */
 jint FN(theme)(JNIEnv* env, jclass c, jlong h, jintArray arr) {
     jsize n = (*env)->GetArrayLength(env, arr); jint* v = (*env)->GetIntArrayElements(env, arr, NULL);
-    QvpTheme t = { (uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], (uint32_t)v[5], (uint32_t)v[6], (uint32_t)v[7], (uint32_t)v[8], (const uint32_t*)(v + 9), (uint32_t)((n - 9) / 2) };
+    QvpTheme t = { sizeof t, (uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3], (uint32_t)v[4], (uint32_t)v[5], (uint32_t)v[6], (uint32_t)v[7], (uint32_t)v[8], (const uint32_t*)(v + 9), (uint32_t)((n - 9) / 2), 0 };
     jint r = (jint)qvp_theme(PG(h), &t); (*env)->ReleaseIntArrayElements(env, arr, v, JNI_ABORT); return r;
 }
 jintArray FN(styleHandles)(JNIEnv* env, jclass c, jlong h) { uint32_t n = qvp_style_handles(PG(h), NULL, 0); uint32_t* b = (uint32_t*)malloc((n ? n : 1) * 4); qvp_style_handles(PG(h), b, n); jintArray a = ints(env, (const jint*)b, n); free(b); return a; }
@@ -590,19 +597,20 @@ jintArray FN(wordBandsView)(JNIEnv* env, jclass c, jlong h, jintArray words, jin
 /* ───────── selection ───────── */
 void FN(select)(JNIEnv* env, jclass c, jlong h, jint anchor, jint focus) { qvp_select(PG(h), anchor < 0 ? QVP_NONE : (uint32_t)anchor, focus < 0 ? QVP_NONE : (uint32_t)focus); }
 jintArray FN(selection)(JNIEnv* env, jclass c, jlong h) { uint32_t n = qvp_selection(PG(h), NULL, 0); uint32_t* b = (uint32_t*)malloc((n ? n : 1) * 4); qvp_selection(PG(h), b, n); jintArray a = ints(env, (const jint*)b, n); free(b); return a; }
-jstring FN(selectionText)(JNIEnv* env, jclass c, jlong h, jint form, jboolean includeCitation) { QvpStr s; qvp_selection_text(PG(h), (uint8_t)form, includeCitation ? 1 : 0, &s); return qstr(env, s); }
+jstring FN(selectionText)(JNIEnv* env, jclass c, jlong h, jboolean standard, jboolean signs, jboolean citation) { QvpStr s; qvp_selection_text(PG(h), standard ? 1 : 0, signs ? 1 : 0, citation ? 1 : 0, &s); return qstr(env, s); }
 
 /* ───────── memorisation ───────── */
 void FN(mask)(JNIEnv* env, jclass c, jlong h, jintArray t, jint mode) { TargetIn ti = target_in(env, t); qvp_mask(PG(h), &ti.t, (uint8_t)mode); target_done(env, &ti); }
 void FN(maskFrom)(JNIEnv* env, jclass c, jlong h, jint word_index, jint mode) { qvp_mask_from(PG(h), (uint32_t)word_index, (uint8_t)mode); }
 void FN(maskOptions)(JNIEnv* env, jclass c, jlong h, jint color, jfloat px, jfloat py, jfloat radius, jboolean reverse) { qvp_mask_options(PG(h), (uint32_t)color, px, py, radius, reverse ? 1 : 0); }
+void FN(maskTransition)(JNIEnv* env, jclass c, jlong h, jint ms) { qvp_mask_transition(PG(h), (uint32_t)ms); }
 jint FN(unmaskNext)(JNIEnv* env, jclass c, jlong h, jint n) { return (jint)qvp_unmask_next(PG(h), (uint32_t)n); }
 jint FN(maskBack)(JNIEnv* env, jclass c, jlong h, jint n) { return (jint)qvp_mask_back(PG(h), (uint32_t)n); }
 jboolean FN(unmaskWord)(JNIEnv* env, jclass c, jlong h, jint word_index) { return qvp_unmask_word(PG(h), (uint32_t)word_index) ? JNI_TRUE : JNI_FALSE; }
 jboolean FN(maskWord)(JNIEnv* env, jclass c, jlong h, jint word_index) { return qvp_mask_word(PG(h), (uint32_t)word_index) ? JNI_TRUE : JNI_FALSE; }
 void FN(unmaskAll)(JNIEnv* env, jclass c, jlong h) { qvp_unmask_all(PG(h)); }
 void FN(maskAll)(JNIEnv* env, jclass c, jlong h) { qvp_mask_all(PG(h)); }
-void FN(unmask)(JNIEnv* env, jclass c, jlong h) { qvp_unmask(PG(h)); }
+void FN(removeMask)(JNIEnv* env, jclass c, jlong h) { qvp_mask_remove(PG(h)); }
 jintArray FN(maskHidden)(JNIEnv* env, jclass c, jlong h) { uint32_t n = qvp_mask_hidden(PG(h), NULL, 0); uint32_t* b = (uint32_t*)malloc((n ? n : 1) * 4); qvp_mask_hidden(PG(h), b, n); jintArray a = ints(env, (const jint*)b, n); free(b); return a; }
 jintArray FN(maskWords)(JNIEnv* env, jclass c, jlong h) { uint32_t n = qvp_mask_words(PG(h), NULL, 0); uint32_t* b = (uint32_t*)malloc((n ? n : 1) * 4); qvp_mask_words(PG(h), b, n); jintArray a = ints(env, (const jint*)b, n); free(b); return a; }
 jintArray FN(maskBoxesView)(JNIEnv* env, jclass c, jlong h) { uint32_t n = qvp_mask_boxes_view(PG(h), NULL, 0); QvpBox* b = (QvpBox*)malloc((n ? n : 1) * sizeof(QvpBox)); qvp_mask_boxes_view(PG(h), b, n); jintArray a = boxes_out(env, b, n); free(b); return a; }
@@ -626,9 +634,10 @@ jstring FN(cropSvg)(JNIEnv* env, jclass c, jlong h, jintArray t, jfloat pad, jbo
 
 /* ───────── atlas ───────── */
 jlong FN(atlasLoad)(JNIEnv* env, jclass c, jbyteArray bytes) { jsize n = (*env)->GetArrayLength(env, bytes); jbyte* p = (*env)->GetByteArrayElements(env, bytes, NULL); QvpAtlas* a = qvp_atlas_load((const uint8_t*)p, (size_t)n); (*env)->ReleaseByteArrayElements(env, bytes, p, JNI_ABORT); return (jlong)(intptr_t)a; }
+jstring FN(atlasJson)(JNIEnv* env, jclass c, jlong h) { QvpStr s; qvp_atlas_json(AT(h), &s); return qstr(env, s); }
 void FN(atlasFree)(JNIEnv* env, jclass c, jlong h) { qvp_atlas_free(AT(h)); }
-jint FN(atlasPageOf)(JNIEnv* env, jclass c, jlong h, jint s, jint a) { return qvp_atlas_page_of(AT(h), (uint16_t)s, (uint16_t)a); }
-jintArray FN(atlasPageRange)(JNIEnv* env, jclass c, jlong h, jint page) { uint16_t o[4]; if (!qvp_atlas_page_range(AT(h), (uint16_t)page, o)) return NULL; jint v[4] = { o[0], o[1], o[2], o[3] }; return ints(env, v, 4); }
+jint FN(atlasPageOf)(JNIEnv* env, jclass c, jlong h, jint s, jint a) { return qvp_atlas_page_of(AT(h), (uint32_t)s, (uint32_t)a); }
+jintArray FN(atlasPageRange)(JNIEnv* env, jclass c, jlong h, jint page) { uint16_t o[4]; if (!qvp_atlas_page_range(AT(h), (uint32_t)page, o)) return NULL; jint v[4] = { o[0], o[1], o[2], o[3] }; return ints(env, v, 4); }
 jint FN(atlasPageCount)(JNIEnv* env, jclass c, jlong h) { return (jint)qvp_atlas_page_count(AT(h)); }
 jint FN(atlasSurahCount)(JNIEnv* env, jclass c, jlong h) { return (jint)qvp_atlas_surah_count(AT(h)); }
 static jobjectArray atlas_surah_out(JNIEnv* env, QvpAtlasSurah* s) {
@@ -642,11 +651,11 @@ static jobjectArray atlas_surah_out(JNIEnv* env, QvpAtlasSurah* s) {
     (*env)->SetObjectArrayElement(env, arr, 4, qstr(env, s->arabic)); (*env)->SetObjectArrayElement(env, arr, 5, qstr(env, s->latin)); (*env)->SetObjectArrayElement(env, arr, 6, qstr(env, s->english));
     return arr;
 }
-jobjectArray FN(atlasSurah)(JNIEnv* env, jclass c, jlong h, jint n) { QvpAtlasSurah s; if (!qvp_atlas_surah(AT(h), (uint16_t)n, &s)) return NULL; return atlas_surah_out(env, &s); }
+jobjectArray FN(atlasSurah)(JNIEnv* env, jclass c, jlong h, jint n) { QvpAtlasSurah s; if (!qvp_atlas_surah(AT(h), (uint32_t)n, &s)) return NULL; return atlas_surah_out(env, &s); }
 jobjectArray FN(atlasSurahAt)(JNIEnv* env, jclass c, jlong h, jint i) { QvpAtlasSurah s; if (!qvp_atlas_surah_at(AT(h), (uint32_t)i, &s)) return NULL; return atlas_surah_out(env, &s); }
-jintArray FN(atlasDivision)(JNIEnv* env, jclass c, jlong h, jint division, jint n) { QvpAtlasRubuAlHizb r; if (!qvp_atlas_division(AT(h), (uint8_t)division, (uint16_t)n, &r)) return NULL; jint v[4] = { r.rubu_al_hizb, r.surah, r.ayah, r.page }; return ints(env, v, 4); }
-jint FN(atlasDivisionOf)(JNIEnv* env, jclass c, jlong h, jint division, jint s, jint a) { return qvp_atlas_division_of(AT(h), (uint8_t)division, (uint16_t)s, (uint16_t)a); }
-jintArray FN(atlasPagesOfJuz)(JNIEnv* env, jclass c, jlong h, jint n) { uint16_t o[2]; if (!qvp_atlas_pages_of_juz(AT(h), (uint16_t)n, o)) return NULL; jint v[2] = { o[0], o[1] }; return ints(env, v, 2); }
+jintArray FN(atlasDivision)(JNIEnv* env, jclass c, jlong h, jint division, jint n) { QvpAtlasRubuAlHizb r; if (!qvp_atlas_division(AT(h), (uint8_t)division, (uint32_t)n, &r)) return NULL; jint v[4] = { r.rubu_al_hizb, r.surah, r.ayah, r.page }; return ints(env, v, 4); }
+jint FN(atlasDivisionOf)(JNIEnv* env, jclass c, jlong h, jint division, jint s, jint a) { return qvp_atlas_division_of(AT(h), (uint8_t)division, (uint32_t)s, (uint32_t)a); }
+jintArray FN(atlasPagesOfJuz)(JNIEnv* env, jclass c, jlong h, jint n) { uint16_t o[2]; if (!qvp_atlas_pages_of_juz(AT(h), (uint32_t)n, o)) return NULL; jint v[2] = { o[0], o[1] }; return ints(env, v, 2); }
 jintArray FN(atlasSearchSurahs)(JNIEnv* env, jclass c, jlong h, jstring text) {
     uint32_t n; uint8_t* b = jbytes(env, text, &n);
     COLLECT(uint16_t, 128, o, k, qvp_atlas_search_surahs(AT(h), b, n, o, cap)); free(b);
@@ -667,17 +676,17 @@ static const QvpPage** page_handles(JNIEnv* env, jlongArray pages, uint32_t* n) 
 }
 jlong FN(passageLoad)(JNIEnv* env, jclass c, jlongArray pages, jint surah, jint from, jint to) {
     uint32_t n; const QvpPage** p = page_handles(env, pages, &n);
-    QvpPassage* ps = qvp_passage_load(p, n, (uint16_t)surah, (uint16_t)from, (uint16_t)to);
+    QvpPassage* ps = qvp_passage_load(p, n, (uint32_t)surah, (uint32_t)from, (uint32_t)to);
     free(p); return (jlong)(intptr_t)ps;
 }
 jlong FN(passageLoadBasmalah)(JNIEnv* env, jclass c, jlongArray pages, jint surah) {
     uint32_t n; const QvpPage** p = page_handles(env, pages, &n);
-    QvpPassage* ps = qvp_passage_load_basmalah(p, n, (uint16_t)surah);
+    QvpPassage* ps = qvp_passage_load_basmalah(p, n, (uint32_t)surah);
     free(p); return (jlong)(intptr_t)ps;
 }
 jlong FN(passageLoadAyahMark)(JNIEnv* env, jclass c, jlongArray pages, jint surah, jint ayah) {
     uint32_t n; const QvpPage** p = page_handles(env, pages, &n);
-    QvpPassage* ps = qvp_passage_load_ayah_mark(p, n, (uint16_t)surah, (uint16_t)ayah);
+    QvpPassage* ps = qvp_passage_load_ayah_mark(p, n, (uint32_t)surah, (uint32_t)ayah);
     free(p); return (jlong)(intptr_t)ps;
 }
 void FN(passageFree)(JNIEnv* env, jclass c, jlong h) { qvp_passage_free(PS(h)); }
@@ -689,7 +698,7 @@ jfloat FN(passageLineSpacing)(JNIEnv* env, jclass c, jlong h) { return qvp_passa
    ellipsisX1, ellipsisY1}; null when the spec is out of range */
 jfloatArray FN(passageLayout)(JNIEnv* env, jclass c, jlong h, jfloatArray spec) {
     jfloat f[10]; (*env)->GetFloatArrayRegion(env, spec, 0, 10, f);
-    QvpPassageSpec s = { f[0], f[1], f[2], f[3], (uint8_t)f[4], f[5] > 0.5f ? 1u : 0u, f[9] > 0.5f ? 1u : 0u, { 0 },
+    QvpPassageSpec s = { sizeof s, f[0], f[1], f[2], f[3], (uint8_t)f[4], f[5] > 0.5f ? 1u : 0u, f[9] > 0.5f ? 1u : 0u, { 0 },
                          (uint32_t)f[6], f[7], f[8] };
     QvpPassageLayout l;
     if (!qvp_passage_layout(PS(h), &s, &l)) return NULL;
@@ -769,6 +778,12 @@ jlong FN(ornamentsLoad)(JNIEnv* env, jclass c, jbyteArray bytes) {
     (*env)->ReleaseByteArrayElements(env, bytes, p, JNI_ABORT);
     return (jlong)(intptr_t)s;
 }
+jint FN(ornamentsAdd)(JNIEnv* env, jclass c, jlong h, jbyteArray bytes) {
+    jsize n = (*env)->GetArrayLength(env, bytes); jbyte* p = (*env)->GetByteArrayElements(env, bytes, NULL);
+    jint r = (jint)qvp_ornaments_add((QvpOrnaments*)(intptr_t)h, (const uint8_t*)p, (size_t)n);
+    (*env)->ReleaseByteArrayElements(env, bytes, p, JNI_ABORT);
+    return r;
+}
 void FN(ornamentsFree)(JNIEnv* env, jclass c, jlong h) { qvp_ornaments_free((QvpOrnaments*)(intptr_t)h); }
 jint FN(ornamentCount)(JNIEnv* env, jclass c, jlong h) { return (jint)qvp_ornament_count(OR(h)); }
 /* QvpOrnament's numbers {kind, lineage, nParts, hasPlaques, redistributable}; null when there is no such ornament */
@@ -802,19 +817,20 @@ jstring FN(ornamentPartName)(JNIEnv* env, jclass c, jlong h, jint i, jint part) 
     return qstr(env, p.name);
 }
 /* QvpDressSpec: choices are the ints {ayahMark, surahHeader, pageFrame, marginFrame, lettering (-1 for QVP_NONE), labels,
-   lineArt, dark, atBinding}, sizes the floats {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale}, and colours (ornament, part, rgba)
+   lineArt, dark, atBinding}, sizes the floats {gap, bandGap, ayahMarkScale, pageFrameScale, labelScale, gapY}, and colours (ornament, part, rgba)
    triples, or null for the designs' own. The colours stay pinned in *col until the caller releases them. */
 static QvpDressSpec dress_spec(JNIEnv* env, jintArray choices, jfloatArray sizes, jintArray colors, jint** col) {
     jint i[9]; (*env)->GetIntArrayRegion(env, choices, 0, 9, i);
-    jfloat f[5]; (*env)->GetFloatArrayRegion(env, sizes, 0, 5, f);
+    jfloat f[6]; (*env)->GetFloatArrayRegion(env, sizes, 0, 6, f);
     jsize n = colors ? (*env)->GetArrayLength(env, colors) : 0;
     *col = n ? (*env)->GetIntArrayElements(env, colors, NULL) : NULL;
     QvpDressSpec s;
     memset(&s, 0, sizeof s);
+    s.struct_size = sizeof s;
     s.ayah_mark = (uint32_t)i[0]; s.surah_header = (uint32_t)i[1]; s.page_frame = (uint32_t)i[2]; s.margin_frame = (uint32_t)i[3];
     s.lettering = (uint32_t)i[4]; s.labels = (uint32_t)i[5]; s.line_art = (uint32_t)i[6]; s.dark = i[7] ? 1u : 0u;
     s.at_binding = i[8] ? 1u : 0u;
-    s.gap = f[0]; s.band_gap = f[1]; s.ayah_mark_scale = f[2]; s.page_frame_scale = f[3]; s.label_scale = f[4];
+    s.gap = f[0]; s.band_gap = f[1]; s.ayah_mark_scale = f[2]; s.page_frame_scale = f[3]; s.label_scale = f[4]; s.gap_y = f[5];
     s.colors = (const uint32_t*)*col; s.n_colors = (uint32_t)(n / 3);
     return s;
 }
@@ -909,6 +925,63 @@ jint FN(markCategory)(JNIEnv* env, jclass c, jint m) { return qvp_mark_category(
 jint FN(nameCount)(JNIEnv* env, jclass c, jint table) { return (jint)qvp_name_count((uint8_t)table); }
 jstring FN(name)(JNIEnv* env, jclass c, jint table, jint id) { QvpStr s; qvp_name((uint8_t)table, (uint8_t)id, &s); return qstr(env, s); }
 jint FN(nameId)(JNIEnv* env, jclass c, jint table, jstring name) { uint32_t n; uint8_t* b = jbytes(env, name, &n); jint r = qvp_name_id((uint8_t)table, b, n); free(b); return r; }
+/* (states alpha << 32) | rgba, or -1 for a string that is no colour */
+jlong FN(colorParse)(JNIEnv* env, jclass c, jstring text) { uint32_t n, rgba = 0; uint8_t* b = jbytes(env, text, &n); int r = qvp_color_parse(b, n, &rgba); free(b); return r ? (((jlong)(r == 1) << 32) | rgba) : -1; }
+/* {found, target, a, b, c}, or NULL for a string that is no target */
+jintArray FN(targetParse)(JNIEnv* env, jclass c, jstring text) { uint32_t n; QvpTarget t; uint8_t* b = jbytes(env, text, &n); int r = qvp_target_parse(b, n, &t); free(b); if (!r) return NULL; jint v[5] = { r, t.target, (jint)t.a, (jint)t.b, (jint)t.c }; return ints(env, v, 5); }
 jstring FN(version)(JNIEnv* env, jclass c) { QvpStr s; qvp_version(&s); return qstr(env, s); }
 jint FN(formatVersion)(JNIEnv* env, jclass c) { return (jint)qvp_format_version(); }
 jstring FN(engineName)(JNIEnv* env, jclass c) { return (*env)->NewStringUTF(env, qvp_engine_name()); }
+
+/* ── 11b: what the views and wrappers took from the core ── */
+jstring FN(lastError)(JNIEnv* env, jclass c) { QvpStr s = {0}; qvp_last_error(&s); return qstr(env, s); }
+jstring FN(pageLabel)(JNIEnv* env, jclass c, jlong h, jint language) { QvpStr s = {0}; qvp_page_label(PG(h), (uint8_t)language, &s); return qstr(env, s); }
+jboolean FN(selectionBand)(JNIEnv* env, jclass c, jlong h, jintArray si, jfloatArray sf) {
+    if (!si) return qvp_selection_band(PG(h), NULL) ? JNI_TRUE : JNI_FALSE;
+    QvpHighlightStyle s = hl_in(env, si, sf); return qvp_selection_band(PG(h), &s) ? JNI_TRUE : JNI_FALSE;
+}
+jfloatArray FN(decorationPlacement)(JNIEnv* env, jclass c, jlong h, jint i) {
+    float v[4]; if (!qvp_decoration_placement(PG(h), (uint32_t)i, v)) return NULL;
+    jfloatArray a = (*env)->NewFloatArray(env, 4); (*env)->SetFloatArrayRegion(env, a, 0, 4, v); return a;
+}
+static jobjectArray strings(JNIEnv* env, uint32_t n) {
+    jclass sc = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray a = (*env)->NewObjectArray(env, (jsize)n, sc, NULL); (*env)->DeleteLocalRef(env, sc); return a;
+}
+static void put(JNIEnv* env, jobjectArray a, uint32_t k, QvpStr s) {
+    jstring j = qstr(env, s); (*env)->SetObjectArrayElement(env, a, (jsize)k, j); (*env)->DeleteLocalRef(env, j);
+}
+jint FN(ornamentStyleCount)(JNIEnv* env, jclass c, jlong h) { return (jint)qvp_ornament_style_count(OR(h)); }
+/* {lineage, ayah mark, surah header, page frame, margin frame}; -1 for a kind the style lacks */
+jintArray FN(ornamentStyle)(JNIEnv* env, jclass c, jlong h, jint i) {
+    QvpOrnamentStyle s = {0}; if (!qvp_ornament_style(OR(h), (uint32_t)i, &s)) return NULL;
+    jint v[5] = { (jint)s.lineage, (jint)s.ayah_mark, (jint)s.surah_header, (jint)s.page_frame, (jint)s.margin_frame }; return ints(env, v, 5);
+}
+/* {style, riwayah} */
+jobjectArray FN(ornamentStyleStrings)(JNIEnv* env, jclass c, jlong h, jint i) {
+    QvpOrnamentStyle s = {0}; if (!qvp_ornament_style(OR(h), (uint32_t)i, &s)) return NULL;
+    jobjectArray a = strings(env, 2); put(env, a, 0, s.style); put(env, a, 1, s.riwayah); return a;
+}
+/* {scheme, riwayah} */
+jobjectArray FN(tajweedInfoStrings)(JNIEnv* env, jclass c, jlong h) {
+    QvpTajweedInfo t = {0}; qvp_tajweed_info(TJ(h), &t);
+    jobjectArray a = strings(env, 2); put(env, a, 0, t.scheme); put(env, a, 1, t.riwayah); return a;
+}
+jint FN(tajweedLegendCount)(JNIEnv* env, jclass c, jlong h) { QvpTajweedInfo t = {0}; qvp_tajweed_info(TJ(h), &t); return (jint)t.n_legend; }
+jstring FN(tajweedClassId)(JNIEnv* env, jclass c, jlong h, jint i) { QvpTajweedClass k = {0}; qvp_tajweed_class(TJ(h), (uint32_t)i, &k); return qstr(env, k.id); }
+jint FN(tajweedClassPriority)(JNIEnv* env, jclass c, jlong h, jint i) { QvpTajweedClass k = {0}; qvp_tajweed_class(TJ(h), (uint32_t)i, &k); return (jint)k.priority; }
+/* {colour, class, class, ...} */
+jintArray FN(tajweedLegend)(JNIEnv* env, jclass c, jlong h, jint i) {
+    QvpTajweedLegend e = {0}; if (!qvp_tajweed_legend(TJ(h), (uint32_t)i, &e)) return NULL;
+    jint* v = (jint*)malloc((e.n_classes + 1) * sizeof(jint)); v[0] = (jint)e.color;
+    qvp_tajweed_legend_classes(TJ(h), (uint32_t)i, (uint32_t*)(v + 1), e.n_classes);
+    jintArray a = ints(env, v, e.n_classes + 1); free(v); return a;
+}
+/* {language, text, language, text, ...} of one text of a scheme, QVP_TAJWEED_* */
+jobjectArray FN(tajweedTexts)(JNIEnv* env, jclass c, jlong h, jint of, jint i) {
+    QvpStr language = {0}, text = {0};
+    uint32_t n = qvp_tajweed_text(TJ(h), (uint8_t)of, (uint32_t)i, 0, &language, &text);
+    jobjectArray a = strings(env, n * 2);
+    for (uint32_t k = 0; k < n; k++) { qvp_tajweed_text(TJ(h), (uint8_t)of, (uint32_t)i, k, &language, &text); put(env, a, k * 2, language); put(env, a, k * 2 + 1, text); }
+    return a;
+}

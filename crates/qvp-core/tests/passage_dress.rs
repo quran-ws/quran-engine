@@ -277,8 +277,19 @@ fn line_art_keeps_the_row_breaks_and_a_bigger_design_takes_more_room() {
         // the same rows, words and draws: dark mode moves no break
         assert_eq!(a, b, "{style}");
         assert_eq!(da.n_ayah_marks, db.n_ayah_marks, "{style}");
-        assert!(db.draws.iter().all(|t| t.flags & ODF_STROKE != 0), "{style}: line art draws strokes only");
-        assert_ne!(drawn(&da.draws, &da.stops), drawn(&db.draws, &db.stops), "{style}");
+        // pen lines, and the outlines a design has drawn as filled shapes of the line class: all
+        // in one ink, no coloured field and no shade
+        let ink = db.draws.first().map(|t| t.color);
+        for t in &db.draws {
+            let part = &set.set().ornaments[i as usize].parts[t.part as usize].name;
+            let lines = t.flags & ODF_STROKE != 0 || part == "line";
+            assert!(lines && t.n_stops == 0 && Some(t.color) == ink, "{style}: line art draws {part}");
+        }
+        // a design drawn in pen lines alone is line art already, and changes nothing
+        let parts = &set.set().ornaments[i as usize].parts;
+        if parts.iter().any(|p| p.name != "line" && p.name != "slot") {
+            assert_ne!(drawn(&da.draws, &da.stops), drawn(&db.draws, &db.stops), "{style}");
+        }
     }
     // a design half as big again as its ring makes its word's box wider than the printed one
     assert!(passage.dress(&plain_ornaments(), &in_medallion(0)));

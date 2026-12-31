@@ -167,7 +167,7 @@ fn a_surah_header_reports_a_frame_box_and_the_title_ink_without_the_frame() {
     let printed = LayoutSpec { viewport_w: 200.0, viewport_h: 400.0, ..Default::default() };
     framed.layout(&printed);
     let with_frame = framed.surah_headers();
-    framed.layout(&LayoutSpec { surah_frames: false, ..printed });
+    framed.layout(&LayoutSpec { surah_header_frames: false, ..printed });
     assert_eq!(framed.surah_headers(), with_frame);
 
     // the view boxes follow the layout: same order, and inside the laid-out content
@@ -210,4 +210,17 @@ fn a_surah_name_of_ornaments_alone_keeps_the_decorations_box() {
     assert!((h.title_x0 - frame.x0 as f32 / q).abs() < 1e-4);
     assert!((h.title_x1 - frame.x1 as f32 / q).abs() < 1e-4);
     assert!(h.y0 < h.y1 && h.y0.is_finite() && h.y1.is_finite());
+}
+
+/// The shipped zoom steps were searched on one mushaf. A page of another one with the same
+/// page number gets the search, not another page's steps.
+#[test]
+fn a_page_of_another_mushaf_searches_its_own_zoom_steps() {
+    // a synthesised page that says it is page 1
+    let mut p = packed_page();
+    assert_eq!(p.page_number(), 1);
+    let spec = LayoutSpec { viewport_w: 390.0, viewport_h: 800.0, ..Default::default() };
+    assert!(!p.has_shipped_zoom_steps());
+    let searched = p.zoom_levels(&spec, &[], 0.0);
+    assert_eq!(p.zoom_steps(&spec), searched);
 }

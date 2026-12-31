@@ -20,14 +20,14 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 // Page 1 and its fourth word, as the native view reports them.
 const INFO: PageInfo = {
   page: 1, width: 345, height: 550, nLines: 8, nAyahs: 7, nWords: 33, nPaths: 200, nDecorations: 9,
-  lineSpacing: 60, forms: ['rasmUthmani'], loadMs: 1, bytes: 30000,
+  lineSpacing: 60, loadMs: 1, bytes: 30000,
 };
 const WORD: Word = {
   index: 3, surah: 1, ayah: 1, word: 4, line: 2, lineIndex: 1, ayahIndex: 0,
   x0: 10, y0: 60, x1: 60, y1: 100, text: 'ٱلرَّحِيمِ', firstPath: 20, nPaths: 6,
-  wordKey: '1:1:4', ayahKey: '1:1', forms: {}, label: '', paths: [],
+  wordKey: '1:1:4', ayahKey: '1:1', textStandard: 'ٱلرَّحِيمِ', signs: [], label: '', paths: [],
 };
-const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
+const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, sign: -1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
 
 beforeEach(() => {
   M.__calls.length = 0;
@@ -51,7 +51,7 @@ test('open page 1, tap a word, and the app highlights it', async () => {
   const shown = () => root.root.findAllByType(Text).map(t => [t.props.children].flat().join('')).join('\n');
 
   // The app opens the first bundled page, and the view reports it loaded.
-  expect(view().props.pageUri).toBe('asset://pages/001.qvp');
+  expect(view().props.pageUri).toBe('asset://qvp/v1.1.0/hafs-kfgqpc-1441/001.qvp');
   await fire('onPageLoad', INFO);
   expect(view().props.highlights).toEqual([]);
 

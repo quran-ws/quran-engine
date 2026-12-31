@@ -14,8 +14,9 @@ use crate::border::{self, Sides};
 use crate::dress::Tf;
 use crate::margin_frame;
 use qvp_format::ornaments::*;
-use qvp_format::{Cmd, OP_CLOSE, OP_CUBIC, OP_LINE, OP_MOVE, OP_QUAD};
+use qvp_format::{Cmd, IBox, OP_CLOSE, OP_CUBIC, OP_LINE, OP_MOVE, OP_QUAD};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 /// How many borders a set keeps when no page wears them: the ones a reader comes back to
@@ -32,6 +33,19 @@ pub struct Outline {
     pub pts: Vec<f32>,
 }
 
+/// One style of a set: the ornaments that were drawn to go together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OrnamentStyle<'a> {
+    pub style: &'a str,
+    pub riwayah: &'a str,
+    pub lineage: Lineage,
+    /// The index of the style's ornament of each kind, or `None`.
+    pub ayah_mark: Option<u32>,
+    pub surah_header: Option<u32>,
+    pub page_frame: Option<u32>,
+    pub margin_frame: Option<u32>,
+}
+
 /// An ornament set loaded for drawing. Pages and passages that wear it share it.
 #[derive(Debug, Default)]
 pub struct Ornaments {
@@ -45,8 +59,9 @@ pub struct Ornaments {
 
 #[derive(Debug, Default)]
 struct Cache {
-    /// The number the next joined outline gets.
-    next: u32,
+    /// The number the next joined outline gets. A set and the sets made from it by [`Ornaments::with`]
+    /// count in one place, so a number is one outline in all of them.
+    next: Arc<AtomicU32>,
     /// Everything some page may still wear.
     made: Vec<Weak<Joined>>,
     /// The borders used last, the newest at the end, and the margin frames.
@@ -72,6 +87,12 @@ impl Cache {
 impl Ornaments {
     /// Prepare a set for drawing.
     pub fn new(set: OrnamentSet) -> Ornaments {
+        let next = Arc::new(AtomicU32::new(set.paths.len() as u32));
+        Ornaments::numbered(set, next)
+    }
+
+    /// Prepare a set whose joined outlines take their numbers from `next`.
+    fn numbered(set: OrnamentSet, next: Arc<AtomicU32>) -> Ornaments {
         let n = set.paths.len();
         let mut quants = vec![ORNAMENT_QUANT; n];
         for o in &set.ornaments {
@@ -79,7 +100,7 @@ impl Ornaments {
                 quants.get_mut(run.first as usize..run.range().end as usize).unwrap_or_default().fill(o.quant);
             }
         }
-        let joined = Mutex::new(Cache { next: n as u32, ..Cache::default() });
+        let joined = Mutex::new(Cache { next, ..Cache::default() });
         Ornaments { set, quants, outlines: (0..n).map(|_| OnceLock::new()).collect(), joined }
     }
 
@@ -88,9 +109,96 @@ impl Ornaments {
         OrnamentSet::decode(bytes).map(Ornaments::new)
     }
 
+    /// Add the ornaments of another file, after those of this one. No ornament or outline of this
+    /// set changes its number. An ornament the set has already, of the same kind and style, is
+    /// left as it is, so adding a file a second time changes nothing. When the bytes are no
+    /// ornament file, the set stays as it was.
+    ///
+    /// A page that wears a set shares it, so a shared set cannot be changed in place:
+    /// [`Ornaments::with`] makes the larger set beside it.
+    pub fn add(&mut self, bytes: &[u8]) -> Result<(), qvp_format::Error> {
+        if let Some(larger) = self.with(bytes)? {
+            *self = larger;
+        }
+        Ok(())
+    }
+
+    /// This set with the ornaments of another file, as [`Ornaments::add`] puts them, or `None`
+    /// when the file has nothing this set does not. This set is not changed, so the pages that
+    /// wear it can be drawn on other threads meanwhile. An outline number of either set names the
+    /// same outline for as long as either is loaded, so what a host keeps by number stays good.
+    pub fn with(&self, bytes: &[u8]) -> Result<Option<Ornaments>, qvp_format::Error> {
+        let mut other = OrnamentSet::decode(bytes)?;
+        other.ornaments.retain(|o| !self.set.ornaments.iter().any(|h| h.kind == o.kind && h.style == o.style));
+        if other.ornaments.is_empty() {
+            return Ok(None);
+        }
+        let next = self.joined.lock().unwrap_or_else(|e| e.into_inner()).next.clone();
+        let mut set = self.set.clone();
+        // The new paths go past every number given out to a joined outline so far, and those
+        // numbers stay theirs: the gap holds empty paths that nothing draws.
+        let (len, added) = (set.paths.len() as u32, other.paths.len() as u32);
+        let mut now = next.load(Ordering::Relaxed);
+        let taken = loop {
+            let taken = now.max(len);
+            let after =
+                taken.checked_add(added).ok_or(qvp_format::Error::Corrupt("ornament sets too large to join"))?;
+            match next.compare_exchange(now, after, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => break taken,
+                Err(seen) => now = seen,
+            }
+        };
+        let empty = OrnamentPath {
+            part: 0,
+            layer: 0,
+            flags: 0,
+            stroke_width: 0,
+            gradient: NO_GRADIENT,
+            op_off: 0,
+            op_len: 0,
+            mirror: 0,
+            bbox: IBox::default(),
+        };
+        set.paths.resize(taken as usize, empty);
+        set.append(other)?;
+        Ok(Some(Ornaments::numbered(set, next)))
+    }
+
     /// The set's own data.
     pub fn set(&self) -> &OrnamentSet {
         &self.set
+    }
+
+    /// Every style of the set, in the set's order, with the ornament it has of each kind. A
+    /// lettering is no part of a style.
+    pub fn styles(&self) -> Vec<OrnamentStyle<'_>> {
+        let mut out: Vec<OrnamentStyle> = Vec::new();
+        for (i, o) in self.set.ornaments.iter().enumerate() {
+            if matches!(o.kind, OrnamentKind::Lettering | OrnamentKind::OpeningFrame) {
+                continue;
+            }
+            let k = out.iter().position(|s| s.style == o.style).unwrap_or_else(|| {
+                out.push(OrnamentStyle {
+                    style: &o.style,
+                    riwayah: &o.riwayah,
+                    lineage: o.lineage,
+                    ayah_mark: None,
+                    surah_header: None,
+                    page_frame: None,
+                    margin_frame: None,
+                });
+                out.len() - 1
+            });
+            let slot = match o.kind {
+                OrnamentKind::AyahMark => &mut out[k].ayah_mark,
+                OrnamentKind::SurahHeader => &mut out[k].surah_header,
+                OrnamentKind::PageFrame => &mut out[k].page_frame,
+                OrnamentKind::MarginFrame => &mut out[k].margin_frame,
+                OrnamentKind::Lettering | OrnamentKind::OpeningFrame => continue,
+            };
+            *slot = Some(i as u32);
+        }
+        out
     }
 
     /// The outline of a path of the set. A flat path is in its asset's units. A path painted
@@ -136,8 +244,9 @@ impl Ornaments {
         cache.made.retain(|w| w.strong_count() > 0);
         let known = cache.made.iter().filter_map(Weak::upgrade).find(|j| j.index == index && j.shape == shape);
         let joined = known.unwrap_or_else(|| {
-            let j = Arc::new(Joined::new(&self.set, index, shape, pieces(), cache.next));
-            cache.next = cache.next.wrapping_add(j.layers.len() as u32);
+            let mut j = Joined::new(&self.set, index, shape, pieces(), 0);
+            j.first = cache.next.fetch_add(j.layers.len() as u32, Ordering::Relaxed);
+            let j = Arc::new(j);
             cache.made.push(Arc::downgrade(&j));
             j
         });
@@ -723,6 +832,83 @@ mod tests {
         }
         assert_ne!(of(100.0).first, first);
         assert_eq!(set.joined.lock().unwrap().margin_frames.len(), MARGIN_FRAMES_KEPT);
+    }
+
+    /// A file with the ornaments of `set` that `keep` takes.
+    fn file(set: &OrnamentSet, keep: impl Fn(&Ornament) -> bool) -> Vec<u8> {
+        let mut part = set.clone();
+        part.ornaments.retain(|o| keep(o));
+        part.encode()
+    }
+
+    #[test]
+    fn a_set_grows_while_it_is_worn_and_keeps_every_number() {
+        let whole = framed();
+        let mut set = Ornaments::load(&file(&whole, |o| o.kind == OrnamentKind::PageFrame)).unwrap();
+        let worn = [set.border(0, &fit(2, 3)).unwrap()];
+        let numbers: Vec<u32> = (0..worn[0].layers.len() as u32).map(|i| worn[0].first + i).collect();
+        let before: Vec<Outline> = numbers.iter().map(|&n| set.outline(&worn, n).unwrap().clone()).collect();
+        let mut more = ornament_set();
+        more.ornaments.retain(|o| o.kind == OrnamentKind::SurahHeader);
+        let larger = set.with(&more.encode()).unwrap().unwrap();
+        // the set a page wears is as it was
+        assert_eq!(set.set().ornaments.len(), 1);
+        assert_eq!(numbers.iter().map(|&n| set.outline(&worn, n).unwrap().clone()).collect::<Vec<_>>(), before);
+        // the new paths stand past the numbers given out, and both sets count on in one place
+        assert_eq!(larger.set().ornaments.len(), 2);
+        let added = larger.set().ornaments[1].runs()[0].first;
+        assert!(added > *numbers.last().unwrap(), "{added}");
+        assert!(larger.path_outline(added).is_some_and(|o| !o.ops.is_empty()));
+        let old = set.border(0, &fit(2, 4)).unwrap();
+        let new = larger.border(0, &fit(2, 5)).unwrap();
+        assert!(old.first as usize >= larger.outlines.len(), "no path of the larger set has its number");
+        assert!(new.first >= old.first + old.layers.len() as u32, "no two outlines have one number");
+        set.add(&more.encode()).unwrap();
+        assert_eq!(set.set().ornaments.len(), 2);
+    }
+
+    #[test]
+    fn a_file_added_twice_or_a_broken_one_leaves_the_set_as_it_was() {
+        let whole = ornament_set();
+        let marks = file(&whole, |o| o.kind == OrnamentKind::AyahMark);
+        let bands = file(&whole, |o| o.kind == OrnamentKind::SurahHeader);
+        let mut set = Ornaments::load(&marks).unwrap();
+        set.add(&bands).unwrap();
+        let grown = set.set().clone();
+        set.add(&bands).unwrap();
+        set.add(&marks).unwrap();
+        assert!(set.with(&bands).unwrap().is_none());
+        assert_eq!(*set.set(), grown);
+        for broken in [&b"not an ornament file"[..], &bands[..bands.len() - 3], &[]] {
+            assert!(set.add(broken).is_err());
+            assert_eq!(*set.set(), grown);
+        }
+    }
+
+    #[test]
+    fn files_added_in_another_order_give_the_same_outlines() {
+        let whole = ornament_set();
+        let kinds = [OrnamentKind::AyahMark, OrnamentKind::SurahHeader, OrnamentKind::PageFrame];
+        let files: Vec<Vec<u8>> = kinds.iter().map(|&k| file(&whole, |o| o.kind == k)).collect();
+        let joined = |order: [usize; 3]| {
+            let mut set = Ornaments::load(&files[order[0]]).unwrap();
+            set.add(&files[order[1]]).unwrap();
+            set.add(&files[order[2]]).unwrap();
+            let mut out: Vec<(String, Vec<Outline>)> = set
+                .set()
+                .ornaments
+                .iter()
+                .map(|o| {
+                    let paths = o.runs().iter().flat_map(|r| r.range()).collect::<Vec<_>>();
+                    let outlines = paths.iter().map(|&i| set.path_outline(i).unwrap().clone()).collect();
+                    (format!("{}/{}", o.style, o.kind.as_str()), outlines)
+                })
+                .collect();
+            out.sort_by(|a, b| a.0.cmp(&b.0));
+            out
+        };
+        assert_eq!(joined([0, 1, 2]), joined([2, 1, 0]));
+        assert_eq!(joined([1, 2, 0]), joined([2, 0, 1]));
     }
 
     /// The outline of a path in its own units.

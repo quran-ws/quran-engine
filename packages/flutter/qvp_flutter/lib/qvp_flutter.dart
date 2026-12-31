@@ -19,4 +19,4 @@ export 'src/page.dart' hide pageClock, pageHasLetters;
 export 'src/page_view.dart';
 export 'src/passage.dart';
 export 'src/tajweed.dart';
-export 'src/types.dart';
+export 'src/types.dart' hide QvpParsers, qvpCode;

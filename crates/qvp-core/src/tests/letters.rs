@@ -234,16 +234,23 @@ fn a_second_attach_replaces_the_first() {
     assert_eq!(p.draw_revision(), 3);
 }
 
+/// The letter fixture with another text for word 1:1:2, which changes which offsets of the
+/// layer lie inside the text.
+fn page_with_text(text: &str) -> Page {
+    let mut data = letters_page_data();
+    data.words[1].text = u16::try_from(data.strings.len()).unwrap();
+    data.strings.push(text.to_owned());
+    Page::from_data(data).unwrap()
+}
+
 #[test]
-fn a_short_qpc_drops_the_offset() {
-    let mut p = letters_page();
-    assert_eq!(p.attach_words_json(r#"{"1:1:2": {"qpc": "لـه"}}"#.as_bytes()), Some(1));
+fn a_short_text_drops_the_offset() {
+    let mut p = page_with_text("لـه");
+    p.attach_letters(&layer_bytes()).unwrap();
     assert_eq!(p.path_letter(5), Some((NONE, NONE)));
     assert_eq!(p.letter_at_offset(1, 2), Some(1));
     assert_eq!(p.letter_at_offset(1, 1), Some(0), "the tatweel is inside the text");
-    // the same with the sidecar attached first
-    let mut q = page_without_layer();
-    q.attach_words_json(r#"{"1:1:2": {"qpc": "ل"}}"#.as_bytes()).unwrap();
+    let mut q = page_with_text("ل");
     q.attach_letters(&layer_bytes()).unwrap();
     assert_eq!(q.path_letter(5), Some((NONE, NONE)));
     assert_eq!(q.letter_info(1, 1).unwrap().at, NONE, "a letter past the text has no offset");
@@ -251,25 +258,18 @@ fn a_short_qpc_drops_the_offset() {
     assert_eq!(q.letter_info(1, 0).unwrap().more_at, vec![NONE]);
     assert_eq!(q.letter_at_offset(1, 1), None);
     assert_eq!(q.letter_at_offset(1, 0), Some(0));
-    // a longer text later brings the offsets back
-    q.attach_words_json(r#"{"1:1:2": {"qpc": "لـهۖ"}}"#.as_bytes()).unwrap();
-    assert_eq!(q.path_letter(5), Some((NONE, 3)));
-    assert_eq!(q.letter_at_offset(1, 1), Some(0));
 }
 
 #[test]
-fn without_qpc_offsets_are_used_as_stored() {
+fn without_text_offsets_are_used_as_stored() {
     let mut data = letters_page_data();
     for w in &mut data.words {
-        w.qpc = NONE_U16;
+        w.text = NONE_U16;
     }
     let mut p = Page::from_data(data).unwrap();
     p.attach_letters(&layer_bytes()).unwrap();
     assert_eq!(p.path_letter(5), Some((NONE, 3)));
     assert_eq!(p.letter_at_offset(1, 1), Some(0));
-    // a sidecar with other forms only leaves them unchecked
-    p.attach_words_json(r#"{"1:1:2": {"search": "له"}}"#.as_bytes()).unwrap();
-    assert_eq!(p.path_letter(5), Some((NONE, 3)));
 }
 
 #[test]
@@ -808,25 +808,14 @@ fn a_word_mark_is_no_letters() {
 }
 
 #[test]
-fn a_short_qpc_hides_offsets_from_a_range() {
-    // the sidecar before the layer and after it
-    for before in [true, false] {
-        let mut p = page_without_layer();
-        let json = r#"{"1:1:2": {"qpc": "ل"}}"#.as_bytes();
-        if before {
-            p.attach_words_json(json).unwrap();
-        }
-        p.attach_letters(&layer_bytes()).unwrap();
-        p.style(Selector::WordChars(1, 0, 5), Paint::new(RED));
-        p.style(Selector::Letter(1, 1, LetterPart::All), Paint::new(RED));
-        if !before {
-            assert_eq!(reds(&mut p), vec![3, 4, 5], "unchecked before the sidecar");
-            p.attach_words_json(json).unwrap();
-        }
-        // the lam at 0 stays; its tatweel (1), the ha (2) and the waqf sign (3) are past the
-        // text. The ha keeps its index, so the letter selector still takes it
-        assert_eq!(reds(&mut p), vec![3, 4], "sidecar first: {before}");
-    }
+fn a_short_text_hides_offsets_from_a_range() {
+    let mut p = page_with_text("ل");
+    p.attach_letters(&layer_bytes()).unwrap();
+    p.style(Selector::WordChars(1, 0, 5), Paint::new(RED));
+    p.style(Selector::Letter(1, 1, LetterPart::All), Paint::new(RED));
+    // the lam at 0 stays; its tatweel (1), the ha (2) and the waqf sign (3) are past the
+    // text. The ha keeps its index, so the letter selector still takes it
+    assert_eq!(reds(&mut p), vec![3, 4]);
 }
 
 #[test]
@@ -1158,7 +1147,7 @@ fn a_theme_a_highlight_and_a_mask_leave_every_path_whole() {
         p.tick(t);
         assert_eq!(draws(&p), PLAIN, "at {t} ms");
     }
-    p.unmask();
+    p.remove_mask();
     p.remove_highlight(h);
     for t in [450.0, 600.0, 900.0] {
         p.tick(t);
@@ -1406,7 +1395,18 @@ fn letter_at(p: &Page, x: f32, y: f32) -> Option<LetterHit> {
 /// Every body of these fixtures has no mark and every other member has one, so `is_body`
 /// follows from `mark` here.
 fn exact(word: u32, letter: u32, path: u32, at: u32, mark: Mark, line: u32) -> LetterHit {
-    LetterHit { word, letter, path, at, line, distance: 0.0, mark, is_exact: true, is_body: mark == Mark::None }
+    LetterHit {
+        word,
+        letter,
+        path,
+        at,
+        line,
+        sign: NONE,
+        distance: 0.0,
+        mark,
+        is_exact: true,
+        is_body: mark == Mark::None,
+    }
 }
 
 /// A grid of points over the fixture page and past its edges, in page units.
@@ -1520,6 +1520,7 @@ fn between_words_the_nearest_letter() {
             path: 9,
             at: 2,
             line: 0,
+            sign: NONE,
             distance: 4.0,
             mark: Mark::None,
             is_exact: false,
@@ -1857,8 +1858,8 @@ fn the_old_hit_test_is_unchanged() {
 
 #[test]
 fn an_offset_past_the_text_is_reported_as_none() {
-    let mut p = letters_page();
-    p.attach_words_json(r#"{"1:1:2": {"qpc": "ل"}}"#.as_bytes()).unwrap();
+    let mut p = page_with_text("ل");
+    p.attach_letters(&layer_bytes()).unwrap();
     // the ha (offset 2) and the waqf sign (offset 3) are past the text
     assert_eq!(letter_at(&p, 15.0, 15.0), Some(exact(1, 1, 4, NONE, Mark::None, 0)));
     assert_eq!(letter_at(&p, 15.0, 5.0), Some(exact(1, NONE, 5, NONE, Mark::WaqfJaizWaslAwla, 0)));
@@ -1895,5 +1896,65 @@ fn any_point_is_safe() {
                 }
             }
         }
+    }
+}
+
+/// The letter fixture with the lam's piece cut in two at x = 44.2, a place that falls inside a
+/// pixel at every scale: the two halves are both the lam's.
+fn three_piece_page() -> Page {
+    let mut layer = letters_layer();
+    layer.pieces[1].cmds = square(4420, 1000, 5000, 2000);
+    layer.pieces.push(PieceRec { source: 0, cmds: square(4000, 1000, 4420, 2000) });
+    let after = layer.letters[1].first_member as usize + 1;
+    layer.members.insert(
+        after,
+        qvp_format::letters::MemberRec { path: qvp_format::letters::MemberPath::Piece(2), at: 2, is_body: true },
+    );
+    layer.letters[1].n_members += 1;
+    layer.letters[2..].iter_mut().for_each(|l| l.first_member += 1);
+    let mut p = page_without_layer();
+    p.attach_letters(&layer_for(&layer, &letters_page_data())).unwrap();
+    p
+}
+
+/// The pixel of `svg`, drawn `scale` times its size, at (`x`, `y`) of its view box.
+fn pixel(svg: &str, scale: f32, x: f32, y: f32) -> [u8; 4] {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let (w, h) = (tree.size().width() * scale, tree.size().height() * scale);
+    let mut map = tiny_skia::Pixmap::new(w.ceil() as u32, h.ceil() as u32).unwrap();
+    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut map.as_mut());
+    let c = map.pixel((x * scale) as u32, (y * scale) as u32).unwrap();
+    [c.red(), c.green(), c.blue(), c.alpha()]
+}
+
+#[test]
+fn a_piece_names_the_outline_it_goes_on_from() {
+    let p = three_piece_page();
+    let goes_on: Vec<bool> = p.geometry().table.iter().map(|g| g.flags & PATH_CONTINUES != 0).collect();
+    assert_eq!(goes_on, [false, false, false, false, false, false, false, false, false, true, true]);
+}
+
+#[test]
+fn pieces_of_one_colour_fill_as_one_outline() {
+    let mut p = three_piece_page();
+    p.style(Selector::Letter(0, 1, LetterPart::All), Paint::new(RED));
+    let svg = p.crop_svg(&Target::Word(0), 0.0, false, None).unwrap();
+    assert_eq!(svg.matches("fill=\"#ff0000\"").count(), 1, "{svg}");
+    // the seam at page (44.2, 15), from the crop box's corner
+    let crop = p.crop_bounds(&Target::Word(0), 0.0, false).unwrap();
+    let (x, y) = (44.2 - crop.x0, 15.0 - crop.y0);
+    // the planted fault: the same two halves, each in a fill of its own
+    let red = svg.find("fill=\"#ff0000\"").unwrap();
+    let start = svg[..red].rfind("<path d=\"").unwrap();
+    let end = red + svg[red..].find("/>").unwrap() + 2;
+    let (element, outline) = (&svg[start..end], &svg[start + 9..]);
+    let outline = &outline[..outline.find('"').unwrap()];
+    let second = outline[1..].find('M').unwrap() + 1;
+    let halves = [&outline[..second], &outline[second..]].map(|half| element.replace(outline, half)).concat();
+    let planted = svg.replace(element, &halves);
+    for scale in [1.0, 2.0, 3.0] {
+        assert_eq!(pixel(&svg, scale, x, y), [255, 0, 0, 255], "at {scale}x");
+        assert!(pixel(&planted, scale, x, y)[3] < 255, "at {scale}x the check does not see two fills");
     }
 }

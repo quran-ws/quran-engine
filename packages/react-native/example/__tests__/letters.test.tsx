@@ -27,7 +27,7 @@ const LETTER: Letter = {
   word: 0, index: 1, at: 2, codePoint: 0x0628, text: 'ب', moreAt: -1, nMoreAt: 0, nMembers: 3, nMarks: 2,
   x0: 10, y0: 20, x1: 30, y1: 40, hasInk: true, members: [BODY, DOT, FATHAH], marks: [DOT, FATHAH],
 };
-const HIT: LetterHit = { word: 0, letter: -1, path: 7, at: 5, line: 0, distance: 0, mark: 12, markName: 'omitted_alif', isExact: true, isBody: false };
+const HIT: LetterHit = { word: 0, letter: -1, path: 7, at: 5, line: 0, sign: -1, distance: 0, mark: 12, markName: 'omitted_alif', isExact: true, isBody: false };
 
 beforeEach(() => {
   M.__calls.length = 0;
@@ -50,8 +50,8 @@ test('the letter selectors carry ids 16 to 19 and their arguments', () => {
   expect(Sel.letter(4, 2, LETTER_PART.MARKS)).toEqual({ selector: 16, a: 4, b: 2, c: 2 });
   expect(Sel.letterMark(4, 2, 1)).toEqual({ selector: 17, a: 4, b: 2, c: 1 });
   // a name goes to the native side as it is, which asks the engine; the id beside it comes from
-  // the engine's table, which the stand-in module leaves empty, so it is 255 (unknown) here
-  expect(Sel.letterMarkNamed(4, 2, 'shaddah')).toEqual({ selector: 18, a: 4, b: 2, c: 255, mark: 'shaddah' });
+  // the engine's table, which the stand-in module reads from the engine's sources
+  expect(Sel.letterMarkNamed(4, 2, 'shaddah')).toEqual({ selector: 18, a: 4, b: 2, c: 7, mark: 'shaddah' });
   expect(Sel.letterMarkNamed(4, 2, 12)).toEqual({ selector: 18, a: 4, b: 2, c: 12 });
   expect(Sel.wordChars(4, 1, 3)).toEqual({ selector: 19, a: 4, b: 1, c: 3 });
 });
@@ -122,10 +122,9 @@ test('lettersUri and a style rule with letters reach the native view', async () 
     tree = ReactTestRenderer.create(
       <QvpPageView
         pageUri="asset://pages/001.qvp"
-        wordsUri="asset://pages/001.words.json"
         lettersUri="asset://pages/001.qvl"
         styles={[
-          { id: 'lam', letters, color: '#c62828', ms: 200 },
+          { id: 'lam', letters, color: '#c62828', transitionMs: 200 },
           { id: 'one', selector: Sel.letter(3, 0, LETTER_PART.BODY_AND_DOTS), color: '#1a73e8' },
         ]}
       />,
@@ -133,10 +132,9 @@ test('lettersUri and a style rule with letters reach the native view', async () 
   });
   const native = tree.root.find(n => (n.type as unknown) === 'QvpPageView');
   expect(native.props.lettersUri).toBe('asset://pages/001.qvl');
-  expect(native.props.wordsUri).toBe('asset://pages/001.words.json');
   // the query goes as it is; the colour goes as '#rrggbbaa', as in every rule
   expect(native.props.styles).toEqual([
-    { id: 'lam', letters, color: '#c62828ff', ms: 200 },
+    { id: 'lam', letters, color: '#c62828ff', transitionMs: 200 },
     { id: 'one', selector: { selector: 16, a: 3, b: 0, c: 1 }, color: '#1a73e8ff' },
   ]);
 });

@@ -119,7 +119,8 @@ public struct QvpPassageLayout: Equatable {
 
     /// Fill the layout into `ctx` with its top-left corner at (`x`, `y`), in the context's fill
     /// colour. `pages` maps a page number to the open page the passage was loaded from, which
-    /// holds the outlines. A draw whose page is not in the map, or is closed, is skipped. The
+    /// holds the outlines. Throws `QvpError.missingPage`, with nothing drawn,
+    /// when a page is not in the map or is closed: an excerpt is never shown with words left out. The
     /// ellipsis after a cut is the host's to draw, at `ellipsis`.
     ///
     /// `draws` replaces the layout's own list: pass `QvpPassage.styledDrawList(pages:)` with
@@ -130,13 +131,19 @@ public struct QvpPassageLayout: Equatable {
     /// A dressed passage's medallions (`ornaments`) are painted first, behind the ink, in their
     /// own colours. The context's fill colour is kept for the ink.
     public func draw(in ctx: CGContext, pages: [Int: QvpPage], x: CGFloat = 0, y: CGFloat = 0,
-                     draws: [QvpPassageDraw]? = nil, pageColors: Bool = false) {
+                     draws: [QvpPassageDraw]? = nil, pageColors: Bool = false) throws {
         let s = CGFloat(scale)
         // A point p of a path lands at scale · (k · p + d): the placement first, then the scale.
         func transform(_ placement: Int) -> CGAffineTransform {
             let q = placement < placements.count ? placements[placement] : .identity
             return CGAffineTransform(a: s * CGFloat(q.kx), b: 0, c: 0, d: s * CGFloat(q.ky),
                                      tx: x + s * CGFloat(q.dx), ty: y + s * CGFloat(q.dy))
+        }
+        // an excerpt is never shown with words left out: every page is there before anything is drawn
+        var seen = -1
+        for d in draws ?? self.draws where d.page != seen {
+            seen = d.page
+            if pages[seen]?.isOpen != true { throw QvpError.missingPage }
         }
         for o in ornaments {
             guard let placement = o.placement else { continue }
@@ -147,9 +154,17 @@ public struct QvpPassageLayout: Equatable {
         }
         var cur = -1
         var colors: [Int: [UInt32]] = [:]
+        var drawn = -1
+        let filler = QvpInkFiller { path, col, evenOdd in
+            if let col { ctx.setFillColor(QvpColor.cgColor(col)) }
+            ctx.addPath(path); ctx.fillPath(using: evenOdd ? .evenOdd : .winding)
+        }
         ctx.saveGState()
         for d in draws ?? self.draws {
-            guard let page = pages[d.page], page.isOpen else { continue }
+            let page = pages[d.page]!
+            // a fill ends with its page and its placement
+            if d.page != drawn || d.placement != cur { filler.flush() }
+            drawn = d.page
             if d.placement != cur {
                 ctx.restoreGState(); ctx.saveGState()
                 ctx.concatenate(transform(d.placement))
@@ -157,14 +172,15 @@ public struct QvpPassageLayout: Equatable {
             }
             let paths = page.buildPaths()
             guard d.path < paths.count else { continue }
+            var color: UInt32?
             if pageColors {
                 let c = colors[d.page] ?? page.colors()
                 colors[d.page] = c
-                if d.path < c.count { ctx.setFillColor(QvpColor.cgColor(c[d.path])) }
+                if d.path < c.count { color = c[d.path] }
             }
-            ctx.addPath(paths[d.path])
-            ctx.fillPath(using: page.pathEvenOdd(d.path) ? .evenOdd : .winding)
+            filler.add(page, d.path, paths[d.path], color)
         }
+        filler.flush()
         ctx.restoreGState()
     }
 }
@@ -198,7 +214,7 @@ public final class QvpPassage {
               (1...Int(UInt16.max)).contains(to) else { throw QvpError.badPassage }
         let handles: [OpaquePointer?] = pages.map { $0.p }
         let h = handles.withUnsafeBufferPointer {
-            qvp_passage_load($0.baseAddress, UInt32(truncatingIfNeeded: $0.count), UInt16(truncatingIfNeeded: surah), UInt16(truncatingIfNeeded: from), UInt16(truncatingIfNeeded: to))
+            qvp_passage_load($0.baseAddress, UInt32(truncatingIfNeeded: $0.count), UInt32(clamping: surah), UInt32(clamping: from), UInt32(clamping: to))
         }
         guard let h else { throw QvpError.badPassage }
         self.init(h, surah: surah, from: from)
@@ -212,7 +228,7 @@ public final class QvpPassage {
         guard pages.allSatisfy(\.isOpen), (1...Int(UInt16.max)).contains(surah) else { throw QvpError.badPassage }
         let handles: [OpaquePointer?] = pages.map { $0.p }
         let h = handles.withUnsafeBufferPointer {
-            qvp_passage_load_basmalah($0.baseAddress, UInt32(truncatingIfNeeded: $0.count), UInt16(truncatingIfNeeded: surah))
+            qvp_passage_load_basmalah($0.baseAddress, UInt32(truncatingIfNeeded: $0.count), UInt32(clamping: surah))
         }
         guard let h else { throw QvpError.badPassage }
         self.init(h, surah: surah, from: 1)
@@ -229,8 +245,8 @@ public final class QvpPassage {
         else { throw QvpError.badPassage }
         let handles: [OpaquePointer?] = pages.map { $0.p }
         let h = handles.withUnsafeBufferPointer {
-            qvp_passage_load_ayah_mark($0.baseAddress, UInt32(truncatingIfNeeded: $0.count), UInt16(truncatingIfNeeded: surah),
-                                       UInt16(truncatingIfNeeded: ayah))
+            qvp_passage_load_ayah_mark($0.baseAddress, UInt32(truncatingIfNeeded: $0.count), UInt32(clamping: surah),
+                                       UInt32(clamping: ayah))
         }
         guard let h else { throw QvpError.badPassage }
         self.init(h, surah: surah, from: ayah)
@@ -258,7 +274,7 @@ public final class QvpPassage {
     public func layout(_ spec: QvpPassageSpec) -> QvpPassageLayout? {
         let p = self.p
         guard spec.maxRows >= 0 else { return nil }
-        var s = QvpFFI.QvpPassageSpec(width: spec.width, scale: spec.scale, line_spacing: spec.lineSpacing, padding: spec.padding,
+        var s = QvpFFI.QvpPassageSpec(struct_size: UInt32(MemoryLayout<QvpFFI.QvpPassageSpec>.stride), width: spec.width, scale: spec.scale, line_spacing: spec.lineSpacing, padding: spec.padding,
                                        align: spec.align.rawValue, keep_ayah_mark: spec.keepAyahMark ? 1 : 0,
                                        omit_ayah_marks: spec.omitAyahMarks ? 1 : 0, _pad: (0),
                                        max_rows: UInt32(truncatingIfNeeded: spec.maxRows), ellipsis_width: spec.ellipsisWidth, max_stretch: spec.maxStretch)

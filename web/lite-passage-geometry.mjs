@@ -28,7 +28,9 @@ function trace(paths, baseline, budget) {
   const bands = new Map()
   const mark = (x, y) => {
     if (--budget.points < 0) throw new RangeError('QVP passage measurement limit exceeded')
-    const row = Math.floor((y - baseline) / band_height)
+    put(Math.floor((y - baseline) / band_height), x)
+  }
+  const put = (row, x) => {
     const span = bands.get(row)
     if (span) {
       span[0] = Math.min(span[0], x)
@@ -38,11 +40,19 @@ function trace(paths, baseline, budget) {
       bands.set(row, [x, x])
     }
   }
+  // A run's ends, and where it crosses each band boundary, into the bands on both sides: a band
+  // reaches as far as the run does inside it, so the air is never measured wider than it is.
   const segment = (a, b) => {
-    const steps = Math.max(1, Math.min(512, Math.ceil(Math.abs(b[1] - a[1]) / band_height)))
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps
-      mark(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+    mark(...a)
+    mark(...b)
+    const first = Math.floor((Math.min(a[1], b[1]) - baseline) / band_height) + 1
+    const last = Math.min(Math.floor((Math.max(a[1], b[1]) - baseline) / band_height), first + 511)
+    for (let edge = first; edge <= last; edge++) {
+      if (--budget.points < 0) throw new RangeError('QVP passage measurement limit exceeded')
+      const t = Math.min(1, Math.max(0, (baseline + edge * band_height - a[1]) / (b[1] - a[1])))
+      const x = a[0] + (b[0] - a[0]) * t
+      put(edge - 1, x)
+      put(edge, x)
     }
   }
   for (const { ops, pts } of paths) {
@@ -96,6 +106,21 @@ export function clearance(a, b) {
       i++
       j++
     }
+  }
+  return Number.isFinite(air) ? air : null
+}
+
+// The least air, in page units, a row keeps between the ink of two words that the print does not
+// set touching (`WORD_AIR` in the core).
+export const WORD_AIR = 0.5
+
+/** `clearance` with each slice also measured against the ones just above and below it. */
+export function near(a, b) {
+  let air = Infinity
+  let from = 0
+  for (const [row, left] of a) {
+    while (from < b.length && b[from][0] < row - 1) from++
+    for (let j = from; j < b.length && b[j][0] <= row + 1; j++) air = Math.min(air, left - b[j][2])
   }
   return Number.isFinite(air) ? air : null
 }
@@ -163,7 +188,20 @@ export function preparePage(page) {
         .sort((a, b) => a.box[1] - b.box[1])[0]
       if (!under) throw new Error('Sajdah line has no words')
       const words = line_words[under.lineIndex].filter(word => word.box[0] < box[2] && word.box[2] > box[0])
-      strokes.push({ path: index, words: words.map(word => word.index), box, baseline: baselines[under.lineIndex] })
+      // where an end word has ink standing in the stroke's way at the stroke's own height, that
+      // end keeps its printed place beside the word; the other covers its word
+      const baseline = baselines[under.lineIndex]
+      const stroke = trace([page.paths[index]], baseline, budget)
+      const ends = [0, 1].map(end => {
+        const side = end ? 2 : 0
+        const word = [...words].sort((a, b) => end ? b.box[2] - a.box[2] : a.box[0] - b.box[0])[0]
+        if (!word || !stroke.length) return null
+        const [top, bottom] = [stroke[0][0], stroke.at(-1)[0]]
+        const blocked = word_slices[word.index].some(([row, left, right]) => row >= top - 1 && row <= bottom + 1 &&
+          (end ? right > box[2] - WORD_AIR : left < box[0] + WORD_AIR))
+        return blocked ? { word: word.index, past: box[side] - word.box[side] } : null
+      })
+      strokes.push({ path: index, words: words.map(word => word.index), box, ends, baseline })
     }
     const indices = path_indices.filter(index => page.paths[index].mark !== 31)
     if (!indices.length) continue
@@ -180,14 +218,41 @@ export function preparePage(page) {
         Math.min(Math.abs(b.box[0] - box[0]), Math.abs(b.box[2] - box[2])))[0]
     }
     if (!word) throw new Error('QVP passage decoration has no word')
-    attached[word.index].push({ indices, box, decoration: decoration.index,
-      slices: trace(indices.map(index => page.paths[index]), baselines[word.lineIndex], budget) })
+    attached[word.index].push({ indices, box, decoration: decoration.index, kind: decoration.decoration })
   }
+  // A medallion or a sajdah sign that the print draws on another line than its word goes after
+  // the word again, as the engine sets it; the two keep their distance.
+  const moves = page.words.map(() => null)
+  attached.forEach((decorations, i) => {
+    if (!decorations.length) return
+    const word = page.words[i]
+    const home = centres[word.lineIndex]
+    const centre = box => (box[1] + box[3]) / 2
+    const wrapped = decorations.filter(d => (d.kind === 0 || d.kind === 4) && Math.abs(centre(d.box) - home) > pitch / 2)
+    let dx = 0
+    let dy = 0
+    if (wrapped.length) {
+      const y = centre(wrapped.at(-1).box)
+      dy = home - centres.reduce((best, c) => Math.abs(c - y) < Math.abs(best - y) ? c : best, centres[0])
+      // a sign that comes back goes after the word, and after a sign that stayed beside it
+      const stayed = decorations.filter(d => (d.kind === 0 || d.kind === 4) && !wrapped.includes(d))
+      dx = Math.min(word.box[0], ...stayed.map(d => d.box[0])) - gap - Math.max(...wrapped.map(d => d.box[2]))
+    }
+    for (const d of decorations) {
+      const moved = wrapped.includes(d)
+      const slices = trace(d.indices.map(index => page.paths[index]), baselines[word.lineIndex] - (moved ? dy : 0), budget)
+      d.slices = moved ? slices.map(([row, left, right]) => [row, left + dx, right + dx]) : slices
+      if (!moved) continue
+      d.box = [d.box[0] + dx, d.box[1] + dy, d.box[2] + dx, d.box[3] + dy]
+      moves[i] ||= new Map()
+      for (const index of d.indices) moves[i].set(index, [dx, dy])
+    }
+  })
   const atoms = page.words.map(word => {
     const decorations = attached[word.index]
     const indices = Array.from({ length: word.nPaths }, (_, i) => word.firstPath + i)
     for (const decoration of decorations) indices.push(...decoration.indices)
-    return { page, word, indices, decorations, pitch, gap,
+    return { page, word, indices, decorations, pitch, gap, moves: moves[word.index],
       baseline: baselines[word.lineIndex],
       box: bounds([word.box, ...decorations.map(d => d.box)]),
       slices: merged_slices([word_slices[word.index], ...decorations.map(d => d.slices)]),

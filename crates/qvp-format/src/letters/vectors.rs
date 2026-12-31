@@ -56,9 +56,18 @@ pub(super) fn vector_page() -> PageData {
         });
     }
     PageData {
-        header: Header { version: VERSION, quant: 100, page: 9, flags: 0, width: 100.0, height: 100.0 },
+        header: Header {
+            version: VERSION,
+            quant: 100,
+            page: 9,
+            blank_top: 0,
+            blank_bottom: 0,
+            width: 100.0,
+            height: 100.0,
+        },
         lines: vec![],
         ayahs: vec![],
+        signs: vec![],
         words: vec![WordRec { first_path: 0, n_paths: 3, ..WordRec::default() }],
         paths,
         decorations: vec![],

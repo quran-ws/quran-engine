@@ -1,6 +1,6 @@
 //! Hit testing: the word under a point, line bands and hit areas.
 
-use crate::abi::{fill_with, guard};
+use crate::abi::{fill_with, guard, guard_or, read_spec};
 use crate::convert::hit_area;
 use crate::types::*;
 use qvp_core::*;
@@ -9,7 +9,7 @@ use qvp_core::*;
 /// gap-aware ones do when they find an outline.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_hit_test_exact(page: *const Page, x: f32, y: f32, out: *mut QvpHit) -> i32 {
-    guard(|| match (*page).hit_test_exact(x, y) {
+    guard_or(0, || match (*page).hit_test_exact(x, y) {
         Some(h) => {
             *out = hx((*page).exact_to_hit(h));
             1
@@ -19,7 +19,7 @@ pub unsafe extern "C" fn qvp_hit_test_exact(page: *const Page, x: f32, y: f32, o
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_hit_test_exact_view(page: *const Page, view_x: f32, view_y: f32, out: *mut QvpHit) -> i32 {
-    guard(|| match (*page).hit_test_exact_view(view_x, view_y) {
+    guard_or(0, || match (*page).hit_test_exact_view(view_x, view_y) {
         Some(h) => {
             *out = hx((*page).exact_to_hit(h));
             1
@@ -36,16 +36,17 @@ fn gap_bias_or_default(bias: f32) -> f32 {
         bias
     }
 }
-unsafe fn hopt(o: *const QvpHitOptions) -> HitOptions {
+/// A null pointer is the defaults; a `struct_size` too small is `None`, and the hit test misses.
+pub(crate) unsafe fn hopt(o: *const QvpHitOptions) -> Option<HitOptions> {
     if o.is_null() {
-        return HitOptions::default();
+        return Some(HitOptions::default());
     }
-    let o = &*o;
-    HitOptions {
+    let o = read_spec(o)?;
+    Some(HitOptions {
         max_distance: if o.max_distance <= 0.0 { f32::INFINITY } else { o.max_distance },
         gap_bias: gap_bias_or_default(o.gap_bias),
         prefer_exact: o.prefer_exact != 0,
-    }
+    })
 }
 fn hx(h: Hit) -> QvpHit {
     QvpHit {
@@ -53,6 +54,7 @@ fn hx(h: Hit) -> QvpHit {
         path: h.path,
         decoration: h.decoration,
         line: h.line,
+        sign: h.sign,
         distance: h.distance,
         is_exact: h.is_exact as u8,
     }
@@ -66,7 +68,7 @@ pub unsafe extern "C" fn qvp_hit_test(
     opt: *const QvpHitOptions,
     out: *mut QvpHit,
 ) -> i32 {
-    guard(|| match (*page).hit_test(x, y, &hopt(opt)) {
+    guard_or(0, || match hopt(opt).and_then(|o| (*page).hit_test(x, y, &o)) {
         Some(h) => {
             *out = hx(h);
             1
@@ -82,7 +84,7 @@ pub unsafe extern "C" fn qvp_hit_test_view(
     opt: *const QvpHitOptions,
     out: *mut QvpHit,
 ) -> i32 {
-    guard(|| match (*page).hit_test_view(view_x, view_y, &hopt(opt)) {
+    guard_or(0, || match hopt(opt).and_then(|o| (*page).hit_test_view(view_x, view_y, &o)) {
         Some(h) => {
             *out = hx(h);
             1
@@ -97,6 +99,7 @@ fn letter_hit(h: LetterHit) -> QvpLetterHit {
         path: h.path,
         at: h.at,
         line: h.line,
+        sign: h.sign,
         distance: h.distance,
         mark: h.mark as u8,
         is_exact: h.is_exact as u8,
@@ -115,11 +118,11 @@ pub unsafe extern "C" fn qvp_hit_test_letter(
     opt: *const QvpHitOptions,
     out: *mut QvpLetterHit,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }
-        let Some(h) = (*page).hit_test_letter(x, y, &hopt(opt)) else { return 0 };
+        let Some(h) = hopt(opt).and_then(|o| (*page).hit_test_letter(x, y, &o)) else { return 0 };
         if !out.is_null() {
             *out = letter_hit(h);
         }
@@ -135,11 +138,11 @@ pub unsafe extern "C" fn qvp_hit_test_letter_view(
     opt: *const QvpHitOptions,
     out: *mut QvpLetterHit,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }
-        let Some(h) = (*page).hit_test_letter_view(view_x, view_y, &hopt(opt)) else { return 0 };
+        let Some(h) = hopt(opt).and_then(|o| (*page).hit_test_letter_view(view_x, view_y, &o)) else { return 0 };
         if !out.is_null() {
             *out = letter_hit(h);
         }

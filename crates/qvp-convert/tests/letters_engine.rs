@@ -2,7 +2,7 @@
 //! in memory from `pages/` and `pages-letters/`, loads them into the engine, and checks what
 //! the letter feature rests on: the attach, the letter selectors, the swap of a cut path for
 //! its pieces, the letter hit test on ink, on seams and in counters, printed and reflowed,
-//! and the offsets against the `qpc` text.
+//! and the offsets against the words' `text`.
 //!
 //! No data release carries a layer, and `dist/pages` is built from another source release
 //! than `pages-letters/`. So the test never pairs `dist/` files: it builds both files here.
@@ -18,7 +18,6 @@
 //! fewer things fails too.
 
 use qvp_convert::letter_page::{letter_page, LetterPage};
-use qvp_convert::{convert, merge_words_index, words_json};
 use qvp_core::{
     Draw, HitOptions, LayoutSpec, LetterHit, LetterMember, LetterPart, Page, Paint, Passage, PassageDraw, PassageSpec,
     ReflowSpec, Selector, NONE,
@@ -29,45 +28,45 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The totals over all 604 pages of the Hafs data. The first two are the structure gate's.
+/// The totals over all 604 pages, of 1441 AH and of 1405 AH. The first two are the structure gate's.
 const ALL_PAGES: usize = 604;
 const ALL_LETTERS: usize = 333_220;
-const ALL_PIECES: usize = 261_953;
+const ALL_PIECES: (usize, usize) = (261_953, 402_935);
 /// Letters whose offset passes the text check, so `WordChars` can address them.
 const ALL_CHECKED_LETTERS: usize = 333_220;
 /// Marks addressed one by one with `LetterMark`.
-const ALL_LETTER_MARKS: usize = 430_453;
+const ALL_LETTER_MARKS: (usize, usize) = (430_453, 429_926);
 /// Cut paths that draw their pieces when one letter of each word takes a colour.
-const ALL_SWAPPED: usize = 73_793;
+const ALL_SWAPPED: (usize, usize) = (73_793, 73_796);
 /// Cut paths swapped one at a time, at most 20 on a page.
-const ALL_SWAPPED_ONE_BY_ONE: usize = 12_067;
+const ALL_SWAPPED_ONE_BY_ONE: (usize, usize) = (12_067, 11_759);
 /// Of those first 20 cut paths of each page, the ones whose pieces are all one letter's, so
 /// a rule on that letter takes the path whole: each is a cut path with one piece.
-const ALL_TAKEN_WHOLE: usize = 13;
+const ALL_TAKEN_WHOLE: (usize, usize) = (13, 321);
 /// Body members hit at a point inside them, and those with no clear point at the scan's resolution.
-const ALL_BODY_HITS: usize = 335_548;
+const ALL_BODY_HITS: (usize, usize) = (335_548, 474_936);
 const ALL_BODY_SKIPS: usize = 0;
 /// Pieces whose box centre is inside them, hit at that centre.
-const ALL_PIECE_CENTRES: usize = 86_814;
+const ALL_PIECE_CENTRES: (usize, usize) = (86_814, 283_665);
 /// Pieces among the body members hit inside.
-const ALL_PIECE_HITS: usize = 261_953;
+const ALL_PIECE_HITS: (usize, usize) = (261_953, 402_935);
 /// Grid points on word ink, printed, and the seam hits among them: a cut path holds the
 /// point and no piece does.
-const ALL_INK_POINTS: usize = 39_674_994;
-const ALL_SEAM_HITS: usize = 23_379;
+const ALL_INK_POINTS: (usize, usize) = (39_674_994, 41_297_611);
+const ALL_SEAM_HITS: (usize, usize) = (23_379, 8_216);
 /// Grid points on word ink under the reflow at `REFLOW_ZOOM`, through the view call, the
 /// seam hits among them, and the points the round trip through the view moves off the ink.
-const ALL_REFLOW_POINTS: usize = 39_674_300;
-const ALL_REFLOW_SEAM_HITS: usize = 23_334;
-const ALL_REFLOW_LOST: usize = 694;
+const ALL_REFLOW_POINTS: (usize, usize) = (39_674_302, 41_296_738);
+const ALL_REFLOW_SEAM_HITS: (usize, usize) = (23_336, 8_195);
+const ALL_REFLOW_LOST: (usize, usize) = (692, 736);
 /// Counters (a nested subpath of a body member that the member does not fill) hit at a
 /// point inside them, and those with no point clear of all ink at the scan's resolution.
-const ALL_COUNTERS: usize = 104_835;
+const ALL_COUNTERS: (usize, usize) = (104_835, 94_280);
 const ALL_COUNTER_SKIPS: usize = 0;
 /// Ayahs whole on their page, each laid out as a passage, and the cut paths those passages
 /// draw as their pieces when one letter of each word takes a colour.
-const ALL_PASSAGE_AYAHS: usize = 1781;
-const ALL_PASSAGE_SWAPS: usize = 8447;
+const ALL_PASSAGE_AYAHS: (usize, usize) = (1781, 1809);
+const ALL_PASSAGE_SWAPS: (usize, usize) = (8447, 8_679);
 
 /// The grid step of the ink tests, in page units.
 const INK_STEP: f32 = 0.5;
@@ -90,7 +89,7 @@ const PHONE: LayoutSpec = LayoutSpec {
     max_aspect_slack: 0.0,
     reflow: None,
     banner_zoom: 0.0,
-    surah_frames: true,
+    surah_header_frames: true,
 };
 
 const RED: u32 = 0xd0_20_20_ff;
@@ -100,6 +99,24 @@ const MAX_PRINTED: usize = 25;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Whether the pages under test are of the Hafs mushaf of 1405 AH: they name it.
+fn is_1405() -> bool {
+    static OTHER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OTHER.get_or_init(|| {
+        std::fs::read_to_string(repo().join("pages/001.svg"))
+            .is_ok_and(|s| s.contains("data-mushaf=\"hafs") && s.contains("-1405\""))
+    })
+}
+
+/// A total of the mushaf under test, from those of 1441 AH and of 1405 AH.
+fn of((of_1441, of_1405): (usize, usize)) -> usize {
+    if is_1405() {
+        of_1405
+    } else {
+        of_1441
+    }
 }
 
 /// `QVP_LETTERS_DIR`, or `pages-letters/`. A relative path is relative to the repository,
@@ -155,10 +172,8 @@ fn layer_bytes(lp: &LetterPage) -> Vec<u8> {
 struct Built {
     qvp: Vec<u8>,
     layer: Vec<u8>,
-    /// The words sidecar, as `batch` writes `NNN.words.json`.
-    words: Vec<u8>,
-    /// The `qpc` text of each word key.
-    qpc: HashMap<String, String>,
+    /// The `text` of each word key.
+    texts: HashMap<String, String>,
     n_letters: usize,
     /// Per piece: the page path it is cut from.
     piece_source: Vec<u32>,
@@ -181,16 +196,12 @@ fn build(page: &str) -> Result<Built, String> {
     )
     .map_err(|e| format!("page {page}: {e}"))?;
 
-    // the sidecar as `batch` writes it: the page's own forms, filled from the words index
-    let svg = std::fs::read_to_string(&words_svg).map_err(|e| format!("page {page}: {e}"))?;
-    let mut c = convert(&svg).map_err(|e| format!("page {page}: {e}"))?;
-    let index = std::fs::read(&words_index).map_err(|e| format!("page {page}: {e}"))?;
-    let mut warnings = vec![];
-    merge_words_index(&mut c.words_text, &index, &mut warnings);
-    if !warnings.is_empty() {
-        return Err(format!("page {page}: words index: {warnings:?}"));
-    }
-    let qpc = c.words_text.iter().map(|w| (w.word_key.clone(), w.qpc.clone())).collect();
+    let p = &lp.page;
+    let texts = p
+        .words
+        .iter()
+        .map(|w| (format!("{}:{}:{}", w.surah, w.ayah, w.word), p.strings[w.text as usize].clone()))
+        .collect();
 
     let d = &lp.data;
     let stored_at = d
@@ -204,8 +215,7 @@ fn build(page: &str) -> Result<Built, String> {
     Ok(Built {
         qvp: qvp_format::encode(&lp.page),
         layer: layer_bytes(&lp),
-        words: words_json(&c.words_text).into_bytes(),
-        qpc,
+        texts,
         n_letters: d.letters.len(),
         piece_source: d.pieces.iter().map(|p| p.source).collect(),
         stored_at,
@@ -224,10 +234,9 @@ fn built() -> &'static Vec<(String, Result<Built, String>)> {
     })
 }
 
-/// The page with its words sidecar, and with its layer when `layer` is true.
+/// The page, with its layer when `layer` is true.
 fn load(b: &Built, layer: bool) -> Result<Page, String> {
     let mut p = Page::load(&b.qvp).map_err(|e| format!("load: {e:?}"))?;
-    p.attach_words_json(&b.words).ok_or("the words sidecar does not parse")?;
     if layer {
         p.attach_letters(&b.layer).map_err(|e| format!("attach_letters: {e:?}"))?;
     }
@@ -474,11 +483,11 @@ fn attaching_changes_no_drawing() {
     if all_pages() {
         assert_eq!(n_pages, ALL_PAGES, "page count");
         assert_eq!(letters, ALL_LETTERS, "letters over all pages");
-        assert_eq!(pieces, ALL_PIECES, "pieces over all pages");
+        assert_eq!(pieces, of(ALL_PIECES), "pieces over all pages");
     }
 }
 
-/// With the words sidecar, every offset the layer stores passes the text check: each
+/// Every offset the layer stores passes the text check: each
 /// letter's own offset, its `more_at`, every member's and every word mark's. The character
 /// at a letter's offset is the letter's own.
 #[test]
@@ -491,9 +500,9 @@ fn every_offset_fits_its_text() {
         let mut g = 0usize;
         for w in 0..p.data().words.len() as u32 {
             let k = key(&p, w);
-            let text: Vec<char> = b.qpc.get(&k).map(|t| t.chars().collect()).unwrap_or_default();
+            let text: Vec<char> = b.texts.get(&k).map(|t| t.chars().collect()).unwrap_or_default();
             if text.is_empty() {
-                f.push(format!("word {k}: the sidecar has no qpc text"));
+                f.push(format!("word {k}: the word has no text"));
             }
             for l in 0..p.letter_count(w) {
                 let Some(info) = p.letter_info(w, l) else {
@@ -504,7 +513,7 @@ fn every_offset_fits_its_text() {
                     f.push(format!("word {k} letter {l}: its offset fails the text check"));
                 } else if text.get(info.at as usize) != Some(&info.text) {
                     f.push(format!(
-                        "word {k} letter {l}: the letter is {:?}, the qpc text has {:?} at {}",
+                        "word {k} letter {l}: the letter is {:?}, the text has {:?} at {}",
                         info.text,
                         text.get(info.at as usize),
                         info.at
@@ -538,7 +547,7 @@ fn every_offset_fits_its_text() {
         }
         Ok([g])
     });
-    println!("totals: {letters} letters read against their qpc text");
+    println!("totals: {letters} letters read against their word's text");
     if all_pages() {
         assert_eq!(letters, ALL_LETTERS, "letters over all pages");
     }
@@ -655,7 +664,7 @@ fn letters_address_their_paths() {
     println!("totals: {checked} letters with WordChars(at, at) = Letter(BodyAndDots), {marks} marks by LetterMark");
     if all_pages() {
         assert_eq!(checked, ALL_CHECKED_LETTERS, "letters checked against WordChars over all pages");
-        assert_eq!(marks, ALL_LETTER_MARKS, "marks checked by LetterMark over all pages");
+        assert_eq!(marks, of(ALL_LETTER_MARKS), "marks checked by LetterMark over all pages");
     }
 }
 
@@ -789,9 +798,9 @@ fn one_letter_colour_swaps_one_path_and_back() {
         "totals: {one_by_one} cut paths swapped one at a time ({whole} more taken whole by a rule on their one letter), {together} swapped by one letter of each word"
     );
     if all_pages() {
-        assert_eq!(one_by_one, ALL_SWAPPED_ONE_BY_ONE, "cut paths swapped one at a time over all pages");
-        assert_eq!(whole, ALL_TAKEN_WHOLE, "cut paths taken whole by a rule on their one letter over all pages");
-        assert_eq!(together, ALL_SWAPPED, "cut paths swapped together over all pages");
+        assert_eq!(one_by_one, of(ALL_SWAPPED_ONE_BY_ONE), "cut paths swapped one at a time over all pages");
+        assert_eq!(whole, of(ALL_TAKEN_WHOLE), "cut paths taken whole by a rule on their one letter over all pages");
+        assert_eq!(together, of(ALL_SWAPPED), "cut paths swapped together over all pages");
     }
 }
 
@@ -870,8 +879,8 @@ fn a_passage_draws_the_pieces_its_page_draws() {
     );
     assert!(ayahs > 0 && swapped_draws > 0, "{ayahs} ayahs, {swapped_draws} swaps");
     if all_pages() {
-        assert_eq!(ayahs, ALL_PASSAGE_AYAHS, "whole ayahs laid out as passages over all pages");
-        assert_eq!(swapped_draws, ALL_PASSAGE_SWAPS, "cut paths drawn as their pieces in passages over all pages");
+        assert_eq!(ayahs, of(ALL_PASSAGE_AYAHS), "whole ayahs laid out as passages over all pages");
+        assert_eq!(swapped_draws, of(ALL_PASSAGE_SWAPS), "cut paths drawn as their pieces in passages over all pages");
     }
 }
 
@@ -1016,10 +1025,10 @@ fn a_point_inside_a_piece_names_its_letter() {
         "totals: {centres} pieces hit at their centre, {hits} body members hit inside ({piece_hits} of them pieces), {skips} with no clear point"
     );
     if all_pages() {
-        assert_eq!(centres, ALL_PIECE_CENTRES, "pieces hit at their centre over all pages");
-        assert_eq!(hits, ALL_BODY_HITS, "body members hit over all pages");
+        assert_eq!(centres, of(ALL_PIECE_CENTRES), "pieces hit at their centre over all pages");
+        assert_eq!(hits, of(ALL_BODY_HITS), "body members hit over all pages");
         assert_eq!(skips, ALL_BODY_SKIPS, "body members with no clear point over all pages");
-        assert_eq!(piece_hits, ALL_PIECE_HITS, "pieces hit inside over all pages");
+        assert_eq!(piece_hits, of(ALL_PIECE_HITS), "pieces hit inside over all pages");
     }
 }
 
@@ -1346,12 +1355,12 @@ fn a_letter_hit_prefers_ink() {
         "totals: {ink_points} printed ink points ({seams} seam hits), {reflow_points} reflowed ink points at zoom {REFLOW_ZOOM} ({reflow_seams} seam hits, {lost} moved off the ink by the view round trip), {counters} counters ({counter_skips} with no clear point)"
     );
     if all_pages() {
-        assert_eq!(ink_points, ALL_INK_POINTS, "printed ink points over all pages");
-        assert_eq!(seams, ALL_SEAM_HITS, "printed seam hits over all pages");
-        assert_eq!(reflow_points, ALL_REFLOW_POINTS, "reflowed ink points over all pages");
-        assert_eq!(reflow_seams, ALL_REFLOW_SEAM_HITS, "reflowed seam hits over all pages");
-        assert_eq!(lost, ALL_REFLOW_LOST, "reflowed ink points moved off the ink over all pages");
-        assert_eq!(counters, ALL_COUNTERS, "counters over all pages");
+        assert_eq!(ink_points, of(ALL_INK_POINTS), "printed ink points over all pages");
+        assert_eq!(seams, of(ALL_SEAM_HITS), "printed seam hits over all pages");
+        assert_eq!(reflow_points, of(ALL_REFLOW_POINTS), "reflowed ink points over all pages");
+        assert_eq!(reflow_seams, of(ALL_REFLOW_SEAM_HITS), "reflowed seam hits over all pages");
+        assert_eq!(lost, of(ALL_REFLOW_LOST), "reflowed ink points moved off the ink over all pages");
+        assert_eq!(counters, of(ALL_COUNTERS), "counters over all pages");
         assert_eq!(counter_skips, ALL_COUNTER_SKIPS, "counters with no clear point over all pages");
     }
 }

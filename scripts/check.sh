@@ -53,28 +53,50 @@ for check in "$@"; do
       else
         echo "skipped  letter gates and letter engine test (no $letters_dir/; QVP_SYNC=letters scripts/sync-test-data.sh fetches it)"
       fi
+      # the C sample of the documents: compiled, linked and run on a page
+      cargo build -p qvp-ffi --release
+      target="${CARGO_TARGET_DIR:-target}"
+      cc -Wall -Werror snippets/c/page.c -Icrates/qvp-ffi/include -L"$target/release" -lqvp_ffi -o "$target/release/snippet-page"
+      LD_LIBRARY_PATH="$target/release" DYLD_LIBRARY_PATH="$target/release" "$target/release/snippet-page" dist/pages/042.qvp
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test line_shift
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test zoom_control
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test passage
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test passage_dress
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test malformed
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test dress_fit
+      QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test dress_sweep
+      QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --lib frame_air
       QVP_REQUIRE_DATA=1 cargo test -p qvp-ffi --release --test abi
       scripts/gen-conformance.sh --check
       cargo run -p qvp-convert --release -- zoom-levels dist/pages crates/qvp-core/src/zoom_table.rs --check
+      if [ -n "${QVP_1405_PAGES:-}" ]; then
+        cargo run -p qvp-convert --release -- zoom-levels "$QVP_1405_PAGES" crates/qvp-core/src/zoom_table_1405.rs --check
+        QVP_FRAME_PAGES="$QVP_1405_PAGES" cargo test -p qvp-core --release --lib frame_air
+        QVP_FRAME_PAGES="$QVP_1405_PAGES" cargo test -p qvp-core --release --test dress_sweep
+      else
+        echo "skipped  1405 zoom steps (QVP_1405_PAGES names its pages)"
+      fi
       # The web tests that read pages. Each one fails here when its data is missing.
       wasm
       QVP_REQUIRE_DATA=1 node web/smoke.mjs
       QVP_REQUIRE_DATA=1 node web/lite-passage.test.mjs
       QVP_REQUIRE_DATA=1 node web/scenarios.test.mjs
       QVP_REQUIRE_DATA=1 node web/passage.test.mjs
+      QVP_REQUIRE_DATA=1 node web/parsing.test.mjs
+      node web/core.test.mjs
+      node web/grouping.test.mjs
       ;;
     parity)
       step "header vs Rust vs every wrapper"
       # --check compares docs/API-PARITY.md with the sources and writes nothing. After an
       # API change, regenerate the table with `python3 scripts/check-parity.py`.
       python3 scripts/test_check_parity.py
+      python3 scripts/test_pack.py
+      python3 scripts/gen-defaults.py --check
       python3 scripts/check-parity.py --check
+      python3 scripts/snippets.py --check
+      # conformance/abilities.json says what each platform does and which test does it.
+      python3 scripts/abilities.py --check
       # The Flutter bindings are generated from the header. Generating them needs Flutter
       # and libclang, which the standards job does not install; the Flutter workflow runs
       # this check on every change to the header or the package. macOS has libclang with
@@ -88,6 +110,15 @@ for check in "$@"; do
         echo "skip Flutter bindings: libclang not found (install libclang-dev); the Flutter workflow runs it"
       else
         scripts/check-flutter-bindings.sh
+      fi
+      step "React Native reads conformance/parsing.tsv as the engine does"
+      # The check imports src/check.ts, which needs a Node that reads TypeScript (22.18 or later).
+      if node -e 'process.exit(process.features.typescript ? 0 : 1)' 2>/dev/null; then
+        node packages/react-native/qvp-react-native/check.test.mjs
+      elif [ -n "${CI:-}" ]; then
+        echo "error: no Node that reads TypeScript for check.test.mjs" >&2; exit 1
+      else
+        echo "skip check.test.mjs: it needs Node 22.18 or later"
       fi
       ;;
     versions)
@@ -146,7 +177,8 @@ for check in "$@"; do
       scripts/check-structure.sh
       ;;
     shell)
-      step "the tajweed publish script, against an npm and a CDN that are files here"
+      step "the CDN publish script, against a CDN that only writes down its requests"
+      scripts/test-publish-cdn.sh
       scripts/test-publish-cdn-tajweed.sh
       step "shellcheck over every shell script"
       if ! command -v shellcheck >/dev/null; then
@@ -180,9 +212,15 @@ for check in "$@"; do
       node web/lite.test.mjs
       # The letter layer replay reads the synthetic fixtures in conformance/, so it needs no data.
       node web/letters.test.mjs
+      # Colour and target strings (conformance/parsing.tsv) and the errors every wrapper shares.
+      node web/parsing.test.mjs
+      node web/core.test.mjs
+      node web/grouping.test.mjs
       # The tajweed test colours the letter fixture with a scheme it writes itself, so it needs no
       # data; with dist/tajweed and dist/pages it also runs every published scheme on page 2.
       node web/tajweed.test.mjs
+      node web/snippets.test.mjs
+      node web/renderer.test.mjs
       # The example is plain JavaScript that no test loads, so parse it here. This is a
       # syntax check, not a typecheck; it catches the file being left unrunnable.
       node --check web/example/app.js

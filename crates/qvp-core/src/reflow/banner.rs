@@ -87,7 +87,9 @@ impl Page {
         };
         let Some(mine) = ink(li) else { return (0.0, 0.0) };
         let above = li.checked_sub(1).and_then(ink).map(|(_, y1)| (mine.0 - y1).max(0.0)).unwrap_or(0.0);
-        let below = ink(li + 1).map(|(y0, _)| (y0 - mine.1).max(0.0)).unwrap_or(0.0);
+        // a page can end with a surah name: then no line follows it
+        let next = Some(li + 1).filter(|&n| n < d.lines.len());
+        let below = next.and_then(ink).map(|(y0, _)| (y0 - mine.1).max(0.0)).unwrap_or(0.0);
         (above, below)
     }
 
@@ -107,7 +109,7 @@ impl Page {
         let cx = (ink.0 + ink.1) / 2.0;
         for (di, deco) in d.decorations.iter().enumerate() {
             if deco.line != NONE_U16 && deco.line as u32 == li {
-                let c = self.line_centre(li as usize);
+                let c = self.line_center(li as usize);
                 out.deco_place[di] = Placement::scaled(row_w / 2.0 - k * cx, centre - k * c, k);
             }
         }

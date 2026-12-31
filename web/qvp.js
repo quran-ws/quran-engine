@@ -7,7 +7,7 @@
 
   /** The absent index of the C ABI (QVP_NONE). */
   const NONE = 0xffffffff;
-  const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering'];
+  const ORNAMENT_KIND = ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame', 'lettering', 'opening_frame'];
   const LINEAGE = ['scan', 'font', 'vector'];
   /** The labels a dressed page can show around its text (QVP_LABELS_*), by the name `dress` takes. */
   const LABELS = { surah_name: 1, surah_number: 2, juz: 4, page_number: 8, margin_mark: 16 };
@@ -27,7 +27,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   /** The defaults every wrapper shares (QVP_DEFAULT_* in qvp.h; the parity check compares them). */
   const DEFAULTS = { INK: 0x231f20ff, HIGHLIGHT_INK: 0x1a73e8ff, HIGHLIGHT_BAND: 0xd6a3264d, HIGHLIGHT_PAD_X: 1.2, HIGHLIGHT_PAD_Y: 0, HIGHLIGHT_SEAM: 0.25,
     SELECTION_BAND: 0x2d6fd640, SELECTION_PAD_X: 0.6, GAP_BIAS: 0.6, TAP_DISTANCE: 6, GRID_LINES: 15, ASPECT_SLACK: 1.15, MASK_BLOCK: 0xd9d4c8ff, MASK_PAD: 0.6, MASK_RADIUS: 0.8,
-    REVEAL_LIT: 1, REVEAL_GREY: 0xc9c4b8ff, CROP_PAD: 2, AYAH_MARK_SCALE_SCAN: 1.5, BORDER_GAP: 12,
+    REVEAL_LIT: 1, REVEAL_GREY: 0xc9c4b8ff, CROP_PAD: 2, AYAH_MARK_SCALE_SCAN: 1.5, BORDER_GAP: 12, BORDER_GAP_Y: 1,
     MIN_ZOOM: 0.5, MAX_ZOOM: 12, ZOOMED_THRESHOLD: 1.02, SWIPE_AXIS_RATIO: 1.5, SWIPE_DISTANCE: 40, SWIPE_VELOCITY: 500,
     ZOOM_SNAP_HYSTERESIS: 0.03, ZOOM_QUANTUM: 0.01, REFLOW_RELAX: 0.5, REFLOW_MAX_STRETCH: 2, MAX_INK_HEIGHT: 4096 };
   /** The path kinds (QVP_KIND_*): what a path draws. */
@@ -48,15 +48,57 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   const CATEGORY = { NONE: 0, HARAKAH: 1, TANWIN: 2, LETTER_DOT: 3, ORTHOGRAPHIC: 4, DABT: 5, WAQF: 6, READING_SIGN: 7, STANDALONE: 8 };
   /** The decoration kinds (QVP_DECORATION_*): the page's ornaments and furniture. */
   const DECORATION = { AYAH_MARK: 0, SURAH_NAME: 1, BASMALAH: 2, DIVISION_MARK: 3, SAJDAH_MARK: 4, PAGE_NUMBER: 5, RUNNING_HEAD: 6, OTHER: 255 };
-  /** The text forms (QVP_FORM_*). Every form but `rasm_uthmani` needs the words sidecar. */
-  const FORM = { rasm_uthmani: 0, rasm_imlai: 1, qpc: 2, rasm: 3, search: 4 };
+  // the names of the QVP_SIGN_* codes and of QVP_SIGN_BEFORE and _AFTER
+  const SIGN_KINDS = ['division', 'waqf', 'sajdah', 'sajdahLine'], SIGN_SIDES = ['before', 'after'];
   /** The style layers (QVP_LAYER_*). A rule on a higher layer wins over one below it. */
   const LAYER = { BASE: 0, THEME: 10, HIGHLIGHT: 50, SELECTION: 60, TOP: 100 };
   /** The engine's name tables (QVP_NAMES_*), by key. The names come from the engine when it is initialised. */
   const NAMES_TABLE = { mark: 0, kind: 1, family: 2, category: 3, decoration: 4, division: 5, place: 6 };
   let NAMES = null;
+  // The exports that read colour and target strings for `rgba` and `parseTarget`, which belong to no
+  // engine. They stay valid after `free`: a string needs no page and no engine state.
+  let PARSER = null;
+  const parser = () => { if (!PARSER) throw new Error('QvpEngine.init() first: the engine reads colours and targets'); return PARSER; };
+  // hand the bytes of `text` and `size` bytes for the answer to `use(ex, at, length, out)`
+  function reading(ex, text, size, use) {
+    const bytes = new TextEncoder().encode(text), n = bytes.length;
+    const at = ex.qvp_alloc(n || 1), out = ex.qvp_alloc(size);
+    try {
+      new Uint8Array(ex.memory.buffer, at, n).set(bytes);
+      return use(ex, at, n, out);
+    } finally { ex.qvp_dealloc(at, n || 1); ex.qvp_dealloc(out, size); }
+  }
+  const readColor = (ex, text) => reading(ex, text, 4, (x, at, n, out) => {
+    const found = x.qvp_color_parse(at, n, out);
+    return found ? { rgba: new DataView(x.memory.buffer).getUint32(out, true), statesAlpha: found === 1 } : null;
+  });
+  const readTarget = (ex, text) => reading(ex, text, 24, (x, at, n, out) => {
+    const found = x.qvp_target_parse(at, n, out);
+    if (!found) return null;
+    const d = new DataView(x.memory.buffer);
+    const [target, a, b, c] = [d.getUint8(out), d.getUint32(out + 4, true), d.getUint32(out + 8, true), d.getUint32(out + 12, true)];
+    return found === 2 ? { target, wordKey: [a, b, c] } : { target, a, b, c };
+  });
   const names = table => { if (!NAMES) throw new Error('QvpEngine.init() first: names come from the engine'); return NAMES[table]; };
-  const idOf = (table, v) => { if (typeof v !== 'string') return v; const i = names(table).indexOf(v); return i < 0 ? 255 : i; };
+  const idOf = (table, v) => {
+    if (typeof v !== 'string') return v;
+    if (v === 'unknown') return 255;
+    const i = names(table).indexOf(v);
+    if (i < 0) throw new TypeError(`no ${table} is called '${v}'`);
+    return i;
+  };
+  // An option by its name or its code. Anything else is an error, never a default.
+  const code = (what, codes, v) => {
+    if (typeof v === 'number' && Object.values(codes).includes(v)) return v;
+    if (typeof v === 'string' && Object.hasOwn(codes, v)) return codes[v];
+    throw new TypeError(`${what}: '${v}' is not one of ${Object.keys(codes).join(', ')}`);
+  };
+  const divisionId = v => code('division', { juz: 0, hizb: 1, nisf: 2, rubu_al_hizb: 3, rubuAlHizb: 3 }, v);
+  const maskId = v => code('mask mode', { hide: 0, block: 1, blur: 2 }, v);
+  const searchId = v => code('search mode', { includes: 0, exact: 1, prefix: 2 }, v);
+  const heightId = v => code('band height', { lineSpacing: 0, line_spacing: 0, ink: 1 }, v);
+  const zoomModeId = v => code('zoom mode', ZOOM_MODE, v);
+  const ornamentKindId = v => code('ornament kind', Object.fromEntries(ORNAMENT_KIND.map((k, i) => [k, i])), v);
 
   // 0..1 → 0..255, rounded to the nearest step, as in every wrapper. NaN and out-of-range values
   // clamp first, so a bad alpha is 0 or 255.
@@ -64,16 +106,14 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   /**
    * Get a colour as 0xRRGGBBAA. A number passes through. A string is '#rgb', '#rgba', '#rrggbb' or
    * '#rrggbbaa'; `alpha` (0 to 1) applies to the forms without one, which are opaque without it.
-   * Any other string gives a colour that is not defined: pass one of these forms. A value that
-   * is neither a number nor a string is 0.
+   * Throws a TypeError for anything else. The engine reads the string: call `QvpEngine.init` first.
    */
   function rgba(c, alpha) {
     if (typeof c === 'number') return c >>> 0;
-    if (typeof c !== 'string') return 0;
-    let h = c.trim().replace('#', '');
-    if (h.length === 3 || h.length === 4) h = [...h].map(x => x + x).join('');
-    if (h.length === 6) h += alpha !== undefined ? alpha8(alpha).toString(16).padStart(2, '0') : 'ff';
-    return parseInt(h, 16) >>> 0;
+    const read = typeof c === 'string' ? readColor(parser(), c) : null;
+    if (!read) throw new TypeError(`bad colour '${c}': '#rgb', '#rgba', '#rrggbb', '#rrggbbaa' or a 0xRRGGBBAA number`);
+    if (read.statesAlpha || alpha === undefined) return read.rgba;
+    return ((read.rgba & 0xffffff00) | alpha8(alpha)) >>> 0;
   }
   /** Get a 0xRRGGBBAA colour as a CSS `rgba()` string. */
   const css = c => `rgba(${(c >>> 24) & 255},${(c >>> 16) & 255},${(c >>> 8) & 255},${(c & 255) / 255})`;
@@ -143,8 +183,10 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     letterMark: (w, l, n) => ({ selector: 17, a: w, b: l, c: n }),
     /** every member of a letter whose path has that mark (an id or a name), a body stored as a mark included */
     letterMarkNamed: (w, l, mark) => ({ selector: 18, a: w, b: l, c: markId(mark) }),
-    /** every path that draws one of the word's qpc characters `from` to `to` (code-point offsets, both included) */
+    /** every path that draws one of the characters of the word's `text` `from` to `to` (code-point offsets, both included) */
     wordChars: (w, from, to = from) => ({ selector: 19, a: w, b: from, c: to }),
+    /** the paths that draw sign `index` of a word, as `page.wordSigns` counts them */
+    wordSign: (w, index) => ({ selector: 20, a: w, b: index }),
   };
   const markId = m => idOf('mark', m);
 
@@ -180,8 +222,13 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     /** Instantiate the engine from the bytes of `qvp_ffi.wasm` and read its name tables. */
     static async init(wasmBytes) {
       const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+      PARSER = instance.exports;
       return new QvpEngine(instance);
     }
+    /** `{ rgba, statesAlpha }` of a colour string, or null when it is not one. */
+    parseColor(text) { return readColor(parser(), text); }
+    /** The target a string names, `{ target: 1, wordKey }` for a word key, or null when it names none. */
+    parseTarget(text) { return readTarget(parser(), text); }
     constructor(instance) {
       this._ex = instance.exports;
       this.mem = this.ex.memory;
@@ -245,7 +292,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     /** true once the reader has zoomed in, by either road: a magnified view, or a page reflowed above the printed size */
     zoomIsZoomed(zoom, view, fitScale = 0) {
       const d = this.dv(), z = this.scratch2 + 41984;
-      d.setUint32(z, ZOOM_MODE[zoom && zoom.mode] ?? 0, true);
+      d.setUint32(z, zoomModeId((zoom && zoom.mode) || 'stepped'), true);
       d.setUint32(z + 4, (zoom && zoom.step) || 0, true);
       d.setFloat32(z + 8, (zoom && zoom.zoom) || 1, true);
       const v = this._putView(view, this.scratch2 + 42000);
@@ -275,7 +322,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     /** Resolve a dress spec (see `QvpPage.dress`), write it as a QvpDressSpec and give its
      * address to `call`, with the colour triples alive across the call. */
-    _withDressSpec(set, { style = null, ayahMark = style, surahHeader = style, pageFrame = style, marginFrame = style, lettering = null, labels = false, gap = DEFAULTS.BORDER_GAP, bandGap = 0, ayahMarkScale = 0, pageFrameScale = 0, labelScale = 0, atBinding = false, lineArt = false, dark = false, colors = [] } = {}, call) {
+    _withDressSpec(set, { style = null, ayahMark, surahHeader, pageFrame, marginFrame, lettering = null, labels = false, gap = DEFAULTS.BORDER_GAP, gapY = 0, bandGap = 0, ayahMarkScale = 0, pageFrameScale = 0, labelScale = 0, atBinding = false, lineArt = false, dark = false, colors = [] } = {}, call) {
       // An ornament is a non-negative integer index or an object with one, such as an entry
       // of `set.list`. Anything else (an entry of `set.styles()`, NaN) is a caller's mistake.
       const ornamentIndex = (v, key) => {
@@ -283,26 +330,33 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
         if (!Number.isInteger(i) || i < 0) throw new TypeError(`dress: ${key} must be an ornament, its index or a style name`);
         return i;
       };
+      // A name the set does not have refuses the whole dress, as a wrong index does: the engine gets
+      // an index no set holds. A style that lacks one kind leaves that kind off.
+      const WRONG = NONE - 1;
+      const known = typeof style !== 'string' || ['ayah_mark', 'surah_header', 'page_frame', 'margin_frame'].some(k => set.find(k, style));
       const index = (v, kind, key) => {
+        const own = v !== undefined;
+        if (!own) v = style;
         if (v === null || v === undefined) return NONE;
-        if (typeof v === 'string') { const o = set.find(kind, v); return o ? o.index : NONE; }
+        if (typeof v === 'string') { const o = set.find(kind, v); return o ? o.index : own ? WRONG : NONE; }
         return ornamentIndex(v, key);
       };
-      const ayah = index(ayahMark, 'ayah_mark', 'ayahMark'), header = index(surahHeader, 'surah_header', 'surahHeader'), frame = index(pageFrame, 'page_frame', 'pageFrame');
-      const margin = index(marginFrame, 'margin_frame', 'marginFrame'), letters = index(lettering, 'lettering', 'lettering');
+      const ayah = known ? index(ayahMark, 'ayah_mark', 'ayahMark') : WRONG, header = index(surahHeader, 'surah_header', 'surahHeader'), frame = index(pageFrame, 'page_frame', 'pageFrame');
+      const margin = index(marginFrame, 'margin_frame', 'marginFrame'), letters = index(lettering ?? null, 'lettering', 'lettering');
       const triples = [];
       colors.forEach(([o, part, colour], k) => triples.push(ornamentIndex(o, `colors[${k}]`), part, rgba(colour)));
-      const lineMask = lineArt === true ? 15 : Array.isArray(lineArt) ? lineArt.reduce((m, k) => m | (1 << ORNAMENT_KIND.indexOf(k)), 0) : 0;
+      const lineMask = lineArt === true ? 15 : Array.isArray(lineArt) ? lineArt.reduce((m, k) => m | (1 << ornamentKindId(k)), 0) : 0;
       const labelBit = name => { if (!(name in LABELS)) throw new TypeError(`dress: no label '${name}': one of ${Object.keys(LABELS).join(', ')}`); return LABELS[name]; };
       const labelMask = labels === true ? 31 : Array.isArray(labels) ? labels.reduce((m, name) => m | labelBit(name), 0) : 0;
       return this._withInputs(() => {
         // the colour triples first: a long list takes a new block, which can move the memory
         const cp = triples.length ? this.putU32(Uint32Array.from(triples), IN.TRIPLES) : 0;
-        const s = this.scratch2 + 36864, d = this.dv();   // the dress spec (QvpDressSpec, 60 bytes)
-        [ayah, header, frame, margin, letters, labelMask].forEach((v, i) => d.setUint32(s + i * 4, v, true));
-        [gap, bandGap, ayahMarkScale, pageFrameScale, labelScale].forEach((v, i) => d.setFloat32(s + 24 + i * 4, v, true));
-        d.setUint32(s + 44, lineMask, true); d.setUint32(s + 48, (dark ? 1 : 0) | (atBinding ? 1 << 8 : 0), true);
-        d.setUint32(s + 52, cp, true); d.setUint32(s + 56, triples.length / 3, true);
+        const s = this.scratch2 + 36864, d = this.dv();   // the dress spec (QvpDressSpec, 68 bytes)
+        d.setUint32(s, STRUCT_SIZE.dress, true);
+        [ayah, header, frame, margin, letters, labelMask].forEach((v, i) => d.setUint32(s + 4 + i * 4, v, true));
+        [gap, bandGap, ayahMarkScale, pageFrameScale, labelScale].forEach((v, i) => d.setFloat32(s + 28 + i * 4, v, true));
+        d.setUint32(s + 48, lineMask, true); d.setUint32(s + 52, (dark ? 1 : 0) | (atBinding ? 1 << 8 : 0), true);
+        d.setUint32(s + 56, cp, true); d.setUint32(s + 60, triples.length / 3, true); d.setFloat32(s + 64, gapY, true);
         return call(s);
       });
     }
@@ -366,13 +420,16 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     /** Normalise, then drop bare alif and hamzah: the key of the loose second search pass, so a typed `الرحمان` finds `الرحمن`. */
     looseKey(s) { return this._arabic(3, s); }
     _arabic(op, s) { this._withInputs(() => { const [p, n] = this.putStr(s); this.ex.qvp_arabic(op, p, n, this.scratch); }); return this.qstr(this.scratch); }
+    /** Why the last load failed, in English; '' when it did not. */
+    lastError() { this.ex.qvp_last_error(this.scratch); return this.qstr(this.scratch); }
+    _loadError(call) { const why = this.lastError(); return new Error(why ? `${call} failed: ${why}` : `${call} failed`); }
     /** Load a page from the bytes of an `NNN.qvp` file; the engine copies them. Throws on a malformed page. */
     loadPage(bytes) {
       const p = this.ex.qvp_alloc(bytes.length);
       new Uint8Array(this.mem.buffer, p, bytes.length).set(bytes);
       const h = this.ex.qvp_page_load(p, bytes.length);
       this.ex.qvp_dealloc(p, bytes.length);
-      if (!h) throw new Error('qvp_page_load failed');
+      if (!h) throw this._loadError('qvp_page_load');
       // a page the engine loaded but refuses to describe is freed, not leaked
       try { return new QvpPage(this, h); } catch (e) { this.ex.qvp_page_free(h); throw e; }
     }
@@ -382,7 +439,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       new Uint8Array(this.mem.buffer, p, bytes.length).set(bytes);
       const h = this.ex.qvp_atlas_load(p, bytes.length);
       this.ex.qvp_dealloc(p, bytes.length);
-      if (!h) throw new Error('qvp_atlas_load failed');
+      if (!h) throw this._loadError('qvp_atlas_load');
       return new QvpAtlas(this, h);
     }
     /** an ornament set (ornaments.qvo): the medallions, bands and borders of other mushafs and fonts */
@@ -391,7 +448,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       new Uint8Array(this.mem.buffer, p, bytes.length).set(bytes);
       const h = this.ex.qvp_ornaments_load(p, bytes.length);
       this.ex.qvp_dealloc(p, bytes.length);
-      if (!h) throw new Error('qvp_ornaments_load failed');
+      if (!h) throw this._loadError('qvp_ornaments_load');
       // a set the engine loaded but refuses to describe is freed, not leaked
       try { return new QvpOrnaments(this, h); } catch (e) { this.ex.qvp_ornaments_free(h); throw e; }
     }
@@ -403,7 +460,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       new Uint8Array(this.mem.buffer, p, bytes.length).set(bytes);
       const h = this.ex.qvp_tajweed_load(p, bytes.length);
       this.ex.qvp_dealloc(p, bytes.length);
-      if (!h) throw new Error('qvp_tajweed_load failed: not a QTD1 file, or a damaged one');
+      if (!h) throw this._loadError('qvp_tajweed_load');
       return new QvpTajweed(this, h);
     }
     /** Load the ayahs `from` to `to` of `surah` from the pages that print them, in any order.
@@ -412,7 +469,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     loadPassage(pages, surah, from, to = from) {
       const [p, n] = this._pageHandles(pages);
       const h = this.ex.qvp_passage_load(p, n, surah, from, to);
-      if (!h) throw new Error('qvp_passage_load failed');
+      if (!h) throw this._loadError('qvp_passage_load');
       return new QvpPassage(this, h, surah, from);
     }
     /** Load the basmalah printed above `surah` from whichever of the pages prints it. It lays
@@ -421,7 +478,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     loadBasmalah(pages, surah) {
       const [p, n] = this._pageHandles(pages);
       const h = this.ex.qvp_passage_load_basmalah(p, n, surah);
-      if (!h) throw new Error('qvp_passage_load_basmalah failed');
+      if (!h) throw this._loadError('qvp_passage_load_basmalah');
       return new QvpPassage(this, h, surah, 1);
     }
     /** Load the medallion that closes ayah `ayah` of `surah`, from whichever of the pages
@@ -433,7 +490,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     loadAyahMark(pages, surah, ayah) {
       const [p, n] = this._pageHandles(pages);
       const h = this.ex.qvp_passage_load_ayah_mark(p, n, surah, ayah);
-      if (!h) throw new Error('qvp_passage_load_ayah_mark failed');
+      if (!h) throw this._loadError('qvp_passage_load_ayah_mark');
       return new QvpPassage(this, h, surah, ayah);
     }
     /** the pages' handles as an array in wasm memory: [ptr, count]. A freed page throws here
@@ -459,14 +516,9 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
    * key needs the page to find its index, so it comes back as `wordKey`. Throws on any other string.
    */
   function parseTarget(s) {
-    if (s === 'page') return T.page();
-    let m;
-    if ((m = /^line:(\d+)$/.exec(s))) return T.line(+m[1]);
-    if ((m = /^surah:(\d+)$/.exec(s))) return T.surah(+m[1]);
-    if ((m = /^(\d+):(\d+)-(\d+)$/.exec(s))) return T.ayahRange(+m[1], +m[2], +m[3]);
-    if ((m = /^(\d+):(\d+):(\d+)$/.exec(s))) return { target: 1, wordKey: [+m[1], +m[2], +m[3]] };
-    if ((m = /^(\d+):(\d+)$/.exec(s))) return T.ayah(+m[1], +m[2]);
-    throw new Error('bad target ' + s);
+    const t = readTarget(parser(), s);
+    if (!t) throw new Error('bad target ' + s);
+    return t;
   }
   function writeSel(e, at, s) {
     const d = e.dv();
@@ -492,14 +544,17 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     d.setUint32(at + 24, cp >>> 0, true); d.setUint8(at + 28, markId(mark)); d.setUint8(at + 29, part); d.setUint16(at + 30, 0, true);
     return at;
   }
-  const HL_DEFAULT = { mode: 'band', height: 'lineSpacing', ink: DEFAULTS.HIGHLIGHT_INK, band: DEFAULTS.HIGHLIGHT_BAND, padX: DEFAULTS.HIGHLIGHT_PAD_X, padY: DEFAULTS.HIGHLIGHT_PAD_Y, radius: 0, seam: DEFAULTS.HIGHLIGHT_SEAM, ms: 0, layer: LAYER.HIGHLIGHT };
+  const HL_DEFAULT = { mode: 'band', height: 'lineSpacing', ink: DEFAULTS.HIGHLIGHT_INK, band: DEFAULTS.HIGHLIGHT_BAND, padX: DEFAULTS.HIGHLIGHT_PAD_X, padY: DEFAULTS.HIGHLIGHT_PAD_Y, radius: 0, seam: DEFAULTS.HIGHLIGHT_SEAM, transitionMs: 0, layer: LAYER.HIGHLIGHT };
+  // `struct_size` of each option struct on wasm32, its first field. crates/qvp-ffi/src/types.rs asserts them.
+  const STRUCT_SIZE = { layout: 80, hit: 16, highlight: 40, theme: 52, dress: 68, passage: 36 };
   function writeHl(e, at, st) {
     st = { ...HL_DEFAULT, ...st };
     const d = e.dv();
-    d.setUint8(at, { ink: 0, band: 1, both: 2 }[st.mode] ?? 1); d.setUint8(at + 1, st.height === 'ink' ? 1 : 0);
-    d.setUint32(at + 4, rgba(st.ink), true); d.setUint32(at + 8, rgba(st.band), true);
-    d.setFloat32(at + 12, st.padX, true); d.setFloat32(at + 16, st.padY, true); d.setFloat32(at + 20, st.radius, true); d.setFloat32(at + 24, st.seam, true);
-    d.setUint32(at + 28, st.ms, true); d.setInt32(at + 32, st.layer, true);
+    d.setUint32(at, STRUCT_SIZE.highlight, true);
+    d.setUint8(at + 4, code('highlight mode', { ink: 0, band: 1, both: 2 }, st.mode)); d.setUint8(at + 5, heightId(st.height));
+    d.setUint32(at + 8, rgba(st.ink), true); d.setUint32(at + 12, rgba(st.band), true);
+    d.setFloat32(at + 16, st.padX, true); d.setFloat32(at + 20, st.padY, true); d.setFloat32(at + 24, st.radius, true); d.setFloat32(at + 28, st.seam, true);
+    d.setUint32(at + 32, st.transitionMs, true); d.setInt32(at + 36, st.layer, true);
     return at;
   }
   function readBoxes(e, at, n) {
@@ -581,7 +636,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * without one, so the text keeps its place as the reader turns the pages. Without it a page
      * stands in the middle of its room.
      *
-     * `gap` is the air between the text and the border, the same on all four sides, and `bandGap`
+     * `gap` is the air beside the text, between it and the border, and `gapY` the air above and below it, and `bandGap`
      * how far a surah band stays inside the text column, both in page units. `ayahMarkScale`
      * sizes the medallion against the printed ring (0, the default, takes the design's own:
      * `DEFAULTS.AYAH_MARK_SCALE_SCAN` for a scanned mushaf, 1 for a font marker).
@@ -600,7 +655,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * the plain medallion of a margin mark, in a tint of the colour the border is mostly painted
      * in, or of the page's ink.
      *
-     * Returns the readout, or null when the engine refused the spec (an index out of range, an
+     * Returns the readout, or null when the engine refused the spec (an index the set does not hold, a name it does not have, an
      * ornament of another kind, a band with no slot, a frame with no pieces, or nothing asked
      * for). Replaces any previous dress.
      */
@@ -676,6 +731,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     pathMark(i) { return (this.pathFlags(i) >> 8) & 0xff; }
     pathFamily(i) { return (this.pathFlags(i) >> 16) & 0xff; }
     pathEvenOdd(i) { return ((this.pathFlags(i) >> 24) & 1) === 1; }
+    /** a letter piece cut from the same outline as the path before it: see `inkFiller` */
+    pathContinues(i) { return ((this.pathFlags(i) >> 26) & 1) === 1; }
     pathWord(i) { const w = this.table[i * 8 + 5]; return w === NONE ? -1 : w; }
     pathLine(i) { return this.table[i * 8 + 6]; }
     pathCategory(i) { return this.table[i * 8 + 7] & 0xff; }
@@ -708,7 +765,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const ex = this.e.ex, s = this.e.scratch; if (!ex.qvp_line_info(this.h, i, s)) throw this._refused('qvp_line_info', i);
       const d = this.e.dv();
       return { index: i, lineNumber: d.getUint8(s), isHeader: !!d.getUint8(s + 1), firstWord: d.getUint32(s + 4, true), nWords: d.getUint32(s + 8, true), x0: d.getFloat32(s + 12, true), y0: d.getFloat32(s + 16, true), x1: d.getFloat32(s + 20, true), y1: d.getFloat32(s + 24, true),
-        bandY0: d.getFloat32(s + 28, true), bandY1: d.getFloat32(s + 32, true), centre: d.getFloat32(s + 36, true) };
+        bandY0: d.getFloat32(s + 28, true), bandY1: d.getFloat32(s + 32, true), center: d.getFloat32(s + 36, true) };
     }
     _deco(i) {
       const ex = this.e.ex, s = this.e.scratch; if (!ex.qvp_decoration_info(this.h, i, s)) throw this._refused('qvp_decoration_info', i);
@@ -716,7 +773,24 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       return { index: i, decoration: d.getUint8(s), surah: d.getUint16(s + 2, true), ayah: d.getUint16(s + 4, true), line: d.getUint32(s + 8, true), x0: d.getFloat32(s + 12, true), y0: d.getFloat32(s + 16, true), x1: d.getFloat32(s + 20, true), y1: d.getFloat32(s + 24, true),
         text: this.e.qstr(s + 28), firstPath: d.getUint32(s + 36, true), nPaths: d.getUint32(s + 40, true) };
     }
-    wordForm(i, form = 'rasm_uthmani') { const s = this.e.scratch; if (!this.e.ex.qvp_word_form(this.h, i, FORM[form] ?? 0, s)) return ''; return this.e.qstr(s); }
+    /** The word alone as quran-text writes it, in the encoding of the KFGQPC font: it draws right
+     * only with that font. The offsets of letters and tajweed count in it. '' for no such word. */
+    wordText(i) { return this.words[i]?.text ?? ''; }
+    /** The word in standard Unicode, without signs: for labels and copying. '' for no such word. */
+    wordTextStandard(i) { const s = this.e.scratch; return this.e.ex.qvp_word_text_standard(this.h, i, s) ? this.e.qstr(s) : ''; }
+    /** The signs written beside a word, in printed order: [{kind, side, sign}]. `kind` is
+     * 'division', 'waqf', 'sajdah' or 'sajdahLine', `side` 'before' or 'after', `sign` the character. */
+    wordSigns(i) {
+      const [at, n] = this.e.collect(4, (o, c) => this.e.ex.qvp_word_signs(this.h, i, o, c)), d = this.e.dv();
+      return Array.from({ length: n }, (_, k) => ({ kind: SIGN_KINDS[d.getUint8(at + k * 4)], side: SIGN_SIDES[d.getUint8(at + k * 4 + 1)], sign: String.fromCharCode(d.getUint16(at + k * 4 + 2, true)) }));
+    }
+    /** The sign a path draws, or null: {word, index}, `index` as `wordSigns` counts. */
+    pathSign(path) {
+      const s = this.e.scratch;
+      if (!this.e.ex.qvp_path_sign(this.h, path, s, s + 4)) return null;
+      const d = this.e.dv();
+      return { word: d.getUint32(s, true), index: d.getUint32(s + 4, true) };
+    }
     findWord(surah, ayah, word) { const i = this.e.ex.qvp_find_word(this.h, surah, ayah, word); return i < 0 ? -1 : i; }
     _target(t, at = this.e.scratch2 + 4096) {
       if (typeof t === 'string') t = parseTarget(t);
@@ -730,7 +804,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     surahs() {
       const ex = this.e.ex, s = this.e.scratch, n = ex.qvp_surah_count(this.h), out = [];
       for (let i = 0; i < n; i++) { ex.qvp_surah_at(this.h, i, s); const d = this.e.dv();
-        out.push({ number: d.getUint16(s, true), ayahCount: d.getUint16(s + 2, true), hasBanner: !!d.getUint8(s + 4), hasBasmalah: !!d.getUint8(s + 5), place: names('place')[d.getUint8(s + 6)] || '', bannerDecoration: d.getUint32(s + 8, true), arabic: this.e.qstr(s + 12), latin: this.e.qstr(s + 20), english: this.e.qstr(s + 28) }); }
+        out.push({ number: d.getUint16(s, true), ayahCount: d.getUint16(s + 2, true), hasSurahHeader: !!d.getUint8(s + 4), hasBasmalah: !!d.getUint8(s + 5), place: names('place')[d.getUint8(s + 6)] || '', surahHeaderDecoration: d.getUint32(s + 8, true), arabic: this.e.qstr(s + 12), latin: this.e.qstr(s + 20), english: this.e.qstr(s + 28) }); }
       return out;
     }
     divisions() {
@@ -752,13 +826,13 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     ayahMarks() {
       const ex = this.e.ex, [s, n] = this.e.collect(32, (o, c) => ex.qvp_ayah_marks(this.h, o, c)), d = this.e.dv(), out = [];
-      for (let i = 0; i < n; i++) { const o = s + i * 32; out.push({ decoration: d.getUint32(o, true), surah: d.getUint16(o + 4, true), ayah: d.getUint16(o + 6, true), line: d.getUint32(o + 8, true), cx: d.getFloat32(o + 12, true), cy: d.getFloat32(o + 16, true), r: d.getFloat32(o + 20, true), ornamentPath: d.getUint32(o + 24, true), numeralPath: d.getUint32(o + 28, true) }); }
+      for (let i = 0; i < n; i++) { const o = s + i * 32; out.push({ decoration: d.getUint32(o, true), surah: d.getUint16(o + 4, true), ayah: d.getUint16(o + 6, true), line: d.getUint32(o + 8, true), cx: d.getFloat32(o + 12, true), cy: d.getFloat32(o + 16, true), r: d.getFloat32(o + 20, true), ornamentPath: d.getUint32(o + 24, true), ayahNumberPath: d.getUint32(o + 28, true) }); }
       return out;
     }
     /** the ayah medallions in viewport px through the current layout: where each is drawn */
     ayahMarksView() {
       const ex = this.e.ex, [s, n] = this.e.collect(32, (o, c) => ex.qvp_ayah_marks_view(this.h, o, c)), d = this.e.dv(), out = [];
-      for (let i = 0; i < n; i++) { const o = s + i * 32; out.push({ decoration: d.getUint32(o, true), surah: d.getUint16(o + 4, true), ayah: d.getUint16(o + 6, true), line: d.getUint32(o + 8, true), cx: d.getFloat32(o + 12, true), cy: d.getFloat32(o + 16, true), r: d.getFloat32(o + 20, true), ornamentPath: d.getUint32(o + 24, true), numeralPath: d.getUint32(o + 28, true) }); }
+      for (let i = 0; i < n; i++) { const o = s + i * 32; out.push({ decoration: d.getUint32(o, true), surah: d.getUint16(o + 4, true), ayah: d.getUint16(o + 6, true), line: d.getUint32(o + 8, true), cx: d.getFloat32(o + 12, true), cy: d.getFloat32(o + 16, true), r: d.getFloat32(o + 20, true), ornamentPath: d.getUint32(o + 24, true), ayahNumberPath: d.getUint32(o + 28, true) }); }
       return out;
     }
     rosettes() {
@@ -780,31 +854,45 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const [at, n] = this.e.collect(4, (o, c) => this.e.ex.qvp_recite_map(this.h, surah, ayah, nSegments, o, c));
       return Array.from(new Uint32Array(this.e.mem.buffer, at, n));
     }
+    /** what a page view says of itself to a screen reader: `language` 'en' or 'ar' */
+    pageLabel(language = 'en') { this.e.ex.qvp_page_label(this.h, code('language', { en: 0, ar: 1 }, language), this.e.scratch); return this.e.qstr(this.e.scratch); }
+    /** Where the current layout put decoration `i`, as `{ dx, dy, kx, ky }` like a placement of
+     * the layout: on a printed page its line's shift, on a reflowed one the place its own group
+     * landed. Null with no layout, no such decoration, or one a
+     * reflow leaves out. */
+    decorationPlacement(i) {
+      const at = this.e.scratch;
+      if (!this.e.ex.qvp_decoration_placement(this.h, i, at)) return null;
+      const [dx, dy, kx, ky] = new Float32Array(this.e.mem.buffer, at, 4);
+      return { dx, dy, kx, ky };
+    }
     wordLabel(i) { this.e.ex.qvp_word_label(this.h, i, this.e.scratch); return this.e.qstr(this.e.scratch); }
     ayahLabel(i) { this.e.ex.qvp_ayah_label(this.h, i, this.e.scratch); return this.e.qstr(this.e.scratch); }
 
     // ── text & search ──
-    text(target = 'page', { form = 'rasm_uthmani', wordSep = ' ', lineSep = '\n' } = {}) {
+    /**
+     * The text of a target. `standard` takes the words in standard Unicode, `false` their
+     * `text`, which needs the KFGQPC font. `signs` adds the signs: with `standard`, the waqf and
+     * sajdah signs; without it, every sign.
+     */
+    text(target = 'page', { standard = true, signs = true, wordSep = ' ', lineSep = '\n' } = {}) {
       this.e._withInputs(() => {
         const [wp, wn] = this.e.putStr(wordSep), [lp, ln] = this.e.putStr(lineSep, IN.LINE_SEP);
-        this.e.ex.qvp_text(this.h, this._target(target), FORM[form] ?? 0, wp, wn, lp, ln, this.e.scratch);
+        this.e.ex.qvp_text(this.h, this._target(target), standard ? 1 : 0, signs ? 1 : 0, wp, wn, lp, ln, this.e.scratch);
       });
       return this.e.qstr(this.e.scratch);
     }
-    search(query, { form = 'search', mode = 'includes', normalize = true, looseMatch = true, limit = 0 } = {}) {
-      const [at, n] = this.e._withInputs(() => { const [qp, qn] = this.e.putStr(query); return this.e.collect(12, (o, c) => this.e.ex.qvp_search(this.h, qp, qn, FORM[form] ?? 4, { includes: 0, exact: 1, prefix: 2 }[mode] ?? 0, normalize ? 1 : 0, looseMatch ? 1 : 0, limit, o, c)); });
+    search(query, { mode = 'includes', normalize = true, looseMatch = true, limit = 0 } = {}) {
+      const [at, n] = this.e._withInputs(() => { const [qp, qn] = this.e.putStr(query); return this.e.collect(12, (o, c) => this.e.ex.qvp_search(this.h, qp, qn, searchId(mode), normalize ? 1 : 0, looseMatch ? 1 : 0, limit, o, c)); });
       const d = this.e.dv(), out = [];
       for (let i = 0; i < n; i++) { const o = at + i * 12; const w = d.getUint32(o, true); out.push({ word: w, index: d.getUint32(o + 4, true), isLooseMatch: !!d.getUint8(o + 8), wordKey: this.wordKey(w), text: this.words[w].text }); }
       return out;
     }
     wordKey(i) { const w = this.words[i]; return `${w.surah}:${w.ayah}:${w.word}`; }
-    /** attach a words sidecar (object or JSON string/bytes); returns words updated */
-    attachWords(sidecar) { const s = typeof sidecar === 'string' ? sidecar : sidecar instanceof Uint8Array ? this.e.td.decode(sidecar) : JSON.stringify(sidecar); const b = this.e.te.encode(s); const p = this.e.ex.qvp_alloc(b.length); new Uint8Array(this.e.mem.buffer, p, b.length).set(b); const n = this.e.ex.qvp_attach_words(this.h, p, b.length); this.e.ex.qvp_dealloc(p, b.length); return n; }
-    hasForm(form) { return !!this.e.ex.qvp_has_form(this.h, FORM[form] ?? 0); }
     citation(words) { this.e._withInputs(() => this.e.ex.qvp_citation(this.h, this.e.putU32(Uint32Array.from(words)), words.length, this.e.scratch)); return this.e.qstr(this.e.scratch); }
 
     // ── letters: the optional letter layer (NNN.qvl) ──
-    // Offsets (`at`, `moreAt`) are code-point offsets in the word's qpc text; -1 is none. An
+    // Offsets (`at`, `moreAt`) are code-point offsets in the word's `text`; -1 is none. An
     // index the layer has no record of, or a page with no layer, answers null, -1 or [].
     /**
      * Attach a letter layer from the bytes of an `NNN.qvl` file; the engine copies them. The
@@ -862,14 +950,15 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       // read every record before the names: a name is one more engine call
       return raw.map(([path, a, mark, isBody, isCut]) => ({ path, at: a === NONE ? -1 : a, mark, markName: this.e.markName(mark), isBody: !!isBody, isCut: !!isCut }));
     }
-    /** Get the letter role of a path: {letter, at}, with `letter` -1 for a word-level mark and
-     * `at` -1 when none. Null for a cut path (its pieces have the role), a path with no letter
+    /** Get the letter role of a path: {letter, at, sign}, with `letter` -1 for a word-level mark,
+     * `at` -1 when none and `sign` the index of the sign it draws among its word's, or -1. Null for a cut path (its pieces have the role), a path with no letter
      * role such as a decoration, a path past the table, or no layer. */
     pathLetter(p) {
       const s = this.e.scratch;
-      if (!this.e.ex.qvp_path_letter(this.h, p, s, s + 4)) return null;
+      if (!this.e.ex.qvp_path_letter(this.h, p, s, s + 4, s + 8)) return null;
       const d = this.e.dv(), l = d.getUint32(s, true), a = d.getUint32(s + 4, true);
-      return { letter: l === NONE ? -1 : l, at: a === NONE ? -1 : a };
+      const g = d.getUint32(s + 8, true);
+      return { letter: l === NONE ? -1 : l, at: a === NONE ? -1 : a, sign: g === NONE ? -1 : g };
     }
     /** Get the index of the letter that draws the character at that offset of the word (its own
      * or a `moreAt`) or holds a mark at it; -1 when none, as `findWord` does. */
@@ -895,28 +984,28 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * `tajweed.classes`, or null for every class; `color` replaces the scheme's colour (a dark theme
      * gives its own, one class at a time). The rules take letters: attach the letter layer. Returns
      * 0 for a class the scheme lacks. `removeStyle(handle)` takes the colours back. */
-    styleTajweed(tajweed, { classIndex = null, color = null, ms = 0, layer = LAYER.THEME } = {}) {
-      return this.e.ex.qvp_style_add_tajweed(this.h, layer, tajweed.h, classIndex === null ? NONE : classIndex, color === null ? 0 : rgba(color), ms);
+    styleTajweed(tajweed, { classIndex = null, color = null, transitionMs = 0, layer = LAYER.THEME } = {}) {
+      return this.e.ex.qvp_style_add_tajweed(this.h, layer, tajweed.h, classIndex === null ? NONE : classIndex, color === null ? 0 : rgba(color), transitionMs);
     }
-    /** The tajweed class that colours `qpc` character `at` of word `w`, as an index of
+    /** The tajweed class that colours character `at` of the `text` of word `w`, as an index of
      * `tajweed.classes`, or null. With `hitTestLetterView`: the class of the letter under a finger. */
     tajweedClassAt(tajweed, w, at) { const c = this.e.ex.qvp_tajweed_class_at(this.h, tajweed.h, w, at) >>> 0; return c === NONE ? null : c; }
     /** Colour the letters a query finds (see `findLetters`), and of each the query's `part`.
      * Returns one handle, or 0 for a bad query. With no layer the rule selects nothing until one
      * is attached, and it takes a second layer too. */
-    styleLetters(query, color, { ms = 0, layer = LAYER.BASE } = {}) { return this.e._withInputs(() => this.e.ex.qvp_style_add_letters(this.h, layer, this._letterQuery(query), rgba(color), ms)); }
+    styleLetters(query, color, { transitionMs = 0, layer = LAYER.BASE } = {}) { return this.e._withInputs(() => this.e.ex.qvp_style_add_letters(this.h, layer, this._letterQuery(query), rgba(color), transitionMs)); }
     /** the one shape of a letter hit: indices -1 for none, the mark as its id and its name, and the word's key */
     _letterHit(s) {
       const d = this.e.dv(), f = v => (v === NONE ? -1 : v);
-      const h = { word: f(d.getUint32(s, true)), letter: f(d.getUint32(s + 4, true)), path: f(d.getUint32(s + 8, true)), at: f(d.getUint32(s + 12, true)), line: f(d.getUint32(s + 16, true)),
-        distance: d.getFloat32(s + 20, true), mark: d.getUint8(s + 24), isExact: !!d.getUint8(s + 25), isBody: !!d.getUint8(s + 26) };
+      const h = { word: f(d.getUint32(s, true)), letter: f(d.getUint32(s + 4, true)), path: f(d.getUint32(s + 8, true)), at: f(d.getUint32(s + 12, true)), line: f(d.getUint32(s + 16, true)), sign: f(d.getUint32(s + 20, true)),
+        distance: d.getFloat32(s + 24, true), mark: d.getUint8(s + 28), isExact: !!d.getUint8(s + 29), isBody: !!d.getUint8(s + 30) };
       h.markName = this.e.markName(h.mark);
       if (h.word >= 0 && h.word < this.nWords) h.wordKey = this.wordKey(h.word);
       return h;
     }
     /**
      * The letter or mark under a point in page units, or null: {word, letter, path, at, line,
-     * distance, mark, markName, isExact, isBody, wordKey}. The hit prefers ink. `letter` is -1
+     * sign, distance, mark, markName, isExact, isBody, wordKey}. The hit prefers ink. `letter` is -1
      * for a word-level mark. `mark` is the id of the path's mark and `markName` its name. A near hit (`isExact` false) has the distance to the letter's box, and
      * `opt` ({maxDistance, gapBias, preferExact}, as in `hitTest`) chooses its word; null takes
      * the engine's defaults. Null with no layer.
@@ -929,9 +1018,9 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     hitTestExact(x, y) { return this.e.ex.qvp_hit_test_exact(this.h, x, y, this.e.scratch) ? this._hit(this.e.scratch) : null; }
     hitTestExactView(viewX, viewY) { return this.e.ex.qvp_hit_test_exact_view(this.h, viewX, viewY, this.e.scratch) ? this._hit(this.e.scratch) : null; }
     // The engine owns maxDistance through its sentinel: 0 is unlimited. Gap bias has no sentinel, so DEFAULTS.GAP_BIAS (the engine's own number) fills it.
-    _hitOpt(o) { const d = this.e.dv(), at = this.e.scratch2 + 8192; d.setFloat32(at, o?.maxDistance ?? 0, true); d.setFloat32(at + 4, o?.gapBias ?? DEFAULTS.GAP_BIAS, true); d.setUint8(at + 8, o?.preferExact === false ? 0 : 1); return at; }
-    /** the one hit shape for every hit test; the exact variants report distance 0, and isExact is true only when the point is inside an outline */
-    _hit(s) { const d = this.e.dv(); const f = v => (v === NONE ? -1 : v); const h = { word: f(d.getUint32(s, true)), path: f(d.getUint32(s + 4, true)), decoration: f(d.getUint32(s + 8, true)), line: f(d.getUint32(s + 12, true)), distance: d.getFloat32(s + 16, true), isExact: !!d.getUint8(s + 20) }; if (h.word >= 0) { h.wordKey = this.wordKey(h.word); const w = this.words[h.word]; h.ayahKey = `${w.surah}:${w.ayah}`; } return h; }
+    _hitOpt(o) { const d = this.e.dv(), at = this.e.scratch2 + 8192; d.setUint32(at, STRUCT_SIZE.hit, true); d.setFloat32(at + 4, o?.maxDistance ?? 0, true); d.setFloat32(at + 8, o?.gapBias ?? DEFAULTS.GAP_BIAS, true); d.setUint8(at + 12, o?.preferExact === false ? 0 : 1); return at; }
+    /** the one hit shape for every hit test; `sign` is the sign of `word` that `path` draws, or -1; the exact variants report distance 0, and isExact is true only when the point is inside an outline */
+    _hit(s) { const d = this.e.dv(); const f = v => (v === NONE ? -1 : v); const h = { word: f(d.getUint32(s, true)), path: f(d.getUint32(s + 4, true)), decoration: f(d.getUint32(s + 8, true)), line: f(d.getUint32(s + 12, true)), sign: f(d.getUint32(s + 16, true)), distance: d.getFloat32(s + 20, true), isExact: !!d.getUint8(s + 24) }; if (h.word >= 0) { h.wordKey = this.wordKey(h.word); const w = this.words[h.word]; h.ayahKey = `${w.surah}:${w.ayah}`; } return h; }
     /** gap-aware: every point on a printed line resolves to the word the user meant */
     hitTest(x, y, opt = {}) { return this.e.ex.qvp_hit_test(this.h, x, y, this._hitOpt(opt), this.e.scratch) ? this._hit(this.e.scratch) : null; }
     hitTestView(viewX, viewY, opt = {}) { return this.e.ex.qvp_hit_test_view(this.h, viewX, viewY, this._hitOpt(opt), this.e.scratch) ? this._hit(this.e.scratch) : null; }
@@ -941,7 +1030,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     hitAreas(gapBias = DEFAULTS.GAP_BIAS) { const [at, n] = this.e.collect(40, (o, c) => this.e.ex.qvp_hit_areas(this.h, gapBias, o, c)), d = this.e.dv(), out = []; for (let i = 0; i < n; i++) { const o = at + i * 40; out.push({ word: d.getUint32(o, true), line: d.getUint32(o + 4, true), x0: d.getFloat32(o + 8, true), y0: d.getFloat32(o + 12, true), x1: d.getFloat32(o + 16, true), y1: d.getFloat32(o + 20, true), inkX0: d.getFloat32(o + 24, true), inkY0: d.getFloat32(o + 28, true), inkX1: d.getFloat32(o + 32, true), inkY1: d.getFloat32(o + 36, true) }); } return out; }
 
     // ── layout ──
-    /** Write a layout spec (QvpLayoutSpec, 76 bytes) at scratch offset `s`. */
+    /** Write a layout spec (QvpLayoutSpec, 80 bytes) at scratch offset `s`. */
     _writeLayoutSpec(spec, s) {
       // The engine lays out whatever numbers it gets and cannot refuse a spec, so a field that
       // is not a finite number is refused here by name, before anything of the page changes.
@@ -950,23 +1039,23 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const n = (key, fallback) => number(spec, key, fallback);
       const r = spec.reflow, rn = (key, fallback) => number(r, key, fallback, 'reflow.');
       const d = this.e.dv();
-      d.setFloat32(s, n('viewportW'), true); d.setFloat32(s + 4, n('viewportH'), true); d.setFloat32(s + 8, n('padTop', 0), true); d.setFloat32(s + 12, n('padBottom', 0), true);
-      d.setFloat32(s + 16, n('padLeft', 0), true); d.setFloat32(s + 20, n('padRight', 0), true); d.setFloat32(s + 24, n('lineSpacing', 1), true);
-      d.setUint8(s + 28, spec.fillHeight ? 1 : 0); d.setUint32(s + 32, n('gridLines', 0), true);
-      d.setFloat32(s + 36, n('cropLeft', 0), true); d.setFloat32(s + 40, n('cropRight', 0), true); d.setFloat32(s + 44, n('maxAspectSlack', 0), true);
-      d.setFloat32(s + 48, r ? rn('zoom', 1) : 0, true);
+      d.setUint32(s, STRUCT_SIZE.layout, true); d.setFloat32(s + 4, n('viewportW'), true); d.setFloat32(s + 8, n('viewportH'), true); d.setFloat32(s + 12, n('padTop', 0), true); d.setFloat32(s + 16, n('padBottom', 0), true);
+      d.setFloat32(s + 20, n('padLeft', 0), true); d.setFloat32(s + 24, n('padRight', 0), true); d.setFloat32(s + 28, n('lineSpacing', 1), true);
+      d.setUint8(s + 32, spec.fillHeight ? 1 : 0); d.setUint32(s + 36, n('gridLines', 0), true);
+      d.setFloat32(s + 40, n('cropLeft', 0), true); d.setFloat32(s + 44, n('cropRight', 0), true); d.setFloat32(s + 48, n('maxAspectSlack', 0), true);
+      d.setFloat32(s + 52, r ? rn('zoom', 1) : 0, true);
       // 255 asks the engine for its own default
-      const fill = { ragged: 0, justified: 1, centred: 2, centered: 2 }[r && r.fill] ?? 255;
-      const breaks = { greedy: 0, even: 1, fitted: 2, printed: 3 }[r && r.breaks] ?? 255;
-      d.setUint8(s + 52, fill); d.setUint8(s + 53, breaks); d.setUint8(s + 54, r && r.gaps === 'printed' ? 0 : 1);
-      d.setFloat32(s + 56, r ? rn('wordGap', 1) : 1, true);
-      d.setFloat32(s + 60, r ? rn('maxStretch', 0) : 0, true);
-      d.setFloat32(s + 64, r ? rn('relax', -1) : -1, true);
+      const fill = !r || r.fill == null ? 255 : code('reflow.fill', { ragged: 0, justified: 1, centered: 2 }, r.fill);
+      const breaks = !r || r.breaks == null ? 255 : code('reflow.breaks', { greedy: 0, even: 1, fitted: 2, printed: 3 }, r.breaks);
+      d.setUint8(s + 56, fill); d.setUint8(s + 57, breaks); d.setUint8(s + 58, !r || r.gaps == null ? 1 : code('reflow.gaps', { printed: 0, uniform: 1 }, r.gaps));
+      d.setFloat32(s + 60, r ? rn('wordGap', 1) : 1, true);
+      d.setFloat32(s + 64, r ? rn('maxStretch', 0) : 0, true);
+      d.setFloat32(s + 68, r ? rn('relax', -1) : -1, true);
       // bannerZoom: how big a surah name or basmalah may get against its printed size as the
       // reader zooms; 0 lets it grow with the page until it fills the row.
-      d.setFloat32(s + 68, n('bannerZoom', 0), true);
+      d.setFloat32(s + 72, n('bannerZoom', 0), true);
       // Native frames preserve the printed page by default; a host may supply its own.
-      d.setUint8(s + 72, spec.surahFrames === false ? 0 : 1);
+      d.setUint8(s + 76, spec.surahHeaderFrames === false ? 0 : 1);
     }
     /** Leading (page units) that makes the page fill the padded viewport of `spec`; max 0 = unlimited. */
     layoutLineSpacingToFill(spec, max = 0) { const s = this.e.scratch; this._writeLayoutSpec(spec, s); return this.e.ex.qvp_layout_line_spacing_to_fill(this.h, s, max); }
@@ -975,13 +1064,17 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     /** the page's height laid out for `spec` at the printed line pitch, in viewport px: contentH before fill-height adds leading, padding included. On a page dressed in a border or with labels, the height that holds them too */
     layoutPrintedHeight(spec) { const s = this.e.scratch; this._writeLayoutSpec(spec, s); return this.e.ex.qvp_layout_printed_height(this.h, s); }
     /** the grid this page is laid out inside: the mushaf's line count and the printed line spacing */
-    get grid() { this.e.ex.qvp_page_grid(this.h, this.e.scratch); const d = this.e.dv(); return { lines: d.getUint32(this.e.scratch, true), lineSpacing: d.getFloat32(this.e.scratch + 4, true) }; }
+    get grid() { this.e.ex.qvp_page_grid(this.h, this.e.scratch); const d = this.e.dv(); return { nLines: d.getUint32(this.e.scratch, true), lineSpacing: d.getFloat32(this.e.scratch + 4, true) }; }
     layout(spec) {
       const ex = this.e.ex, s = this.e.scratch;
       this._writeLayoutSpec(spec, s);
       ex.qvp_layout(this.h, s, s + 128);
+      this._keepSpec(spec);
       return this._readLayout(s + 128);
     }
+    /** a copy of the spec the page was last laid out for: `CanvasRenderer.draw` without a view
+     * lays out with it again when only the viewport has changed */
+    _keepSpec(spec) { this._layoutSpec = { ...spec, reflow: spec.reflow && { ...spec.reflow } }; }
     /** read a QvpLayout the engine has written at `o`, and everything that goes with it */
     _readLayout(o) {
       const ex = this.e.ex; let d = this.e.dv();
@@ -1017,14 +1110,14 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     // ── the reader's zoom control ──
     /** where the zoom control stands: {mode, step, zoom}. All zero is what a page opens on:
      * stepped, on the printed page. */
-    _putZoom(z, at) { const d = this.e.dv(); d.setUint32(at, ZOOM_MODE[z && z.mode] ?? 0, true); d.setUint32(at + 4, (z && z.step) || 0, true); d.setFloat32(at + 8, (z && z.zoom) || 1, true); return at; }
+    _putZoom(z, at) { const d = this.e.dv(); d.setUint32(at, zoomModeId((z && z.mode) || 'stepped'), true); d.setUint32(at + 4, (z && z.step) || 0, true); d.setFloat32(at + 8, (z && z.zoom) || 1, true); return at; }
     _getZoom(at) { const d = this.e.dv(); return { mode: ZOOM_MODE_NAME[d.getUint32(at, true)] || 'stepped', step: d.getUint32(at + 4, true), zoom: d.getFloat32(at + 8, true) }; }
     _getZoomChange(at) { return { zoom: this._getZoom(at), view: this.e._getView(at + 12), relaid: !!this.e.dv().getUint32(at + 24, true) }; }
     /** the same control under another policy, keeping the size the reader is at */
     zoomMode(spec, zoom, mode) {
       const s = this.e.scratch2 + 40960; this._writeLayoutSpec(spec, s);
       const z = this._putZoom(zoom, this.e.scratch2 + 41984);
-      this.e.ex.qvp_zoom_mode(this.h, s, z, ZOOM_MODE[mode] ?? 0, this.e.scratch);
+      this.e.ex.qvp_zoom_mode(this.h, s, z, zoomModeId(mode), this.e.scratch);
       return this._getZoom(this.e.scratch);
     }
     /** one frame of a pinch: `factor` is the fingers' distance against their distance when
@@ -1036,7 +1129,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       this.e.ex.qvp_zoom_pinch(this.h, s, z, v, factor, x, y, this.e.scratch);
       const c = this._getZoomChange(this.e.scratch);
       // the engine laid the page out inside the call: keep the cached layout with it
-      if (c.relaid) this.layoutCurrent();
+      if (c.relaid) { this._keepSpec(this.zoomSpec(spec, c.zoom)); this.layoutCurrent(); }
       return c;
     }
     /** the control moved straight to a step: a size button, a double tap, a reset. Step 0 is
@@ -1047,15 +1140,16 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const v = this.e._putView(view, this.e.scratch2 + 42000);
       this.e.ex.qvp_zoom_to_step(this.h, s, z, step, v, this.e.scratch);
       const c = this._getZoomChange(this.e.scratch);
-      if (c.relaid) this.layoutCurrent();
+      if (c.relaid) { this._keepSpec(this.zoomSpec(spec, c.zoom)); this.layoutCurrent(); }
       return c;
     }
     /** `spec` with this control's zoom in it: what the host lays out and draws with */
     zoomSpec(spec, zoom) {
       const s = this.e.scratch2 + 40960; this._writeLayoutSpec(spec, s);
       const z = this._putZoom(zoom, this.e.scratch2 + 41984);
+      this.e.dv().setUint32(this.e.scratch, STRUCT_SIZE.layout, true);
       this.e.ex.qvp_zoom_spec(this.h, s, z, this.e.scratch);
-      const v = this.e.dv().getFloat32(this.e.scratch + 48, true);
+      const v = this.e.dv().getFloat32(this.e.scratch + 52, true);
       // The control owns the reflow zoom alone, and the engine hands every other field back as
       // the host set it. So the host's own spec carries every knob, and only the zoom is read
       // back. On the printed page the zoom is 0 and the knobs stay: dropping them there would
@@ -1182,25 +1276,28 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     wordBoundsView(i) { this.e.ex.qvp_word_bounds_view(this.h, i, this.e.scratch); const f = new Float32Array(this.e.mem.buffer, this.e.scratch, 4); return { x0: f[0], y0: f[1], x1: f[2], y1: f[3] }; }
 
     // ── styles (handles undo exactly) ──
-    style(sel, color, { ms = 0, layer = LAYER.BASE } = {}) { return this.e.ex.qvp_style_add(this.h, layer, writeSel(this.e, this.e.scratch2 + 12288, sel), rgba(color), ms); }
-    styleTarget(target, color, { ms = 0, layer = LAYER.BASE } = {}) { return this.e._withInputs(() => this.e.ex.qvp_style_add_target(this.h, layer, this._target(target), rgba(color), ms)); }
+    // A change of paint runs at the longer of the old and the new transition time (docs/reference/styles.md);
+    // call tick() before a read such as cropSvg().
+    style(sel, color, { transitionMs = 0, layer = LAYER.BASE } = {}) { return this.e.ex.qvp_style_add(this.h, layer, writeSel(this.e, this.e.scratch2 + 12288, sel), rgba(color), transitionMs); }
+    styleTarget(target, color, { transitionMs = 0, layer = LAYER.BASE } = {}) { return this.e._withInputs(() => this.e.ex.qvp_style_add_target(this.h, layer, this._target(target), rgba(color), transitionMs)); }
     removeStyle(handle) { return this.e.ex.qvp_style_remove(this.h, handle); }
-    recolorStyle(handle, color, ms = 0) { return this.e.ex.qvp_style_recolor(this.h, handle, rgba(color), ms); }
+    recolorStyle(handle, color, transitionMs = 0) { return this.e.ex.qvp_style_recolor(this.h, handle, rgba(color), transitionMs); }
     hide(sel) { return this.e.ex.qvp_style_hide(this.h, writeSel(this.e, this.e.scratch2 + 12288, sel)); }
     clearStyles() { this.e.ex.qvp_style_clear(this.h); }
     clearLayer(layer) { this.e.ex.qvp_style_clear_layer(this.h, layer); }
     setDefaultColor(color) { this._defaultInk = rgba(color); this.e.ex.qvp_style_default_color(this.h, this._defaultInk); }
     get defaultInk() { return this._defaultInk; }
-    /** {ink, diacritics, dots, waqf, sifr, ayahMark, numeral, headers, marks: {name: colour}, ms} → handle */
+    /** {ink, diacritics, dots, waqf, sifr, ayahMark, ayahNumber, surahHeader, marks: {name: colour}, transitionMs} → handle */
     theme(t) {
       const pairs = Object.entries(t.marks || {}).flatMap(([m, col]) => [markId(m), rgba(col)]);
       return this.e._withInputs(() => {
         // the pairs first: a long list takes a new block, which can move the memory
         const mp = pairs.length ? this.e.putU32(Uint32Array.from(pairs), IN.PAIRS) : 0;
         const d = this.e.dv(), at = this.e.scratch2 + 16384, c = v => (v === undefined || v === null ? 0 : rgba(v));
-        ['ink', 'diacritics', 'dots', 'waqf', 'sifr', 'ayahMark', 'numeral', 'headers'].forEach((k, i) => d.setUint32(at + i * 4, c(t[k]), true));
-        d.setUint32(at + 32, t.ms || 0, true);
-        d.setUint32(at + 36, mp, true); d.setUint32(at + 40, pairs.length / 2, true);
+        d.setUint32(at, STRUCT_SIZE.theme, true);
+        ['ink', 'diacritics', 'dots', 'waqf', 'sifr', 'ayahMark', 'ayahNumber', 'surahHeader'].forEach((k, i) => d.setUint32(at + 4 + i * 4, c(t[k]), true));
+        d.setUint32(at + 36, t.transitionMs || 0, true);
+        d.setUint32(at + 40, mp, true); d.setUint32(at + 44, pairs.length / 2, true); d.setUint32(at + 48, 0, true);
         return this.e.ex.qvp_theme(this.h, at);
       });
     }
@@ -1221,7 +1318,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     colorOf(i) { return this.e.ex.qvp_color_of(this.h, i) >>> 0; }
 
     // ── highlights ──
-    /** style: {mode:'ink'|'band'|'both', height:'lineSpacing'|'ink', ink, band, padX, padY, radius, seam, ms, layer} */
+    /** style: {mode:'ink'|'band'|'both', height:'lineSpacing'|'ink', ink, band, padX, padY, radius, seam, transitionMs, layer} */
     highlight(target, style = {}) { return this.e._withInputs(() => this.e.ex.qvp_highlight_add(this.h, this._target(target), writeHl(this.e, this.e.scratch2 + 24576, style))); }
     moveHighlight(handle, target) { return !!this.e._withInputs(() => this.e.ex.qvp_highlight_move(this.h, handle, this._target(target))); }
     restyleHighlight(handle, style) { return !!this.e.ex.qvp_highlight_restyle(this.h, handle, writeHl(this.e, this.e.scratch2 + 24576, style)); }
@@ -1234,29 +1331,36 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     wordBands(words, { height = 'lineSpacing', padX = DEFAULTS.HIGHLIGHT_PAD_X, padY = DEFAULTS.HIGHLIGHT_PAD_Y } = {}) { const [at, n] = this.e._withInputs(() => { const wp = this.e.putU32(Uint32Array.from(words)); return this.e.collect(32, (o, c) => this.e.ex.qvp_word_bands(this.h, wp, words.length, height === 'ink' ? 1 : 0, padX, padY, o, c)); }); return readBoxes(this.e, at, n); }
 
     // ── selection ──
+    /** The band that follows the selection from now on: a highlight style, or null for none. The
+     * engine draws it, moves it and takes it away as the selection changes. */
+    selectionBand(style) { this.e.ex.qvp_selection_band(this.h, style ? writeHl(this.e, this.e.scratch2 + 24576, style) : 0); }
     select(anchor, focus = anchor) { this.e.ex.qvp_select(this.h, anchor < 0 ? NONE : anchor, focus < 0 ? NONE : focus); }
     clearSelection() { this.e.ex.qvp_select(this.h, NONE, NONE); }
     selection() { return this._u32s((o, c) => this.e.ex.qvp_selection(this.h, o, c)); }
-    selectionText(form = 'rasm_uthmani', includeCitation = false) { this.e.ex.qvp_selection_text(this.h, FORM[form] ?? 0, includeCitation ? 1 : 0, this.e.scratch); return this.e.qstr(this.e.scratch); }
+    /** The selected words as `text` gives them, with `citation` their citation after them in brackets. */
+    selectionText({ standard = true, signs = true, citation = false } = {}) { this.e.ex.qvp_selection_text(this.h, standard ? 1 : 0, signs ? 1 : 0, citation ? 1 : 0, this.e.scratch); return this.e.qstr(this.e.scratch); }
 
     // ── memorisation ──
-    mask(target, mode = 'hide') { this.e._withInputs(() => this.e.ex.qvp_mask(this.h, this._target(target), { hide: 0, block: 1, blur: 2 }[mode] ?? 0)); }
-    maskFrom(i, mode = 'hide') { this.e.ex.qvp_mask_from(this.h, i, { hide: 0, block: 1, blur: 2 }[mode] ?? 0); }
+    mask(target, mode = 'hide') { this.e._withInputs(() => this.e.ex.qvp_mask(this.h, this._target(target), maskId(mode))); }
+    maskFrom(i, mode = 'hide') { this.e.ex.qvp_mask_from(this.h, i, maskId(mode)); }
     maskOptions({ blockColor = DEFAULTS.MASK_BLOCK, padX = DEFAULTS.MASK_PAD, padY = DEFAULTS.MASK_PAD, radius = DEFAULTS.MASK_RADIUS, reverse = false } = {}) { this.e.ex.qvp_mask_options(this.h, rgba(blockColor), padX, padY, radius, reverse ? 1 : 0); }
+    /** Fade `hide` words in and out over `transitionMs` on the engine clock; 0 = instant. `removeMask()` resets it. */
+    maskTransition(transitionMs) { this.e.ex.qvp_mask_transition(this.h, Math.max(transitionMs | 0, 0)); }
     unmaskNext(n = 1) { return this.e.ex.qvp_unmask_next(this.h, n); }
     maskBack(n = 1) { return this.e.ex.qvp_mask_back(this.h, n); }
     unmaskWord(i) { return !!this.e.ex.qvp_unmask_word(this.h, i); }
     maskWord(i) { return !!this.e.ex.qvp_mask_word(this.h, i); }
     unmaskAll() { this.e.ex.qvp_unmask_all(this.h); }
     maskAll() { this.e.ex.qvp_mask_all(this.h); }
-    unmask() { this.e.ex.qvp_unmask(this.h); }
+    /** Take the mask off, with its options and its transition. */
+    removeMask() { this.e.ex.qvp_mask_remove(this.h); }
     maskHidden() { return this._u32s((o, c) => this.e.ex.qvp_mask_hidden(this.h, o, c)); }
     maskWords() { return this._u32s((o, c) => this.e.ex.qvp_mask_words(this.h, o, c)); }
     /** band boxes for a word list in viewport px through the current layout */
     wordBandsView(words, { height = 'lineSpacing', padX = DEFAULTS.HIGHLIGHT_PAD_X, padY = DEFAULTS.HIGHLIGHT_PAD_Y } = {}) { const [at, n] = this.e._withInputs(() => { const wp = this.e.putU32(Uint32Array.from(words)); return this.e.collect(32, (o, c) => this.e.ex.qvp_word_bands_view(this.h, wp, words.length, height === 'ink' ? 1 : 0, padX, padY, o, c)); }); return readBoxes(this.e, at, n); }
     maskBoxesView() { const [at, n] = this.e.collect(32, (o, c) => this.e.ex.qvp_mask_boxes_view(this.h, o, c)); return readBoxes(this.e, at, n); }
-    /** greyed page with a lit window: {lit, byAyah, grey, ink, ayahMarks, ms} → steps */
-    revealStart({ lit = DEFAULTS.REVEAL_LIT, byAyah = false, grey = DEFAULTS.REVEAL_GREY, ink = DEFAULTS.INK, ayahMarks = true, ms = 0 } = {}) { return this.e.ex.qvp_reveal_start(this.h, lit, byAyah ? 1 : 0, rgba(grey), rgba(ink), ayahMarks ? 1 : 0, ms); }
+    /** greyed page with a lit window: {lit, byAyah, grey, ink, ayahMarks, transitionMs} → steps */
+    revealStart({ lit = DEFAULTS.REVEAL_LIT, byAyah = false, grey = DEFAULTS.REVEAL_GREY, ink = DEFAULTS.INK, ayahMarks = true, transitionMs = 0 } = {}) { return this.e.ex.qvp_reveal_start(this.h, lit, byAyah ? 1 : 0, rgba(grey), rgba(ink), ayahMarks ? 1 : 0, transitionMs); }
     revealGoto(at) { return !!this.e.ex.qvp_reveal_goto(this.h, BigInt(at)); }
     revealPosition() { const v = Number(this.e.ex.qvp_reveal_position(this.h)); return v === -2 ? null : v; }
     revealStepCount() { return this.e.ex.qvp_reveal_step_count(this.h); }
@@ -1286,18 +1390,18 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     pageCount() { return this.e.ex.qvp_atlas_page_count(this.h); }
     /** The whole atlas as JSON text. */
     json() { this.e.ex.qvp_atlas_json(this.h, this.e.scratch); return this.e.qstr(this.e.scratch); }
-    division(kind, n) { if (!this.e.ex.qvp_atlas_division(this.h, { juz: 0, hizb: 1, nisf: 2, rubu_al_hizb: 3 }[kind], n, this.e.scratch)) return null; const v = new Uint16Array(this.e.mem.buffer, this.e.scratch, 4); return { rubuAlHizb: v[0], surah: v[1], ayah: v[2], page: v[3], ayahKey: `${v[1]}:${v[2]}` }; }
+    division(kind, n) { if (!this.e.ex.qvp_atlas_division(this.h, divisionId(kind), n, this.e.scratch)) return null; const v = new Uint16Array(this.e.mem.buffer, this.e.scratch, 4); return { rubuAlHizb: v[0], surah: v[1], ayah: v[2], page: v[3], ayahKey: `${v[1]}:${v[2]}` }; }
     juz(n) { return this.division('juz', n); }
     hizb(n) { return this.division('hizb', n); }
     rubuAlHizb(n) { return this.division('rubu_al_hizb', n); }
-    divisionOf(kind, surah, ayah) { const v = this.e.ex.qvp_atlas_division_of(this.h, { juz: 0, hizb: 1, nisf: 2, rubu_al_hizb: 3 }[kind], surah, ayah); return v < 0 ? null : v; }
+    divisionOf(kind, surah, ayah) { const v = this.e.ex.qvp_atlas_division_of(this.h, divisionId(kind), surah, ayah); return v < 0 ? null : v; }
     juzOf(surah, ayah) { return this.divisionOf('juz', surah, ayah); }
     pagesOfJuz(n) { if (!this.e.ex.qvp_atlas_pages_of_juz(this.h, n, this.e.scratch)) return null; const v = new Uint16Array(this.e.mem.buffer, this.e.scratch, 2); return [v[0], v[1]]; }
     searchSurahs(text) { const [at, c] = this.e._withInputs(() => { const [p, n] = this.e.putStr(text); return this.e.collect(2, (o, cap) => this.e.ex.qvp_atlas_search_surahs(this.h, p, n, o, cap)); }); return Array.from(new Uint16Array(this.e.mem.buffer, at, c)).map(k => this.surah(k)); }
   }
 
   // where the rows of a passage start (QVP_ALIGN_*)
-  const PASSAGE_ALIGN = { right: 0, center: 1, centre: 1, justified: 2 };
+  const PASSAGE_ALIGN = { right: 0, center: 1, justified: 2 };
 
   /**
    * A contiguous range of complete ayahs, or a surah's basmalah, laid out on rows away from
@@ -1322,18 +1426,18 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     /** Free the engine's passage. Safe to call more than once; every call that reaches the
      * engine after it throws. Does nothing after `engine.free()`, which freed the passage. */
     free() { if (this._h) { this.e.ex.qvp_passage_free(this._h); this._h = 0; this.e._live.delete(this); } }
-    /** Write a passage spec (QvpPassageSpec, 32 bytes) at `at`. A knob left out takes the
+    /** Write a passage spec (QvpPassageSpec, 36 bytes) at `at`. A knob left out takes the
      * engine's default, and so does `maxStretch` 0. */
     _writeSpec(spec, at) {
       const align = spec.align == null ? 0 : PASSAGE_ALIGN[spec.align];
       if (align === undefined) throw new Error('bad align ' + spec.align);
       const d = this.e.dv();
-      d.setFloat32(at, spec.width ?? 0, true); d.setFloat32(at + 4, spec.scale ?? 1, true);
-      d.setFloat32(at + 8, spec.lineSpacing ?? 1, true); d.setFloat32(at + 12, spec.padding ?? 2, true);
-      d.setUint8(at + 16, align); d.setUint8(at + 17, spec.keepAyahMark ? 1 : 0);
-      d.setUint8(at + 18, spec.omitAyahMarks ? 1 : 0); d.setUint8(at + 19, 0);
-      d.setUint32(at + 20, spec.maxRows || 0, true); d.setFloat32(at + 24, spec.ellipsisWidth || 0, true);
-      d.setFloat32(at + 28, spec.maxStretch ?? 0, true);
+      d.setUint32(at, STRUCT_SIZE.passage, true); d.setFloat32(at + 4, spec.width ?? 0, true); d.setFloat32(at + 8, spec.scale ?? 1, true);
+      d.setFloat32(at + 12, spec.lineSpacing ?? 1, true); d.setFloat32(at + 16, spec.padding ?? 2, true);
+      d.setUint8(at + 20, align); d.setUint8(at + 21, spec.keepAyahMark ? 1 : 0);
+      d.setUint8(at + 22, spec.omitAyahMarks ? 1 : 0); d.setUint8(at + 23, 0);
+      d.setUint32(at + 24, spec.maxRows || 0, true); d.setFloat32(at + 28, spec.ellipsisWidth || 0, true);
+      d.setFloat32(at + 32, spec.maxStretch ?? 0, true);
       return at;
     }
     /** `n` records of `size` bytes from an array getter, each read by `record(view, offset)` */
@@ -1424,6 +1528,20 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
     /** the engine's handle; a freed set has none */
     get h() { if (!this._h) throw new Error('QvpOrnaments was freed'); return this._h; }
+    /** Add the ornaments of another file, at any time: the small files of a mushaf, one kind each,
+     * or a style's `opening-<style>.qvo`, the decorated frame of its pages 1 and 2. An ornament the
+     * set has already is left as it is, and no index changes. A page that wears the set keeps its
+     * look until it is dressed again. Throws with the engine's reason when the bytes are refused;
+     * the set then stays as it was. */
+    add(bytes) {
+      const ex = this.e.ex, p = ex.qvp_alloc(bytes.length);
+      new Uint8Array(this.e.mem.buffer, p, bytes.length).set(bytes);
+      const ok = ex.qvp_ornaments_add(this.h, p, bytes.length);
+      ex.qvp_dealloc(p, bytes.length);
+      if (!ok) throw this.e._loadError('qvp_ornaments_add');
+      this.count = ex.qvp_ornament_count(this.h);
+      this.list = Array.from({ length: this.count }, (_, i) => this._ornament(i));
+    }
     /** Free the engine's ornament set. Safe to call more than once; every call that reaches the
      * engine after it throws. Does nothing after `engine.free()`, which freed the set. */
     free() { if (this._h) { this.e.ex.qvp_ornaments_free(this._h); this._h = 0; this.e._live.delete(this); } }
@@ -1463,21 +1581,21 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       return path;
     }
     /** the ornament of `kind` ('ayah_mark' | 'surah_header' | 'page_frame' | 'margin_frame' | 'lettering') in `style`, or null */
-    find(kind, style) { const i = this.e._withInputs(() => this.e.ex.qvp_ornament_find(this.h, ORNAMENT_KIND.indexOf(kind), ...this.e.putStr(style))); return i < 0 ? null : this.list[i]; }
+    find(kind, style) { const i = this.e._withInputs(() => this.e.ex.qvp_ornament_find(this.h, ornamentKindId(kind), ...this.e.putStr(style))); return i < 0 ? null : this.list[i]; }
     /** the ornaments of one kind */
     ofKind(kind) { return this.list.filter(o => o.kind === kind); }
     /** every style in the set, with the ornament it has of each kind or null:
      * [{style, riwayah, lineage, ayahMark, surahHeader, pageFrame, marginFrame}], in the set's
      * order. The letterings are no part of a style: `ofKind('lettering')` lists them. */
     styles() {
-      const out = [];
-      for (const o of this.list) {
-        if (o.kind === 'lettering') continue;
-        let s = out.find(x => x.style === o.style);
-        if (!s) { s = { style: o.style, riwayah: o.riwayah, lineage: o.lineage, ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null }; out.push(s); }
-        s[{ ayah_mark: 'ayahMark', surah_header: 'surahHeader', page_frame: 'pageFrame', margin_frame: 'marginFrame' }[o.kind]] = o;
-      }
-      return out;
+      const ex = this.e.ex, at = this.e.scratch;
+      return Array.from({ length: ex.qvp_ornament_style_count(this.h) }, (_, i) => {
+        ex.qvp_ornament_style(this.h, i, at);
+        const d = this.e.dv(), u = k => d.getUint32(at + 16 + k * 4, true);
+        const of = k => (u(k) === NONE ? null : this.list[u(k)]);
+        const style = this.e.qstr(at), riwayah = this.e.qstr(at + 8);
+        return { style, riwayah, lineage: LINEAGE[u(0)], ayahMark: of(1), surahHeader: of(2), pageFrame: of(3), marginFrame: of(4) };
+      });
     }
   }
 
@@ -1491,8 +1609,36 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
        * classes: [{id, label, color, priority}], legend: [{label, color, classes}], missing} */
       this.header = JSON.parse(engine.qstr(engine.scratch));
       this.classCount = engine.ex.qvp_tajweed_class_count(handle);
-      /** each class with its colour as the engine reads it (0xRRGGBBAA): {index, id, label, colour} */
-      this.classes = Array.from({ length: this.classCount }, (_, i) => ({ ...this.header.classes[i], index: i, rgba: engine.ex.qvp_tajweed_class_color(handle, i) >>> 0 }));
+      const ex = engine.ex, at = engine.scratch;
+      const u32 = o => engine.dv().getUint32(at + o, true);
+      // the texts of one thing by language: {ar, en, …}
+      const texts = (of, i) => {
+        const out = {};
+        for (let k = 0, n = ex.qvp_tajweed_text(handle, of, i, 0, at, at + 8); k < n; k++) {
+          ex.qvp_tajweed_text(handle, of, i, k, at, at + 8);
+          out[engine.qstr(at)] = engine.qstr(at + 8);
+        }
+        return out;
+      };
+      ex.qvp_tajweed_info(handle, at);
+      const nLegend = u32(20);
+      /** the mushaf's name by language, and its short name (empty in a scheme that has none) */
+      this.name = texts(0, 0); this.shortName = texts(1, 0);
+      /** the classes, in class order: {index, id, label, color (0xRRGGBBAA), priority} */
+      this.classes = Array.from({ length: this.classCount }, (_, i) => {
+        ex.qvp_tajweed_class(handle, i, at);
+        const id = engine.qstr(at), color = u32(8), priority = engine.dv().getInt32(at + 12, true);
+        return { index: i, id, label: texts(2, i), color, priority };
+      });
+      /** the printed legend: {label, color (0xRRGGBBAA), classes: [class index]} */
+      this.legend = Array.from({ length: nLegend }, (_, i) => {
+        ex.qvp_tajweed_legend(handle, i, at);
+        const color = u32(0), n = u32(4);
+        const [p, count] = engine.collect(4, (o, c) => ex.qvp_tajweed_legend_classes(handle, i, o, c));
+        // copied out before the next call writes the same buffer
+        const classes = Array.from(new Uint32Array(engine.mem.buffer, p, Math.min(n, count)));
+        return { label: texts(3, i), color, classes };
+      });
       engine._live.add(this);
     }
     /** the engine handle; throws once the scheme is freed */
@@ -1503,6 +1649,50 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     classColor(i) { return this.e.ex.qvp_tajweed_class_color(this.h, i) >>> 0; }
     /** Free the scheme. Safe to call more than once. */
     free() { if (this._h) { this.e.ex.qvp_tajweed_free(this._h); this._h = 0; this.e._live.delete(this); } }
+  }
+
+  // Fills the paths of a draw list, each in the colour it is given. The pieces of one cut outline
+  // that have one colour go into one fill: filled one by one, two pieces would leave a faint
+  // light line along the cut between them. Call `add` for the entries it draws, in the list's order, and `flush` before the transform changes and at the end. An entry that
+  // an entry between or before it left out still joins: the pieces of one outline are neighbours
+  // in the table.
+  function inkFiller(c) {
+    // Most paths are an outline of their own and are filled as they come. The pieces of a cut
+    // outline are gathered, one fill per colour, and only those cost a map.
+    let last = -1;
+    let path = null, colour, evenOdd = false;   // the piece waiting for the rest of its outline
+    let fills = null;                           // colour -> [path, whether it is a copy of ours, evenOdd]
+    // whether path `i` is a later piece of the outline path `last` was cut from
+    const joins = (page, i) => {
+      if (i <= last) return false;
+      for (let k = i; k > last; k--) if (!page.pathContinues(k)) return false;
+      return true;
+    };
+    const paint = (colour, path, evenOdd) => { if (colour !== undefined) c.fillStyle = colour; c.fill(path, evenOdd ? 'evenodd' : 'nonzero'); };
+    const flush = () => {
+      if (fills) { for (const [col, f] of fills) paint(col, f[0], f[2]); fills = null; }
+      else if (path) paint(colour, path, evenOdd);
+      path = null;
+    };
+    return {
+      flush,
+      add(page, paths, i, col) {
+        if ((path !== null || fills !== null) && !joins(page, i)) flush();
+        last = i;
+        if (path === null && fills === null) {
+          // nothing is waiting. A path whose outline goes no further is filled at once.
+          // false past the last path
+          if (page.pathContinues(i + 1)) { path = paths[i]; colour = col; evenOdd = page.pathEvenOdd(i); }
+          else paint(col, paths[i], page.pathEvenOdd(i));
+          return;
+        }
+        if (!fills) fills = new Map([[colour, [path, false, evenOdd]]]);
+        const f = fills.get(col);
+        if (!f) { fills.set(col, [paths[i], false, page.pathEvenOdd(i)]); return; }
+        if (!f[1]) { const own = new Path2D(); own.addPath(f[0]); f[0] = own; f[1] = true; }
+        f[0].addPath(paths[i]);
+      },
+    };
   }
 
   /**
@@ -1568,7 +1758,11 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       return [s * p.kx, s * p.ky, dpr * (view.offsetX + view.scale * (L.offsetX + p.dx * L.scale)), dpr * (view.offsetY + view.scale * (L.offsetY + p.dy * L.scale))];
     }
     /** Get the transform of one printed line as [scale, tx, ty], for a host overlay on that line. */
-    lineTransform(page, view, line, dpr) { const [a, , tx, ty] = this.groupTransform(page, view, line, dpr); return [a, tx, ty]; }
+    lineTransform(page, view, line, dpr) {
+      // a reflowed page has rows of words, not the printed lines
+      if (page.currentLayout && page.currentLayout.reflowed) throw new Error('lineTransform: the page is reflowed, it has no printed lines');
+      const [a, , tx, ty] = this.groupTransform(page, view, line, dpr); return [a, tx, ty];
+    }
     /** Draw a passage layout into a context, its top left at (x, y) in CSS px: every draw under
      * its placement, with the path from the page the draw names. `pages` maps a page number to
      * its QvpPage (a Map or an object). `ink` is one colour, `(page, path) => colour` to pick
@@ -1593,16 +1787,18 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const perPath = typeof colorOf === 'function';
       if (!perPath) c.fillStyle = css(rgba(ink));
       let page = null, paths = null, cur = -1;
+      const fill = inkFiller(c);
       for (const dr of draws) {
-        if (!page || page.page !== dr.page) { page = pageOf(dr.page); paths = page.buildPaths(); }
+        if (!page || page.page !== dr.page) { fill.flush(); page = pageOf(dr.page); paths = page.buildPaths(); }
         if (dr.placement !== cur) {
+          fill.flush();
           const p = layout.placements[dr.placement];
           c.setTransform(k * p.kx, 0, 0, k * p.ky, dpr * (x + layout.scale * p.dx), dpr * (y + layout.scale * p.dy));
           cur = dr.placement;
         }
-        if (perPath) c.fillStyle = css(rgba(colorOf(page, dr.path)));
-        c.fill(paths[dr.path], page.pathEvenOdd(dr.path) ? 'evenodd' : 'nonzero');
+        fill.add(page, paths, dr.path, perPath ? css(rgba(colorOf(page, dr.path))) : undefined);
       }
+      fill.flush();
     }
     /** put a context into one group's space, so a host overlay lands where the group is drawn */
     setGroupTransform(c, page, view, group, dpr) { const [a, d, tx, ty] = this.groupTransform(page, view, group, dpr); c.setTransform(a, 0, 0, d, tx, ty); }
@@ -1619,11 +1815,34 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       }
       flush();
     }
+    /** size the canvas and the layout to the canvas's CSS size, and return the view that fits */
+    _fit(page, dpr) {
+      const box = this.canvas.getBoundingClientRect?.();
+      const width = box?.width, height = box?.height;
+      if (!(width > 0 && height > 0)) throw new Error(`CanvasRenderer.draw without a view: the canvas has no size on the screen (${width ?? 'no'} × ${height ?? 'no'} CSS px). Give it a CSS width and height, show it before drawing, or pass a view`);
+      const w = Math.round(width * dpr), h = Math.round(height * dpr);
+      if (this.canvas.width !== w) this.canvas.width = w;
+      if (this.canvas.height !== h) this.canvas.height = h;
+      const spec = page._layoutSpec;
+      if (!page.currentLayout || spec?.viewportW !== width || spec?.viewportH !== height) page.layout({ ...spec, viewportW: width, viewportH: height });
+      const L = page.currentLayout;
+      return { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
+    }
     /**
      * Draw one frame of the page into the canvas: the view's pan and zoom on top of the current
-     * layout, at `dpr` device px per CSS px. The base ink is cached between frames.
+     * layout, at `dpr` device px per CSS px (the window's by default). The base ink is cached
+     * between frames.
+     *
+     * With no view the call shows the whole page in the canvas: it sizes the canvas to its CSS
+     * size times `dpr`, lays the page out for that size with the rest of the last layout spec
+     * (padding, reflow and so on), and draws it fitted. `page.currentLayout` then holds
+     * `fitScale`, `fitX` and `fitY`. It throws when the canvas has no CSS size.
+     * @param {QvpPage} page
+     * @param {{scale: number, offsetX: number, offsetY: number}} [view]
+     * @param {number} [dpr]
      */
-    draw(page, view, dpr) {
+    draw(page, view, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1) {
+      view ??= this._fit(page, dpr);
       const paths = page.buildPaths();
       // the header's order: the styled paths, then the draw revision, then the draw list
       const styled = page.styledPaths();
@@ -1674,12 +1893,14 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
         const b = this.base.getContext('2d');
         b.fillStyle = css(ink);
         let n = 0, cur = -1;
+        const fill = inkFiller(b);
         for (let k = 0; k < list.length; k += 2) {
           const i = list[k], g = list[k + 1];
+          if (g !== cur) { fill.flush(); setPlace(b, g, bandView); cur = g; }
           if (styledSet.has(i)) continue;
-          if (g !== cur) { setPlace(b, g, bandView); cur = g; }
-          b.fill(paths[i], page.pathEvenOdd(i) ? 'evenodd' : 'nonzero'); n++;
+          fill.add(page, paths, i, undefined); n++;
         }
+        fill.flush();
         this.baseKey = key; this.stats.baseMs = performance.now() - t0; this.stats.basePaths = n;
       }
       const t1 = performance.now();
@@ -1692,17 +1913,34 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       c.drawImage(this.base, 0, Math.round(dpr * (view.offsetY + bandTop)));
       const colors = new Map(styled);
       let cur = -1;
+      const fill = inkFiller(c);
       for (let k = 0; k < list.length; k += 2) {
         const i = list[k], g = list[k + 1];
         const col = colors.get(i);
         if (col === undefined || (col & 255) === 0) continue;
-        if (g !== cur) { setPlace(c, g); cur = g; }
-        c.fillStyle = css(col); c.fill(paths[i], page.pathEvenOdd(i) ? 'evenodd' : 'nonzero');
+        if (g !== cur) { fill.flush(); setPlace(c, g); cur = g; }
+        fill.add(page, paths, i, css(col));
       }
+      fill.flush();
       this.drawBoxes(c, page.maskBoxesView(), view, dpr);
       this.stats.overlayMs = performance.now() - t1; this.stats.overlayPaths = styled.length; this.stats.bands = bands.length;
     }
   }
 
-  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, FORM, LAYER, LABELS, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
+  // A freed object refuses every method and accessor by name, also the ones that would answer from
+  // what JavaScript still holds, so a use after `free()` shows where it happens. Plain fields stay.
+  for (const Class of [QvpPage, QvpAtlas, QvpPassage, QvpOrnaments, QvpTajweed]) {
+    const guard = fn => function (...args) {
+      if (!this._h) throw new Error(`${Class.name} was freed`);
+      return fn.apply(this, args);
+    };
+    for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(Class.prototype))) {
+      if (name === 'constructor' || name === 'free') continue;
+      if (typeof d.value === 'function') d.value = guard(d.value);
+      else { if (d.get) d.get = guard(d.get); if (d.set) d.set = guard(d.set); }
+      Object.defineProperty(Class.prototype, name, d);
+    }
+  }
+
+  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, LAYER, LABELS, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
 })(typeof window !== 'undefined' ? window : globalThis);

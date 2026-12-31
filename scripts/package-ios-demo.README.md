@@ -11,9 +11,9 @@ repository access.**
 ```
 QvpKit/       the SDK — a Swift package (Sources/) + QvpEngine.xcframework (the prebuilt engine)
 example/      a SwiftUI reader app built on QvpKit, with all 604 pages in example/pages/
-docs/API.md   the full engine API, one page, every call
-docs/qvp.h    the C ABI the SDK wraps — the contract, if you want to see underneath
-docs/ios.md   the iOS integration guide: architecture, the renderer, gestures, tests
+docs/reference/   the full engine API, one page per subject; start at README.md
+docs/qvp.h        the C ABI the SDK wraps — the contract, if you want to see underneath
+docs/guides/ios.md  the iOS integration guide: architecture, the renderer, gestures, tests
 ```
 
 ## Run the demo (2 minutes)
@@ -38,14 +38,13 @@ Add the package: Xcode → **File → Add Package Dependencies → Add Local…*
 ```swift
 import QvpKit
 
-// 1. load a page and (optionally) its text-forms sidecar
+// 1. load a page
 let page = try QvpPage(bytes: Data(contentsOf: pageURL))       // NNN.qvp
-_ = page.attachWords(try Data(contentsOf: sidecarURL))          // NNN.words.json
 
 // 2. drop the view in — it draws, hit-tests and animates
 let view = QvpPageView()
 view.page = page
-view.onWordTap = { word, _ in print(word.wordKey, word.text) }  // "2:255:1", "ٱللَّهُ"
+view.onWordTap = { word, _ in print(word.wordKey, page.wordTextStandard(word.index)) }  // "2:255:1", "ٱللَّهُ"
 
 // 3. ask the engine for anything visual — it decides, you paint
 page.highlight(Target.ayah(2, 255))                             // animated band
@@ -55,7 +54,7 @@ page.search("الله")                                             // normalise
 ```
 
 `example/Sources/DemoModel.swift` is the honest reference: every visual state in the demo is engine
-state, and the view only paints. `docs/API.md` lists the rest — layout, selection, crop-to-SVG,
+state, and the view only paints. `docs/reference/README.md` lists the rest — layout, selection, crop-to-SVG,
 the cross-page atlas.
 
 ## The page data
@@ -65,7 +64,6 @@ the cross-page atlas.
 | file | what |
 |---|---|
 | `NNN.qvp` | one page: outlines, words, lines, ayahs, decorations |
-| `NNN.words.json` | that page's text forms (`rasm_imlai`, QPC, search) — optional |
 | `atlas.qva` | cross-page lookup: surah → page, ayah → page, juz, hizb |
 
 604 pages come to about 91 MB. Bundle them all, bundle a subset, or download them on first launch

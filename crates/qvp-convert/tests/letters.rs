@@ -21,11 +21,29 @@ use std::path::{Path, PathBuf};
 /// The totals over all 604 pages of the Hafs data.
 const ALL_PAGES: usize = 604;
 const ALL_LETTERS: usize = 333_220;
-const ALL_PIECES: usize = 261_953;
-const ALL_SOURCES: usize = 89_853;
+const ALL_PIECES: (usize, usize) = (261_953, 402_935);
+const ALL_SOURCES: (usize, usize) = (89_853, 92_080);
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Whether the pages under test are of the Hafs mushaf of 1405 AH: they name it.
+fn is_1405() -> bool {
+    static OTHER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OTHER.get_or_init(|| {
+        std::fs::read_to_string(repo().join("pages/001.svg"))
+            .is_ok_and(|s| s.contains("data-mushaf=\"hafs") && s.contains("-1405\""))
+    })
+}
+
+/// A total of the mushaf under test, from those of 1441 AH and of 1405 AH.
+fn of((of_1441, of_1405): (usize, usize)) -> usize {
+    if is_1405() {
+        of_1405
+    } else {
+        of_1441
+    }
 }
 
 /// `QVP_LETTERS_DIR`, or `pages-letters/`. A relative path is relative to the repository,
@@ -207,8 +225,8 @@ fn structure() {
     if std::env::var("QVP_TEST_ALL").is_ok() {
         assert_eq!(pages.len(), ALL_PAGES, "page count");
         assert_eq!(letters, ALL_LETTERS, "letters over all pages");
-        assert_eq!(pieces, ALL_PIECES, "pieces over all pages");
-        assert_eq!(sources, ALL_SOURCES, "distinct piece sources over all pages");
+        assert_eq!(pieces, of(ALL_PIECES), "pieces over all pages");
+        assert_eq!(sources, of(ALL_SOURCES), "distinct piece sources over all pages");
     }
 }
 
@@ -319,6 +337,16 @@ const MAX_AREA_RATIO: f64 = 1.0;
 /// - Page 001, path 47 (word 1:2:1): the source ends with a closed subpath of three
 ///   points, 0.05 by 0.01 units. Its one piece does not draw it. Upstream leaves it out.
 const KNOWN_LEFT_OUT: &[(&str, u32, f64)] = &[("001", 47, 2.5)];
+
+/// [`KNOWN_LEFT_OUT`] for the mushaf under test: the entries are the faults of the data of
+/// 1441 AH, and another mushaf, which its pages name, has none.
+fn known_left_out() -> &'static [(&'static str, u32, f64)] {
+    if is_1405() {
+        &[]
+    } else {
+        KNOWN_LEFT_OUT
+    }
+}
 
 /// An area difference, in page units squared, that is only the rounding of the f64 sums.
 /// The areas come from integer points, and the rounding is about 1e-12. One quantum square
@@ -1234,7 +1262,7 @@ struct Area {
 
 /// The area check of every source of a page. `letter_of` gives the letter of each piece.
 fn areas(name: &str, page: &PageData, pieces: &[PieceRec], letter_of: &[u32]) -> Result<Area, String> {
-    let mut a = Area { known: vec![0; KNOWN_LEFT_OUT.len()], ..Area::default() };
+    let mut a = Area { known: vec![0; known_left_out().len()], ..Area::default() };
     let quant = page.header.quant;
     let q2 = (quant as f64).powi(2);
     let mut first = 0;
@@ -1309,7 +1337,7 @@ fn areas(name: &str, page: &PageData, pieces: &[PieceRec], letter_of: &[u32]) ->
             }
         }
 
-        let known = KNOWN_LEFT_OUT.iter().position(|k| k.0 == name && k.1 == path);
+        let known = known_left_out().iter().position(|k| k.0 == name && k.1 == path);
         // The worst ratios are of the sources that the check holds to the bound.
         if known.is_none() && s.ratio_a() > a.worst_a {
             (a.worst_a, a.worst_a_path) = (s.ratio_a(), path);
@@ -1328,7 +1356,7 @@ fn areas(name: &str, page: &PageData, pieces: &[PieceRec], letter_of: &[u32]) ->
             (Some(why), None) => a.failures.push(format!("{at}: {why}")),
             (None, Some(_)) => a.failures.push(format!("{at}: passes; remove it from KNOWN_LEFT_OUT")),
             (Some(why), Some(i)) => {
-                let left_out = KNOWN_LEFT_OUT[i].2;
+                let left_out = known_left_out()[i].2;
                 if split.extra.is_some() || (d * q2 - left_out).abs() > ROUNDING * q2 {
                     a.failures.push(format!("{at}: {why}; KNOWN_LEFT_OUT expects {left_out} quantum squares"));
                 } else {
@@ -1493,7 +1521,7 @@ fn ink() {
     let signed: f64 = rows.iter().map(|r| r.area.signed).sum();
     let turned: usize = rows.iter().map(|r| r.area.turned).sum();
     // How many times each entry of `KNOWN_LEFT_OUT` matched over the run.
-    let known: Vec<usize> = (0..KNOWN_LEFT_OUT.len()).map(|i| rows.iter().map(|r| r.area.known[i]).sum()).collect();
+    let known: Vec<usize> = (0..known_left_out().len()).map(|i| rows.iter().map(|r| r.area.known[i]).sum()).collect();
     let n_known: usize = known.iter().sum();
     let worst_by = |f: fn(&Area) -> f64| rows.iter().max_by(|a, b| f(&a.area).total_cmp(&f(&b.area)));
     if let (Some(w), Some(wf), Some(wa), Some(wb)) =
@@ -1558,7 +1586,7 @@ fn ink() {
     let mut area_failures: Vec<String> = rows.iter().flat_map(|r| r.area.failures.iter().cloned()).collect();
     area_failures.extend(with.iter().map(|w| w.to_string()));
     // An entry of `KNOWN_LEFT_OUT` whose page is in the run must match once.
-    for (k, n) in KNOWN_LEFT_OUT.iter().zip(&known) {
+    for (k, n) in known_left_out().iter().zip(&known) {
         if rows.iter().any(|r| r.page == k.0) && *n != 1 {
             area_failures.push(format!("page {}: path {}: KNOWN_LEFT_OUT matched {n} times, not once", k.0, k.1));
         }

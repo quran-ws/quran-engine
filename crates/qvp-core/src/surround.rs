@@ -16,7 +16,7 @@
 use crate::border::{self, Fit, Space, Text};
 use crate::{defaults, LabelSide, LayoutSpec, Page};
 use qvp_format::ornaments::{Border, LabelKind, Lettering};
-use qvp_format::DecoKind;
+use qvp_format::{DecoKind, PathKind};
 
 /// The most of the page's width a border may take on each side on a phone, and the content
 /// widths, in viewport px, between which that limit fades out. A deep border drawn at its
@@ -26,6 +26,9 @@ const PHONE_W: f32 = 430.0;
 const TABLET_W: f32 = 700.0;
 /// The least air kept above the text, as a share of the air asked for.
 const LEAST_AIR: f32 = 0.4;
+/// Added to the least air, in page units: the air is measured back from places far from 0, and
+/// comes out a few hundred-thousandths short of what was laid.
+const ROUNDING: f32 = 0.001;
 /// Air between a medallion at the end of a line and the border, in page units.
 const MARK_AIR: f32 = 2.0;
 /// How far inside the text column the centre of a printed ring stands, in page units.
@@ -93,6 +96,10 @@ impl Surround {
 struct Setting<'a> {
     border: Option<&'a Border>,
     gap: f32,
+    gap_y: f32,
+    /// The air above and below the text is the air beside it, as the engine laid a border
+    /// before pages stated the blank of their mushaf.
+    square: bool,
     least: (f32, f32),
     /// Page units wanted for a unit of the border.
     unit: f32,
@@ -113,8 +120,10 @@ struct Setting<'a> {
 pub(crate) struct TextBox {
     pub left: f32,
     pub width: f32,
-    /// How much of the printed page above its first line, and below its last, is left out.
-    pub trim: f32,
+    /// How much of the printed page above its first row is left out.
+    pub head: f32,
+    /// The same below its last row.
+    pub foot: f32,
 }
 
 /// A printed layout before its lines are placed: how big the page is drawn, how much leading
@@ -152,7 +161,7 @@ impl Setting<'_> {
     }
 
     fn text(&self, w: f32, h: f32) -> Text {
-        Text { w, h, gap: self.gap, least: self.least, unit: self.unit, plaques: self.plaques }
+        Text { w, h, gap: self.gap, gap_y: self.gap_y, least: self.least, unit: self.unit, plaques: self.plaques }
     }
 
     /// The surround of a text box this big, with this border.
@@ -183,8 +192,11 @@ impl Setting<'_> {
         };
         let space = Space { shape, above, below, beside: self.mark };
         let fit = border::filling(b, &self.text(w, least_h), &space)?;
-        let opening = (fit.width - 2.0 * b.inset) * fit.unit;
-        let h = (fit.height - 2.0 * b.inset) * fit.unit - (opening - w);
+        let h = (fit.height - 2.0 * b.inset) * fit.unit
+            - match self.square {
+                true => (fit.width - 2.0 * b.inset) * fit.unit - w,
+                false => 2.0 * self.gap_y.max(self.least.1),
+            };
         Some((self.with(Some(fit), w, h), h))
     }
 }
@@ -234,7 +246,30 @@ impl Page {
     /// margins, so a crop does not change it.
     fn bordered_text(&self) -> TextBox {
         let width = self.column_width();
-        TextBox { left: self.column_centre() - width / 2.0, width, trim: self.height() * defaults::HEAD_MARGIN }
+        let (head, foot) = self.row_blanks();
+        TextBox { left: self.column_centre() - width / 2.0, width, head, foot }
+    }
+
+    /// True when the page states the blank of its mushaf. A page released before 1.0 states
+    /// none, and a border stands around it as the engine of that release put it.
+    fn states_blank(&self) -> bool {
+        self.data().header.blank_top > 0 || self.data().header.blank_bottom > 0
+    }
+
+    /// The blank of the page box above the first row of the mushaf and below its last, in page
+    /// units: no page of the mushaf draws there, so a border has one size and one place on every
+    /// page. A page that does draw there, in a file that states nothing, keeps its ink clear.
+    pub(crate) fn row_blanks(&self) -> (f32, f32) {
+        let (d, q, h) = (self.data(), self.quant(), self.height());
+        let margin = h * defaults::HEAD_MARGIN;
+        if !self.states_blank() {
+            return (margin, margin);
+        }
+        let stated = |v: u16| if v > 0 { f32::from(v) / q } else { margin };
+        let ink = d.paths.iter().filter(|p| !matches!(p.kind, PathKind::PageNumber | PathKind::RunningHead));
+        ink.fold((stated(d.header.blank_top), stated(d.header.blank_bottom)), |(top, bottom), p| {
+            (top.min(p.bbox.y0 as f32 / q), bottom.min(h - p.bbox.y1 as f32 / q))
+        })
     }
 
     /// What this page's dress asks for around the text, drawn `content_w` px wide. `None`
@@ -259,12 +294,10 @@ impl Page {
         let label_scale = if spec.label_scale > 0.0 { spec.label_scale } else { 1.0 };
         let label_unit = self.width() * defaults::BORDER_WIDTH / l.width * label_scale;
         let (mut above, mut below) = (0.0, 0.0);
-        // The room for labels is kept on the opening pages too, so a border stays where it is
-        // when the reader turns to page 3. Their plaques would be empty, and are left out.
-        let shown = !self.is_opening_page();
-        let plaques = match border.is_some_and(|b| b.plaque.is_some()) {
-            true if shown => (surah as u32 + division as u32, number as u32),
-            true => (0, 0),
+        // The room for labels and the plaques of a border are on the opening pages too, empty
+        // there, so a border has one size and one place when the reader turns to page 3.
+        let plaques = match border.is_some_and(Border::has_label_places) {
+            true => (surah as u32 + division as u32, number as u32),
             false => {
                 if surah || division {
                     above = (l.baseline + l.ascent + LABEL_AIR) * label_unit;
@@ -279,7 +312,13 @@ impl Page {
         let outer = if self.is_right_page() { LabelSide::Right } else { LabelSide::Left };
         let mark_side = (worn.has_margin_mark || spec.at_binding).then_some(outer);
         let gap = spec.gap.max(0.0);
-        let mut least = (LEAST_AIR * gap, LEAST_AIR * gap);
+        let square = spec.gap_y.is_none() && !self.states_blank();
+        let gap_y = match spec.gap_y {
+            Some(v) => v.max(0.0),
+            None if square => gap,
+            None => defaults::BORDER_GAP_Y,
+        };
+        let mut least = (LEAST_AIR * gap + ROUNDING, LEAST_AIR * gap_y + ROUNDING);
         if let Some(reach) = worn.mark_half_width {
             least.0 = least.0.max(reach - RING_INSET + MARK_AIR);
         }
@@ -297,9 +336,14 @@ impl Page {
                 wanted(content_w * page_w / (page_w + mark))
             })
         });
+        // a square border wants the same air all round, so where a margin mark widens the air
+        // beside the text it widens the air above it too
+        let gap_y = if square { gap_y.max(least.0) } else { gap_y };
         Some(Setting {
             border,
             gap,
+            gap_y,
+            square,
             least,
             unit,
             plaques,
@@ -337,9 +381,10 @@ impl Page {
     }
 
     /// The same edges on rows `row_w` wide that start at 0, with the page reflowed at `zoom`.
-    /// `laid` holds the left and right edges of the laid-out text box.
-    pub(crate) fn row_column(&self, row_w: f32, zoom: f32, laid: (f32, f32)) -> (f32, f32) {
-        let centre = row_w / 2.0;
+    /// `laid` holds the left and right edges of the laid-out text box. The column stands in the
+    /// middle of the rows, and inside a border (`framed`) in the middle of the box.
+    pub(crate) fn row_column(&self, row_w: f32, zoom: f32, laid: (f32, f32), framed: bool) -> (f32, f32) {
+        let centre = if framed { (laid.0 + laid.1) / 2.0 } else { row_w / 2.0 };
         let half = (self.column_width() / zoom / 2.0).min(centre - laid.0).min(laid.1 - centre);
         (centre - half.max(0.5), centre + half.max(0.5))
     }
@@ -358,9 +403,9 @@ impl Page {
                     let (top, bottom) = *flow.row_band.get(*flow.word_row.get(word as usize)? as usize)?;
                     Some((top + bottom) / 2.0)
                 }
-                None => Some(self.line_centre(line) + l.line_dy.get(line)?),
+                None => Some(l.line_placement(line).apply(0.0, self.line_center(line)).1),
             },
-            None => Some(self.line_centre(line)),
+            None => Some(self.line_center(line)),
         }
     }
 
@@ -377,8 +422,19 @@ impl Page {
         let avail_h = (spec.viewport_h - spec.pad_top - spec.pad_bottom).max(1.0);
         let n = self.data().lines.len();
         let nominal = self.grid_lines(spec).max(n as u32).max(2) as f32;
-        let on_grid = spec.fill_height && (n as f32) < nominal;
-        let (ph, natural) = (self.height(), self.line_spacing());
+        // An opening page in a page frame has the frame of every other page, so it is measured
+        // as a full page is: not as a short one, and at the pitch of a full page's rows, which
+        // its own centred lines do not have.
+        let framed = self.is_framed_opening();
+        let on_grid = spec.fill_height && (n as f32) < nominal && !framed;
+        let ph = self.height();
+        let natural = match framed {
+            true => {
+                let (head, foot) = self.row_blanks();
+                (ph - head - foot) / nominal
+            }
+            false => self.line_spacing(),
+        };
         // the lines at the printed spacing, the least a page is laid out at
         let floor = if on_grid { nominal * natural } else { ph };
         let setting = self.setting(avail_w);
@@ -386,10 +442,10 @@ impl Page {
             true => self.bordered_text(),
             false => {
                 let (left, right) = self.dressed_crop(spec.crop_left, spec.crop_right);
-                TextBox { left, width: (self.width() - left - right).max(1.0), trim: 0.0 }
+                TextBox { left, width: (self.width() - left - right).max(1.0), head: 0.0, foot: 0.0 }
             }
         };
-        let trim = 2.0 * text.trim;
+        let trim = text.head + text.foot;
         let delta_of = |block_h: f32| match on_grid {
             true => (block_h / nominal - natural).max(0.0),
             false => ((block_h - ph) / (nominal - 1.0)).max(0.0),
@@ -455,22 +511,42 @@ impl Page {
     /// tall, from the surround `printed` it has at its printed size, and the height its text
     /// box then has. Nothing in it changes size on the screen: the sides grow by whole repeats,
     /// and never get shorter than on the printed page.
-    pub(crate) fn reflowed_surround(&self, printed: &Surround, zoom: f32, ink_h: f32) -> (Surround, f32) {
+    ///
+    /// The air above and below the ink comes to the air beside it: `beside` is how far the ink
+    /// of the rows stays inside the text box on its closer side, and `grown`, 0 to 1, how much
+    /// of the way the reader has come from the printed page to enlarged text. A `gap_y` the
+    /// host names is kept, and so is the border of a page released before 1.0.
+    pub(crate) fn reflowed_surround(
+        &self,
+        printed: &Surround,
+        zoom: f32,
+        ink_h: f32,
+        beside: f32,
+        grown: f32,
+    ) -> (Surround, f32) {
         let mut out = printed.shrunk(zoom);
         let worn = self.dress.as_ref().map(|d| &d.worn);
         let Some(b) = worn.and_then(|w| w.frame()).and_then(|o| o.border()) else { return (out, ink_h) };
         let Some(fit) = &mut out.border else { return (out, ink_h) };
-        // the air beside the text is the air above it
-        let gap = out.line.0 - b.inset * fit.unit;
+        // a square border takes the air beside the text; any other grows to it from the air of
+        // the printed page, which keeps its own rows
+        let own = worn.is_some_and(|w| w.spec.gap_y.is_none());
+        let air = match (own, self.states_blank()) {
+            (false, _) => out.line.1,
+            (true, false) => out.line.0,
+            // as much as beside the ink, more or less than the printed page has
+            (true, true) => out.line.1 + (out.line.0 + beside - out.line.1) * grown,
+        };
+        let gap = air - b.inset * fit.unit;
         let run = border::run_of_at_least(b, (ink_h + 2.0 * gap) / fit.unit + 2.0 * b.inset);
         if run.length > fit.height {
-            fit.sides.upright = run.links();
+            fit.sides.upright = run.links(b, true);
             fit.height = run.length;
         }
-        let h = fit.height * fit.unit - 2.0 * out.line.0;
-        out.art[1] += out.line.0 - out.line.1;
-        out.art[3] += out.line.0 - out.line.1;
-        out.line.1 = out.line.0;
+        let h = fit.height * fit.unit - 2.0 * air;
+        out.art[1] += air - out.line.1;
+        out.art[3] += air - out.line.1;
+        out.line.1 = air;
         (out, h)
     }
 }
@@ -718,8 +794,13 @@ mod tests {
     #[test]
     fn what_stands_around_a_zoomed_page_keeps_its_size_on_the_screen() {
         let set = ornaments();
-        for page_frame in [PAGE_FRAME, PLAQUED_FRAME] {
-            let mut p = mushaf(3);
+        // a page that states the blank of its mushaf, and one released before 1.0 that states none
+        for (page_frame, stated) in [PAGE_FRAME, PLAQUED_FRAME].into_iter().flat_map(|f| [(f, true), (f, false)]) {
+            let mut data = mushaf_page(3, 0);
+            if stated {
+                (data.header.blank_top, data.header.blank_bottom) = (700, 700);
+            }
+            let mut p = Page::from_data(data).unwrap();
             p.dress(&set, &DressSpec { page_frame, labels: LABELS_ALL, ..DressSpec::default() }).unwrap();
             let printed = p.layout(&screen(390.0, 844.0)).clone();
             let px = |l: &crate::Layout| {
@@ -733,8 +814,15 @@ mod tests {
                 let l = p.layout(&LayoutSpec { reflow, ..screen(390.0, 844.0) }).clone();
                 assert!(px(&l).iter().zip(px(&printed)).all(|(a, b)| near(*a, b)), "zoom {zoom}: {:?}", px(&l));
                 assert!(height(&l) >= height(&printed), "zoom {zoom}");
-                // the air above the text is the air beside it, and every row is inside the box
-                assert!(near(l.around.line.0, l.around.line.1));
+                // the air above the text is the air beside it: the border's side and what the ink
+                // leaves inside the text box. On a page that states no blank, the border's side
+                // alone, as the release before 1.0 did
+                let (above, side) = (l.around.line.1 * l.scale, l.around.line.0 * l.scale);
+                match stated {
+                    true => assert!(above >= side - 2e-2, "zoom {zoom}: {above} under {side}"),
+                    false => assert!(near(above, side), "zoom {zoom}: {above} beside {side}"),
+                }
+                // every row is inside the box
                 let inside = |(top, bottom): (f32, f32)| {
                     let middle = (top + bottom) / 2.0;
                     middle > l.laid_top && middle < l.laid_top + l.laid_height

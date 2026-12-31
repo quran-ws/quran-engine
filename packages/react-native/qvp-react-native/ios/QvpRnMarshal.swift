@@ -49,12 +49,7 @@ enum QvpRnMarshal {
     /// A colour as 0xRRGGBBAA, or `d` when the value is missing or does not parse.
     static func color(_ v: Any?, _ d: UInt32) -> UInt32 {
         switch some(v) {
-        case let s as String:
-            let h = s.trimmingCharacters(in: .whitespaces)
-            let digits = h.hasPrefix("#") ? String(h.dropFirst()) : h
-            // QvpColor.parse reads a bad string as 0; Kotlin's throws and the default stands.
-            guard [3, 4, 6, 8].contains(digits.count), digits.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return d }
-            return QvpColor.parse(h)
+        case let s as String: return QvpColor.parsing(s) ?? d
         case let n as NSNumber: return UInt32(truncatingIfNeeded: n.int64Value)
         default: return d
         }
@@ -170,7 +165,7 @@ enum QvpRnMarshal {
         default: return d
         }
     }
-    /// A case's name as the TypeScript types spell it: `rasmImlai`.
+    /// A case's name as the TypeScript types spell it: `sajdahLine`.
     static func jsName<E>(_ e: E) -> String { String(describing: e) }
     /// A case's name as Kotlin's lower-cased constant spells it: `rubuAlHizb` is `rubu_al_hizb`.
     static func snakeName<E>(_ e: E) -> String {
@@ -179,28 +174,27 @@ enum QvpRnMarshal {
         }
     }
 
-    static func form(_ v: Any?, _ d: Form = .rasmUthmani) -> Form { named(v, d) }
     static func searchMode(_ v: Any?) -> SearchMode { named(v, .includes) }
     static func maskMode(_ v: Any?) -> MaskMode { named(v, .hide) }
     static func division(_ v: Any?) -> Division { named(v, .juz) }
 
-    /// {mode, ink, band, height, padX, padY, radius, seam, ms, layer}. A missing key keeps the library default.
+    /// {mode, ink, band, height, padX, padY, radius, seam, transitionMs, layer}. A missing key keeps the library default.
     static func highlightStyle(_ v: Any?) -> QvpHighlightStyle {
         let d = QvpHighlightStyle()
         guard let m = dict(v) else { return d }
         return QvpHighlightStyle(mode: named(m["mode"], d.mode), ink: color(m["ink"], d.ink), band: color(m["band"], d.band),
                                  height: named(m["height"], d.height), padX: flt(m["padX"], d.padX), padY: flt(m["padY"], d.padY),
                                  radius: flt(m["radius"], d.radius), seam: flt(m["seam"], d.seam),
-                                 transitionMs: num(some(m["ms"]) ?? m["transitionMs"]) ?? d.transitionMs, layer: num(m["layer"]) ?? d.layer)
+                                 transitionMs: num(m["transitionMs"]) ?? d.transitionMs, layer: num(m["layer"]) ?? d.layer)
     }
-    /// {ink, diacritics, dots, waqf, sifr, ayahMark, numeral, headers, marks: {name: colour}, ms}.
+    /// {ink, diacritics, dots, waqf, sifr, ayahMark, ayahNumber, surahHeader, marks: {name: colour}, transitionMs}.
     static func theme(_ v: Any?) -> QvpTheme {
         guard let m = dict(v) else { return QvpTheme() }
         var marks: [String: UInt32] = [:]
         for (k, c) in dict(m["marks"]) ?? [:] { if let c = colorOrNil(c) { marks[k] = c } }
         return QvpTheme(ink: colorOrNil(m["ink"]), diacritics: colorOrNil(m["diacritics"]), dots: colorOrNil(m["dots"]), waqf: colorOrNil(m["waqf"]),
-                        sifr: colorOrNil(m["sifr"]), ayahMark: colorOrNil(m["ayahMark"]), numeral: colorOrNil(m["numeral"]), headers: colorOrNil(m["headers"]),
-                        marks: marks, transitionMs: num(some(m["ms"]) ?? m["transitionMs"]) ?? 0)
+                        sifr: colorOrNil(m["sifr"]), ayahMark: colorOrNil(m["ayahMark"]), ayahNumber: colorOrNil(m["ayahNumber"]), surahHeader: colorOrNil(m["surahHeader"]),
+                        marks: marks, transitionMs: num(m["transitionMs"]) ?? 0)
     }
 
     // ── dress ──
@@ -244,7 +238,7 @@ enum QvpRnMarshal {
                          marginFrame: ornamentRef(m["marginFrame"]), lettering: ornamentRef(m["lettering"]), labels: labels,
                          gap: flt(m["gap"], d.gap), bandGap: flt(m["bandGap"], d.bandGap),
                          ayahMarkScale: flt(m["ayahMarkScale"], d.ayahMarkScale), pageFrameScale: flt(m["pageFrameScale"], d.pageFrameScale),
-                         labelScale: flt(m["labelScale"], d.labelScale), atBinding: isTrue(m["atBinding"]), lineArt: lineArt, dark: isTrue(m["dark"]), colors: colors)
+                         labelScale: flt(m["labelScale"], d.labelScale), atBinding: isTrue(m["atBinding"]), lineArt: lineArt, dark: isTrue(m["dark"]), colors: colors, gapY: flt(m["gapY"], d.gapY))
     }
     static func ornamentPart(_ p: OrnamentPart) -> [String: Any?] {
         ["index": p.index, "color": p.color, "stroke": p.stroke, "name": p.name]
@@ -282,19 +276,12 @@ enum QvpRnMarshal {
     }
     private static let names = Names()
 
-    /// The forms a page has: rasmUthmani always, and each other form the words sidecar gave.
-    static func forms(_ p: QvpPage) -> [Form] {
-        var out: [Form] = []
-        var i = 0
-        while let f = Form(rawValue: i) { if f == .rasmUthmani || p.hasForm(f) { out.append(f) }; i += 1 }
-        return out
-    }
+    static func sign(_ g: QvpSign) -> [String: Any?] { ["kind": jsName(g.kind), "side": jsName(g.side), "sign": g.sign] }
+    static func pathSign(_ r: QvpPathSign) -> [String: Any?] { ["word": r.word, "index": r.index] }
 
-    /// One word and its paths. `forms` is `forms(p)`, read once by the caller.
-    static func word(_ p: QvpPage, _ w: QvpWord, _ forms: [Form]) -> [String: Any?] {
+    /// One word and its paths.
+    static func word(_ p: QvpPage, _ w: QvpWord) -> [String: Any?] {
         let n = names
-        var text: [String: Any?] = [:]
-        for f in forms { text[jsName(f)] = p.wordForm(w.index, f) }
         let paths: [[String: Any?]] = (w.firstPath..<(w.firstPath + w.nPaths)).map { i in
             let kind = p.pathKind(i), mark = p.pathMark(i), cat = p.pathCategory(i), fam = p.pathFamily(i)
             return ["index": i, "kind": kind, "kindName": n.kind[kind], "mark": mark, "markName": n.mark[mark], "nthMark": p.pathNthMark(i),
@@ -302,7 +289,7 @@ enum QvpRnMarshal {
         }
         return ["index": w.index, "surah": w.surah, "ayah": w.ayah, "word": w.word, "line": w.line, "lineIndex": w.lineIndex, "ayahIndex": w.ayahIndex,
                 "x0": w.x0, "y0": w.y0, "x1": w.x1, "y1": w.y1, "text": w.text, "firstPath": w.firstPath, "nPaths": w.nPaths,
-                "wordKey": w.wordKey, "ayahKey": w.ayahKey, "forms": text, "label": p.wordLabel(w.index), "paths": paths]
+                "wordKey": w.wordKey, "ayahKey": w.ayahKey, "textStandard": p.wordTextStandard(w.index), "signs": p.wordSigns(w.index).map { sign($0) }, "label": p.wordLabel(w.index), "paths": paths]
     }
     static func decoration(_ d: QvpDecoration) -> [String: Any?] {
         ["index": d.index, "decoration": d.decoration, "decorationName": names.decoration[d.decoration & 0xff],
@@ -310,7 +297,7 @@ enum QvpRnMarshal {
     }
     static func hit(_ p: QvpPage, _ h: QvpHit) -> [String: Any?] {
         let w = h.word >= 0 && h.word < p.words.count ? p.words[h.word] : nil
-        return ["word": h.word, "path": h.path, "decoration": h.decoration, "line": h.line, "distance": h.distance, "isExact": h.isExact,
+        return ["word": h.word, "path": h.path, "decoration": h.decoration, "line": h.line, "sign": h.sign, "distance": h.distance, "isExact": h.isExact,
                 "wordKey": w?.wordKey, "ayahKey": w?.ayahKey]
     }
     static func letterMember(_ m: QvpLetterMember) -> [String: Any?] {
@@ -322,9 +309,9 @@ enum QvpRnMarshal {
          "nMembers": l.nMembers, "nMarks": l.nMarks, "x0": l.x0, "y0": l.y0, "x1": l.x1, "y1": l.y1, "hasInk": l.hasInk,
          "members": l.members.map { letterMember($0) }, "marks": l.marks.map { letterMember($0) }]
     }
-    static func pathLetter(_ r: (letter: Int, at: Int)) -> [String: Any?] { ["letter": r.letter, "at": r.at] }
+    static func pathLetter(_ r: (letter: Int, at: Int, sign: Int)) -> [String: Any?] { ["letter": r.letter, "at": r.at, "sign": r.sign] }
     static func letterHit(_ h: QvpLetterHit) -> [String: Any?] {
-        ["word": h.word, "letter": h.letter, "path": h.path, "at": h.at, "line": h.line, "distance": h.distance, "mark": h.mark, "markName": h.markName,
+        ["word": h.word, "letter": h.letter, "path": h.path, "at": h.at, "line": h.line, "sign": h.sign, "distance": h.distance, "mark": h.mark, "markName": h.markName,
          "isExact": h.isExact, "isBody": h.isBody]
     }
     /// The (word, letter) pairs of findLetters as {word, letter} records.
@@ -335,11 +322,11 @@ enum QvpRnMarshal {
     }
     static func line(_ l: QvpLine) -> [String: Any?] {
         ["index": l.index, "lineNumber": l.lineNumber, "isHeader": l.isHeader, "firstWord": l.firstWord, "nWords": l.nWords, "bbox": [l.x0, l.y0, l.x1, l.y1],
-         "bandY0": l.bandY0, "bandY1": l.bandY1, "centre": l.centre]
+         "bandY0": l.bandY0, "bandY1": l.bandY1, "center": l.center]
     }
     static func surah(_ s: QvpSurah) -> [String: Any?] {
-        ["number": s.number, "ayahCount": s.ayahCount, "hasBanner": s.hasBanner, "hasBasmalah": s.hasBasmalah, "place": s.place,
-         "bannerDecoration": s.bannerDecoration, "arabic": s.arabic, "latin": s.latin, "english": s.english]
+        ["number": s.number, "ayahCount": s.ayahCount, "hasSurahHeader": s.hasSurahHeader, "hasBasmalah": s.hasBasmalah, "place": s.place,
+         "surahHeaderDecoration": s.surahHeaderDecoration, "arabic": s.arabic, "latin": s.latin, "english": s.english]
     }
     static func division(_ d: QvpDivision) -> [String: Any?] {
         ["division": snakeName(d.division), "number": d.number, "surah": d.surah, "ayah": d.ayah, "line": d.line, "ayahIndex": d.ayahIndex]
@@ -350,7 +337,7 @@ enum QvpRnMarshal {
     }
     static func ayahMark(_ m: QvpAyahMark) -> [String: Any?] {
         ["decoration": m.decoration, "surah": m.surah, "ayah": m.ayah, "line": m.line, "cx": m.cx, "cy": m.cy, "r": m.r,
-         "ornamentPath": m.ornamentPath, "numeralPath": m.numeralPath]
+         "ornamentPath": m.ornamentPath, "ayahNumberPath": m.ayahNumberPath]
     }
     static func rosette(_ r: QvpRosette) -> [String: Any?] {
         ["decoration": r.decoration, "surah": r.surah, "ayah": r.ayah, "juz": r.juz, "hizb": r.hizb, "nisf": r.nisf,
@@ -383,14 +370,14 @@ enum QvpRnMarshal {
          "fitScale": l.fitScale, "fitX": l.fitX, "fitY": l.fitY, "lineDy": l.lineDy,
          "slots": l.slotTop.indices.map { [l.slotTop[$0], l.slotBottom[$0]] }]
     }
-    static func pageInfo(_ p: QvpPage, _ forms: [Form]) -> [String: Any?] {
+    static func pageInfo(_ p: QvpPage) -> [String: Any?] {
         ["page": p.pageNo, "width": p.width, "height": p.height, "nLines": p.nLines, "nAyahs": p.nAyahs, "nWords": p.nWords, "nPaths": p.nPaths,
-         "nDecorations": p.nDecorations, "lineSpacing": p.lineSpacing, "forms": forms.map { jsName($0) }]
+         "nDecorations": p.nDecorations, "lineSpacing": p.lineSpacing]
     }
     static func selection(_ p: QvpPage) -> [String: Any?] {
         let ws = p.selection()
         return ["words": ws, "text": ws.isEmpty ? "" : p.text(.words(ws)), "citation": ws.isEmpty ? "" : p.citation(ws),
-                "textWithCitation": ws.isEmpty ? "" : p.selectionText(.rasmUthmani, includeCitation: true)]
+                "textWithCitation": ws.isEmpty ? "" : p.selectionText(citation: true)]
     }
 
     /// Any Swift value (dictionaries, arrays, numbers, strings, optionals) as a bridge value:

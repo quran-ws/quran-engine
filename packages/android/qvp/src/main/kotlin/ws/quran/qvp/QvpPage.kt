@@ -65,7 +65,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     internal val handle: Long get() = h
     /** False once [close] has been called. Every call into the engine needs an open page. */
     val isOpen: Boolean get() = nativeHandle.isOpen
-    init { require(isOpen) { "qvp_page_load failed (not a QVP1 file?)" } }
+    init { require(isOpen) { "qvp_page_load failed: ${QvpNative.lastError()}" } }
 
     val isClosed: Boolean get() = !isOpen
 
@@ -120,7 +120,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
      * The engine places each ornament from a measurement and hides only the printed ring and the
      * native band. A border and labels are part of the page: the engine lays it out again with them
      * inside its padding, and [currentLayout] is the new layout. Returns the readout, or null when
-     * the engine refused the spec (an index out of range, an ornament of another kind, a band with
+     * the engine refused the spec (an index the set does not hold, a name it does not have, an ornament of another kind, a band with
      * no slot, a border with no pieces, or nothing asked for). Replaces any previous dress.
      */
     fun dress(set: QvpOrnaments, spec: QvpDressSpec = QvpDressSpec()): QvpDressInfo? {
@@ -164,6 +164,8 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun pathMark(i: Int) = (pathFlags(i) shr 8) and 0xff
     fun pathFamily(i: Int) = (pathFlags(i) shr 16) and 0xff
     fun pathEvenOdd(i: Int) = ((pathFlags(i) ushr 24) and 1) == 1
+    /** Whether path [i] is a letter piece cut from the same outline as the path before it. */
+    fun pathContinues(i: Int) = ((pathFlags(i) ushr 24) and 4) == 4
     fun pathWord(i: Int) = table[i * 8 + 5]
     fun pathLine(i: Int) = table[i * 8 + 6]
     fun pathCategory(i: Int) = table[i * 8 + 7] and 0xff
@@ -204,23 +206,37 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
 
     // ── words / text ──
     fun wordKey(i: Int) = words[i].wordKey
-    fun wordForm(i: Int, form: Form = Form.RASM_UTHMANI): String = QvpNative.wordForm(h, i, form.id) ?: ""
+    /** The word alone as quran-text writes it, in the encoding of the KFGQPC font: it draws right
+     * only with that font. The offsets of letters and tajweed count in it. "" for no such word. */
+    fun wordText(i: Int): String = words.getOrNull(i)?.text ?: ""
+    /** The word in standard Unicode, without signs: for labels and copying. "" for no such word. */
+    fun wordTextStandard(i: Int): String = QvpNative.wordTextStandard(h, i) ?: ""
+    /** The signs written beside a word, in printed order. */
+    fun wordSigns(i: Int): List<QvpSign> = QvpNative.wordSigns(h, i).toList().chunked(3).map { (kind, side, sign) ->
+        QvpSign(QvpSignKind.entries[kind], QvpSignSide.entries[side], sign.toChar().toString())
+    }
+    /** The sign a path draws, or null. */
+    fun pathSign(path: Int): QvpPathSign? = QvpNative.pathSign(h, path)?.let { QvpPathSign(it[0], it[1]) }
     fun findWord(surah: Int, ayah: Int, word: Int): Int = QvpNative.findWord(h, surah, ayah, word)
     fun target(s: String) = Target.parse(s, this)
     fun targetWords(t: Target): IntArray = QvpNative.targetWords(h, t.arr)
     fun targetWords(s: String) = targetWords(target(s))
-    fun text(t: Target, form: Form = Form.RASM_UTHMANI, wordSep: String = " ", lineSep: String = "\n"): String = QvpNative.text(h, t.arr, form.id, wordSep, lineSep)
-    fun text(s: String, form: Form = Form.RASM_UTHMANI, wordSep: String = " ", lineSep: String = "\n") = text(target(s), form, wordSep, lineSep)
-    fun search(query: String, form: Form = Form.SEARCH, mode: SearchMode = SearchMode.INCLUDES, normalize: Boolean = true, looseMatch: Boolean = true, limit: Int = 0): List<QvpMatch> {
-        val v = QvpNative.search(h, query, form.id, mode.id, normalize, looseMatch, limit)
+    /**
+     * The text of a target. [standard] takes the words in standard Unicode, false their `text`,
+     * which needs the KFGQPC font. [signs] adds the signs: with [standard], the waqf and sajdah
+     * signs; without it, every sign.
+     */
+    fun text(t: Target, standard: Boolean = true, signs: Boolean = true, wordSep: String = " ", lineSep: String = "\n"): String =
+        QvpNative.text(h, t.arr, standard, signs, wordSep, lineSep)
+    /** [text] of a target string such as `2:255`. */
+    fun text(s: String, standard: Boolean = true, signs: Boolean = true, wordSep: String = " ", lineSep: String = "\n") =
+        text(target(s), standard, signs, wordSep, lineSep)
+    /** The words of the page that match [query], at most [limit] of them (0 = all). */
+    fun search(query: String, mode: SearchMode = SearchMode.INCLUDES, normalize: Boolean = true, looseMatch: Boolean = true, limit: Int = 0): List<QvpMatch> {
+        val v = QvpNative.search(h, query, mode.id, normalize, looseMatch, limit)
         return List(v.size / 3) { k -> val w = v[k * 3]; QvpMatch(w, v[k * 3 + 1], v[k * 3 + 2] != 0, wordKey(w), words[w].text) }
     }
     fun citation(ws: IntArray): String = QvpNative.citation(h, ws)
-    /** attach a words sidecar ({"s:a:w": {"rasmImlai","qpc","rasm","search"}}); returns words updated, -1 on bad JSON.
-     * With a letter layer, the sidecar checks the letters' offsets, so the colours are read again. */
-    fun attachWords(json: ByteArray): Int = QvpNative.attachWords(h, json).also { if (letterLayer) touch() }
-    fun attachWords(json: String) = attachWords(json.toByteArray())
-    fun hasForm(form: Form) = QvpNative.hasForm(h, form.id)
 
     // ── letters: the optional letter layer (NNN.qvl) ──
     /**
@@ -261,7 +277,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
         QvpLetterMember.list(QvpNative.letterMembers(h, word, index), QvpEngine::markName)
     /** The letter role of a path: a letter's member, a piece included, or a word-level mark
      * (letter -1). Null for a cut path, a path with no letter role, or no layer. */
-    fun pathLetter(path: Int): QvpPathLetter? = QvpNative.pathLetter(h, path)?.let { QvpPathLetter(it[0], it[1]) }
+    fun pathLetter(path: Int): QvpPathLetter? = QvpNative.pathLetter(h, path)?.let { QvpPathLetter(it[0], it[1], it[2]) }
     /** The letter of word [word] that draws the character at code-point offset [at] (its own or
      * a tatweel it draws) or holds a mark there. Null when no letter has it. */
     fun letterAtOffset(word: Int, at: Int): Int? = QvpNative.letterAtOffset(h, word, at).let { if (it == NONE) null else it }
@@ -305,7 +321,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun ayahLabel(i: Int) = QvpNative.ayahLabel(h, i)
 
     // ── hit testing ──
-    private fun hit(v: FloatArray?) = v?.let { QvpHit(it[0].toInt(), it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4], it[5] > 0.5f) }
+    private fun hit(v: FloatArray?) = v?.let { QvpHit(it[0].toInt(), it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4].toInt(), it[5], it[6] > 0.5f) }
     fun hitTestExact(x: Float, y: Float) = hit(QvpNative.hitTestExact(h, x, y))
     fun hitTestExactView(viewX: Float, viewY: Float) = hit(QvpNative.hitTestExactView(h, viewX, viewY))
     /** gap-aware: every point on a printed line resolves to the word the reader meant */
@@ -433,6 +449,11 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun wordBoundsView(i: Int): FloatArray? = QvpNative.wordBoundsView(h, i)
 
     // ── styles (handles undo exactly) ──
+    /**
+     * Colour the paths [sel] selects on [layer]; the handle undoes it. A change of paint runs at the longer of
+     * the old and the new transition time, so a rule with none fades in over one that has one;
+     * `docs/reference/styles.md` shows how to change at once. Call [tick] before a read such as [cropSvg].
+     */
     fun style(sel: Selector, rgba: Int, transitionMs: Int = 0, layer: Int = QvpLayer.BASE): Int = QvpNative.styleAdd(h, layer, sel.arr, rgba, transitionMs).also { touch() }
     fun styleTarget(t: Target, rgba: Int, transitionMs: Int = 0, layer: Int = QvpLayer.BASE): Int = QvpNative.styleAddTarget(h, layer, t.arr, rgba, transitionMs).also { touch() }
     /** One rule for the letters the query finds, and the query's part of each. The scope resolves
@@ -447,7 +468,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
      * class the scheme lacks. */
     fun styleTajweed(tajweed: QvpTajweed, classIndex: Int? = null, rgba: Int? = null, transitionMs: Int = 0, layer: Int = QvpLayer.THEME): Int =
         QvpNative.styleAddTajweed(h, layer, tajweed.handle, classIndex ?: NONE, rgba ?: 0, transitionMs).also { touch() }
-    /** The tajweed class that colours `qpc` character [at] of word [word], as an index of the
+    /** The tajweed class that colours character [at] of the `text` of word [word], as an index of the
      * scheme's classes, or null. With [hitTestLetterView]: the class of the letter under a finger. */
     fun tajweedClassAt(tajweed: QvpTajweed, word: Int, at: Int): Int? =
         QvpNative.tajweedClassAt(h, tajweed.handle, word, at).let { if (it == NONE) null else it }
@@ -459,7 +480,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun setDefaultColor(rgba: Int) { defaultInk = rgba; QvpNative.styleDefaultColor(h, rgba); touch() }
     fun theme(t: QvpTheme): Int {
         val z = { c: Int? -> c ?: 0 }
-        val base = intArrayOf(z(t.ink), z(t.diacritics), z(t.dots), z(t.waqf), z(t.sifr), z(t.ayahMark), z(t.numeral), z(t.headers), t.transitionMs)
+        val base = intArrayOf(z(t.ink), z(t.diacritics), z(t.dots), z(t.waqf), z(t.sifr), z(t.ayahMark), z(t.ayahNumber), z(t.surahHeader), t.transitionMs)
         val marks = t.marks.flatMap { (m, c) -> listOf(markId(m), c) }.toIntArray()
         return QvpNative.theme(h, base + marks).also { touch() }
     }
@@ -500,20 +521,35 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     // ── selection ──
     fun select(anchor: Int, focus: Int = anchor) = QvpNative.select(h, anchor, focus).also { touch() }
     fun clearSelection() = QvpNative.select(h, -1, -1).also { touch() }
+    /** The band that follows the selection from now on, or null for none. The engine draws it,
+     * moves it and takes it away as the selection changes. */
+    fun selectionBand(style: QvpHighlightStyle?) = QvpNative.selectionBand(h, style?.ints(), style?.floats()).also { touch() }
+    /** What a page view says of itself to a screen reader. */
+    fun pageLabel(language: QvpLanguage = QvpLanguage.ENGLISH): String = QvpNative.pageLabel(h, language.id)
+    /** Where the current layout put decoration [index], like one placement of the layout: on a
+     * printed page its line's shift, on a reflowed one the place its own group landed. Null with
+     * no layout, no such decoration, or one a
+     * reflow leaves out. */
+    fun decorationPlacement(index: Int): QvpPlacement? =
+        QvpNative.decorationPlacement(h, index)?.let { QvpPlacement(it[0], it[1], it[2], it[3]) }
     fun selection(): IntArray = QvpNative.selection(h)
-    fun selectionText(form: Form = Form.RASM_UTHMANI, includeCitation: Boolean = false) = QvpNative.selectionText(h, form.id, includeCitation)
+    /** The text of the selection, as [text] gives it; [citation] adds the ayahs it comes from. */
+    fun selectionText(standard: Boolean = true, signs: Boolean = true, citation: Boolean = false) =
+        QvpNative.selectionText(h, standard, signs, citation)
 
     // ── memorisation ──
     fun mask(t: Target, mode: MaskMode = MaskMode.HIDE) = QvpNative.mask(h, t.arr, mode.id).also { touch() }
     fun maskFrom(wordIndex: Int, mode: MaskMode = MaskMode.HIDE) = QvpNative.maskFrom(h, wordIndex, mode.id).also { touch() }
     fun maskOptions(blockColor: Int = QvpDefaults.MASK_BLOCK, padX: Float = QvpDefaults.MASK_PAD, padY: Float = QvpDefaults.MASK_PAD, radius: Float = QvpDefaults.MASK_RADIUS, reverse: Boolean = false) = QvpNative.maskOptions(h, blockColor, padX, padY, radius, reverse).also { touch() }
+    /** Fade `HIDE` words in and out over [ms] on the engine clock; 0 = instant. [unmask] resets it. */
+    fun maskTransition(transitionMs: Int) = QvpNative.maskTransition(h, transitionMs.coerceAtLeast(0)).also { touch() }
     fun unmaskNext(n: Int = 1) = QvpNative.unmaskNext(h, n).also { touch() }
     fun maskBack(n: Int = 1) = QvpNative.maskBack(h, n).also { touch() }
     fun unmaskWord(wordIndex: Int) = QvpNative.unmaskWord(h, wordIndex).also { touch() }
     fun maskWord(wordIndex: Int) = QvpNative.maskWord(h, wordIndex).also { touch() }
     fun unmaskAll() = QvpNative.unmaskAll(h).also { touch() }
     fun maskAll() = QvpNative.maskAll(h).also { touch() }
-    fun unmask() = QvpNative.unmask(h).also { touch() }
+    fun removeMask() = QvpNative.removeMask(h).also { touch() }
     fun maskHidden(): IntArray = QvpNative.maskHidden(h)
     fun maskWords(): IntArray = QvpNative.maskWords(h)
     fun maskBoxesView(): List<QvpBox> = boxes(QvpNative.maskBoxesView(h))
@@ -542,12 +578,14 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
 class QvpAtlas(bytes: ByteArray) : AutoCloseable {
     private val nativeHandle = NativeHandle("QvpAtlas", QvpNative.atlasLoad(bytes), QvpNative::atlasFree)
     private val h: Long get() = nativeHandle.get()
-    init { require(nativeHandle.isOpen) { "qvp_atlas_load failed" } }
+    init { require(nativeHandle.isOpen) { "qvp_atlas_load failed: ${QvpNative.lastError()}" } }
     val isClosed: Boolean get() = !nativeHandle.isOpen
     private fun surah(v: Array<String>?) = v?.let { QvpAtlasSurah(it[0].toInt(), it[1].toInt(), it[2].toInt(), QvpEngine.placeName(it[3].toIntOrNull() ?: 255), it[4], it[5], it[6]) }
     fun pageOf(surah: Int, ayah: Int): Int? = QvpNative.atlasPageOf(h, surah, ayah).let { if (it < 0) null else it }
     fun pageRange(page: Int): Pair<Pair<Int, Int>, Pair<Int, Int>>? = QvpNative.atlasPageRange(h, page)?.let { (it[0] to it[1]) to (it[2] to it[3]) }
     fun pageCount() = QvpNative.atlasPageCount(h)
+    /** The whole atlas as JSON. */
+    fun json(): String = QvpNative.atlasJson(h)
     fun surah(n: Int) = surah(QvpNative.atlasSurah(h, n))
     fun surahs(): List<QvpAtlasSurah> = List(QvpNative.atlasSurahCount(h)) { surah(QvpNative.atlasSurahAt(h, it))!! }
     fun pageOfSurah(n: Int) = surah(n)?.page

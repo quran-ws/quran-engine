@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { QvpEngine, CanvasRenderer, css, wasmUrl } from './index.mjs'
+import { recorded } from './recorded.mjs'
 
 const root = new URL('..', import.meta.url)
 const pagePath = new URL('dist/pages/042.qvp', root)
@@ -12,7 +13,7 @@ if (!existsSync(pagePath)) {
   console.log('skip  dist/pages/042.qvp is missing; run scripts/sync-test-data.sh')
   process.exit(0)
 }
-const scenarios = JSON.parse(readFileSync(new URL('conformance/scenarios/layout.json', root), 'utf8'))
+const scenarios = recorded('scenarios/layout.json')
 const engine = await QvpEngine.init(readFileSync(wasmUrl))
 const page = engine.loadPage(readFileSync(pagePath))
 
@@ -33,7 +34,7 @@ console.log(`ok  ${n} layout scenarios match the engine`)
 // conformance/scenarios/dress.json: page 042 in the ornament set of plain shapes, which the
 // generator wrote as hex. Every field of the layout, the readout, the labels and the draw list
 // is compared. A stand-in Path2D keeps the box of the points the wrapper builds a path from.
-const dressed = JSON.parse(readFileSync(new URL('conformance/scenarios/dress.json', root), 'utf8'))
+const dressed = recorded('scenarios/dress.json')
 const hex = readFileSync(new URL(`conformance/${dressed.ornaments}`, root), 'utf8').replace(/\s+/g, '')
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= dressed.tolerance * Math.max(1, Math.abs(b)), `${what}: got ${a}, engine says ${b}`)
 class BoxPath {
@@ -157,7 +158,7 @@ console.log(`ok  ${m} dress scenarios and ${q} dressed passages match the engine
 
 // conformance/scenarios/zoom.json: the reader's pan and zoom, from the fit through a pinch
 // under each reflowing control, and the spec each pinch asks for.
-const zoomed = JSON.parse(readFileSync(new URL('conformance/scenarios/zoom.json', root), 'utf8'))
+const zoomed = recorded('scenarios/zoom.json')
 const about = (a, b, what) => assert.ok(Math.abs(a - b) <= zoomed.tolerance * Math.max(1, Math.abs(b)), `${what}: got ${a}, engine says ${b}`)
 const sameView = (v, want, what) => { for (const k of ['scale', 'offsetX', 'offsetY']) about(v[k], want[k], `${what} ${k}`) }
 const zspec = zoomed.spec
@@ -184,7 +185,7 @@ for (const c of zoomed.pinches) {
   // the spec the control asks for comes back whole: the zoom in force and the host's knobs
   const asks = page.zoomSpec(zspec, got.zoom)
   about(asks.viewportW, c.spec.viewportW, `${tag} spec viewportW`); about(asks.padTop, c.spec.padTop, `${tag} spec padTop`)
-  assert.equal(asks.surahFrames, c.spec.surahFrames, `${tag} spec surahFrames`)
+  assert.equal(asks.surahHeaderFrames, c.spec.surahHeaderFrames, `${tag} spec surahHeaderFrames`)
   about(asks.reflow.zoom, c.spec.reflowZoom, `${tag} spec reflow zoom`)
   assert.equal(asks.reflow.fill, c.spec.fill, `${tag} spec fill`)
   about(asks.reflow.wordGap, c.spec.wordGap, `${tag} spec wordGap`); about(asks.reflow.maxStretch, c.spec.maxStretch, `${tag} spec maxStretch`)
@@ -196,7 +197,7 @@ for (const c of zoomed.pinches) {
   const asks = page.zoomSpec(zspec, zoomed.printedSpec.zoom)
   assert.ok(asks.reflow, 'printed spec keeps the reflow knobs')
   about(asks.viewportW, want.viewportW, 'printed spec viewportW'); about(asks.padTop, want.padTop, 'printed spec padTop')
-  assert.equal(asks.surahFrames, want.surahFrames, 'printed spec surahFrames')
+  assert.equal(asks.surahHeaderFrames, want.surahHeaderFrames, 'printed spec surahHeaderFrames')
   about(asks.reflow.zoom, want.reflowZoom, 'printed spec reflow zoom')
   assert.equal(asks.reflow.fill, want.fill, 'printed spec fill')
   about(asks.reflow.wordGap, want.wordGap, 'printed spec wordGap'); about(asks.reflow.maxStretch, want.maxStretch, 'printed spec maxStretch')
@@ -227,7 +228,7 @@ console.log(`ok  ${zoomed.zoomAbout.length + zoomed.clamp.length + zoomed.isZoom
 // conformance/scenarios/hit.json: the exact and the gap-aware hit tests at a point on a word's
 // outline, on a word's box alone, on a decoration's outline and on a decoration's box alone,
 // in page units and in viewport px.
-const hits = JSON.parse(readFileSync(new URL('conformance/scenarios/hit.json', root), 'utf8'))
+const hits = recorded('scenarios/hit.json')
 const hitPage = engine.loadPage(readFileSync(pagePath))
 hitPage.layout(hits.spec)
 const sameHit = (got, want, what) => {
@@ -248,7 +249,7 @@ console.log(`ok  ${hits.cases.length} hit scenarios match the engine`)
 // conformance/scenarios/ink-band.json: the band of the page a host keeps drawn, for a page
 // that fits, a magnified page drawn a band at a time, pans inside one step and across it, the
 // host's own limits, and no screen at all.
-const inks = JSON.parse(readFileSync(new URL('conformance/scenarios/ink-band.json', root), 'utf8'))
+const inks = recorded('scenarios/ink-band.json')
 const inkPage = engine.loadPage(readFileSync(pagePath))
 const inkLayout = inkPage.layout(inks.spec)
 assert.ok(Math.abs(inkLayout.contentH - inks.contentH) <= inks.tolerance * inks.contentH, `ink band contentH: got ${inkLayout.contentH}, engine says ${inks.contentH}`)
@@ -318,25 +319,26 @@ console.log(`ok  ${inks.cases.length} ink band scenarios match the engine`)
   }
   // One renderer shows a page after another. The engine can give a freed page's address to the
   // next page, whose dress has the same revision, so the raster belongs to the page object.
-  let sameAddress = 0
+  // Which address the allocator picks cannot be forced, so the next page here is a second page
+  // object on the same handle: to the renderer it has the address and the revision of the first,
+  // and only the object differs.
   {
     const c = canvas(W, H), r = new CanvasRenderer(c), view = { scale: 1, offsetX: 0, offsetY: 0 }
-    const paints = () => r.ornamentLayer ? r.ornamentLayer.ctx.calls.paints : 0
-    for (let i = 0, address = 0; i < 12; i++) {
-      const page = engine.loadPage(readFileSync(pagePath))
-      page.layout(inks.spec)
-      page.dress(set, dressed.cases[0].dress)
-      if (page.h === address) sameAddress++
-      address = page.h
-      const before = paints()
-      r.draw(page, view, 1)
-      const after = paints()
-      assert.ok(after > before, `renderer: page ${i + 1} draws its own border`)
-      r.draw(page, view, 1)
-      assert.equal(paints(), after, 'renderer: a frame that moves nothing keeps the border')
-      page.free()
-    }
-    assert.ok(sameAddress > 0, 'renderer: no page took the address of the one before, so this shows nothing')
+    const paints = () => r.ornamentLayer.ctx.calls.paints
+    const page = engine.loadPage(readFileSync(pagePath))
+    page.layout(inks.spec)
+    page.dress(set, dressed.cases[0].dress)
+    r.draw(page, view, 1)
+    const first = paints()
+    assert.ok(first > 0, 'renderer: a page draws its border')
+    r.draw(page, view, 1)
+    assert.equal(paints(), first, 'renderer: a frame that moves nothing keeps the border')
+    const next = Object.assign(Object.create(Object.getPrototypeOf(page)), page)
+    assert.equal(next.h, page.h)
+    assert.equal(next.dressInfo().revision, page.dressInfo().revision)
+    r.draw(next, view, 1)
+    assert.ok(paints() > first, 'renderer: the page that took the address draws its own border')
+    page.free()   // once: the two objects share the handle
   }
   // an undressed page has no ornament layer
   inkPage.undress()

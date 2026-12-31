@@ -20,7 +20,7 @@ import ws.quran.qvp.Target
  *
  * The module reads the page from its query thread while this view draws on the UI thread (see
  * [read]). Those reads touch only what the page fixed when it loaded, so the two do not meet,
- * except where the page is closed, replaced, or given a words sidecar or a letter layer: each of
+ * except where the page is closed, replaced, or given a letter layer: each of
  * these holds [lock] for writing, and waits for a query in progress to finish.
  *
  * A page with a letter layer is different. Its draw list and draw revision bring the engine's
@@ -36,7 +36,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
         get() = inner.page
         private set(v) { inner.page = v }
 
-    /** Read by the module's queries, written where the page closes, changes, or takes a sidecar. */
+    /** Read by the module's queries, written where the page closes, changes, or takes a letter layer. */
     private val lock = ReentrantReadWriteLock()
     /** Run [block] on the page in view, held open until the block returns: null when no page is loaded.
      * The block must not wait for the UI thread, which can be waiting for this lock. */
@@ -57,13 +57,9 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
      * applied `lettersUri`, so the prop set back to an earlier value attaches that one again. */
     fun attachLetters(p: QvpPage, bytes: ByteArray, uri: String): Boolean =
         attachLetters(p, bytes).also { if (it) appliedLetters = uri }
-    /** Attach a words sidecar. Queries in progress finish first, and the word records built
-     * before it are dropped, since the forms they hold have changed. */
-    fun attachWords(p: QvpPage, json: String): Int = lock.write { p.attachWords(json).also { dropWords() } }
-
     private val wordsLock = Any()
     private var words: QvpRnWords? = null
-    /** The word records of [p], built on first use and kept until the page changes or takes a sidecar. */
+    /** The word records of [p], built on first use and kept until the page changes. */
     fun words(p: QvpPage): QvpRnWords = synchronized(wordsLock) { words?.takeIf { it.page === p } ?: QvpRnWords(p).also { words = it } }
     private fun dropWords() = synchronized(wordsLock) { words = null }
     var paperColor: Int get() = inner.paperColor; set(v) { inner.paperColor = v; inner.invalidate() }
@@ -86,7 +82,6 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
     // ── desired props (set by the manager) ──
     var pageUri: String? = null
     var pageBase64: String? = null
-    var wordsUri: String? = null
     var lettersUri: String? = null
     var defaultInkProp: String? = null
     var themeProp: Map<String, Any?>? = null
@@ -164,7 +159,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
         if (zoomStepProp >= 0 && zoomStepProp != inner.zoom.step) inner.zoomToStep(zoomStepProp)
     }
     fun setFillHeightProp(v: Boolean) { inner.fillHeight = v; layoutDirty = true }
-    fun setSurahFramesProp(v: Boolean) { inner.surahFrames = v; layoutDirty = true }
+    fun setSurahHeaderFramesProp(v: Boolean) { inner.surahHeaderFrames = v; layoutDirty = true }
 
     private fun readUri(uri: String): ByteArray = QvpRnBytes.read(ctx, uri)
 
@@ -208,9 +203,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
             val t0 = System.nanoTime()
             p = QvpPage(bytes); p.buildPaths()
             ms = (System.nanoTime() - t0) / 1e6
-            // No query sees the page before the swap below, so the sidecar needs no lock.
-            wordsUri?.let { runCatching { p.attachWords(readUri(it)) }.onFailure { e -> Log.w("QvpRn", "words sidecar: $e") } }
-            // The letter layer after the sidecar, as the sidecar's offsets check the layer's.
+            // The letter layer of the page.
             // No query sees the page yet, so the layer needs no lock either.
             letters = lettersUri?.let { uri -> letterLayer(uri) { p.attachLetters(it) } } ?: false
             appliedLetters = lettersUri
@@ -220,11 +213,11 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
         }
         lock.write { val old = page; page = p; lettersOn = if (letters) p else null; dropWords(); loadMs = ms; pageBytes = bytes.size; old?.close() }
         layoutDirty = true
-        emit("onPageLoad", Marshal.pageInfo(p, words(p).forms) + mapOf("loadMs" to loadMs, "bytes" to pageBytes, "uri" to pageUri))
+        emit("onPageLoad", Marshal.pageInfo(p) + mapOf("loadMs" to loadMs, "bytes" to pageBytes, "uri" to pageUri))
     }
 
     /** Read the layer [uri] names and [attach] it: true when the engine took it. A layer that does
-     * not load or that the engine refuses is logged, as a words sidecar is. */
+     * not load or that the engine refuses is logged. */
     private fun letterLayer(uri: String, attach: (ByteArray) -> Boolean): Boolean {
         val ok = try { attach(readUri(uri)) } catch (e: Exception) { Log.w("QvpRn", "letter layer $uri: $e"); return false }
         if (!ok) Log.w("QvpRn", "letter layer $uri: the engine refused it")
@@ -269,9 +262,9 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
             // A tajweed rule with no colour has each class's own, which a recolour cannot give back: it is added again.
             val sameShape = old != null && !tajweed && old.entry["tajweed"] == null && old.entry["selector"] == e["selector"] && old.entry["letters"] == e["letters"] &&
                 old.entry["target"] == e["target"] && old.entry["layer"] == e["layer"] && old.entry["hide"] == e["hide"] && e["hide"] != true
-            if (sameShape) { p.recolorStyle(old!!.handle, Marshal.color(e["color"], 0), (e["ms"] as? Number)?.toInt() ?: 0); styleHandles[id] = Rule(old.handle, e); continue }
+            if (sameShape) { p.recolorStyle(old!!.handle, Marshal.color(e["color"], 0), (e["transitionMs"] as? Number)?.toInt() ?: 0); styleHandles[id] = Rule(old.handle, e); continue }
             if (old != null) p.removeStyle(old.handle)
-            val ms = (e["ms"] as? Number)?.toInt() ?: 0
+            val ms = (e["transitionMs"] as? Number)?.toInt() ?: 0
             val layer = (e["layer"] as? Number)?.toInt() ?: if (tajweed) QvpLayer.THEME else QvpLayer.BASE
             val color = Marshal.color(e["color"], 0)
             val h = when {
@@ -304,10 +297,11 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
     private fun applyMask(p: QvpPage) {
         if (maskProp == appliedMask) return
         appliedMask = maskProp
-        p.unmask()
+        p.removeMask()
         val m = maskProp ?: return
         val paper = Marshal.color(m["blockColor"], QvpDefaults.MASK_BLOCK)
         p.maskOptions(paper, (m["padX"] as? Number)?.toFloat() ?: QvpDefaults.MASK_PAD, (m["padY"] as? Number)?.toFloat() ?: QvpDefaults.MASK_PAD, (m["radius"] as? Number)?.toFloat() ?: QvpDefaults.MASK_RADIUS, m["reverse"] == true)
+        p.maskTransition((m["transitionMs"] as? Number)?.toInt() ?: 0)
         val from = m["from"] as? Number
         if (from != null) p.maskFrom(from.toInt(), Marshal.maskMode(m["mode"])) else p.mask(Marshal.target(m["target"], p), Marshal.maskMode(m["mode"]))
     }
@@ -318,7 +312,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
             appliedReveal = cfg; appliedRevealAt = null
             if (cfg == null) { p.revealStop(); revealStepCount = 0; emit("onRevealChanged", mapOf("steps" to 0, "at" to null)); return }
             revealStepCount = p.revealStart((cfg["lit"] as? Number)?.toInt() ?: QvpDefaults.REVEAL_LIT, cfg["byAyah"] == true, Marshal.color(cfg["grey"], QvpDefaults.REVEAL_GREY), Marshal.color(cfg["ink"], appliedInk ?: QvpDefaults.INK),
-                cfg["ayahMarks"] != false, (cfg["ms"] as? Number)?.toInt() ?: 0)
+                cfg["ayahMarks"] != false, (cfg["transitionMs"] as? Number)?.toInt() ?: 0)
             emit("onRevealChanged", mapOf("steps" to revealStepCount, "at" to -1))
         }
         if (r == null) return

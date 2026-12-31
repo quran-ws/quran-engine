@@ -249,8 +249,9 @@ impl Atlas {
                 j.push(',');
             }
             j.push_str(&format!(
-                "{{\"n\":{},\"page\":{},\"ayahs\":{},\"place\":\"{}\",\"arabic\":\"{}\",\"latin\":\"{}\",\"english\":\"{}\"}}",
-                s.n, s.first_page, s.ayah_count, match s.place { 0 => "makkah", 1 => "madinah", _ => "" }, esc(&s.arabic), esc(&s.latin), esc(&s.english)
+                // "n" is the key of releases before 1.0: deprecated, and written through 1.x
+                "{{\"number\":{},\"n\":{},\"page\":{},\"ayahs\":{},\"place\":\"{}\",\"arabic\":\"{}\",\"latin\":\"{}\",\"english\":\"{}\"}}",
+                s.n, s.n, s.first_page, s.ayah_count, match s.place { 0 => "makkah", 1 => "madinah", _ => "" }, esc(&s.arabic), esc(&s.latin), esc(&s.english)
             ));
         }
         j.push_str("],\"rubu_al_hizbs\":[");
@@ -313,5 +314,7 @@ mod tests {
         assert_eq!(d.rubu_al_hizb_at(2, 30).map(|r| r.rubu_al_hizb), Some(2));
         assert_eq!(d.search_surahs("cow")[0].n, 2);
         assert!(d.to_json().contains("\"latin\":\"Baqarah\""));
+        // a reader of a release before 1.0 finds its key, with the same value
+        assert!(d.to_json().contains("{\"number\":2,\"n\":2,"), "{}", d.to_json());
     }
 }

@@ -73,7 +73,7 @@ fn ayah_marks_and_line_centres_follow_the_text() {
                 continue;
             }
             let want = (ink.y0 + ink.y1) as f32 / 2.0 / q;
-            let got = p.line_centre(li);
+            let got = p.line_center(li);
             if (got - want).abs() > 0.01 {
                 failures.push(format!("page {n:03} line {li} centre {got:.2}, body ink centre {want:.2}"));
             }

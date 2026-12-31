@@ -1,0 +1,24 @@
+{
+  "note": "Replayed by every wrapper (docs/standards/TESTING.md). Load the page and attach its layer. Indices are -1 for QVP_NONE. In texts, a line break is written |. words: by word index. pathSigns: by path, [word, index] or null. texts: the whole page, word separator one space. hit: the word hit test and the letter hit test at the point, printed page units, default options. selectors: a rule of Sel.wordSign, then the paths that have its colour.",
+  "fixture": {"page": "qvp1-letters-signs.hex", "letters": "qvl1-letters.hex"},
+  "red": 3491766527,
+  "words": [
+    {"text": "بَل", "textStandard": "بَل", "signs": [{"kind": "division", "side": "before", "sign": 1758}]},
+    {"text": "لـه", "textStandard": "لـه", "signs": [{"kind": "waqf", "side": "after", "sign": 1750}]},
+    {"text": "و", "textStandard": "و", "signs": [{"kind": "sajdahLine", "side": "after", "sign": 1764}, {"kind": "sajdah", "side": "after", "sign": 1769}]}
+  ],
+  "pathSigns": [null, null, null, null, null, [1, 0], null, null, null, null],
+  "texts": [
+    {"standard": true, "signs": true, "value": "بَل لـهۖ|و۩"},
+    {"standard": true, "signs": false, "value": "بَل لـه|و"},
+    {"standard": false, "signs": true, "value": "۞ بَل لـهۖ|وۤ۩"},
+    {"standard": false, "signs": false, "value": "بَل لـه|و"}
+  ],
+  "hit": {"x": 15, "y": 5, "word": 1, "path": 5, "sign": 0, "letterWord": 1, "letter": -1, "letterAt": -1, "letterSign": 0},
+  "selectors": [
+    {"word": 1, "index": 0, "red": [5]},
+    {"word": 0, "index": 0, "red": []},
+    {"word": 1, "index": 1, "red": []},
+    {"word": 3, "index": 0, "red": []}
+  ]
+}

@@ -17,6 +17,7 @@ beforeEach(() => {
   M.__answer('atlasPageOf', 42);
   M.__answer('loadOrnaments', 7);
   M.__answer('ornamentList', []);
+  M.__answer('ornamentStyles', []);
   M.__answer('ornamentFind', -1);
 });
 
@@ -36,7 +37,7 @@ test('a freed ornament set rejects a find by name, and a second free does nothin
   await set.free();
   await set.free();
   expect(callsOf('freeOrnaments')).toHaveLength(1);
-  await expect(set.find('ayah_mark', 'mushaf-qalon')).rejects.toThrow('QvpOrnaments was freed');
+  await expect(set.find('ayah_mark', 'qalun-kfgqpc-1441')).rejects.toThrow('QvpOrnaments was freed');
   expect(callsOf('ornamentFind')).toHaveLength(0);
   expect(set.styles()).toEqual([]);
 });

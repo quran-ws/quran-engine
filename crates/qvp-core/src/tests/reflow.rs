@@ -26,6 +26,27 @@ fn a_reflow_measures_the_page_once_and_lays_it_out_the_same_twice() {
 }
 
 #[test]
+fn a_wrapped_medallion_is_traced_once_a_page() {
+    let (mut p, mark) = page_with_wrapped_mark(7);
+    let spec = |zoom| LayoutSpec {
+        viewport_w: 390.0,
+        viewport_h: 800.0,
+        reflow: Some(ReflowSpec { zoom, ..Default::default() }),
+        ..Default::default()
+    };
+    crate::TRACED.with(|t| t.borrow_mut().clear());
+    let _ = p.layout(&spec(2.0));
+    assert!(p.reflow_prepared.get().is_some_and(|r| r.wraps()), "no mark wrapped");
+    let first = crate::TRACED.with(|t| t.borrow().clone());
+    // where it is printed, for the page's silhouettes, and once more on its word's line
+    assert_eq!(first.iter().filter(|&&path| path == mark).count(), 2);
+    for zoom in [1.4, 1.8, 2.2, 3.0, 2.0] {
+        let _ = p.layout(&spec(zoom));
+    }
+    assert_eq!(crate::TRACED.with(|t| t.borrow().len()), first.len(), "a later layout traced an outline");
+}
+
+#[test]
 fn printed_breaks_clamp_whole_rows_and_apply_fill() {
     use crate::{Breaks, Fill, GapMode};
     let mut p = packed_page();
@@ -33,7 +54,7 @@ fn printed_breaks_clamp_whole_rows_and_apply_fill() {
     let mut r = ReflowSpec { breaks: Breaks::Printed, gaps: GapMode::Printed, relax: 0.0, ..Default::default() };
     let cap = p.reflow_max_zoom(&r);
     assert!((cap - 100.0 / 76.0).abs() < 1e-5);
-    for fill in [Fill::Centred, Fill::Ragged, Fill::Justified] {
+    for fill in [Fill::Centered, Fill::Ragged, Fill::Justified] {
         r.fill = fill;
         let at_cap = p.layout(&LayoutSpec { reflow: Some(ReflowSpec { zoom: cap, ..r }), ..base }).clone();
         let clamped = p.layout(&LayoutSpec { reflow: Some(ReflowSpec { zoom: 4.0, ..r }), ..base }).clone();
@@ -45,11 +66,11 @@ fn printed_breaks_clamp_whole_rows_and_apply_fill() {
         assert!((p.word_bounds_view(0).2 - base.viewport_w).abs() < 0.01);
         assert!(p.word_bounds_view(3).0.abs() < 0.01);
     }
-    for fill in [Fill::Centred, Fill::Ragged] {
+    for fill in [Fill::Centered, Fill::Ragged] {
         let l = p.layout(&LayoutSpec { reflow: Some(ReflowSpec { zoom: 1.1, fill, ..r }), ..base }).clone();
         let right = p.word_bounds_view(0).2;
         let left = p.word_bounds_view(3).0;
-        if fill == Fill::Centred {
+        if fill == Fill::Centered {
             assert!((left - (base.viewport_w - right)).abs() < 0.01);
         } else {
             assert!((right - base.viewport_w).abs() < 0.01);
@@ -126,7 +147,7 @@ fn reflow_omits_a_native_surah_frame_without_constraining_its_title() {
     assert_eq!(framed.hit_test_exact(25.0, 0.0), None);
     assert_eq!(framed.hit_test_exact_view(hollow_point.0, hollow_point.1), None);
 
-    let hidden_spec = LayoutSpec { surah_frames: false, ..printed_spec };
+    let hidden_spec = LayoutSpec { surah_header_frames: false, ..printed_spec };
     let hidden = framed.layout(&hidden_spec).clone();
     let bare_printed = bare.layout(&printed_spec).clone();
     assert_eq!(hidden.omitted_paths, vec![frame_path]);
@@ -314,7 +335,7 @@ fn reflow_centred_splits_what_is_left_over_between_the_margins() {
             .collect()
     };
     let ragged = edges(&mut p, Fill::Ragged);
-    let centred = edges(&mut p, Fill::Centred);
+    let centred = edges(&mut p, Fill::Centered);
     assert_eq!(ragged.len(), centred.len());
     for (r, c) in ragged.iter().zip(&centred) {
         // ragged rows start at the right margin; centred rows share the leftover evenly
@@ -366,4 +387,36 @@ fn words_are_spaced_by_the_air_between_their_strokes() {
     let shift = p.shift_for_clearance(1, 2, 10.0).unwrap();
     assert!((shift + 6.0).abs() < 0.01, "shift {shift}");
     assert!((p.words_clearance(1, 2, shift).unwrap() - 10.0).abs() < 0.01);
+}
+
+/// A page whose last line is a surah name has no line under that name. The air around the
+/// banner was measured against the line after it, which read past the end of the lines.
+#[test]
+fn a_page_that_ends_with_a_surah_name_reflows() {
+    let mut data = page_data();
+    let line = data.lines.len() as u16;
+    data.lines.push(LineRec { line_number: line as u8 + 1, first_word: 0, n_words: 0, bbox: IBox::EMPTY });
+    let (title, bbox) = add_path(&mut data, &square(2000, 6000, 3000, 6400), PathKind::HeaderInk);
+    data.decorations.push(DecoRec {
+        kind: DecoKind::SurahName,
+        surah: 2,
+        ayah: 0,
+        text: NONE_U16,
+        first_path: title,
+        n_paths: 1,
+        line,
+        bbox,
+    });
+    data.canonicalize_ops();
+    let mut p = Page::from_data(data).unwrap();
+    let spec = LayoutSpec {
+        viewport_w: 200.0,
+        viewport_h: 400.0,
+        reflow: Some(ReflowSpec { zoom: 3.0, ..Default::default() }),
+        ..Default::default()
+    };
+    let flow = p.layout(&spec).reflow.clone().expect("the page reflows");
+    assert!(flow.row_words.len() > 2, "the words broke onto rows");
+    assert!(flow.row_words.last().unwrap().is_empty(), "the surah name keeps the last row");
+    assert!(p.layout_draw_list().iter().any(|d| d.path == title));
 }

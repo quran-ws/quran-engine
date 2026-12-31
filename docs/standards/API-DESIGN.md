@@ -89,7 +89,7 @@ A feature is done when it meets its tier's rule.
 `web/lite.mjs` is the only sanctioned reimplementation of the page format, for Canvas-only
 readers that must not load wasm. The conformance fixtures that the Rust codec generates gate it. It keeps printed-page drawing and word-bound hit testing separate from the optional `web/lite-passage.mjs` entry point.
 
-The passage entry point is a narrow exception to the single-core rule: a JavaScript port of the core's passage layout (`qvp_passage_*`, `crates/qvp-core/src/passage.rs`) for readers that must not load Wasm. It lays out complete ayah ranges, including ranges across pages. It does not add a second page reader, zoom policy, selection or style engine. Its tests cover unchanged outlines, complete ayahs and decoration ownership; it replays the core's passage scenarios, and Rust-generated fixtures check shared geometric measurements. A change to the layout starts in the core. See `docs/LITE-PASSAGES.md`.
+The passage entry point is a narrow exception to the single-core rule: a JavaScript port of the core's passage layout (`qvp_passage_*`, `crates/qvp-core/src/passage.rs`) for readers that must not load Wasm. It lays out complete ayah ranges, including ranges across pages. It does not add a second page reader, zoom policy, selection or style engine. Its tests cover unchanged outlines, complete ayahs and decoration ownership; it replays the core's passage scenarios, and Rust-generated fixtures check shared geometric measurements. A change to the layout starts in the core. See `docs/guides/web.md`.
 
 ## Consumability
 
@@ -108,18 +108,27 @@ that only resolves inside the monorepo is a bug.
   next string-returning call on the same thread.
 - Array outputs take `(out, cap)` and return the total count.
 - Booleans are `uint8_t`.
+- A struct of options that the caller fills starts with `uint32_t struct_size`, set to
+  `sizeof` the struct. These are `QvpLayoutSpec`, `QvpHitOptions`, `QvpHighlightStyle`,
+  `QvpTheme`, `QvpDressSpec` and `QvpPassageSpec`. A new option goes at the end, and zero
+  means "as before". The engine reads as zero the fields that a shorter struct does not have,
+  and it ignores the extra bytes of a longer one. So an older engine ignores a newer option
+  with no error. The engine refuses a struct that is shorter than its 1.0 size.
+- A struct that the engine fills never grows after 1.0. A struct that names a thing
+  (`QvpTarget`, `QvpSelector`, `QvpLetterQuery`) or holds reader state (`QvpZoom`, `QvpView`)
+  has no size and does not change. More data takes a new struct and a new function.
 - `qvp_version()` is the engine version; `qvp_format_version()` is the page format's.
 
 ## Evolution
 
 - Pre-1.0: a rename ships without an alias. The changelog carries the old → new table.
-- From 1.0: a renamed or removed symbol keeps a deprecated alias for one minor version.
-  Adding symbols is a minor bump. Removing or renaming is a major bump. A wrapper declares
-  the page format version it reads.
+- From 1.0: a renamed symbol keeps a deprecated alias for at least one minor version, and
+  only a major version removes a symbol. Adding symbols is a minor bump. A wrapper declares
+  the page format version it reads. `VERSIONING.md` lists what the 1.0 promise covers.
 
 ## How it is checked
 
-- `scripts/check-parity.py` generates `docs/API-PARITY.md` and fails on any symbol that a
+- `scripts/check-parity.py` generates `docs/internals/api-parity.md` and fails on any symbol that a
   wrapper neither binds nor declares as a gap. It also fails when a wrapper leaves out a
   code of the path-kind, family, category or decoration-kind enums, or gives one another
   value.

@@ -166,7 +166,7 @@ impl Page {
         self.mask.hidden = self.mask.words.iter().copied().collect();
         self.state_dirty = true;
     }
-    pub fn unmask(&mut self) {
+    pub fn remove_mask(&mut self) {
         self.mask = MaskState::default();
         self.state_dirty = true;
     }
@@ -179,7 +179,7 @@ impl Page {
     }
     /// Fade `Hide` words in and out over `ms` on the engine clock (`tick`) instead of
     /// switching at once. A hidden word fades to its ink at alpha 0, never through black.
-    /// Reset by `unmask`, like the other mask options.
+    /// Reset by `remove_mask`, like the other mask options.
     pub fn set_mask_transition(&mut self, ms: u32) {
         self.mask.transition_ms = ms;
     }

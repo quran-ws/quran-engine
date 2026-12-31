@@ -51,6 +51,15 @@ android {
 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
+// The unit tests run the engine on the build machine: colours and targets are read by the core's
+// parsers, so a test of the marshalling needs the JNI library that `:qvp` builds for the host.
+if (qvpProject != null) {
+    tasks.withType(Test).configureEach {
+        dependsOn("${qvpProject.path}:hostJni")
+        systemProperty "java.library.path", new File(qvpProject.layout.buildDirectory.get().asFile, "host-jni").path
+    }
+}
+
 repositories { google(); mavenCentral() }
 
 dependencies {

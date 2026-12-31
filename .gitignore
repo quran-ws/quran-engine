@@ -19,7 +19,8 @@ packages/android/**/.cxx/
 packages/android/local.properties
 packages/android/qvp/prebuilt/
 packages/android/qvp/src/androidTest/assets/
-packages/android/example/src/main/assets/pages/
+packages/android/example/src/main/assets/qvp/
+packages/android/example/src/main/assets/tajweed/
 packages/flutter/**/android/src/main/jniLibs/
 packages/flutter/**/windows/*.dll
 packages/flutter/**/linux/**/*.so
@@ -29,8 +30,12 @@ packages/flutter/**/*.xcframework/
 packages/flutter/**/build/
 packages/flutter/**/.dart_tool/
 # scripts/sync-example-data.sh fills it; the README keeps the directory in a fresh clone
-packages/flutter/**/assets/pages/*
-!packages/flutter/**/assets/pages/README.md
+packages/flutter/**/assets/qvp/**
+!packages/flutter/**/assets/qvp/**/
+!packages/flutter/**/assets/qvp/**/README.md
+packages/flutter/**/assets/tajweed/**
+!packages/flutter/**/assets/tajweed/**/
+!packages/flutter/**/assets/tajweed/**/README.md
 # the web engine the Flutter package ships: built by scripts/sync-flutter-web-engine.sh
 packages/flutter/qvp_flutter/assets/wasm/qvp_ffi.wasm
 packages/flutter/qvp_flutter/assets/js/qvp.js
@@ -40,7 +45,8 @@ packages/react-native/**/android/build/
 packages/react-native/**/android/.gradle/
 packages/react-native/**/android/app/build/
 packages/react-native/**/android/local.properties
-packages/react-native/**/android/app/src/main/assets/pages/
+packages/react-native/**/android/app/src/main/assets/qvp/
+packages/react-native/**/android/app/src/main/assets/tajweed/
 packages/react-native/**/android/app/src/main/assets/index.android.bundle
 packages/react-native/**/android/app/src/main/res/drawable-*/
 packages/react-native/**/android/app/src/main/res/raw/
@@ -48,7 +54,8 @@ packages/react-native/**/.cxx/
 packages/react-native/qvp-react-native/lib/
 # the pod's copy of QvpKit and the engine: ios/vendor-qvpkit.sh and the podspec write it
 packages/react-native/qvp-react-native/ios/vendor/
-packages/react-native/example/ios/QvpExample/pages/
+packages/react-native/example/ios/QvpExample/qvp/
+packages/react-native/example/ios/QvpExample/tajweed/
 packages/react-native/example/ios/.xcode.env.local
 packages/react-native/example/ios/Podfile.lock
 packages/react-native/example/ios/*.xcworkspace/
@@ -61,7 +68,7 @@ packages/react-native/*.log
 packages/ios/QvpKit/QvpEngine.xcframework/
 packages/ios/QvpKit/.build/
 packages/ios/QvpKit/.swiftpm/
-packages/ios/example/pages/
+packages/ios/example/data/
 packages/ios/example/Demo.xcodeproj/
 packages/ios/example/Info.plist
 packages/ios/example/build/

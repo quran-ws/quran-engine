@@ -56,7 +56,7 @@ function encode(header, colors, surahs, ayahs) {
   assert.equal(t.classCount, 2)
   assert.equal(t.classColor(1), BLUE)
   assert.equal(t.classColor(2), 0, 'no such class')
-  assert.deepEqual(t.classes.map(c => [c.index, c.rgba]), [[0, GREEN], [1, BLUE]])
+  assert.deepEqual(t.classes.map(c => [c.index, c.color]), [[0, GREEN], [1, BLUE]])
 
   let p = page()
   const all = p.styleTajweed(t)
@@ -100,7 +100,7 @@ function encode(header, colors, surahs, ayahs) {
       const after = [...p.colors()]
       const changed = after.filter((c, i) => c !== before[i]).length
       assert.ok(changed > 50, `${f}: page ${n} has coloured paths (${changed})`)
-      const own = new Set(t.classes.map(c => c.rgba))
+      const own = new Set(t.classes.map(c => c.color))
       assert.ok(after.every((c, i) => c === before[i] || own.has(c >>> 0)), `${f}: each colour is a class's own`)
       let hits = 0
       for (let w = 0; w < p.nWords; w++) for (let at = 0; at < 16; at++) { const c = p.tajweedClassAt(t, w, at); if (c !== null) { assert.ok(c < t.classCount); hits++ } }

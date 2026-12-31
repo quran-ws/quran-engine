@@ -23,20 +23,35 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     private val h: Long get() = nativeHandle.get()
     /** The engine's handle, for a page to dress from. Throws once the set is closed. */
     internal val handle: Long get() = h
-    init { require(nativeHandle.isOpen) { "qvp_ornaments_load failed (not a QVO2 file?)" } }
+    init { require(nativeHandle.isOpen) { "qvp_ornaments_load failed: ${QvpNative.lastError()}" } }
     /** The paths built from the set so far, shared by every page that wears it. */
     internal val paths = OrnamentPaths()
 
     val isClosed: Boolean get() = !nativeHandle.isOpen
     /** How many ornaments the set holds. */
-    val count: Int = QvpNative.ornamentCount(h)
+    var count: Int = QvpNative.ornamentCount(h)
+        private set
     /** Every ornament, in the set's order: `list[i].index == i`. */
-    val list: List<QvpOrnament> = try {
+    var list: List<QvpOrnament> = try {
         List(count) { ornament(it) }
     } catch (e: Throwable) {
         // the set is not handed out, so nobody could close it
         close()
         throw e
+    }
+        private set
+
+    /** Add the ornaments of another file, at any time: the small files of a mushaf, one kind each,
+     * or a style's `opening-<style>.qvo`, the decorated frame of its pages 1 and 2. An ornament the
+     * set has already is left as it is, and no index changes. A page that wears the set keeps its
+     * look until it is dressed again; dress it, then call the view's `resetView()`. Call it on the
+     * thread that dresses pages with the set, which in an app is the main thread; pages that wear
+     * the set can draw on other threads meanwhile. Throws [IllegalStateException] with the
+     * engine's reason when the bytes are refused; the set then stays as it was. */
+    fun add(bytes: ByteArray) {
+        check(QvpNative.ornamentsAdd(h, bytes) != 0) { "qvp_ornaments_add failed: ${QvpNative.lastError()}" }
+        count = QvpNative.ornamentCount(h)
+        list = List(count) { ornament(it) }
     }
 
     private fun ornament(i: Int): QvpOrnament {
@@ -63,20 +78,11 @@ class QvpOrnaments(bytes: ByteArray) : AutoCloseable {
     fun ofKind(kind: QvpOrnamentKind): List<QvpOrnament> = list.filter { it.kind == kind }
 
     /** Every style in the set, with the ornament it has of each kind or null, in the set's order. */
-    fun styles(): List<QvpOrnamentStyle> {
-        val out = LinkedHashMap<String, QvpOrnamentStyle>()
-        for (o in list) {
-            if (o.kind == QvpOrnamentKind.LETTERING) continue
-            val s = out[o.style] ?: QvpOrnamentStyle(o.style, o.riwayah, o.lineage, null, null, null, null)
-            out[o.style] = when (o.kind) {
-                QvpOrnamentKind.AYAH_MARK -> s.copy(ayahMark = o)
-                QvpOrnamentKind.SURAH_HEADER -> s.copy(surahHeader = o)
-                QvpOrnamentKind.PAGE_FRAME -> s.copy(pageFrame = o)
-                QvpOrnamentKind.MARGIN_FRAME -> s.copy(marginFrame = o)
-                QvpOrnamentKind.LETTERING -> s
-            }
-        }
-        return out.values.toList()
+    fun styles(): List<QvpOrnamentStyle> = List(QvpNative.ornamentStyleCount(h)) { i ->
+        val v = QvpNative.ornamentStyle(h, i)!!
+        val t = QvpNative.ornamentStyleStrings(h, i)!!
+        fun of(k: Int) = if (v[k] < 0) null else list[v[k]]
+        QvpOrnamentStyle(t[0], t[1], QvpLineage.entries.first { it.id == v[0] }, of(1), of(2), of(3), of(4))
     }
 
     /** Free the native set. A second call does nothing. */

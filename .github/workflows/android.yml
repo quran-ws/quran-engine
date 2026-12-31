@@ -100,3 +100,5 @@ jobs:
           path: |
             packages/android/qvp/build/outputs/androidTest-results/
             packages/android/qvp/build/reports/androidTests/
+            # page-042-dressed.png, page-042-band.png and page-001-opening.png
+            packages/android/qvp/build/outputs/connected_android_test_additional_output/

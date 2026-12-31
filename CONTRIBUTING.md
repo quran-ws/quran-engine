@@ -9,7 +9,7 @@ page links them and gives the short version.
 One Rust core computes everything: hit testing, layout, styles, highlights, selection,
 masks, search, crop, atlas. The C header `crates/qvp-ffi/include/qvp.h` is the only
 contract. The five wrappers (web, Android, Flutter, React Native, iOS) marshal calls and
-render results, and compute nothing themselves. The optional JavaScript lite passage layout is a narrow exception for apps that must not load Wasm: a port of the core's passage layout, checked against the core's scenarios. `docs/LITE-PASSAGES.md` states its scope and checks. Read `docs/HOW-IT-WORKS.md` first if the engine is new to you.
+render results, and compute nothing themselves. The optional JavaScript lite passage layout is a narrow exception for apps that must not load Wasm: a port of the core's passage layout, checked against the core's scenarios. `docs/guides/web.md` states its scope and checks. Read `docs/internals/how-it-works.md` first if the engine is new to you.
 
 ## First ten minutes
 
@@ -22,7 +22,7 @@ scripts/check.sh gates         # identity gate, ABI test, conformance
 ```
 
 `scripts/check.sh` with no argument runs everything CI runs. If it is green locally, it is
-green in CI. Platform builds need more tools. See `docs/MACOS.md` and each package's
+green in CI. Platform builds need more tools. See `docs/internals/macos.md` and each package's
 `AGENTS.md` for the exact versions.
 
 Two cargo profiles exist. Tests, clippy and host builds use `--release`, which has no LTO
@@ -84,9 +84,9 @@ Bind every engine function in every wrapper, in this order, in one pull request:
 7. Swift: `packages/ios/QvpKit/Sources/QvpKit/QvpPage.swift`, then
    `scripts/build-engine-ios.sh`.
 8. React Native: the Kotlin bridge and `src/index.tsx`.
-9. `docs/API.md` and a line in `CHANGELOG.md` under Unreleased.
+9. `docs/reference/` and a line in `CHANGELOG.md` under Unreleased.
 
-If a platform must lag, add the symbol to `docs/API-PARITY.md` as a declared gap with an
+If a platform must lag, add the symbol to `docs/internals/api-parity.md` as a declared gap with an
 issue number. CI fails on an undeclared gap.
 
 ## Three tiers of change
@@ -105,12 +105,12 @@ State the tier in the pull request:
 
 The converter and the format never simplify a curve or drop a point. Every page passes a
 pixel-diff gate against the source SVG. A source problem goes in
-`docs/UPSTREAM-DATA-ISSUES.md`. The converter does not patch data.
+`docs/internals/upstream-data-issues.md`. The converter does not patch data.
 
 ## Data is not code
 
 Packages ship code only. Apps load page data (`NNN.qvp`, `atlas.qva`,
-`NNN.words.json`, the generated `surah-names/` tree, and the optional letter layer
+the generated `surah-names/` tree, and the optional letter layer
 `NNN.qvl`).
 The built data is published as a GitHub release with a CDN mirror and is not committed.
 Examples bundle a sample as gitignored assets.

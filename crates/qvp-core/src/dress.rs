@@ -39,7 +39,8 @@ pub struct DressSpec {
     /// lettering.
     pub margin_frame: u32,
     /// The lettering the labels are drawn in. [`NONE`] takes the one printed with the border,
-    /// or the first of the set.
+    /// or that of the mushaf whose margin frame, band or ayah mark is worn, or
+    /// `hafs-kfgqpc-1441`'s, or the first by style id.
     pub lettering: u32,
     /// Which labels the page shows: [`crate::LABELS_SURAH_NAME`] and the other bits, 0 for
     /// none. The two opening pages of a mushaf show none, as in print.
@@ -47,6 +48,11 @@ pub struct DressSpec {
     /// Air between the text and the border, in page units. The same on all four sides, as
     /// close as whole repeats of the pattern allow.
     pub gap: f32,
+    /// The same above the text and below it. `None` takes the mushaf's own: on a page that
+    /// states the blank of its mushaf, [`crate::defaults::BORDER_GAP_Y`]; on a page that states
+    /// none, as released before 1.0, the air beside the text. On enlarged text, `None` grows to
+    /// the air beside the text, measured from the ink of the rows.
+    pub gap_y: Option<f32>,
     /// How far a band stays inside the text column on each side, in page units. At 0 it is as
     /// wide as the text.
     pub band_gap: f32,
@@ -92,6 +98,7 @@ impl Default for DressSpec {
             lettering: NONE,
             labels: 0,
             gap: crate::defaults::BORDER_GAP,
+            gap_y: None,
             band_gap: 0.0,
             ayah_mark_scale: 0.0,
             page_frame_scale: 0.0,
@@ -123,8 +130,28 @@ pub const LINE_ART_MARGIN_FRAME: u32 = 8;
 /// Line art for every kind.
 pub const LINE_ART_ALL: u32 = 15;
 
+/// The lettering of a spec that names none: the one the worn border names; else that of the
+/// mushaf whose other ornaments are worn; else [`PAGE_LETTERING`]'s; else the first by style id.
+/// Where a file or an add put a lettering in the set never decides.
+fn default_lettering(set: &OrnamentSet, frame: Option<&Ornament>, worn: [Option<&Ornament>; 3]) -> u32 {
+    let lettering = |style: &str| set.find(OrnamentKind::Lettering, style);
+    let named = |frame: &Ornament| frame.border().and_then(|b| lettering(&b.lettering));
+    let of_mushaf = |style: &str| match set.find(OrnamentKind::PageFrame, style) {
+        Some(i) => named(&set.ornaments[i]),
+        None => lettering(FRAME_LETTERINGS.iter().find(|m| m.0 == style).map_or(style, |m| m.1)),
+    };
+    let first = || {
+        let all = set.ornaments.iter().enumerate().filter(|(_, o)| o.kind == OrnamentKind::Lettering);
+        all.min_by_key(|(_, o)| &o.style).map(|(i, _)| i)
+    };
+    let found = frame.and_then(named).or_else(|| worn.into_iter().flatten().find_map(|o| of_mushaf(&o.style)));
+    found.or_else(|| lettering(PAGE_LETTERING)).or_else(first).map_or(NONE, |i| i as u32)
+}
+
 /// The [`DressSpec::line_art`] bit of one kind. A lettering has none: it is one ink already.
 pub fn line_art_bit(kind: OrnamentKind) -> u32 {
+    // the frame of an opening page is the page frame of its two pages
+    let kind = if kind == OrnamentKind::OpeningFrame { OrnamentKind::PageFrame } else { kind };
     (1 << kind as u32) & LINE_ART_ALL
 }
 
@@ -223,12 +250,15 @@ pub(crate) struct Worn {
     /// The border and the margin frames as they were last put together. The page keeps them
     /// alive while it wears them.
     joined: Vec<Arc<Joined>>,
+    /// The decorated frame of this opening page, when the set has one in the page frame's
+    /// style. It takes the place of the page frame and the band on a page that is not reflowed.
+    pub opening: Option<u32>,
     /// The page's ink the labels and the line art were last drawn in.
     ink: Rgba,
 }
 
 impl Worn {
-    fn ornament(&self, index: u32, kind: OrnamentKind) -> Option<&Ornament> {
+    pub(crate) fn ornament(&self, index: u32, kind: OrnamentKind) -> Option<&Ornament> {
         self.ornaments.set().ornaments.get(index as usize).filter(|o| o.kind == kind)
     }
     /// The page border.
@@ -344,7 +374,13 @@ impl Palette {
 /// passage has no ink of its own, and `None` keeps the pen colour of the design.
 pub(crate) fn palette(o: &Ornament, index: u32, spec: &DressSpec, ink: Option<Rgba>) -> Palette {
     let line = o.part_index("line");
-    let shown = |(i, p): (usize, &Part)| if spec.dark { on_dark(p.color, line == Some(i as u16)) } else { p.color };
+    let shown = |(i, p): (usize, &Part)| {
+        if spec.dark {
+            on_dark(p.color, line == Some(i as u16))
+        } else {
+            p.color
+        }
+    };
     let mut colors: Vec<Rgba> = o.parts.iter().enumerate().map(shown).collect();
     let mut given = vec![false; colors.len()];
     for &(oi, part, rgba) in &spec.colors {
@@ -448,11 +484,18 @@ impl<'a> Builder<'a> {
 
     /// Draw a medallion or a band through `tf`.
     pub fn place(&mut self, o: &Ornament, pal: &Palette, tf: &Tf, placement: u32) {
+        self.run(o.asset.outlines, o, pal, tf, placement);
+    }
+
+    /// Draw one run of the outlines of `o` through `tf`.
+    pub fn run(&mut self, outlines: Outlines, o: &Ornament, pal: &Palette, tf: &Tf, placement: u32) {
         // Line art keeps the design's own linework. A design with none (a font marker)
         // is drawn as the outlines of its fills instead.
         let line_art = self.line_art & line_art_bit(o.kind) != 0;
-        for path in o.asset.outlines.range() {
-            let Some(p) = self.ornaments.set().paths.get(path as usize) else { continue };
+        for path in outlines.range() {
+            let Some(p) = self.ornaments.set().paths.get(path as usize) else {
+                continue;
+            };
             if line_art && pal.line.is_some() && Some(p.part) != pal.line {
                 continue;
             }
@@ -560,7 +603,9 @@ impl<'a> Builder<'a> {
     pub fn label(&mut self, outlines: Outlines, part: u16, quant: f32, tf: &Tf) {
         let color = self.label_colors[part.min(1) as usize];
         for path in outlines.range() {
-            let Some(p) = self.ornaments.set().paths.get(path as usize) else { continue };
+            let Some(p) = self.ornaments.set().paths.get(path as usize) else {
+                continue;
+            };
             if color & 0xff == 0 {
                 continue;
             }
@@ -594,10 +639,9 @@ fn ayah_mark_scale(o: &Ornament, spec: &DressSpec) -> f32 {
 
 /// Where a medallion goes on a printed ring with centre `(cx, cy)` and radius `r`: as tall as
 /// the ring times the spec's size, its aspect kept, and its slot centre on the ring's centre, so
-/// the numeral sits where the design leaves room for it. A page's dress and a passage's place
-/// their medallions with this.
+/// the numeral sits where the design leaves room for it. A page's dress and a passage's place their medallions with this.
 pub(crate) fn ayah_mark_tf(o: &Ornament, spec: &DressSpec, cx: f32, cy: f32, r: f32) -> Tf {
-    let (scx, scy) = o.asset.slot_centre();
+    let (scx, scy) = o.asset.slot_center();
     let s = 2.0 * r * ayah_mark_scale(o, spec) / o.asset.height().max(f32::EPSILON);
     Tf { a: s, b: 0.0, c: 0.0, d: s, e: cx - s * scx, f: cy - s * scy }
 }
@@ -614,8 +658,12 @@ pub(crate) fn ayah_mark_reach<'a>(ornaments: &'a Ornaments, o: &Ornament) -> (Ve
     let mut half = if line.is_none() { LINE_ART_WIDTH / 2.0 } else { 0.0 };
     let mut out = Vec::new();
     for path in o.asset.outlines.range() {
-        let Some(p) = set.paths.get(path as usize).filter(|p| Some(p.part) != slot) else { continue };
-        let Some(outline) = ornaments.path_outline(path) else { continue };
+        let Some(p) = set.paths.get(path as usize).filter(|p| Some(p.part) != slot) else {
+            continue;
+        };
+        let Some(outline) = ornaments.path_outline(path) else {
+            continue;
+        };
         if p.flags & OPF_STROKE != 0 {
             half = half.max(p.stroke_width as f32 / o.quant as f32 / 2.0);
         }
@@ -626,15 +674,21 @@ pub(crate) fn ayah_mark_reach<'a>(ornaments: &'a Ornaments, o: &Ornament) -> (Ve
 
 /// The left and right ends of the ink a medallion can put down, in the units of its asset.
 fn ayah_mark_extent(ornaments: &Ornaments, o: &Ornament) -> Option<(f32, f32)> {
+    ayah_mark_box(ornaments, o).map(|[x0, _, x1, _]| (x0, x1))
+}
+
+/// The box a medallion draws in, `x0, y0, x1, y1` in the units of its asset.
+pub(crate) fn ayah_mark_box(ornaments: &Ornaments, o: &Ornament) -> Option<[f32; 4]> {
     let (outlines, half) = ayah_mark_reach(ornaments, o);
-    let ends = outlines.iter().filter_map(|(outline, tf)| {
+    let boxes = outlines.iter().filter_map(|(outline, tf)| {
         // a gradient's space is turned against the asset's: its corners bound the drawing
         let ((x0, x1), (y0, y1)) = (outline.extent_x()?, outline.extent_y()?);
-        let xs = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| tf.apply(x, y).0);
-        Some((xs.into_iter().fold(f32::INFINITY, f32::min), xs.into_iter().fold(f32::NEG_INFINITY, f32::max)))
+        let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| tf.apply(x, y));
+        let start = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        Some(corners.iter().fold(start, |b, c| [b[0].min(c.0), b[1].min(c.1), b[2].max(c.0), b[3].max(c.1)]))
     });
-    let (lo, hi) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
-    Some((lo - half, hi + half))
+    let b = boxes.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])?;
+    Some([b[0] - half, b[1] - half, b[2] + half, b[3] + half])
 }
 
 /// Where the text and the bands of a page are, in the space of its layout.
@@ -647,7 +701,7 @@ struct Laid {
 
 impl Page {
     /// The placement a path is drawn under: its reflow group, or its printed line.
-    fn placement_of_path(&self, path: u32) -> u32 {
+    pub(crate) fn placement_of_path(&self, path: u32) -> u32 {
         match &self.layout {
             Some(l) if !l.path_group.is_empty() => l.path_group[path as usize],
             _ => self.geom.table[path as usize].line,
@@ -666,9 +720,13 @@ impl Page {
     /// tallest title still sits inside the band's slot with some air. Infinite when the
     /// page is not dressed in a band. `column` is how wide a band is on this layout.
     pub(crate) fn band_banner_cap(&self, column: f32) -> f32 {
-        let Some(worn) = self.dress.as_ref().map(|d| &d.worn) else { return f32::INFINITY };
+        let Some(worn) = self.dress.as_ref().map(|d| &d.worn) else {
+            return f32::INFINITY;
+        };
         let band = worn.ornament(worn.spec.surah_header, OrnamentKind::SurahHeader);
-        let Some((o, slot)) = band.and_then(|o| Some((o, o.asset.slot?))) else { return f32::INFINITY };
+        let Some((o, slot)) = band.and_then(|o| Some((o, o.asset.slot?))) else {
+            return f32::INFINITY;
+        };
         let bw = (column - 2.0 * worn.spec.band_gap).max(f32::EPSILON);
         let slot_h = slot[3] * bw / o.asset.width().max(f32::EPSILON);
         let title_h = self.surah_headers().iter().map(|h| h.title_y1 - h.title_y0).fold(0.0, f32::max);
@@ -676,6 +734,19 @@ impl Page {
             return f32::INFINITY;
         }
         BAND_FILL * slot_h / title_h
+    }
+
+    /// The band behind a surah name on a reflowed page whose column runs from `column.0` to
+    /// `column.1`: its left and right edges, and how far it reaches above and below the middle
+    /// of the name, in page units. `None` when the page is not dressed in a band.
+    pub(crate) fn reflow_band(&self, column: (f32, f32)) -> Option<[f32; 4]> {
+        let worn = self.dress.as_ref().map(|d| &d.worn)?;
+        let o = worn.ornament(worn.spec.surah_header, OrnamentKind::SurahHeader)?;
+        let (vb, centre) = (o.asset.view_box, o.asset.slot_center().1);
+        let bw = (column.1 - column.0 - 2.0 * worn.spec.band_gap).max(f32::EPSILON);
+        let k = bw / o.asset.width().max(f32::EPSILON);
+        let left = (column.0 + column.1 - bw) / 2.0;
+        Some([left, left + bw, (centre - vb[1]) * k, (vb[1] + vb[3] - centre) * k])
     }
 
     /// The crop a printed layout makes, `(left, right)` in page units: the host's, each 0 or
@@ -737,7 +808,9 @@ impl Page {
     /// Remove the dress and its hiding rules, and leave the layout alone. True when the page
     /// was dressed.
     fn take_dress(&mut self) -> bool {
-        let Some(d) = self.dress.take() else { return false };
+        let Some(d) = self.dress.take() else {
+            return false;
+        };
         for h in d.worn.hidden {
             self.styles.remove_engine(h);
         }
@@ -764,7 +837,9 @@ impl Page {
     /// draws come out the same, because a layout can move their placements alone.
     pub(crate) fn redress(&mut self) {
         // The page keeps its dress meanwhile: what stands around the text is measured from it.
-        let Some(worn) = self.dress.as_ref().map(|d| d.worn.clone()) else { return };
+        let Some(worn) = self.dress.as_ref().map(|d| d.worn.clone()) else {
+            return;
+        };
         self.dress_revision = self.dress_revision.wrapping_add(1);
         self.dress = Some(self.build_dress(worn));
     }
@@ -774,7 +849,9 @@ impl Page {
     /// a host can read a dress before it ticks the page.
     pub fn refresh_dress_ink(&mut self) {
         let ink = self.styles.page_ink();
-        let Some(worn) = self.dress.as_ref().map(|d| &d.worn).filter(|w| w.ink != ink) else { return };
+        let Some(worn) = self.dress.as_ref().map(|d| &d.worn).filter(|w| w.ink != ink) else {
+            return;
+        };
         if worn.spec.labels != 0 || worn.spec.line_art != 0 {
             self.redress();
         }
@@ -796,7 +873,7 @@ impl Page {
         if spec.ayah_mark != NONE {
             worn.hidden.push(self.styles.add_engine(Selector::Kind(PathKind::AyahMarkOrnament), Paint::HIDDEN));
         }
-        if spec.surah_header != NONE {
+        if spec.surah_header != NONE || worn.opening.is_some() {
             for p in self.surah_name_ornament_paths() {
                 worn.hidden.push(self.styles.add_engine(Selector::Path(p), Paint::HIDDEN));
             }
@@ -846,11 +923,7 @@ impl Page {
         let lettering = match lettering {
             Some(_) => spec.lettering,
             None if labels == 0 => NONE,
-            None => {
-                let printed = frame.and_then(|o| o.border()).map_or("", |b| b.lettering.as_str());
-                let first = || set.ornaments.iter().position(|o| o.kind == OrnamentKind::Lettering);
-                set.find(OrnamentKind::Lettering, printed).or_else(first).map_or(NONE, |i| i as u32)
-            }
+            None => default_lettering(set, frame, [margin_frame, header, mark]),
         };
         let extent = mark.and_then(|o| Some((o, ayah_mark_extent(ornaments, o)?)));
         let mut mark_reach: Option<(f32, f32)> = None;
@@ -878,6 +951,10 @@ impl Page {
             mark_width,
             hidden: vec![],
             joined: vec![],
+            opening: frame
+                .filter(|_| self.is_opening_page())
+                .and_then(|f| set.find(OrnamentKind::OpeningFrame, &f.style))
+                .map(|i| i as u32),
             ink: self.styles.page_ink(),
         })
     }
@@ -889,7 +966,7 @@ impl Page {
             return (Laid { text, column: l.column }, l.around.clone());
         }
         let p = self.unlaid();
-        let text = [p.text.left, p.text.trim, p.text.width, p.block_h - 2.0 * p.text.trim];
+        let text = [p.text.left, p.text.head, p.text.width, p.block_h - p.text.head - p.text.foot];
         (Laid { text, column: self.printed_column(&p.text) }, p.around)
     }
 
@@ -906,8 +983,38 @@ impl Page {
         worn.ink = self.styles.page_ink();
         b.label_colors = label_colors(&worn);
 
+        // the decorated frame of an opening page, on the printed layout alone
+        let printed = self.layout.as_ref().is_some_and(|l| l.reflow.is_none());
+        let art = worn.opening.filter(|_| printed);
+        if let Some((o, index)) = art.and_then(|i| Some((worn.ornament(i, OrnamentKind::OpeningFrame)?, i))) {
+            if let Some(frame) = self.opening_art(o, &around, laid.text) {
+                let tf = Tf { a: frame.scale, b: 0.0, c: 0.0, d: frame.scale, e: frame.x, f: frame.y };
+                b.run(frame.outlines, o, &palette(o, index, spec, Some(worn.ink)), &tf, NONE);
+            }
+        }
+
+        // the labels are prepared first: a border is made as its names need it
+        let lettering = worn.ornament(worn.lettering, OrnamentKind::Lettering);
+        let margin_frame = worn.ornament(spec.margin_frame, OrnamentKind::MarginFrame).map(|o| Framed {
+            index: spec.margin_frame,
+            ornament: o,
+            palette: palette(o, spec.margin_frame, spec, Some(worn.ink)),
+        });
+        let labelled = (spec.labels != 0 && !self.is_opening_page()).then(|| Labelled {
+            page: self,
+            labels: spec.labels,
+            lettering: lettering.and_then(|o| o.lettering()),
+            quant: lettering.map_or(1.0, |o| o.quant as f32),
+            border: worn.frame().and_then(|o| o.border()),
+            margin_frame,
+            around: &around,
+            text: laid.text,
+        });
+        let head = labelled.as_ref().and_then(Labelled::plaque_head);
+
         let mut n_frame_repeats = 0;
-        if let (Some(o), Some(fit)) = (worn.frame(), &around.border) {
+        let fit = head.as_ref().map(|h| &h.fit).or(around.border.as_ref());
+        if let (Some(o), Some(fit), None) = (worn.frame(), fit, art) {
             if let Some(joined) = ornaments.border(spec.page_frame, fit) {
                 let (x, y) = (left - around.line.0, top - around.line.1);
                 let tf = Tf { a: fit.unit, b: 0.0, c: 0.0, d: fit.unit, e: x, f: y };
@@ -922,10 +1029,10 @@ impl Page {
         // ink: pages 1 and 2 hold one short surah centred in the column, and a band measured
         // from their lines would come out a third of the width it has on the other 602 pages.
         let mut n_surah_headers = 0;
-        if let Some(o) = worn.ornament(spec.surah_header, OrnamentKind::SurahHeader) {
+        if let Some(o) = worn.ornament(spec.surah_header, OrnamentKind::SurahHeader).filter(|_| art.is_none()) {
             let pal = palette(o, spec.surah_header, spec, Some(worn.ink));
             let vb = o.asset.view_box;
-            let (_, scy) = o.asset.slot_centre();
+            let (_, scy) = o.asset.slot_center();
             let (x0, x1) = laid.column;
             let bw = (x1 - x0 - 2.0 * spec.band_gap).max(f32::EPSILON);
             let k = bw / o.asset.width().max(f32::EPSILON);
@@ -968,26 +1075,7 @@ impl Page {
             }
         }
 
-        let mut labels = vec![];
-        if spec.labels != 0 && !self.is_opening_page() {
-            let lettering = worn.ornament(worn.lettering, OrnamentKind::Lettering);
-            let margin_frame = worn.ornament(spec.margin_frame, OrnamentKind::MarginFrame).map(|o| Framed {
-                index: spec.margin_frame,
-                ornament: o,
-                palette: palette(o, spec.margin_frame, spec, Some(worn.ink)),
-            });
-            let labelled = Labelled {
-                page: self,
-                labels: spec.labels,
-                lettering: lettering.and_then(|o| o.lettering()),
-                quant: lettering.map_or(1.0, |o| o.quant as f32),
-                border: worn.frame().and_then(|o| o.border()),
-                margin_frame,
-                around: &around,
-                text: laid.text,
-            };
-            labels = labelled.place(&mut b);
-        }
+        let labels = labelled.map_or_else(Vec::new, |l| l.place(&mut b, head));
         let Builder { draws, stops, joined, .. } = b;
         worn.joined = joined;
         Dress {
@@ -1049,6 +1137,40 @@ mod tests {
     }
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 2e-2
+    }
+
+    /// With no frame to name one, the labels take the same lettering whatever order the files of
+    /// a set were added in.
+    #[test]
+    fn the_default_lettering_does_not_depend_on_the_order_of_a_set() {
+        let named = |styles: &[&str]| {
+            let mut set = ornament_set();
+            let one = set.ornaments[LETTERING as usize].clone();
+            for style in styles {
+                set.ornaments.push(Ornament { style: (*style).to_owned(), ..one.clone() });
+            }
+            set.ornaments.remove(LETTERING as usize);
+            let set: Arc<Ornaments> = Arc::new(set.into());
+            let mut p = mushaf(3);
+            let spec = DressSpec { labels: LABELS_ALL, ..DressSpec::default() };
+            let taken = p.dress(&set, &spec).unwrap().lettering();
+            set.set().ornaments[taken as usize].style.clone()
+        };
+        assert_eq!(named(&["b", "a"]), "a");
+        assert_eq!(named(&["a", "b"]), "a");
+        assert_eq!(named(&["a", PAGE_LETTERING, "b"]), PAGE_LETTERING);
+    }
+
+    /// The pieces of a letter layer are drawn under indices past the page's own paths. A border
+    /// around enlarged text is measured from all that is drawn, the pieces too.
+    #[test]
+    fn a_border_fits_enlarged_text_of_a_page_with_its_letter_layer() {
+        let mut p = crate::fixtures::letters_page();
+        p.layout(&zoomed(2.0));
+        assert!(p.dress(&ornaments(), &all()).is_some());
+        assert!(!p.layout_draw_list().is_empty());
+        p.layout(&zoomed(3.0));
+        assert!(p.dress_of().is_some_and(|d| !d.draws.is_empty()));
     }
 
     /// The box of a draw, `x0, y0, x1, y1`, in the space of the layout: through its own matrix
@@ -1146,7 +1268,7 @@ mod tests {
         assert_ne!(p.color_of(mark.ornament_path) & 0xff, 0);
         p.dress(&ornaments(), &all()).unwrap();
         assert_eq!(p.color_of(mark.ornament_path) & 0xff, 0, "the ring is hidden");
-        assert_ne!(p.color_of(mark.numeral_path) & 0xff, 0, "the numeral is the print's own ink");
+        assert_ne!(p.color_of(mark.ayah_number_path) & 0xff, 0, "the numeral is the print's own ink");
         assert_ne!(p.current_layout().unwrap().scale, plain.scale);
         p.undress();
         assert!(p.dress_of().is_none() && p.dress_labels().is_empty());
@@ -1175,7 +1297,7 @@ mod tests {
         p.styles.clear_layer(LAYER_TOP);
         assert_eq!(p.color_of(mark.ornament_path) & 0xff, 0, "the ring stays hidden");
         p.style_in(LAYER_TOP, Selector::Ayah(mark.surah, mark.ayah), Paint::new(0xff0000ff));
-        assert_eq!(p.color_of(mark.numeral_path), 0xff0000ff, "the host rule covers the ayah");
+        assert_eq!(p.color_of(mark.ayah_number_path), 0xff0000ff, "the host rule covers the ayah");
         assert_eq!(p.color_of(mark.ornament_path) & 0xff, 0, "an ayah rule does not bring the ring back");
         let hidden = p.dress.as_ref().unwrap().worn.hidden.clone();
         assert!(!hidden.is_empty());

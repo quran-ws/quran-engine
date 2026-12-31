@@ -52,11 +52,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist/pages
-          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       # Only the page data. The SVG bundle serves the identity gate, which runs in ci.yml.
       - name: Fetch page data
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
       # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
@@ -117,7 +117,7 @@ jobs:
       # dart:ffi suite does not compile for the web.
       - name: Test the web backend in Chrome
         working-directory: packages/flutter/qvp_flutter
-        run: flutter test --platform chrome test/qvp_web_test.dart
+        run: flutter test --platform chrome test/qvp_web_test.dart test/styled_hash_test.dart
 
   # The example is the only app that reads the plugin's manifests, icon catalogs and asset
   # declarations, and only a build reads them. The analyzer passed while the launcher icons
@@ -172,11 +172,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist/pages
-          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       # Only the page data. The SVG bundle serves the identity gate, which runs in ci.yml.
       - name: Fetch page data
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
       # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.
@@ -231,10 +231,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist/pages
-          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-pages-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       - name: Fetch page data
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v0.9.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
           QVP_SYNC: pages
         run: scripts/sync-test-data.sh
       # One tajweed scheme per release of @quran.ws/tajweed-schemes: the tajweed tests skip without it.

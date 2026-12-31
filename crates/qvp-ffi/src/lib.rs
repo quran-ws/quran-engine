@@ -13,6 +13,7 @@ mod abi;
 mod atlas;
 mod convert;
 mod crop;
+mod defaults;
 mod dress;
 mod highlight;
 mod hit;
@@ -21,6 +22,8 @@ mod letters;
 mod memory;
 mod names;
 mod page;
+#[cfg(test)]
+mod panic_tests;
 mod passage;
 mod style;
 mod tajweed;

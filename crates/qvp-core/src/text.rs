@@ -1,40 +1,6 @@
 //! Arabic text tools, text extraction and search.
-use crate::{Page, NONE};
-use qvp_format::NONE_U16;
-
-pub use crate::sidecar::{parse_words_sidecar, WordForms};
-
-/// Text forms carried per word.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum Form {
-    RasmUthmani = 0,
-    RasmImlai = 1,
-    Qpc = 2,
-    Rasm = 3,
-    Search = 4,
-}
-
-impl Form {
-    pub fn from_u8(v: u8) -> Form {
-        match v {
-            1 => Form::RasmImlai,
-            2 => Form::Qpc,
-            3 => Form::Rasm,
-            4 => Form::Search,
-            _ => Form::RasmUthmani,
-        }
-    }
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Form::RasmUthmani => "rasm_uthmani",
-            Form::RasmImlai => "rasm_imlai",
-            Form::Qpc => "qpc",
-            Form::Rasm => "rasm",
-            Form::Search => "search",
-        }
-    }
-}
+use crate::{Page, Selector, NONE};
+use qvp_format::{SignKind, SignRec, NONE_U16};
 
 /// Everything that is not a letter: harakah, tanwin, the omitted alif, tatweel,
 /// the waqf and dabt signs, the rubu_al_hizb and sajdah symbols, and the
@@ -59,18 +25,12 @@ pub fn is_mark(c: char) -> bool {
     )
 }
 
-/// Former name of [`is_mark`].
-#[deprecated(note = "renamed to is_mark")]
-pub fn is_arabic_mark(c: char) -> bool {
-    is_mark(c)
-}
-
 /// The stored key: letters only, nothing folded.
 ///
 /// Feed it the rasm_imlai spelling, never the rasm_uthmani, which writes long
 /// vowels as combining marks, so stripping it deletes them outright
 /// (`ٱلۡعَٰلَمِينَ` -> `العلمين`, which nobody types). Elements' `search` field is
-/// already built this way, which is why [`Form::Search`] is the default.
+/// already built this way, which is why [`Page::search`] matches it.
 pub fn search_key(s: &str) -> String {
     strip_marks(s).split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -152,7 +112,6 @@ pub enum SearchMode {
 
 #[derive(Clone, Debug)]
 pub struct SearchOptions {
-    pub form: Form,
     pub mode: SearchMode,
     pub normalize: bool,
     /// Retry with `loose_key` when the strict pass found nothing.
@@ -162,13 +121,7 @@ pub struct SearchOptions {
 
 impl Default for SearchOptions {
     fn default() -> Self {
-        SearchOptions {
-            form: Form::Search,
-            mode: SearchMode::Includes,
-            normalize: true,
-            loose: true,
-            limit: usize::MAX,
-        }
+        SearchOptions { mode: SearchMode::Includes, normalize: true, loose: true, limit: usize::MAX }
     }
 }
 
@@ -181,28 +134,71 @@ pub struct Match {
 }
 
 impl Page {
-    pub fn word_form(&self, wi: u32, form: Form) -> &str {
-        let w = &self.data().words[wi as usize];
-        let r = match form {
-            Form::RasmUthmani => w.text,
-            Form::RasmImlai => w.rasm_imlai,
-            Form::Qpc => w.qpc,
-            Form::Rasm => w.rasm,
-            Form::Search => w.search,
-        };
-        if r == NONE_U16 {
-            // fall back to rasm_uthmani, then search form
-            if form != Form::RasmUthmani && w.text != NONE_U16 {
-                return &self.data().strings[w.text as usize];
-            }
+    /// The word alone, as quran-text writes it, in the encoding of the KFGQPC font. The offsets
+    /// of letters and tajweed count in it. It draws right only with that font.
+    pub fn word_text(&self, wi: u32) -> &str {
+        self.string_or_empty(self.data().words[wi as usize].text)
+    }
+
+    /// The word in standard Unicode, without signs: what labels and copying use.
+    pub fn word_text_standard(&self, wi: u32) -> &str {
+        self.string_or_empty(self.data().words[wi as usize].text_standard)
+    }
+
+    fn string_or_empty(&self, i: u16) -> &str {
+        if i == NONE_U16 {
             ""
         } else {
-            &self.data().strings[r as usize]
+            &self.data().strings[i as usize]
         }
     }
 
-    /// Text of a word list in reading order, with the mushaf's own line breaks.
-    pub fn text_of(&self, words: &[u32], form: Form, word_sep: &str, line_sep: &str) -> String {
+    /// The signs of a word, in printed order.
+    pub fn word_signs(&self, wi: u32) -> &[SignRec] {
+        let w = &self.data().words[wi as usize];
+        &self.data().signs[w.first_sign as usize..][..w.n_signs as usize]
+    }
+
+    /// The paths that draw sign `index` of a word, as a selector: nothing when the word has no
+    /// such sign or the page does not draw it.
+    pub fn word_sign(&self, word: u32, index: u8) -> Selector {
+        let sign = (word < self.data().words.len() as u32).then(|| self.word_signs(word).get(index as usize)).flatten();
+        sign.map_or(Selector::PathRun(0, 0), |s| Selector::PathRun(s.first_path, s.n_paths))
+    }
+
+    /// The word and the index among its signs that a path draws. A drawing that serves several
+    /// words, such as a sajdah line, answers with the first of them.
+    pub fn path_sign(&self, path: u32) -> Option<(u32, u8)> {
+        self.data().words.iter().enumerate().find_map(|(wi, _)| {
+            let i = self
+                .word_signs(wi as u32)
+                .iter()
+                .position(|s| path >= s.first_path && path - s.first_path < s.n_paths as u32)?;
+            Some((wi as u32, i as u8))
+        })
+    }
+
+    /// Add one word to `out`. `standard` gives the standard Unicode text, else the KFGQPC one.
+    /// With `signs`, the standard text takes the waqf and sajdah signs after it; the KFGQPC
+    /// text takes every sign, in printed order, with a space after a sign that stands before.
+    fn push_word(&self, out: &mut String, wi: u32, standard: bool, signs: bool) {
+        let all = if signs { self.word_signs(wi) } else { &[] };
+        let ch = |s: &SignRec| char::from_u32(s.sign as u32);
+        if !standard {
+            for s in all.iter().filter(|s| s.before) {
+                out.extend(ch(s));
+                out.push(' ');
+            }
+        }
+        out.push_str(if standard { self.word_text_standard(wi) } else { self.word_text(wi) });
+        let joins = |s: &&SignRec| !s.before && (!standard || matches!(s.kind, SignKind::Waqf | SignKind::Sajdah));
+        out.extend(all.iter().filter(joins).filter_map(ch));
+    }
+
+    /// Text of a word list in reading order, with the mushaf's own line breaks. `standard` gives
+    /// the standard Unicode text, else the KFGQPC one. With `signs`, the standard text takes the
+    /// waqf and sajdah signs, and the KFGQPC text takes every sign.
+    pub fn text_of(&self, words: &[u32], standard: bool, signs: bool, word_sep: &str, line_sep: &str) -> String {
         let mut out = String::new();
         let mut last_line = NONE;
         for &wi in words {
@@ -211,10 +207,18 @@ impl Page {
             if !out.is_empty() {
                 out.push_str(if last_line != NONE && line != last_line { line_sep } else { word_sep });
             }
-            out.push_str(self.word_form(wi, form));
+            self.push_word(&mut out, wi, standard, signs);
             last_line = line;
         }
         out
+    }
+
+    /// The key that search matches, or the standard text of a word that has none.
+    fn word_search(&self, wi: u32) -> &str {
+        match self.data().words[wi as usize].search {
+            NONE_U16 => self.word_text_standard(wi),
+            i => &self.data().strings[i as usize],
+        }
     }
 
     pub fn search(&self, query: &str, opt: &SearchOptions) -> Vec<Match> {
@@ -225,7 +229,7 @@ impl Page {
         }
         let pass = |q: &str, loose: bool, out: &mut Vec<Match>| {
             for wi in 0..self.data().words.len() as u32 {
-                let raw = self.word_form(wi, opt.form);
+                let raw = self.word_search(wi);
                 let v: String = if loose {
                     loose_key(raw)
                 } else if opt.normalize {
@@ -254,16 +258,6 @@ impl Page {
             }
         }
         out
-    }
-
-    pub fn has_form(&self, form: Form) -> bool {
-        match form {
-            Form::RasmUthmani => true,
-            Form::RasmImlai => self.data().words.iter().any(|w| w.rasm_imlai != NONE_U16),
-            Form::Qpc => self.data().words.iter().any(|w| w.qpc != NONE_U16),
-            Form::Rasm => self.data().words.iter().any(|w| w.rasm != NONE_U16),
-            Form::Search => self.data().words.iter().any(|w| w.search != NONE_U16),
-        }
     }
 }
 
