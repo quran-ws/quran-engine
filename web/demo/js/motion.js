@@ -14,7 +14,7 @@
     ghost.getContext('2d').drawImage(canvas, 0, 0);
     return () => {
       host.append(ghost);
-      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' }).onfinish = () => ghost.remove();
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, delay: 50, fill: 'backwards', easing: 'ease-out' }).onfinish = () => ghost.remove();
     };
   }
 

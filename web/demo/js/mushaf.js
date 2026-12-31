@@ -127,6 +127,17 @@
     if (kinds) have = await ornamentFiles();
     return hold(m, needed(m, spec, kinds));
   }
+  // A phone's first pages wear their frame from a small file of its own (first-ornaments.py): the
+  // whole set follows once they are drawn. Without the file the whole set is asked for at once.
+  let opener = null;
+  const opensWith = (m, n, spec) => m === '1441' && n >= 40 && n <= 42 && phone.matches && !sets.get(m)?.set && [spec.pageFrame, spec.surahHeader, spec.ayahMark].every(v => v === id(m));
+  const firstSet = () => opener || (opener = bytes((window.QVP_CDN || '') + 'engine/site/v1/first-1441.qvo').then(async b => {
+    const set = (await engine()).loadOrnaments(b);
+    // after the first drawing, so that it does not share the line with what that waits for
+    const rest = () => (window.FIRST_PAGE ? ornaments('1441', dressSpec(false, '1441')).catch(e => console.error(e)) : setTimeout(rest, 300));
+    setTimeout(rest, 300);
+    return set;
+  }));
   // the same set, when it holds all of that already
   function ready(m, spec, kinds) {
     const s = sets.get(m);
@@ -259,7 +270,7 @@
     }
     // what the state asks of page n beyond its own file
     async assets(m, n) {
-      const spec = this.book.bare ? barely(dressSpec(this.book.spread)) : dressSpec(this.book.spread), refused = [];
+      let spec = this.book.bare ? barely(dressSpec(this.book.spread)) : dressSpec(this.book.spread), refused = [];
       let set = null, tj = null;
       const done = this.book.loading(this);
       let lost = false;
@@ -268,7 +279,12 @@
           // the coloured frames of the first two pages of 1405 take the place of the print's
           // own in a set of their own: the engine knows both by the same name
           if (n <= 2 && m === '1405' && view.opening && spec.pageFrame === id(m)) set = await hold(m, [...wornFiles(m, spec), `${id(m)}-coloured/opening-frames`], m + '/coloured');
-          else { set = await ornaments(m, spec); if (n <= 2) await opening(m, spec.pageFrame); }
+          else {
+            if (opensWith(m, n, spec)) set = await firstSet().catch(() => null);
+            // no surah begins on those pages, and the small file holds no header
+            if (set) spec = { ...spec, surahHeader: undefined };
+            if (!set) { set = await ornaments(m, spec); if (n <= 2) await opening(m, spec.pageFrame); }
+          }
         }
         catch (e) { console.error(e); window.FAILED?.(e); refused.push('ornaments'); lost = true; }
       }
@@ -379,6 +395,8 @@
       if (tj) this.colour(tj, change?.includes('tajweed') && !window.MOTION.still);
       if (view.hide) { p.maskTransition(window.MOTION.still ? 0 : 200); p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
       this.fit();
+      // the new drawing is made now, under the old one, so the fade does not wait for it
+      if (faded && this.view) { this.renderer.baseKey = ''; this.renderer.draw(p, this.view, this.dpr); }
       faded?.();
       this.el.dataset.ready = '1'; this.el.dataset.page = this.n;
       this.name();
@@ -411,7 +429,10 @@
       const around = zoom > 1 || !this.boxes ? { padTop: pad, padBottom: pad, padLeft: pad, padRight: pad } : margins(this.boxes, W, H, this.n % 2 === 1);
       const spec = { viewportW: W, viewportH: H, ...around, padTop: around.padTop + view.padTop, padBottom: around.padBottom + view.padBottom, surahHeaderFrames: true };
       if (view.fillH) spec.fillHeight = true; else if (view.lead > 1) spec.lineSpacing = view.lead;
-      if (zoom > 1 && view.zmode !== 'lens') spec.reflow = { zoom, fill: view.fill, gaps: view.gaps, breaks: view.breaks, wordGap: view.wgap, relax: view.relax, maxStretch: view.stretch };
+      // On a desk the leaf widens for enlarged text (site.css). The letters keep the size they
+      // would have on a leaf of the printed page's shape, and the lines take the added width.
+      const wide = this.book.bare && !phone.matches ? Math.min(1, (H * 0.712 - 2 * pad) / (W - 2 * pad)) : 1;
+      if (zoom > 1 && view.zmode !== 'lens') spec.reflow = { zoom: Math.max(1.01, zoom * wide), fill: view.fill, gaps: view.gaps, breaks: view.breaks, wordGap: view.wgap, relax: view.relax, maxStretch: view.stretch };
       return spec;
     }
     // the word the reader is at, and where it is on the screen: it stays there through a new layout
@@ -556,7 +577,7 @@
         if (span && fingers.size === 2) { window.ZOOM.pinch(span.zoom, apart() / span.d); return; }
         if (!down) { if (e.pointerType === 'mouse') this.book.parts?.hover(this, x, y); return; }
         if (Math.hypot(x - down.at[0], y - down.at[1]) > 8) moved = true;
-        if (moved && !this.el.classList.contains('scrolls') && e.pointerType === 'touch' && Math.abs(x - down.at[0]) > Math.abs(y - down.at[1])) window.MOTION.drag(this, x - down.at[0]);
+        if (moved && !this.el.classList.contains('scrolls') && Math.abs(x - down.at[0]) > Math.abs(y - down.at[1]) && !this.book.strip.drag(x - down.at[0])) for (const l of this.book.leaves) window.MOTION.drag(l, x - down.at[0]);
         if (moved && this.el.classList.contains('scrolls')) {
           // a finger that has reached the end of the page goes on to scroll the site
           const by = e.clientY - down.cy, touch = e.pointerType === 'touch', across = view.zmode === 'lens' ? x - down.x : 0;
@@ -569,11 +590,24 @@
         const [x, y] = local(e), dx = x - down.at[0], dy = y - down.at[1], was = moved; down = null;
         if (!was) { this.tap(x, y); return; }
         const turns = (await engine()).swipePages(dx, dy, 0, 0);
-        if (turns) this.book.turnBy(turns); else window.MOTION.settle(this);
+        if (turns) this.book.turnBy(turns); else this.book.settle();
       });
-      this.el.addEventListener('pointercancel', () => { down = null; window.MOTION.settle(this); });
+      this.el.addEventListener('pointercancel', () => { down = null; this.book.settle?.(); });
       this.el.addEventListener('pointerleave', () => this.book.parts?.hover(null));
       let wheel = null;
+      // two fingers across a trackpad move the page as a finger on a screen does
+      let pan = null;
+      this.el.addEventListener('wheel', e => {
+        if (!this.page || this.still || e.ctrlKey || e.metaKey || this.el.classList.contains('scrolls') || (!pan && Math.abs(e.deltaX) <= Math.abs(e.deltaY))) return;
+        e.preventDefault();
+        pan ||= { dx: 0, turned: false };
+        clearTimeout(pan.end);
+        pan.end = setTimeout(() => { if (!pan.turned) this.book.settle(); pan = null; }, 180);
+        if (pan.turned) return;
+        pan.dx -= e.deltaX;
+        if (Math.abs(pan.dx) > 120) { pan.turned = true; this.book.turnBy(pan.dx > 0 ? 1 : -1); return; }
+        if (!this.book.strip.drag(pan.dx)) for (const l of this.book.leaves) window.MOTION.drag(l, pan.dx);
+      }, { passive: false });
       this.el.addEventListener('wheel', e => {
         if (this.page && !this.still && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
@@ -592,6 +626,102 @@
     words() { return window.WORDS.list(this.page); }
   }
 
+  // ── the pages beside the one shown ──
+  // On a phone the page before and the page after are drawn in idle time, at the size of the
+  // screen, so a turn shows them beside the leaving page as a strip of paper. Three leaves stand
+  // at most: the two beside are dropped when the page takes more than one leaf or is enlarged.
+  const GAP = 12;
+  class Strip {
+    constructor(book) {
+      this.book = book; this.sides = {}; this.key = 0; this.timer = 0; this.moving = null; this.at = 0;
+      // a leaf of the strip answers nothing: it is a drawing only
+      this.quiet = { bare: false, spread: false, focus: false, parts: null, stoodFns: [], loading: () => () => {}, ready: () => {} };
+    }
+    get on() { return phone.matches && !window.MOTION.still && !this.book.spread && !this.book.bare && view.zoom <= 1; }
+    side(k) {
+      let s = this.sides[k];
+      if (!s) {
+        const host = this.book.host.appendChild(el('div', 'mpage side-leaf'));
+        host.setAttribute('aria-hidden', 'true');
+        s = this.sides[k] = { leaf: new Leaf(host, this.quiet, host), n: 0, key: -1 };
+        host.tabIndex = -1;
+      }
+      return s;
+    }
+    drop() {
+      for (const s of Object.values(this.sides)) { s.leaf.page?.free(); s.leaf.page = null; s.leaf.canvas.width = 0; s.leaf.el.remove(); }
+      this.sides = {}; this.rest();
+    }
+    // what is drawn is out of date; it is drawn again when the reader has been still a moment
+    stale() { this.key++; this.later(); }
+    later() { clearTimeout(this.timer); this.timer = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => this.draw(), { timeout: 1200 }), 450); }
+    async draw() {
+      if (this.moving) return this.later();
+      if (!this.on) return this.drop();
+      const cur = this.book.leaves[0]; if (!cur.page) return this.later();
+      const have = await pagesOf(site.mushaf), key = this.key;
+      for (const k of [1, -1]) {
+        const n = cur.n + k;
+        if (!have.includes(n)) { const s = this.sides[k]; if (s) s.n = 0; continue; }
+        const s = this.side(k);
+        if (s.n === n && s.key === key && s.m === site.mushaf) continue;
+        this.place(k);
+        const got = await s.leaf.prepare(n);
+        if (key !== this.key || this.moving || !this.sides[k]) { got.page?.free(); return this.later(); }
+        s.leaf.adopt(got); s.leaf.edges3d(); s.n = n; s.m = site.mushaf; s.key = key;
+        // one leaf in each idle turn
+        return this.later();
+      }
+    }
+    // the next page lies at the left of the page shown, as in the print
+    place(k) {
+      const s = this.sides[k], cur = this.book.leaves[0].el; if (!s) return;
+      s.leaf.el.style.width = `${cur.offsetWidth}px`; s.leaf.el.style.height = `${cur.offsetHeight}px`;
+      s.leaf.el.style.left = `${cur.offsetLeft - k * (cur.offsetWidth + GAP)}px`; s.leaf.el.style.top = `${cur.offsetTop}px`;
+    }
+    ready(k) {
+      const s = this.sides[k], cur = this.book.leaves[0];
+      return !!(this.on && s && s.n === cur.n + k && s.key === this.key && s.m === site.mushaf && s.leaf.canvas.width);
+    }
+    all() { return [this.book.leaves[0].el, ...Object.values(this.sides).map(s => s.leaf.el)]; }
+    move(x) {
+      this.at = x;
+      for (const k of Object.keys(this.sides)) { this.place(+k); this.sides[k].leaf.el.style.visibility = 'visible'; }
+      for (const e of this.all()) e.style.transform = `translateX(${x}px)`;
+    }
+    rest() {
+      this.at = 0;
+      for (const e of this.all()) e.style.transform = '';
+      for (const s of Object.values(this.sides)) s.leaf.el.style.visibility = '';
+    }
+    // the finger holds the strip; where there is no page to come it gives only a little
+    drag(dx) {
+      if (this.moving) return true;
+      const k = dx > 0 ? 1 : -1;
+      if (!this.on || !(this.ready(1) || this.ready(-1))) return false;
+      this.move(this.ready(k) ? dx : dx * 0.25);
+      return true;
+    }
+    slide(to, ms) {
+      const from = this.at;
+      this.move(to);
+      return Promise.all(this.all().map(e => e.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)' }).finished.catch(() => {})));
+    }
+    settle() { if (!this.moving && this.at) this.slide(0, window.MOTION.ms('fast')).then(() => { if (!this.moving) this.rest(); }); }
+    // the strip goes on by one page, then the page shown takes the place of the one that came
+    turn(k, n) {
+      const to = k * (this.book.leaves[0].el.offsetWidth + GAP);
+      this.moving = (async () => {
+        await this.slide(to, window.MOTION.ms('base'));
+        await this.book.show(n);
+        // the leaf has drawn by the second frame
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        this.rest(); this.moving = null; this.later();
+      })();
+      return this.moving;
+    }
+  }
+
   class Book {
     constructor(host) {
       this.host = host; this.turn = 0; this.pickers = []; this.stoodFns = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
@@ -600,8 +730,10 @@
       const held = host.querySelectorAll('.leaf');
       this.leaves = [new Leaf(host, this, held[0]), new Leaf(host, this, held[1])];
       this.measure();
+      this.strip = new Strip(this);
+      listeners.push(keys => { if (keys.some(k => !['page', 'sel', 'q'].includes(k))) this.strip.stale(); else this.strip.later(); });
       new ResizeObserver(() => {
-        const was = this.spread; this.measure();
+        const was = this.spread; this.measure(); this.strip.stale();
         if (was !== this.spread) this.show(view.page, true);
         for (const l of this.leaves) l.fit();
       }).observe(host.parentElement);
@@ -669,11 +801,17 @@
       }
       changed(['page']);
     }
+    // a page let go too soon goes back
+    settle() { this.strip.settle(); for (const l of this.leaves) window.MOTION.settle(l); }
     async turnBy(k) {
+      // a second turn lands the first
+      if (this.strip.moving) { for (const e of this.strip.all()) for (const a of e.getAnimations()) a.finish(); await this.strip.moving; }
       const have = await pagesOf(site.mushaf), step = this.spread ? 2 : 1;
       const from = this.spread ? (view.page % 2 ? view.page : view.page - 1) : view.page;
       const next = k > 0 ? have.find(x => x >= from + step * k) : [...have].reverse().find(x => x < from);
-      if (!next) { for (const l of this.leaves) window.MOTION.settle(l); return; }
+      if (!next) { this.settle(); return; }
+      if (this.strip.ready(k) && next === view.page + k) return this.strip.turn(k, next);
+      this.strip.rest();
       const go = window.MOTION.turn(this.leaves, k > 0 ? 1 : -1);
       await this.show(next);
       go();

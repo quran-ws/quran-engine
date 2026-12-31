@@ -82,7 +82,7 @@ html.app{scroll-behavior:auto}
 .app .toolbar .group{flex-wrap:wrap;gap:8px}
 .app .move{font-size:16px;gap:8px}
 .app .yours .words{display:none}
-.app #panel:not([hidden]){inset:auto 0 0 0;height:min(48svh,460px);touch-action:pan-y;padding-bottom:calc(16px + env(safe-area-inset-bottom));font-size:16px}
+.app #panel:not([hidden]){animation:none;inset:auto 0 0 0;height:min(48svh,460px);touch-action:pan-y;padding-bottom:calc(16px + env(safe-area-inset-bottom));font-size:16px}
 .app .phead{touch-action:none;position:relative;padding-top:10px}
 .app .phead::before{content:"";position:absolute;top:0;inset-inline:0;margin:auto;width:44px;height:4px;border-radius:2px;background:var(--line)}
 
@@ -94,7 +94,12 @@ html.app{scroll-behavior:auto}
 .app footer a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center}
 
 /* with a tool's sheet open the page takes the room above it */
-@media (orientation:portrait){.app #app:has(#panel:not([hidden])) .asheet{height:calc(min(48svh,460px) - 62px);max-height:none}}
+@media (orientation:portrait){.app #app.tooled .asheet{height:calc(min(48svh,460px) - 62px);max-height:none}}
+
+/* the pages before and after, beside the one shown, seen while a turn moves the strip */
+.app .book{position:relative}
+.app #app .stagecol{overflow:clip}
+.app .side-leaf{position:absolute;aspect-ratio:auto;visibility:hidden;pointer-events:none;box-shadow:0 10px 24px -14px #0007}
 
 /* every control under a finger */
 .app .btn,.app .plain,.app select,.app input:not([type=range]),.app .tabs button,.app .copy,.app summary{min-height:44px;font-size:16px}

@@ -43,8 +43,11 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
   // a phone: its screen is chosen here, and the first page is asked for as a ready picture
   if(matchMedia('(max-width:699px), (max-height:500px) and (max-width:999px)').matches){
     document.documentElement.classList.add('app');
+    var th=null;try{th=localStorage.getItem('qvp.site.theme')}catch(e){}
+    var dark=th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
     if(!location.search&&m==='1441'){
-      window.FIRST_STILL='first/041-1441@'+(devicePixelRatio>2.4?3:2)+'x.webp';
+      files=files.map(function(f){return f===QVP_ORN+'hafs-kfgqpc-1441/all.qvo'?QVP_CDN+'engine/site/v1/first-1441.qvo':f});
+      if(!dark)window.FIRST_STILL='first/041-1441@'+(devicePixelRatio>2.4?3:2)+'x.webp';
     }
   }
   var ask=function(){ask=function(){};files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;if(f.indexOf('opening-frames')>0)l.fetchPriority='low';document.head.appendChild(l)})};

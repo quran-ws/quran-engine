@@ -92,6 +92,19 @@
       }));
     })();
   }
+  // A tool's sheet comes over the page by its own movement; the page takes its new size once,
+  // when the sheet is there, and takes it back before the sheet goes.
+  function sheetMoves(app, panel) {
+    let coming = null;
+    new MutationObserver(() => {
+      coming?.cancel(); coming = null;
+      if (panel.hidden) return app.classList.remove('tooled');
+      const ms = window.MOTION.ms('base');
+      coming = panel.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)' });
+      coming.finished.then(() => app.classList.add('tooled'), () => {});
+    }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
   function start(walk) {
     const N = walk.KEYS.length, YOURS = N, steps = [...document.querySelectorAll('.step')];
     // the screen is already laid out (index.html)
@@ -102,6 +115,7 @@
     sheet.append($('walk'), yours);
     $('platforms').querySelector('.head').after(installBox());
     draggable($('panel'));
+    sheetMoves(app, $('panel'));
     let at = -1;
     function show(i) {
       const from = at; at = i;
