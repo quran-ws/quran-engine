@@ -46,9 +46,8 @@
       }
       const can = M.labelsFor(state.mushaf).length > 0;
       const b = button(t('labels'), can && M.view.labels, () => M.set({ labels: !M.view.labels }));
-      b.disabled = !can || !M.view.frame; box.append(b);
+      b.disabled = !can; box.append(b);
       if (!can) box.append(note('noLabels1405'));
-      else if (!M.view.frame) box.append(note('labelsNeedFrame'));
     },
     colours(box) {
       const row = el('div', 'row');
@@ -82,7 +81,7 @@
       const row = el('div', 'row');
       for (const z of [1, 1.3, 1.6, 2, 2.5]) { const b = button(z === 1 ? t('printedSize') : '×' + z, M.view.zoom === z, () => M.set({ zoom: z })); b.dataset.zoom = z; row.append(b); }
       box.append(row, el('p', 'fine', t('zoomSay')));
-      if (M.view.zoom > 1 && M.view.frame) box.append(note('zoomFrame'));
+      if (M.view.zoom > 1 && M.view.page <= 2 && M.view.frame) box.append(note('zoomOpening'));
     },
     hide(box) {
       const row = el('div', 'row');

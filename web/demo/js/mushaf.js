@@ -52,7 +52,7 @@
   const labelsFor = m => (m === '1441' ? ['surah_name', 'juz', 'page_number', 'margin_mark'] : []);
   function dressSpec(spread) {
     const frame = worn('frame'), header = worn('header'), marker = worn('marker');
-    const labels = view.labels && frame ? labelsFor(site.mushaf) : [];
+    const labels = view.labels ? labelsFor(site.mushaf) : [];
     if (!frame && !header && !marker && !labels.length) return null;
     const spec = {};
     if (frame) spec.pageFrame = frame;
