@@ -144,7 +144,15 @@ fn default_lettering(set: &OrnamentSet, frame: Option<&Ornament>, worn: [Option<
         let all = set.ornaments.iter().enumerate().filter(|(_, o)| o.kind == OrnamentKind::Lettering);
         all.min_by_key(|(_, o)| &o.style).map(|(i, _)| i)
     };
-    let found = frame.and_then(named).or_else(|| worn.into_iter().flatten().find_map(|o| of_mushaf(&o.style)));
+    // a frame whose print letters in its own way says so beside what a 1.0 engine reads
+    let own = |o: &Ornament| {
+        let frame = o.border().map(|b| &b.own_lettering).or(o.margin_frame().map(|f| &f.own_lettering));
+        frame.and_then(|style| lettering(style))
+    };
+    let found = frame
+        .and_then(|f| own(f).or_else(|| named(f)))
+        .or_else(|| worn.into_iter().flatten().find_map(own))
+        .or_else(|| worn.into_iter().flatten().find_map(|o| of_mushaf(&o.style)));
     found.or_else(|| lettering(PAGE_LETTERING)).or_else(first).map_or(NONE, |i| i as u32)
 }
 
@@ -1141,6 +1149,27 @@ mod tests {
     }
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 2e-2
+    }
+
+    /// A frame may name the lettering of its own print beside the one 1.0 takes.
+    #[test]
+    fn a_frame_s_own_lettering_comes_before_the_one_1_0_takes() {
+        let taken = |own: bool| {
+            let mut raw = ornament_set();
+            let mut mine = raw.ornaments[LETTERING as usize].clone();
+            mine.style = "mine".into();
+            raw.ornaments.push(mine);
+            if let Extra::Border(b) = &mut raw.ornaments[PAGE_FRAME as usize].extra {
+                b.own_lettering = if own { "mine".into() } else { String::new() };
+            }
+            let set = Arc::new(Ornaments::new(raw));
+            let mut p = Page::from_data(mushaf_page(3, 5)).unwrap();
+            let spec = DressSpec { page_frame: PAGE_FRAME, labels: LABELS_ALL, ..DressSpec::default() };
+            let lettering = p.dress(&set, &spec).unwrap().lettering();
+            set.set().ornaments[lettering as usize].style.clone()
+        };
+        assert_eq!(taken(true), "mine");
+        assert_ne!(taken(false), "mine");
     }
 
     /// With no frame to name one, the labels take the same lettering whatever order the files of

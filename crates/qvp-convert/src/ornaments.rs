@@ -104,19 +104,32 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
             _ => style,
         };
         b.add(Head { kind, style: worn_with, lineage, riwayah, license }, palette, |b, palette| match kind {
-            OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec), palette),
+            OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec, "label_layout"), palette),
             OrnamentKind::MarginFrame => b.margin_frame(rec, palette),
             OrnamentKind::OpeningFrame => b.opening(rec, style, palette),
             _ => b.drawing(rec, lineage, palette),
         })?;
+        let own = layout_style(&cat, rec, "label_layout_own").unwrap_or_default();
+        match b.set.ornaments.last_mut().filter(|o| o.kind == kind).map(|o| &mut o.extra) {
+            Some(Extra::Border(f)) => f.own_lettering = own,
+            Some(Extra::MarginFrame(f)) => f.own_lettering = own,
+            _ => {}
+        }
     }
     // The letterings the frames name, and those a style filter names itself.
     // Read from the catalogue, so that a set of letterings alone has those of its frames.
     let named: Vec<String> = assets
         .iter()
-        .filter(|rec| rec.s("type") == OrnamentKind::PageFrame.catalog_type() && wanted(rec.s("style")))
+        .filter(|rec| {
+            let frames = [OrnamentKind::PageFrame.catalog_type(), OrnamentKind::MarginFrame.catalog_type()];
+            frames.contains(&rec.s("type")) && wanted(rec.s("style"))
+        })
         .filter(|rec| !opts.redistributable_only || license_of(&[rec]).redistributable)
-        .filter_map(|rec| layout_style(&cat, rec))
+        .flat_map(|rec| {
+            // a margin frame names no lettering to readers of 1.0
+            let first = (rec.s("type") == OrnamentKind::PageFrame.catalog_type()).then_some("label_layout");
+            first.into_iter().chain(["label_layout_own"]).filter_map(|key| layout_style(&cat, rec, key))
+        })
         .collect();
     let letterings = !opening && kind_wanted(OrnamentKind::Lettering);
     let mut layouts: Vec<(&String, &Json)> =
@@ -290,6 +303,7 @@ impl Builder<'_> {
             line_layers: line_layers(s),
             ground: 0,
             lettering: lettering.unwrap_or_default(),
+            own_lettering: String::new(),
             units: None,
         };
         // upright sides drawn apart from the top
@@ -350,6 +364,7 @@ impl Builder<'_> {
             line_layers: line_layers(s),
             window: self.window(s, palette)?,
             boxed: boxed_marks(rec.s("style")),
+            own_lettering: String::new(),
         };
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         Ok((SLICE_QUANT, printed_asset(rec), Extra::MarginFrame(Box::new(frame))))
@@ -535,6 +550,8 @@ impl Builder<'_> {
         }
         // the digits of the margin marks, where they are drawn apart from the page number's: each
         // as high as the page's digit of its number, so that a number's place serves both
+        // a number's place in a mark is for these digits: said for the page's, which 1.0 has
+        let mut own_size = 1.0;
         for (file, l) in &marks {
             let (Some("digit"), Some(n)) = (l.get("of").and_then(|v| v.str()), l.f("number")) else { continue };
             let height = |j: &Json| j.get("view_box").and_then(|b| b.arr().get(1)?.num()).map(|v| v as f32);
@@ -547,6 +564,7 @@ impl Builder<'_> {
                 *v *= k;
             }
             out.mark_digits.push(digit);
+            own_size = 1.0 / k;
         }
         // the size of the medallion a print has where the layout states it and no set draws it
         let stated = |key: &str| -> Option<[f32; 2]> {
@@ -614,6 +632,7 @@ impl Builder<'_> {
                 // The prints set the words level with the line the mark is for.
                 drop: words_at[1] + words_size[1] / 2.0,
             };
+            mark.numbers.iter_mut().for_each(|n| n.scale *= own_size);
             scale_mark(&mut mark, mark_factor, words_factor);
             // Warsh and Qalun print one mark for the first and the third quarter, and Qalun
             // names the hizb where a juz begins.
@@ -1016,8 +1035,8 @@ fn license_of(recs: &[&Json]) -> License {
 }
 
 /// The style of the lettering that goes with a page frame.
-fn layout_style(cat: &Json, rec: &Json) -> Option<String> {
-    let layout = cat.get("label_layouts")?.get(rec.s("label_layout"))?;
+fn layout_style(cat: &Json, rec: &Json, key: &str) -> Option<String> {
+    let layout = cat.get("label_layouts")?.get(rec.s(key))?;
     Some(layout.s("style").to_owned())
 }
 
@@ -1733,6 +1752,23 @@ mod tests {
         let lacks = missing_heads(&set);
         assert!(lacks[0].starts_with(&format!("{PAGE_LETTERING}: no running head for surah [3, 4,")), "{lacks:?}");
         assert!(lacks[0].contains("juz [2, 3,"), "{lacks:?}");
+    }
+
+    #[test]
+    fn marks_with_digits_of_their_own_give_their_places_for_the_page_s_too() {
+        let c = labels();
+        let (plain, _) = c.build();
+        let index = c.dir.join("labels/pages-margin-marks.json");
+        let marks = std::fs::read_to_string(&index).unwrap();
+        // half as high as the page's digit, which is 8 high
+        let digit = r##"{"labels":[{"of":"digit","number":1,"file":"digit-1.svg","view_box":[2,4],"baseline":4},"##;
+        std::fs::write(&index, marks.replacen(r##"{"labels":["##, digit, 1)).unwrap();
+        let (set, _) = c.build();
+        let (a, b) = (lettering(&plain, PAGE_LETTERING), lettering(&set, PAGE_LETTERING));
+        let own = b.mark_digits.iter().find(|d| d.number == 1).unwrap();
+        assert_eq!((own.width, own.height, own.baseline), (4.0, 8.0, 8.0), "as high as the page's");
+        let scale = |l: &Lettering| l.marks.iter().flat_map(|m| &m.numbers).map(|n| n.scale).collect::<Vec<_>>();
+        assert_eq!(scale(b), scale(a).iter().map(|v| v * 0.5).collect::<Vec<_>>());
     }
 
     #[test]

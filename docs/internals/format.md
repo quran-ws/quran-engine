@@ -288,6 +288,9 @@ surah's label, and so does a 1.0 engine everywhere.
 Kind 5 gives a lettering digits of their own for its margin marks, as a count and label records.
 They are as high as the page number's digits, so a number's place in a mark serves both.
 
+Kind 6 gives a border or a margin frame the lettering of its own print, as a string. A 1.0
+engine takes the lettering the border's record names, and so keeps the look it had.
+
 A lettering's running head can have a negative inset. The name then reaches out past the border by
 that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.
 

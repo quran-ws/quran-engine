@@ -39,6 +39,8 @@ All notable changes to the engine and its packages. The format follows
 - A lettering can have the digits of its side marks apart from the page number's, and marks with
   no medallion, at a size the label layout states. The converter refuses to write a set with a
   running head missing.
+- A mushaf's frames can name the lettering of their own print for engine 1.1 alone (the catalogue's
+  `label_layout_own`). A 1.0 engine keeps the lettering it had, and its pages do not move.
 - Surah names of their own for the running head (`of="surah_head"`), for a print that sets the
   name there without the word of surah. A border's plaque and a 1.0 engine keep the surah's label.
 - A page label with the surahs and the juz: "Mushaf page 42, Surah Baqarah, Juz 3". Give

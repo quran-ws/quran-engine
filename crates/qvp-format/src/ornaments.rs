@@ -276,6 +276,9 @@ pub struct Border {
     pub ground: u16,
     /// The style of the lettering printed with this border, or empty.
     pub lettering: String,
+    /// The lettering of this border's own print, where [`Border::lettering`] keeps another for
+    /// readers of 1.0; empty otherwise. New in 1.1, in a section at the end of the file.
+    pub own_lettering: String,
     /// The pieces of its own that a design has besides these. Most designs have none.
     pub units: Option<Units>,
 }
@@ -418,6 +421,8 @@ pub struct MarginFrame {
     /// The marks its print sets in a box with no ornament, one bit a [`MarkKind`]: the foot
     /// closes the box at both ends. New in 1.1, in a section like `window`.
     pub boxed: u16,
+    /// As [`Border::own_lettering`], for a mushaf that has this frame and no border.
+    pub own_lettering: String,
 }
 
 /// What a margin frame with two ends is drawn from, where its print does not close it with two
@@ -1053,6 +1058,8 @@ const SECTION_MARK_DOWN: u8 = 3;
 const SECTION_HEAD_NAMES: u8 = 4;
 /// A lettering's digits for its margin marks: a count, then each as a label.
 const SECTION_MARK_DIGITS: u8 = 5;
+/// The style of the lettering of a border's or a margin frame's own print: a string.
+const SECTION_OWN_LETTERING: u8 = 6;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
@@ -1079,6 +1086,15 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
                 write_varint(o, record.len() as u32);
                 o.extend_from_slice(&record);
             }
+        }
+        let own = orn.border().map(|b| &b.own_lettering).or(orn.margin_frame().map(|f| &f.own_lettering));
+        if let Some(own) = own.filter(|s| !s.is_empty()) {
+            let mut record = Vec::new();
+            put_str(&mut record, own);
+            o.push(SECTION_OWN_LETTERING);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
         }
         let Some(f) = orn.margin_frame() else { continue };
         if f.boxed != 0 {
@@ -1126,6 +1142,14 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                 Some(Extra::Lettering(l)) if kind == SECTION_HEAD_NAMES => l.head_surahs = names,
                 Some(Extra::Lettering(l)) => l.mark_digits = names,
                 _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_OWN_LETTERING {
+            let own = get_str(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.own_lettering = own,
+                Some(Extra::MarginFrame(f)) => f.own_lettering = own,
+                _ => return Err(Error::Corrupt("ornament section of no frame")),
             }
         }
         if kind == SECTION_MARK_DOWN {
@@ -1381,6 +1405,7 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
         line_layers,
         ground,
         lettering,
+        own_lettering: String::new(),
     })
 }
 
@@ -1398,7 +1423,19 @@ fn get_margin_frame(b: &[u8], pos: &mut usize) -> Result<MarginFrame, Error> {
     if !sound {
         return Err(Error::Corrupt("ornament margin frame lengths"));
     }
-    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers, window: None, boxed: 0 })
+    Ok(MarginFrame {
+        width,
+        cap_length,
+        foot_length,
+        text,
+        cap,
+        bar,
+        foot,
+        line_layers,
+        window: None,
+        boxed: 0,
+        own_lettering: String::new(),
+    })
 }
 
 fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
@@ -1783,6 +1820,7 @@ mod tests {
             line_layers: vec![3, 6],
             ground: 1,
             lettering: "mushaf-hafs-1441".into(),
+            own_lettering: String::new(),
             units: Some(Units {
                 units: vec![
                     Unit { outlines: edge, length: 287.0, out: 47.9, ..Unit::default() },
@@ -1876,6 +1914,7 @@ mod tests {
                 ring: corner,
             })),
             boxed: 1 << MarkKind::Saktah as u16,
+            own_lettering: "of-its-print".into(),
         }));
         a.ornaments.push(margin);
         a
@@ -1888,7 +1927,8 @@ mod tests {
         let mut plain = a.clone();
         for o in &mut plain.ornaments {
             match &mut o.extra {
-                Extra::MarginFrame(f) => (f.window, f.boxed) = (None, 0),
+                Extra::MarginFrame(f) => (f.window, f.boxed, f.own_lettering) = (None, 0, String::new()),
+                Extra::Border(b) => b.own_lettering = String::new(),
                 Extra::Lettering(l) => (l.mark_down, l.head_surahs, l.mark_digits) = (0.0, Vec::new(), Vec::new()),
                 _ => {}
             }
