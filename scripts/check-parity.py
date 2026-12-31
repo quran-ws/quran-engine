@@ -110,6 +110,37 @@ def bound(symbol: str, text: str) -> bool:
     return False
 
 
+# The last field each option struct had at 1.0, for the structs that have grown since. Every
+# field after it is an option that each wrapper must offer by name.
+LAST_AT_1_0 = {"QvpLayoutSpec": "_pad"}
+
+
+def added_options(header: str) -> list[tuple[str, str]]:
+    """(struct, field) for every field a struct of LAST_AT_1_0 gained after 1.0, padding left out."""
+    out = []
+    for struct, last in LAST_AT_1_0.items():
+        m = re.search(rf"typedef struct \{{([^{{}}]*)\}} {struct};", header)
+        if not m:
+            raise ValueError(f"the header has no struct {struct}")
+        fields = []
+        for statement in re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S).split(";"):
+            words = re.findall(r"[A-Za-z_][A-Za-z0-9_]*(?=\s*(?:\[[0-9]+\])?\s*(?:,|$))", statement.strip())
+            fields += words
+        if last not in fields:
+            raise ValueError(f"{struct} has no field {last}")
+        out += [(struct, f) for f in fields[fields.index(last) + 1:] if not f.startswith("_")]
+    return out
+
+
+def check_added_options(problems: list[str]) -> None:
+    for struct, field in added_options(HEADER.read_text()):
+        parts = field.split("_")
+        name = parts[0] + "".join(p.capitalize() for p in parts[1:])
+        for wrapper, paths in WRAPPERS.items():
+            if not re.search(rf"\b{name}\b", source_text(paths)):
+                problems.append(f"{wrapper} does not offer `{name}` ({struct}.{field})")
+
+
 def declared_gaps() -> dict[tuple[str, str], str]:
     gaps: dict[tuple[str, str], str] = {}
     if not PARITY.exists():
@@ -363,6 +394,7 @@ def main(argv: list[str]) -> int:
     check = "--check" in argv
     problems: list[str] = []
     check_defaults(problems)
+    check_added_options(problems)
     check_enums(problems)
     check_js_names(problems)
     check_retired_names(problems)

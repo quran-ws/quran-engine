@@ -23,6 +23,15 @@ class RetiredNameTests(unittest.TestCase):
             self.assertEqual(PARITY.retired_in(code), [], code)
 
 
+class AddedOptionTests(unittest.TestCase):
+    def test_the_fields_after_the_last_one_of_1_0_are_options(self) -> None:
+        header = "typedef struct { uint32_t struct_size; float a, b; uint8_t c, _pad[3]; uint8_t keep_it, _pad2[3]; /* d; */ float more, last; } QvpLayoutSpec;"
+        self.assertEqual([f for _, f in PARITY.added_options(header)], ["keep_it", "more", "last"])
+
+    def test_the_header_names_keep_surround(self) -> None:
+        self.assertIn(("QvpLayoutSpec", "keep_surround"), PARITY.added_options(PARITY.HEADER.read_text()))
+
+
 class EnumBodyTests(unittest.TestCase):
     def test_a_commented_out_code_is_removed(self) -> None:
         body = PARITY.enum_body(" a = 0, // b = 1,\n /* c = 2, */ /// d = 3\n e = 4 } f = 5")
