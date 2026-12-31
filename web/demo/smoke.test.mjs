@@ -87,8 +87,9 @@ const ink = `[...document.querySelectorAll('.leaf:not([hidden]) canvas')].map(c=
 
 // the access checks, after the sizes
 const PATCHES = {
-  ornaments: { frame: 'warsh-kfgqpc-1440', marker: 'font-003-regular' },
-  colours: { paper: '#171b1d', ink: '#e8e4dc', marks: '#2f8f6b' },
+  ornaments: { frame: 'warsh-kfgqpc-1440', marker: 'font-003-regular', frameScale: 1.25, frameGap: 24, markScale: 1.8, tint: { frame: { 2: '#3355aa' } } },
+  colours: { paper: '#171b1d', ink: '#e8e4dc', marks: '#2f8f6b', waqf: '#d0453c' },
+  parts: { dots: 'hide', band: '#3366cc', bandMode: 'ink', lines: ['header'], head: false, labelScale: 1.2 },
   tajweed: { tajweed: 'dar-al-maarifa' },
   zoom: { zoom: 1.6 },
   hide: { hide: 'hide' },
@@ -124,7 +125,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
       }
     }
     await p.run(`await MUSHAF.reset(); await MUSHAF.book.show(42);`);
-    for (const tool of ['ornaments', 'colours', 'tajweed', 'zoom', 'hide', 'code']) {
+    for (const tool of ['custom', 'tajweed', 'zoom', 'hide', 'code']) {
       await p.run(`document.querySelector('[data-tool=${tool}]').click();`);
       await p.until(`!document.getElementById('panel').hidden && document.querySelector('#panel .body').children.length`, `panel ${tool}`);
       // nothing of the first view lies under the install bar
@@ -161,6 +162,56 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
   }
 }
 
+// ── the customise tool: every part has a setting that shows on the page and goes back ──
+// a number made of the drawn pixels, so that a change of anything changes it
+const PRINT = `[...document.querySelectorAll('#book .leaf:not([hidden])')].map(l=>{const c=l.querySelector('canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<d.length;i+=28)h=(h*31+d[i]+d[i+1]*3+d[i+2]*7+d[i+3]*11)|0;return h+l.style.background}).join()`;
+for (const m of ['1441', '1405']) {
+  errors.length = 0;
+  const p = await open(`index.html?m=${m}&page=42`, 1440, 900);
+  await p.until(ready, 'the first view'); await p.settle();
+  await p.run(`document.querySelector('[data-tool=custom]').click();`); await sleep(1500);
+  const print = async () => { await sleep(350); return p.run(`return ${PRINT}`); };
+  const plain = await print();
+  // a change for each part; the labels of a page are published for 1441 only
+  const changes = { frame: { frame: '' }, header: { bandGap: 8 }, marker: { marker: 'font-003-regular' }, paper: { paper: '#f3e7cf' }, ink: { ink: '#3b2a14' },
+    highlight: { band: '#3366cc' }, word: 'hide', letter: '#c02020', dots: { dots: 'hide' }, marks: { marks: '#c02020' }, waqf: { waqf: 'hide' },
+    ...(m === '1441' ? { head: { head: false }, number: { number: false }, margin: { margin: false } } : {}) };
+  for (const [part, change] of Object.entries(changes)) {
+    await p.run(`await CUSTOM.choose('${part}');`);
+    if (part === 'header') await p.run(`await MUSHAF.book.show(604);`);
+    const from = part === 'header' ? await print() : plain;
+    if (part === 'word' || part === 'letter') await p.run(`const k=MUSHAF.book.picked, w=k.leaf.page.words[k.word], key=w.surah+':'+w.ayah+':'+w.word; await MUSHAF.set(${part === 'word' ? "{ wordFx: { key, value: 'hide' } }" : "{ letterFx: { key, index: 0, value: '#c02020' } }"});`);
+    else await p.run(`await MUSHAF.set(${JSON.stringify(change)});`);
+    check(await print() !== from, `custom ${m}: ${part} does not show on the page`);
+    check(await p.run(`return !document.querySelector('[data-reset=part]').disabled`), `custom ${m}: ${part} cannot be reset`);
+    await p.run(`document.querySelector('[data-reset=part]').click();`);
+    check(await print() === from, `custom ${m}: ${part} does not go back`);
+    if (part === 'header') await p.run(`await MUSHAF.book.show(42);`);
+  }
+  // the looks, and the address that carries a look
+  for (const look of ['sepia', 'night', 'oneInk', 'large', 'tajweed', 'plain']) {
+    await p.run(`document.querySelector('[data-look=${look}]').click();`); await sleep(600);
+    check(await p.run(`return document.querySelector('[data-look=${look}]').getAttribute('aria-pressed') === 'true'`), `custom ${m}: the look ${look} is not marked`);
+    check(await p.run(`return ${ink}.every(n=>n>1000)`), `custom ${m}: the look ${look} leaves a blank page`);
+    await p.shot(`look-${look}-${m}`);
+  }
+  await p.run(`await MUSHAF.set({ tint: { frame: { 2: '#3355aa' } }, lines: ['marker'], dots: 'hide', frameScale: 1.25 });`);
+  const [kept, address] = [await p.run(`return JSON.stringify(MUSHAF.view)`), await p.run(`return location.search`)];
+  const q = await open(`index.html${address}`, 1440, 900); await q.until(ready, 'the shared look');
+  check(await q.run(`return JSON.stringify(MUSHAF.view)`) === kept, `custom ${m}: the address does not carry the look ${address}`);
+  await q.close();
+  // parts touched on the page, outlined and named
+  await p.run(`await MUSHAF.reset();`); await sleep(500);
+  const found = await p.run(`const seen = new Set(), l = MUSHAF.book.leaves.find(x => x.n === MUSHAF.view.page);
+    for (let y = 4; y < l.el.clientHeight; y += 9) for (let x = 4; x < l.el.clientWidth; x += 9) { CUSTOM.parts.hover(l, x, y); const tag = l.el.querySelector('.partbox span'); if (tag) seen.add(tag.textContent); }
+    return [...seen]`);
+  check(found.length >= (m === '1441' ? 10 : 6), `custom ${m}: only ${found} can be touched`);
+  await p.run(`CUSTOM.outline('marker');`); await p.shot(`outline-${m}`);
+  check(!errors.length, `custom ${m}: console: ${errors.join(' | ')}`);
+  console.log('done custom', m);
+  await p.close();
+}
+
 // every 50 px from 320 to 1600, in both languages
 for (const lang of ['ar', 'en']) {
   const p = await open(`index.html?lang=${lang}`, 1600, 900);
@@ -186,11 +237,11 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   errors.length = 0;
   const p = await open(`index.html?lang=${lang}&theme=${theme}`, 1440, 900);
   await p.until(ready, 'the first view');
-  for (const tool of ['ornaments', 'colours', 'tajweed', 'zoom', 'hide', 'code']) {
+  for (const tool of ['custom', 'tajweed', 'zoom', 'hide', 'code']) {
     await p.run(OPEN(tool)); await p.settle();
     const bad = await p.run(CONTRAST);
     check(!bad.length, `${theme} ${lang} ${tool}: low contrast: ${bad.join(' | ')}`);
-    if (tool === 'ornaments') { await p.until(`[...document.querySelectorAll('.thumb')].every(c=>c.dataset.drawn)`, 'the pictures', 60000); await p.shot(`${theme}-${lang}-ornaments`); }
+    if (tool === 'custom') { await p.until(`[...document.querySelectorAll('.thumb')].every(c=>c.dataset.drawn)`, 'the pictures', 60000); await p.shot(`${theme}-${lang}-custom`); }
   }
   // each control has a name for a screen reader
   const tree = await p.ax();
@@ -216,10 +267,10 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   const word = () => p.run(`return document.getElementById('ref').textContent`);
   const before = await word(); await p.key('ArrowLeft'); await p.settle(); await p.key('ArrowLeft'); await p.settle();
   check(await word() !== before, 'keyboard: the arrows do not move between words');
-  await p.run(`document.querySelector('[data-tool=colours]').focus();`); await p.key('Enter'); await p.settle();
-  check(await p.run(`return TOOLS.tool === 'colours' && !!document.activeElement.closest('#panel')`), 'keyboard: Enter does not open a tool and move into it');
+  await p.run(`document.querySelector('[data-tool=custom]').focus();`); await p.key('Enter'); await p.settle();
+  check(await p.run(`return TOOLS.tool === 'custom' && !!document.activeElement.closest('#panel')`), 'keyboard: Enter does not open a tool and move into it');
   await p.key('Escape'); await p.settle();
-  check(await p.run(`return TOOLS.tool === null && document.activeElement.dataset.tool === 'colours'`), 'keyboard: Escape does not return to the tool button');
+  check(await p.run(`return TOOLS.tool === null && document.activeElement.dataset.tool === 'custom'`), 'keyboard: Escape does not return to the tool button');
   await p.close();
 }
 {

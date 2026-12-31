@@ -6,21 +6,7 @@
   const { state, set: siteSet, on, t, el, pad, theme } = window.SITE;
   const M = window.MUSHAF, $ = id => document.getElementById(id);
 
-  const TOOLS = ['ornaments', 'colours', 'tajweed', 'zoom', 'hide', 'code'];
-  // the look-up of the names of the mushafs whose ornaments the set holds
-  const NAMES = {
-    'hafs-kfgqpc-1405': ['حفص 1405', 'Hafs 1405'], 'hafs-kfgqpc-1414': ['حفص 1414', 'Hafs 1414'], 'hafs-kfgqpc-1440-large': ['حفص الكبير 1440', 'Hafs large 1440'], 'hafs-kfgqpc-1441': ['حفص 1441', 'Hafs 1441'], 'hafs-kfgqpc-1443-premium': ['حفص الممتاز 1443', 'Hafs premium 1443'],
-    'duri-kfgqpc-1443': ['الدوري 1443', 'Al-Duri 1443'], 'qalun-kfgqpc-1441': ['قالون 1441', 'Qalun 1441'], 'shubah-kfgqpc-1442': ['شعبة 1442', 'Shu‘bah 1442'], 'susi-kfgqpc-1437': ['السوسي 1437', 'Al-Susi 1437'], 'warsh-kfgqpc-1440': ['ورش 1440', 'Warsh 1440'],
-  };
-  const name = s => {
-    if (NAMES[s]) return NAMES[s][state.lang === 'en' ? 1 : 0];
-    const font = /^font-(\d+)-(.+)$/.exec(s);
-    if (font) return t('fontDesign', +font[1], font[2]);
-    const variant = /^(hafs-kfgqpc-1405)-(.+)$/.exec(s);
-    const COLOURS = { green: ['أخضر', 'green'], coloured: ['ملوّن', 'coloured'], blue: ['أزرق', 'blue'], red: ['أحمر', 'red'] };
-    return variant ? `${name(variant[1])}: ${COLOURS[variant[2]]?.[state.lang === 'en' ? 1 : 0] || variant[2].replace(/-/g, ' ')}` : s;
-  };
-
+  const TOOLS = ['custom', 'tajweed', 'zoom', 'hide', 'code'];
   let tool = null;
   const flashed = new Set();
 
@@ -39,38 +25,7 @@
 
   // ── the panels ──
   const panels = {
-    async ornaments(box) {
-      const set = await M.ornaments(state.mushaf);
-      for (const [key, kind, label] of [['frame', 'page_frame', 'frame'], ['header', 'surah_header', 'header'], ['marker', 'ayah_mark', 'marker']]) {
-        const own = M.id(state.mushaf);
-        const options = [['own', own, t('ownOf')], ['', '', t('printed')], ...set.ofKind(kind).filter(o => o.style !== own).map(o => [o.style, o.style, name(o.style)])];
-        const group = el('fieldset', 'picks ' + kind), legend = el('legend', '', t(label));
-        group.append(legend);
-        for (const [value, style, text] of options) {
-          const b = button('', M.view[key] === value, () => M.set({ [key]: value }), 'pick');
-          b.dataset.key = key; b.dataset.value = value; b.append(window.THUMB(kind, style), el('span', '', text)); group.append(b);
-        }
-        box.append(group);
-      }
-      const can = M.labelsFor(state.mushaf).length > 0;
-      const b = button(t('labels'), can && M.view.labels, () => M.set({ labels: !M.view.labels }));
-      b.disabled = !can; box.append(b);
-      if (!can) box.append(note('noLabels1405'));
-    },
-    colours(box) {
-      const row = el('div', 'row');
-      for (const [k, paper, ink] of [['plain', null, null], ['sepia', '#f3e7cf', '#3b2a14'], ['night', '#171b1d', '#e8e4dc'], ['oneInk', '#ffffff', '#000000']]) {
-        const b = button(t(k), M.view.paper === paper && M.view.ink === ink, () => M.set({ paper, ink }));
-        b.dataset.look = k; row.append(b);
-      }
-      box.append(row);
-      for (const [key, label, now] of [['paper', 'paper', M.paperOf()], ['ink', 'ink', M.inkOf()], ['marks', 'marks', M.view.marks || M.inkOf()]]) {
-        const i = el('input'); i.type = 'color'; i.value = now; i.onchange = () => M.set({ [key]: i.value });
-        box.append(field(t(label), i));
-      }
-      if (M.view.marks) box.append(button(t('marksAsInk'), null, () => M.set({ marks: null })));
-      if (M.contrast() < 4.5) { const n = note('lowContrast'); n.setAttribute('role', 'alert'); box.append(n); }
-    },
+    custom: box => window.CUSTOM.panel(box),
     async tajweed(box) {
       const names = { 'dar-al-maarifa': ['دار المعرفة', 'Dar al-Maʿrifa'], 'dar-al-maarifa-tahfeez': ['دار المعرفة: التجويد والتحفيظ', 'Dar al-Maʿrifa: tahfeez'], 'lafz-e-noor': ['لفظ نور', 'Lafz-e-Noor'], 'tajweed-quran-16-line': ['مصحف 16 سطرًا', '16-line mushaf'], qurancom: ['Quran.com', 'Quran.com'] };
       box.append(field(t('scheme'), select([['', t('noTajweed')], ...M.SCHEMES.map(s => [s, names[s][state.lang === 'en' ? 1 : 0]])], M.view.tajweed || '', v => M.set({ tajweed: v || null, off: [] }))));
@@ -113,15 +68,16 @@
     const v = M.view;
     if (p !== 'web') {
       const spec = M.dressSpec(false);
-      if (spec) missing.push('ornaments'); if (v.paper || v.ink || v.marks) missing.push('colours'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide');
+      if (spec) missing.push('ornaments'); if (v.paper || v.ink || v.dots || v.marks || v.waqf || v.wordFx || v.letterFx || v.band) missing.push('colours'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide');
       return { text: fit(v.tajweed ? S[p].readme + '\n\n' + S[p].tajweed.replace(/dar-al-maarifa/g, v.tajweed) : S[p].readme), missing };
     }
     const w = S.web, parts = [fit(w.readme)], spec = M.dressSpec(false);
     const needsBase = spec || v.tajweed;
     if (needsBase) parts.push(`const base = 'https://cdn.quran.ws/qvp/v1.0.0/${M.id(state.mushaf)}'`);
     if (spec) parts.push(dressLine(spec));
-    if (v.marks) parts.push(w.style.split('\n')[0].replace(/'#[0-9a-f]+'/i, `'${v.marks}'`));
+    for (const k of ['dots', 'marks', 'waqf', 'word', 'letter', ...(v.band ? ['highlight'] : [])]) { const text = window.CUSTOM.lines(k); if (text) parts.push(text); }
     if (v.paper || v.ink) missing.push('colours');
+    if ([v.dots, v.marks, v.waqf, v.wordFx?.value, v.letterFx?.value].includes('hide')) missing.push('hidePart');
     if (v.tajweed) parts.push(fit(w.letters), `const url = 'https://cdn.quran.ws/tajweed/v0.6.0/${M.id(state.mushaf)}/${v.tajweed}.qtd'`, w.tajweed);
     if (v.zoom > 1) parts.push(w.reflow.replace(/zoom: [\d.]+/, `zoom: ${v.zoom}`));
     if (v.hide) parts.push(w.hide.split('\n')[0].replace("'hide'", `'${v.hide}'`));
@@ -134,7 +90,7 @@
     const fit = c => c.replace(/hafs-kfgqpc-14(05|41)/g, M.id(state.mushaf)).replace(/042/g, pad(v.page));
     if (key === 'word') return S.hit ? S.hit.split('\n').filter(l => !l.trim().startsWith('//')).join('\n') : null;
     if (key === 'orn') return p === 'web' ? dressLine(M.dressSpec(false)) : null;
-    if (key === 'col') return p === 'web' && v.marks ? S.style.split('\n')[0].replace(/'#[0-9a-f]+'/i, `'${v.marks}'`) : null;
+    if (key === 'col') return p === 'web' ? ['dots', 'marks', 'waqf'].map(k => window.CUSTOM.lines(k)).filter(Boolean).join('\n') || null : null;
     if (key === 'tj') return S.tajweed ? fit(S.tajweed.replace(/dar-al-maarifa/g, v.tajweed || 'dar-al-maarifa')) : null;
     if (key === 'zoom') return p === 'web' ? S.reflow.replace(/zoom: [\d.]+/, `zoom: ${v.zoom > 1 ? v.zoom : 1.6}`) : null;
     if (key === 'hide') return p === 'web' ? S.hide.split('\n')[0].replace("'hide'", `'${v.hide || 'hide'}'`) : null;
@@ -192,6 +148,7 @@
   // ── opening and closing a tool ──
   async function open(next, focus = false) {
     tool = next;
+    if (tool !== 'custom') window.CUSTOM.outline(null);
     for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.setAttribute('aria-expanded', String(b.dataset.tool === tool));
     await draw();
     // on a phone the page moves up, clear of the sheet
@@ -203,19 +160,20 @@
     const mine = ++turn, panel = $('panel');
     $('main1').classList.toggle('open', !!tool);
     if (!tool) { panel.hidden = true; panel.textContent = ''; return; }
-    const had = panel.contains(document.activeElement) ? [...panel.querySelectorAll('button,select,input,pre')].indexOf(document.activeElement) : -1;
+    const all = 'button,select,input,pre,summary';
+    const had = panel.contains(document.activeElement) ? [...panel.querySelectorAll(all)].indexOf(document.activeElement) : -1;
     const box = el('div', 'body');
     await panels[tool](box);
     if (mine !== turn) return;
     const head = el('div', 'phead'), h = el('h2', '', t('tool_' + tool)); h.tabIndex = -1;
     head.append(h, button(t('close'), null, () => { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus(); }));
     panel.textContent = ''; panel.append(head, box); panel.hidden = false;
-    if (had >= 0) panel.querySelectorAll('button,select,input,pre')[had]?.focus({ preventScroll: true });
+    if (had >= 0) panel.querySelectorAll(all)[had]?.focus({ preventScroll: true });
   }
 
   // ── the walkthrough: seven steps, each one sentence and one action ──
-  const STEPS = [['word', null], ['orn', 'ornaments'], ['col', 'colours'], ['tj', 'tajweed'], ['zoom', 'zoom'], ['hide', 'hide'], ['code', 'code']];
-  const KEYS = { frame: 'orn', header: 'orn', marker: 'orn', labels: 'orn', paper: 'col', ink: 'col', marks: 'col', tajweed: 'tj', off: 'tj', zoom: 'zoom', hide: 'hide' };
+  const STEPS = [['word', null], ['orn', 'custom', 'frame'], ['col', 'custom', 'paper'], ['tj', 'tajweed'], ['zoom', 'zoom'], ['hide', 'hide'], ['code', 'code']];
+  const KEYS = { frame: 'orn', header: 'orn', marker: 'orn', head: 'orn', number: 'orn', margin: 'orn', lines: 'orn', tint: 'orn', paper: 'col', ink: 'col', dots: 'col', marks: 'col', waqf: 'col', tajweed: 'tj', off: 'tj', zoom: 'zoom', hide: 'hide' };
   const store = v => { try { if (v === undefined) return localStorage.getItem('qvp.site.tour'); localStorage.setItem('qvp.site.tour', v); } catch { return null; } };
   let step = store() === 'closed' ? -1 : 0;
   const done = new Set();
@@ -230,6 +188,7 @@
   function go(i) {
     step = i;
     if (i < 0 || i >= STEPS.length) { step = -1; store('closed'); tour(); return; }
+    if (STEPS[i][2]) window.CUSTOM.part = STEPS[i][2];
     open(STEPS[i][1]);
     tour();
   }
@@ -278,6 +237,7 @@
 
   function start() {
     const book = M.start($('book'));
+    book.parts = window.CUSTOM.parts;
     book.pickers.push((leaf, word, quiet) => { words(leaf, word); if (!quiet && word >= 0) did('word'); });
     book.didFns.push(did);
     let again = 0;
@@ -316,5 +276,6 @@
     places().catch(e => console.error(e));
     if (step >= 0) tour(); else tour();
   }
-  window.TOOLS = { start, open, go, codeText, get tool() { return tool; }, get step() { return step; } };
+  window.UI = { button, field, select, note };
+  window.TOOLS = { start, open, go, codeText, dressLine, mini, redraw: draw, get tool() { return tool; }, get step() { return step; } };
 })();

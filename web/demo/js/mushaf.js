@@ -10,10 +10,36 @@
   const hex = v => (/^#?[0-9a-f]{6}$/i.test(v || '') ? '#' + v.replace('#', '') : null);
   const SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'lafz-e-noor', 'tajweed-quran-16-line', 'qurancom'];
   // The plain print of a mushaf wears its own published ornaments. `own` follows the mushaf.
-  const PLAIN = { frame: 'own', header: 'own', marker: 'own', labels: true, paper: null, ink: null, marks: null, tajweed: null, off: [], zoom: 1, hide: null };
-  const PARAMS = { frame: 'frame', header: 'head', marker: 'mark', labels: 'labels', paper: 'paper', ink: 'ink', marks: 'marks', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide' };
+  // head, number and margin are the labels of a page; dots, marks and waqf are null, a colour or
+  // 'hide'; tint is the reader's own colour of a part of an ornament, by kind and part number.
+  const PLAIN = {
+    frame: 'own', header: 'own', marker: 'own', head: true, number: true, margin: true,
+    lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
+    paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
+    wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null,
+  };
+  const PARAMS = {
+    frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
+    frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
+    dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide',
+  };
+  const KINDS = { frame: 'page_frame', header: 'surah_header', marker: 'ayah_mark', margin: 'margin_frame' };
+  const flag = v => v !== '0', part = v => (v === 'hide' ? v : hex(v));
+  const dotted = v => v.split('.');
+  // how a value is written in the address, and read back from it
+  const write = {
+    lines: v => v.join('.'), off: v => v.join('.'), head: v => String(+v), number: v => String(+v), margin: v => String(+v),
+    tint: v => Object.entries(v).flatMap(([k, parts]) => Object.entries(parts).map(([n, c]) => `${k}.${n}.${c.slice(1)}`)).join('~'),
+    wordFx: v => `${v.key}.${v.value.replace('#', '')}`, letterFx: v => `${v.key}.${v.index}.${v.value.replace('#', '')}`,
+  };
   const read = {
-    frame: v => v, header: v => v, marker: v => v, labels: v => v !== '0', paper: hex, ink: hex, marks: hex,
+    frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag,
+    lines: v => dotted(v).filter(k => k in KINDS),
+    tint: v => v.split('~').reduce((out, s) => { const [k, n, c] = dotted(s); if (k in KINDS && /^\d+$/.test(n) && hex(c)) (out[k] ||= {})[n] = hex(c); return out; }, {}),
+    frameScale: v => num(v, 0, 2, 0), frameGap: v => num(v, 0, 40, 0), bandGap: v => num(v, 0, 20, 0), markScale: v => num(v, 0, 2, 0), labelScale: v => num(v, 0, 2, 0),
+    paper: hex, ink: hex, dots: part, marks: part, waqf: part, band: hex, bandMode: v => (v === 'ink' ? v : 'band'),
+    wordFx: v => { const [key, c] = dotted(v); return /^\d+:\d+:\d+$/.test(key) && part(c) ? { key, value: part(c) } : null; },
+    letterFx: v => { const [key, i, c] = dotted(v); return /^\d+:\d+:\d+$/.test(key) && part(c) ? { key, index: num(i, 0, 40, 0), value: part(c) } : null; },
     tajweed: v => (SCHEMES.includes(v) ? v : null), off: v => v.split('.').map(Number).filter(Number.isInteger),
     zoom: v => num(v, 1, 3, 1), hide: v => (['hide', 'block'].includes(v) ? v : null),
   };
@@ -26,7 +52,7 @@
     const u = new URL(location.href);
     for (const [k, p] of Object.entries(PARAMS)) {
       const v = view[k], same = JSON.stringify(v) === JSON.stringify(PLAIN[k]);
-      if (same) u.searchParams.delete(p); else u.searchParams.set(p, k === 'off' ? v.join('.') : v === null ? '' : String(k === 'labels' ? +v : v).replace('#', ''));
+      if (same) u.searchParams.delete(p); else u.searchParams.set(p, v === null ? '' : write[k] ? write[k](v) : String(v).replace('#', ''));
     }
     u.searchParams.set('page', view.page);
     u.searchParams.set('m', site.mushaf);
@@ -50,18 +76,46 @@
   const worn = k => { const v = view[k]; return v === 'own' ? id(site.mushaf) : v; };
   // The head of a page and its margin words are published for the mushaf of 1441 only.
   const labelsFor = m => (m === '1441' ? ['surah_name', 'juz', 'page_number', 'margin_mark'] : []);
+  const wants = { surah_name: 'head', juz: 'head', page_number: 'number', margin_mark: 'margin' };
   function dressSpec(spread) {
     const frame = worn('frame'), header = worn('header'), marker = worn('marker');
-    const labels = view.labels ? labelsFor(site.mushaf) : [];
+    const labels = labelsFor(site.mushaf).filter(l => view[wants[l]]);
     if (!frame && !header && !marker && !labels.length) return null;
     const spec = {};
     if (frame) spec.pageFrame = frame;
     if (header) spec.surahHeader = header;
     if (marker) spec.ayahMark = marker;
     if (labels.length) { spec.labels = labels; spec.marginFrame = id(site.mushaf); }
+    if (frame && view.frameScale) spec.pageFrameScale = view.frameScale;
+    if (frame && view.frameGap) spec.gap = view.frameGap;
+    if (header && view.bandGap) spec.bandGap = view.bandGap;
+    if (marker && view.markScale) spec.ayahMarkScale = view.markScale;
+    if (labels.length && view.labelScale) spec.labelScale = view.labelScale;
+    if (view.lines.length) spec.lineArt = view.lines.map(k => KINDS[k]);
     if (lum(inkOf()) > lum(paperOf())) spec.dark = true;
     if (spread) spec.atBinding = true;
     return spec;
+  }
+
+  // the reader's own colours of ornament parts, as the engine takes them: [ornament, part, colour]
+  function tinted(spec, set) {
+    const of = { frame: spec.pageFrame, header: spec.surahHeader, marker: spec.ayahMark, margin: spec.marginFrame };
+    const colors = Object.entries(view.tint).flatMap(([k, parts]) => {
+      const o = of[k] && set.find(KINDS[k], of[k]);
+      return o ? Object.entries(parts).map(([n, c]) => [o.index, +n, c]) : [];
+    });
+    return colors.length ? { ...spec, colors } : spec;
+  }
+  // dots, marks and waqf signs: the engine's categories of a mark
+  const CATEGORIES = { dots: [3], marks: [1, 2, 4, 5], waqf: [6] };
+  const wordOf = (page, key) => page.words.find(w => `${w.surah}:${w.ayah}:${w.word}` === key);
+  function paintParts(p) {
+    const apply = (sel, value) => (value === 'hide' ? p.hide(sel) : p.style(sel, value, { layer: LAYER.THEME }));
+    for (const [k, list] of Object.entries(CATEGORIES)) if (view[k]) for (const c of list) apply(Sel.category(c), view[k]);
+    const w = view.wordFx && wordOf(p, view.wordFx.key);
+    if (w) apply(Sel.word(w.index), view.wordFx.value);
+    const l = view.letterFx && wordOf(p, view.letterFx.key);
+    if (l && view.letterFx.index < p.letters(l.index).length) apply(Sel.letter(l.index, view.letterFx.index, 'all'), view.letterFx.value);
   }
 
   // ── colours ──
@@ -117,8 +171,8 @@
       this.el.classList.toggle('framed', !!(spec && spec.pageFrame));
       this.spec = spec; this.tj = tj;
       this.fit();
-      if (spec && set && !p.dress(set, spec)) this.refused.push('dress');
-      if (view.marks) p.style(Sel.kind('mark'), view.marks, { layer: LAYER.THEME });
+      if (spec && set && !p.dress(set, tinted(spec, set))) this.refused.push('dress');
+      paintParts(p);
       if (tj) tj.header.legend.forEach((entry, i) => { if (!view.off.includes(i)) for (const c of entry.classes) p.styleTajweed(tj, { classIndex: c }); });
       if (view.hide) { p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
       this.fit();
@@ -156,10 +210,14 @@
       const p = this.page; this.word = word;
       if (word < 0) { if (this.hl) { p.removeHighlight(this.hl); this.hl = 0; } }
       else if (this.hl) p.moveHighlight(this.hl, T.word(word));
-      else this.hl = p.highlight(T.word(word), { mode: 'band', band: theme().band, radius: 1.5, transitionMs: reduced ? 0 : 180, layer: LAYER.SELECTION });
+      else {
+        const ink = view.bandMode === 'ink';
+        this.hl = p.highlight(T.word(word), { mode: view.bandMode, ...(ink ? { ink: view.band || theme().mark } : { band: view.band ? view.band + '66' : theme().band }), radius: 1.5, transitionMs: reduced ? 0 : 180, layer: LAYER.SELECTION });
+      }
       this.draw();
     }
     tap(x, y) {
+      if (this.book.parts && this.book.parts.tap(this, x, y)) return;
       const q = this.page.viewToLayout(this.view, x, y);
       const hit = this.page.hitTestView(q.x, q.y, { maxDistance: 6 });
       const word = hit && hit.word >= 0 ? hit.word : -1;
@@ -171,8 +229,9 @@
       const local = e => { const r = this.el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       this.el.addEventListener('pointerdown', e => { down = { at: local(e), y: local(e)[1] }; moved = false; });
       this.el.addEventListener('pointermove', e => {
-        if (!down || !this.page) return;
+        if (!this.page) return;
         const [x, y] = local(e);
+        if (!down) { if (e.pointerType === 'mouse') this.book.parts?.hover(this, x, y); return; }
         if (Math.hypot(x - down.at[0], y - down.at[1]) > 8) moved = true;
         if (moved && this.el.classList.contains('scrolls')) { this.scroll(y - down.y); down.y = y; }
       });
@@ -184,6 +243,7 @@
         if (turns) this.book.turnBy(turns);
       });
       this.el.addEventListener('pointercancel', () => { down = null; });
+      this.el.addEventListener('pointerleave', () => this.book.parts?.hover(null));
       this.el.addEventListener('wheel', e => {
         if (!this.page || !this.el.classList.contains('scrolls')) return;
         const was = this.view.offsetY, room = this.L.contentH * this.view.scale - this.el.clientHeight;
@@ -301,9 +361,9 @@
   }
 
   window.MUSHAF = {
-    view, set, PLAIN, SCHEMES, id, worn, labelsFor, dressSpec, ornaments, atlas, scheme, paperOf, inkOf, contrast,
+    view, set, PLAIN, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, atlas, scheme, paperOf, inkOf, contrast,
     on: f => listeners.push(f),
-    reset: () => set({ ...PLAIN, off: [] }),
+    reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),
     get book() { return book; },
   };
