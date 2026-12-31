@@ -99,6 +99,8 @@ async function walk(p, name) {
       return { code: s.querySelector('.lines').textContent.length, act: s.querySelector('.act').children.length, address: location.search.includes('page='), over: document.documentElement.scrollWidth - innerWidth, bar: getComputedStyle(document.getElementById('dock')).display }`);
     await p.run(`document.querySelector('#step-${k} .how').open=false;`);
     check(r.code > 0, `${name} step ${k}: no code line`);
+    // the pictures of the chosen word are there when the step is
+    if (k === 'word') check(await p.run(`return ['lvline','lvword','lvletters'].every(i => document.querySelectorAll('#'+i+' path').length)`), `${name}: the word's pictures are empty`);
     check(k === 'pen' || r.act > 0, `${name} step ${k}: nothing to do`);
     check(!r.address || name.includes('page='), `${name} step ${k}: the address is written before the tools`);
     check(r.over <= 0, `${name} step ${k}: sideways overflow ${r.over}`);
@@ -348,6 +350,7 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   const hidden = () => p.run(`return MUSHAF.book.leaves.reduce((n, l) => n + (l.page && !l.el.hidden ? l.page.maskHidden().length : 0), 0)`);
   check(await hidden() === 0, 'write: words stay hidden after the first visit writing');
   await p.run(`document.getElementById('rewrite').click();`); await sleep(120);
+  check(await p.run(`return MUSHAF.book.leaves.every(l => !l.page || !l.hl)`), 'write: a word is marked before it is written');
   check(await hidden() > 0, 'write: the button does not write the page');
   await p.key('Tab'); await sleep(100);
   check(await hidden() === 0, 'write: a key press does not finish the page');

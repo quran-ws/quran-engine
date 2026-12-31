@@ -231,7 +231,7 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .plainwalk .step .card{position:static;max-height:none}
 .plainwalk .step .nav,.plainwalk .dots{display:none}
 
-@media (max-width:860px){
+@media (max-width:699px){
   .home{display:block;padding:0 8px}
   .opening{min-height:0;padding:16px 0 10px;gap:10px}
   .stagecol{height:auto;padding:4px 0;gap:4px;justify-content:flex-start}
@@ -286,3 +286,51 @@ html[dir=rtl] .opening h1{text-align:right}
 .step .words{gap:4px}
 .step .words>h3{display:none}
 .book:not(.spread) .leaf+.leaf{display:none}
+
+.brand{margin-inline-end:auto}
+.marked{position:relative}
+.marker{position:absolute;left:0;top:0;height:3px;border-radius:2px;background:var(--accent);pointer-events:none;transition:transform .2s ease-out,width .2s ease-out}
+.marker[hidden]{display:none}
+.top .seg .marker{background:var(--mark)}
+.top .seg button[aria-pressed=true]{border-bottom-color:transparent}
+.lettersrow .crop[tabindex],.crop[tabindex]{cursor:default}
+.rules{display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none;margin:0;padding:0;font-size:12.5px}
+.rules li{display:flex;gap:6px;align-items:center}
+.rules i{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 0 1px #8888}
+.pen .key{position:absolute;inset:auto 8px 8px 8px;display:flex;gap:6px 18px;justify-content:center;font-size:13px;color:var(--text);pointer-events:none}
+.pen .key[hidden]{display:none}
+.pen .key>span{display:flex;gap:6px;align-items:center;background:var(--surface);padding:2px 10px;border-radius:6px;box-shadow:0 0 0 1px var(--line)}
+.pen .key i{flex:none}
+.pen .key .onCurve i{width:8px;height:8px;background:#c62828}
+.pen .key .handle i{width:18px;height:8px;background:radial-gradient(circle at 4px 50%,#1a63b8 3.5px,transparent 4px),linear-gradient(#1a63b8,#1a63b8) 6px 50%/12px 1.5px no-repeat}
+/* a page that goes on: a soft edge, and a button to its end */
+.leaf::before,.leaf::after{content:"";position:absolute;inset-inline:0;height:34px;pointer-events:none;z-index:1;opacity:0;transition:opacity .2s}
+.leaf::before{top:0;background:linear-gradient(var(--fade),transparent)}
+.leaf::after{bottom:0;background:linear-gradient(transparent,var(--fade))}
+.leaf.more-up::before,.leaf.more-down::after{opacity:1}
+.leaf .more{position:absolute;bottom:6px;inset-inline-end:6px;z-index:2;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.leaf .more[hidden]{display:none}
+/* a window beside which the page stands, too narrow or too low for two lines of bar */
+@media (min-width:640px) and (max-height:600px){
+  .top{flex-wrap:nowrap;padding-top:0}
+  .top .rail{flex:1 1 0}
+  .top .brand{margin-inline-end:0}
+  .top .seg>span{display:none}
+}
+@media (min-width:700px) and (max-height:600px){
+  .book{--leaf-h:calc(100svh - 104px)}
+  .stagecol{padding:4px 0}
+  .opening{min-height:calc(100svh - 56px);gap:8px}
+  .opening h1{font-size:30px}
+  .step .card{top:8px;max-height:calc(100svh - 16px)}
+}
+@media (max-width:699px),(max-height:600px){
+  body:not([data-at=yours]):not(.asked) .dock{display:none}
+}
+
+.step .words h3{font-size:14px;color:var(--soft)}
+.words .steps li{grid-template-columns:56px minmax(0,1fr)}
+@media (min-width:700px) and (max-height:600px){
+  .dots{gap:2px;flex-wrap:nowrap}
+  .dots button{min-width:22px;height:24px;padding:0 4px}
+}

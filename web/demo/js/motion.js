@@ -78,7 +78,10 @@
     const pages = leaves.filter(l => l.page && !l.el.hidden).sort((a, b) => a.n - b.n);
     if (!pages.length) return Promise.resolve();
     const { T } = window.QVP, total = pages.reduce((n, l) => n + l.page.words.length, 0);
-    for (const l of pages) { l.page.maskTransition(160); l.page.mask(T.page(), 'hide'); l.draw(); }
+    for (const l of pages) {
+      l.writing = true; l.page.clearHighlights(); l.hl = 0; l.dim();
+      l.page.maskTransition(160); l.page.mask(T.page(), 'hide'); l.draw();
+    }
     return new Promise(resolve => {
       let shown = 0, raf = 0, t0 = 0;
       const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
@@ -86,7 +89,7 @@
         if (stop !== end) return;
         stop = null; cancelAnimationFrame(raf); clearTimeout(limit);
         for (const e of events) removeEventListener(e, end, true);
-        for (const l of pages) if (l.page) { l.page.removeMask(); l.draw(); }
+        for (const l of pages) { l.writing = false; if (l.page) { l.page.removeMask(); l.choose(l.word); l.draw(); } }
         resolve();
       };
       stop = end;
@@ -108,5 +111,20 @@
     });
   }
 
-  window.MOTION = { still, fade, places, slide, write };
+  // a short line that slides under the chosen button of a row, from where it was
+  const spots = new Map();
+  function glide(box, key) {
+    if (!box) return;
+    const on = box.querySelector('[aria-pressed=true], [aria-expanded=true]');
+    let mark = box.querySelector(':scope>.marker');
+    if (!mark) { mark = document.createElement('i'); mark.className = 'marker'; mark.setAttribute('aria-hidden', 'true'); box.append(mark); box.classList.add('marked'); }
+    if (!on || !on.offsetWidth) { mark.hidden = true; spots.delete(key); return; }
+    const b = box.getBoundingClientRect(), r = on.getBoundingClientRect(), to = { x: r.left - b.left, y: r.bottom - b.top + 1, w: r.width };
+    const put = v => { mark.style.transform = `translate(${v.x}px,${v.y}px)`; mark.style.width = v.w + 'px'; };
+    mark.hidden = false; mark.style.transition = 'none'; put(spots.get(key) || to);
+    void mark.offsetWidth;
+    mark.style.transition = ''; put(to); spots.set(key, to);
+  }
+
+  window.MOTION = { still, fade, places, slide, write, glide };
 })();

@@ -138,7 +138,11 @@
 
   // ── the word panel: the line, the word alone and each letter, drawn by the engine ──
   function words(leaf, word) {
-    if (word < 0) return;
+    if (word < 0 || leaf.writing) return;
+    leaf.undimmed(() => panel_(leaf, word));
+    leaf.draw();
+  }
+  function panel_(leaf, word) {
     const p = leaf.page, w = p.words[word], key = `${w.surah}:${w.ayah}:${w.word}`;
     // the colours of the paths as they are now, after a change that fades on the engine's clock
     p.tick(performance.now());
@@ -157,9 +161,28 @@
       const c = crop(key); c.setAttribute('role', 'img'); c.setAttribute('aria-label', p.letters(word)[i].text);
       $('lvletters').append(c);
       p.removeStyle(h);
+      lights(c, leaf, p, word, i);
     }
-    leaf.draw();
   }
+
+  // a letter under the pointer or the focus is lit on the word, on the page and beside it
+  function lights(chip, leaf, p, word, i) {
+    let handle = 0, was = null;
+    const off = () => {
+      if (!handle) return;
+      if (leaf.page === p) { p.removeStyle(handle); leaf.draw(); }
+      handle = 0; if (was?.isConnected === false) $('lvword').replaceChildren(was);
+    };
+    const on_ = () => {
+      if (handle || leaf.page !== p) return;
+      handle = p.style(Sel.letter(word, i, 'all'), theme().mark, { layer: window.QVP.LAYER.TOP, transitionMs: window.MOTION.still ? 0 : 120 }); leaf.draw();
+      was = $('lvword').firstChild; const lit = chip.cloneNode(true); lit.removeAttribute('tabindex'); $('lvword').replaceChildren(lit);
+    };
+    chip.tabIndex = 0;
+    chip.addEventListener('pointerenter', on_); chip.addEventListener('focus', on_);
+    chip.addEventListener('pointerleave', off); chip.addEventListener('blur', off);
+  }
+  const again = () => { const k = M.book.picked; if (k && k.page === k.leaf.n && k.m === k.leaf.m) words(k.leaf, k.word); };
 
   // ── opening and closing a tool ──
   async function open(next, focus = false) {
@@ -168,6 +191,7 @@
     if (tool !== 'find') window.FIND.stop();
     if (tool !== 'recite') window.RECITE.stop();
     for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.setAttribute('aria-expanded', String(b.dataset.tool === tool));
+    window.MOTION.glide($('toolbar'), 'toolbar');
     await draw();
     if (focus) (tool ? $('panel').querySelector('h2') : null)?.focus({ preventScroll: true });
   }
@@ -252,5 +276,5 @@
     places().catch(e => console.error(e));
   }
   window.UI = { button, field, select, note };
-  window.TOOLS = { start, open, codeText, stepLines, dressLine, mini, redraw: draw, get tool() { return tool; },  };
+  window.TOOLS = { start, open, words: again, codeText, stepLines, dressLine, mini, redraw: draw, get tool() { return tool; },  };
 })();

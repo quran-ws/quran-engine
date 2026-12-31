@@ -10,12 +10,12 @@
   const KEYS = steps.map(s => s.dataset.step), N = KEYS.length, YOURS = N;
   // what each step sets when the reader comes to it
   const SET = {
-    orn: { frame: 'hafs-kfgqpc-1414' }, col: { paper: '#f3e7cf', ink: '#3b2a14' }, tj: { tajweed: 'dar-al-maarifa' },
+    orn: { frame: 'hafs-kfgqpc-1414', header: 'hafs-kfgqpc-1414', marker: 'hafs-kfgqpc-1414' }, col: { paper: '#f3e7cf', ink: '#3b2a14' }, tj: { tajweed: 'dar-al-maarifa' },
     zoom: { zoom: 1.6 }, hide: { hide: 'hide' }, recite: { hide: null },
   };
   const snap = [];
   let at = -1, pen = null, shown = 0, target = 0, last = 0, raf = 0, waiting = false;
-  const phone = () => matchMedia('(max-width: 860px)').matches;
+  const phone = () => matchMedia('(max-width: 699px)').matches;
   // the line a step's top must pass to be the step in hand
   const line = () => innerHeight * (phone() ? 0.8 : 0.5);
 
@@ -31,12 +31,26 @@
   // ── the controls of a step: the one thing to do there ──
   const UI = () => window.UI;
   const press = (label, pressed, patch) => UI().button(label, pressed, () => M.set(patch));
+  // the colours of the chosen tajweed mushaf and their names, fading in when it is chosen
+  let shownLegend = '';
+  async function legend(box, name) {
+    const list = el('ul', 'rules'); box.append(list);
+    const s = await M.scheme(state.mushaf, name).catch(() => null);
+    if (!s) return;
+    const fresh = shownLegend !== name && !still; shownLegend = name;
+    s.header.legend.forEach((entry, i) => {
+      const label = ((state.lang === 'en' && entry.label.en) || entry.label.ar).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+      const item = el('li'), dot = el('i'); dot.style.background = entry.color; item.append(dot, label); list.append(item);
+      if (fresh) item.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: i * 30, fill: 'backwards' });
+    });
+  }
   const ACT = {
     word: () => {},
     orn: box => {
       const row = el('div', 'row picks'), own = M.id(state.mushaf);
       for (const [value, style, text] of [['own', own, t('ownOf')], ['hafs-kfgqpc-1414', 'hafs-kfgqpc-1414', window.CUSTOM.name('hafs-kfgqpc-1414')], ['warsh-kfgqpc-1440', 'warsh-kfgqpc-1440', window.CUSTOM.name('warsh-kfgqpc-1440')]]) {
-        const b = press('', M.view.frame === value, { frame: value }); b.className = 'pick'; b.dataset.value = value; b.append(window.THUMB('page_frame', style), el('span', '', text)); row.append(b);
+        // the frame's own surah header, ayah mark and margin mark come with it
+        const b = press('', M.view.frame === value, { frame: value, header: value, marker: value }); b.className = 'pick'; b.dataset.value = value; b.append(window.THUMB('page_frame', style), el('span', '', text)); row.append(b);
       }
       box.append(row);
     },
@@ -49,6 +63,7 @@
       const row = el('div', 'row');
       for (const [s, k] of [[null, 'noTajweed'], ['dar-al-maarifa', 'tj_maarifa'], ['lafz-e-noor', 'tj_noor']]) row.append(press(t(k), M.view.tajweed === s, { tajweed: s, off: [] }));
       box.append(row, el('p', 'fine', t('tjFrom')));
+      if (M.view.tajweed) legend(box, M.view.tajweed);
     },
     zoom: box => { const row = el('div', 'row'); for (const z of [1, 1.3, 1.6, 2]) row.append(press(z === 1 ? t('printedSize') : '×' + z, M.view.zoom === z, { zoom: z })); box.append(row); },
     hide: box => {
@@ -74,6 +89,7 @@
       const had = box.contains(document.activeElement) ? [...box.querySelectorAll('button,select')].indexOf(document.activeElement) : -1;
       box.textContent = ''; make?.(box);
       if (had >= 0) box.querySelectorAll('button,select')[had]?.focus({ preventScroll: true });
+      box.querySelectorAll(':scope>.row').forEach((row, n) => window.MOTION.glide(row, KEYS[i] + n));
     }
     code(i);
   }
@@ -142,6 +158,8 @@
     words(i === YOURS);
     M.share(i === YOURS);
     dots();
+    M.book.setFocus(KEYS[i] === 'word');
+    window.TOOLS.words();
     if (KEYS[i] === 'pen') openPen(); else if (KEYS[from] === 'pen') closePen();
     controls(i);
   }

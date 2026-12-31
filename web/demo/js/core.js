@@ -53,6 +53,7 @@
     st_recite: ['متابعة التلاوة', 'Following a recitation'], say_recite: ['تتحرك العلامة على الكلمة المقروءة، وتنقلب الصفحة معها.', 'The mark moves to the word being read, and the page turns with it.'], do_recite: ['شغّل التلاوة.', 'Play the recitation.'],
     tool_recite: ['التلاوة', 'Recitation'], play: ['تشغيل', 'Play'], pause: ['إيقاف مؤقت', 'Pause'], byWord: ['بالكلمة', 'By word'], byLetter: ['بالحرف', 'By letter'], reciter: ['القارئ', 'Reciter'],
     reciteFrom: ['تبدأ التلاوة من الكلمة المختارة. الصوت والتوقيت من MP3Quran.', 'The recitation starts at the chosen word. Sound and timings come from MP3Quran.'], reciteLoading: ['جارٍ تحميل التلاوة.', 'Loading the recitation.'], reciteFailed: ['تعذّر تحميل التلاوة.', 'The recitation did not load.'],
+    moreDown: ['بقية الصفحة', 'The rest of the page'], moreUp: ['أول الصفحة', 'Back to the top of the page'], onCurve: ['نقطة على المنحنى', 'Point on the curve'], handle: ['مقبض', 'Handle'],
     what: ['مكتبة مفتوحة المصدر لعرض صفحات المصحف في التطبيقات.', 'An open-source library that shows mushaf pages in apps.'],
     openCode: ['عرض الكود', 'Show the code'], noTwin: ['لا توجد صفحة في هذا البناء تتطابق سطورها في الطبعتين.', 'No page of this build has the same lines in both prints.'],
     twinCount: ['{} صفحة تتطابق كلمات سطورها في الطبعتين، وهي وحدها المعروضة هنا.', '{} pages have the same words on every line in both prints. Only these are offered here.'],

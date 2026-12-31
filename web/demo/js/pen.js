@@ -32,6 +32,8 @@
       this.lens = host.appendChild(el('div', 'lens')); this.lens.setAttribute('role', 'img');
       this.canvas = this.lens.appendChild(document.createElement('canvas'));
       this.renderer = new CanvasRenderer(this.canvas);
+      this.legend = this.lens.appendChild(el('p', 'key')); this.legend.hidden = true;
+      this.keys = ['onCurve', 'handle'].map(k => { const s = this.legend.appendChild(el('span', k)); s.append(el('i'), el('span')); return [k, s.lastChild]; });
       const bar = host.appendChild(el('div', 'meters'));
       this.labels = [el('span'), el('span')];
       this.factor = el('b', '', '×1'); this.size = el('b', '', '—');
@@ -41,6 +43,7 @@
       new ResizeObserver(() => this.fit()).observe(this.lens);
     }
     words() {
+      for (const [k, e] of this.keys) e.textContent = t(k);
       this.labels[0].textContent = t('factor'); this.labels[1].textContent = t('fileSize');
       this.range.setAttribute('aria-label', t('zoomLevel')); this.lens.setAttribute('aria-label', t('lensAria'));
     }
@@ -85,15 +88,23 @@
       };
       const line = p.words.filter(v => v.line === w.line), ayah = p.words.filter(v => v.surah === w.surah && v.ayah === w.ayah);
       this.sets = [null, new Set(line.map(v => v.index)), new Set(ayah.map(v => v.index)), new Set([w.index]), new Set([w.index]), new Set([w.index]), new Set([w.index])];
-      // the edge of a letter: the right half of the first letter, where the word begins
-      const letters = p.letters(this.word), first = letters.length ? p.letter(this.word, 0).box : w;
-      const wide = first.x1 - first.x0, tall = first.y1 - first.y0;
-      const edge = { x0: first.x0 + wide * .3, y0: first.y0, x1: first.x1, y1: first.y0 + tall * .7, line: w.line };
+      // the edge: the largest letter of the word, whole, with a little room around it
+      const letters = p.letters(this.word);
+      const boxes = letters.map((_, i) => p.letter(this.word, i).box), size = b => (b.x1 - b.x0) * (b.y1 - b.y0);
+      this.big = boxes.reduce((best, b, i) => (size(b) > size(boxes[best]) ? i : best), 0);
+      const first = boxes[this.big] || w, room = Math.max(first.x1 - first.x0, first.y1 - first.y0) * .08;
+      const edge = { x0: first.x0 - room, y0: first.y0 - room, x1: first.x1 + room, y1: first.y1 + room, line: w.line };
       const whole = { x: 0, y: 0 };
-      this.views = [[whole.x, whole.y, L.contentW, L.contentH], box(line, 4, 8), box(ayah, 4, 6), box([w], 5, 5), box([w], 3, 3), box([edge], .5, .5), box([w], 9, 9)];
+      this.views = [[whole.x, whole.y, L.contentW, L.contentH], box(line, 4, 8), box(ayah, 4, 6), box([w], 5, 5), box([w], 3, 3), box([{ ...edge, y1: edge.y1 + (edge.y1 - edge.y0) * .18 }], 0, 0), box([w], 9, 9)];
       const svg = p.cropSvg(`${w.surah}:${w.ayah}:${w.word}`, { pad: 0, keepAyahMarks: false }) || '';
       this.shape = { paths: [], on: [], off: [], handles: [] };
       for (const [, d] of svg.matchAll(/ d="([^"]+)"/g)) { this.shape.paths.push(new Path2D(d)); points(d, this.shape); }
+      // only the points of that letter are shown: the rest of the outline stays faint
+      const inside = (x, y) => x >= edge.x0 && x <= edge.x1 && y >= edge.y0 && y <= edge.y1;
+      this.shape.on = this.shape.on.filter(([x, y]) => inside(x, y));
+      this.shape.off = this.shape.off.filter(([x, y]) => inside(x, y));
+      this.shape.handles = this.shape.handles.filter(([x0, y0, x1, y1]) => inside(x0, y0) && inside(x1, y1));
+      this.edge = edge;
       this.paths = p.buildPaths();
       this.letters = letters.map((_, i) => p.letterMembers(this.word, i).map(v => v.path));
     }
@@ -119,7 +130,7 @@
       if (dim < .995) { this.renderer.baseKey = ''; this.renderer.draw(p, view, dpr); }
       else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); }
       this.factor.textContent = `×${(k / Math.min(W / L.contentW, H / L.contentH)).toFixed(k < 10 ? 1 : 0)}`;
-      if (dim < .004) return;
+      if (dim < .004) { this.legend.hidden = true; return; }
       // the rest of the page steps back behind the paper, and what is looked at is inked again
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -142,10 +153,18 @@
         ctx.globalAlpha = coloured;
         this.letters.forEach((paths, l) => { for (const n of paths) fill(n, LETTERS[l % LETTERS.length]); });
       }
+      this.legend.hidden = edge < .5;
       if (edge > .004) {
+        // the letter looked at is tinted within the word's outline
+        set(word.line); ctx.globalAlpha = edge * .16;
+        for (const n of this.letters[this.big] || []) fill(n, LETTERS[1]);
+        ctx.setTransform(unit, 0, 0, unit, ox, oy + unit * (L.lineDy?.[word.line] || 0));
         const px = dpr / unit, { paths, on, off, handles } = this.shape;
         ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * px;
-        for (const d of paths) { ctx.globalAlpha = edge * .12; ctx.fill(d); ctx.globalAlpha = edge; ctx.stroke(d); }
+        for (const d of paths) { ctx.globalAlpha = edge * .06; ctx.fill(d); ctx.globalAlpha = edge * .25; ctx.stroke(d); }
+        ctx.save(); ctx.beginPath(); ctx.rect(this.edge.x0, this.edge.y0, this.edge.x1 - this.edge.x0, this.edge.y1 - this.edge.y0); ctx.clip();
+        for (const d of paths) { ctx.globalAlpha = edge; ctx.stroke(d); }
+        ctx.restore(); ctx.globalAlpha = edge;
         ctx.strokeStyle = '#1a63b8'; ctx.lineWidth = px;
         ctx.beginPath(); for (const [x0, y0, x1, y1] of handles) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); } ctx.stroke();
         ctx.fillStyle = '#1a63b8';

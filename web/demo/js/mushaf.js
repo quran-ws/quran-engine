@@ -89,7 +89,7 @@
     if (frame) spec.pageFrame = frame;
     if (header) spec.surahHeader = header;
     if (marker) spec.ayahMark = marker;
-    if (labels.length) { spec.labels = labels; spec.marginFrame = id(site.mushaf); }
+    if (labels.length) { spec.labels = labels; spec.marginFrame = frame || id(site.mushaf); }
     if (frame && view.frameScale) spec.pageFrameScale = view.frameScale;
     if (frame && view.frameGap) spec.gap = view.frameGap;
     if (header && view.bandGap) spec.bandGap = view.bandGap;
@@ -131,7 +131,7 @@
   // ── the leaves ──
   class Leaf {
     constructor(host, book) {
-      this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.hl = 0; this.word = -1; this.open = new Set();
+      this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.hl = 0; this.word = -1; this.open = new Set(); this.writing = false; this.dims = [];
       this.el = host.appendChild(el('div', 'leaf mpage'));
       this.canvas = this.el.appendChild(document.createElement('canvas'));
       this.renderer = new CanvasRenderer(this.canvas);
@@ -146,7 +146,7 @@
       catch (e) { console.error(e); if (turn === this.turn) this.fail(n); return; }
       if (turn !== this.turn) { p.free(); return; }
       if (this.page) this.page.free();
-      this.page = p; this.n = n; this.m = m; this.hl = 0; this.word = -1; this.open.clear();
+      this.page = p; this.n = n; this.m = m; this.dims = []; this.hl = 0; this.word = -1; this.open.clear();
       this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove();
       await this.dress(turn);
     }
@@ -172,7 +172,7 @@
       // a change the reader asked for shows as a change: the old drawing fades over the new one
       const faded = change && !change.includes('zoom') && !change.includes('tajweed') ? window.MOTION.fade(this.el, this.canvas) : null;
       clearTimeout(this.rules);
-      p.clearStyles(); p.removeMask(); p.undress();
+      p.clearStyles(); p.removeMask(); p.undress(); this.dims = [];
       p.setDefaultColor(inkOf());
       this.el.style.background = paperOf();
       this.el.classList.toggle('framed', !!(spec && spec.pageFrame));
@@ -183,6 +183,7 @@
       this.matches = window.WORDS.search(p, view.q);
       for (const f of this.matches) p.style(Sel.word(f.word), theme().mark, { layer: LAYER.THEME });
       this.select();
+      this.dim();
       if (tj) this.colour(tj, change?.includes('tajweed') && !window.MOTION.still);
       if (view.hide) { p.maskTransition(window.MOTION.still ? 0 : 200); p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
       this.fit();
@@ -219,7 +220,7 @@
       const L = p.layout({ viewportW: W, viewportH: H, padTop: pad, padBottom: pad, padLeft: pad, padRight: pad, surahHeaderFrames: true, reflow: view.zoom > 1 ? { zoom: view.zoom } : null });
       this.L = L; this.view = { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
       this.el.classList.toggle('scrolls', L.contentH * L.fitScale > H + 2);
-      this.renderer.baseKey = ''; this.draw();
+      this.renderer.baseKey = ''; this.edges(); this.draw();
     }
     draw() {
       if (!this.raf && this.page && this.view) this.raf = requestAnimationFrame(now => {
@@ -231,19 +232,52 @@
     }
     async scroll(dy) {
       const e = await engine();
+      const was = this.view.offsetY;
       this.view = e.viewClamp(e.viewPan(this.view, 0, dy), this.L.contentW, this.L.contentH, this.el.clientWidth, this.el.clientHeight);
-      this.draw();
+      this.edges(); this.draw();
+      return Math.abs(this.view.offsetY - was) > 0.5;
     }
     // the band sits behind the ink: nothing covers the text
     choose(word) {
       const p = this.page; this.word = word;
+      // a page being written has no mark on it until its words are there
+      if (this.writing) return;
       if (word < 0) { if (this.hl) { p.removeHighlight(this.hl); this.hl = 0; } }
       else if (this.hl) p.moveHighlight(this.hl, T.word(word));
       else {
         const ink = view.bandMode === 'ink';
         this.hl = p.highlight(T.word(word), { mode: view.bandMode, ...(ink ? { ink: view.band || theme().mark } : { band: view.band ? view.band + '66' : theme().band }), radius: 1.5, transitionMs: reduced ? 0 : 180, layer: LAYER.SELECTION });
       }
+      this.dim();
       this.draw();
+    }
+    // while the book is asked to, the other words of the page step back to 42%
+    dim() {
+      const p = this.page; if (!p) return;
+      for (const h of this.dims) p.removeStyle(h);
+      this.dims = [];
+      if (!this.book.focus || this.word < 0 || this.writing || view.hide || view.tajweed) return;
+      // below the top layer, where a letter under the pointer is lit
+      const how = { layer: LAYER.THEME };
+      this.dims = [p.style(Sel.page(), inkOf() + '6b', how), p.style(Sel.word(this.word), inkOf(), how)];
+    }
+    // the word panel is drawn from the page as it is without the dimming
+    undimmed(draw) {
+      const p = this.page, dimmed = this.dims.length > 0;
+      for (const h of this.dims) p.removeStyle(h);
+      this.dims = [];
+      draw();
+      if (dimmed) this.dim();
+    }
+    // a page longer than its window says so at the edge, and a button goes on to its end
+    edges() {
+      const scrolls = this.el.classList.contains('scrolls'), room = scrolls ? this.L.contentH * this.view.scale - this.el.clientHeight : 0;
+      const up = scrolls && -this.view.offsetY > 2, down = scrolls && -this.view.offsetY < room - 2;
+      this.el.classList.toggle('more-up', up); this.el.classList.toggle('more-down', down);
+      this.el.style.setProperty('--fade', paperOf());
+      this.more.hidden = !scrolls;
+      this.more.textContent = down ? '↓' : '↑';
+      this.more.setAttribute('aria-label', window.SITE.t(down ? 'moreDown' : 'moreUp'));
     }
     tap(x, y) {
       if (this.book.parts && this.book.parts.tap(this, x, y)) return;
@@ -255,14 +289,22 @@
     }
     gestures() {
       let down = null, moved = false;
+      this.more = this.el.appendChild(el('button', 'more', '↓')); this.more.type = 'button'; this.more.hidden = true;
+      for (const k of ['pointerdown', 'pointerup', 'keydown']) this.more.addEventListener(k, e => e.stopPropagation());
+      this.more.onclick = () => this.scroll(this.el.classList.contains('more-down') ? -this.el.clientHeight * 0.75 : 1e6);
       const local = e => { const r = this.el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-      this.el.addEventListener('pointerdown', e => { down = { at: local(e), y: local(e)[1] }; moved = false; });
+      this.el.addEventListener('pointerdown', e => { down = { at: local(e), y: local(e)[1], cy: e.clientY }; moved = false; });
       this.el.addEventListener('pointermove', e => {
         if (!this.page) return;
         const [x, y] = local(e);
         if (!down) { if (e.pointerType === 'mouse') this.book.parts?.hover(this, x, y); return; }
         if (Math.hypot(x - down.at[0], y - down.at[1]) > 8) moved = true;
-        if (moved && this.el.classList.contains('scrolls')) { this.scroll(y - down.y); down.y = y; }
+        if (moved && this.el.classList.contains('scrolls')) {
+          // a finger that has reached the end of the page goes on to scroll the site
+          const by = e.clientY - down.cy, touch = e.pointerType === 'touch';
+          down.cy = e.clientY; down.y = y;
+          this.scroll(by).then(went => { if (!went && touch) scrollBy({ top: -by, behavior: 'instant' }); });
+        }
       });
       this.el.addEventListener('pointerup', async e => {
         if (!down || !this.page) return;
@@ -331,6 +373,13 @@
       const from = this.spread ? (view.page % 2 ? view.page : view.page - 1) : view.page;
       const next = k > 0 ? have.find(x => x >= from + step * k) : [...have].reverse().find(x => x < from);
       if (next) await this.show(next);
+    }
+    setFocus(on) {
+      if (!!this.focus === on) return;
+      this.focus = on;
+      // the old drawing fades over the new one: the engine's own transition would be cut
+      // short each time the word panel is drawn
+      for (const l of this.leaves) if (l.page) { const faded = window.MOTION.fade(l.el, l.canvas); l.dim(); l.draw(); faded(); }
     }
     pick(leaf, word, quiet = false) {
       for (const l of this.leaves) if (l !== leaf && l.page) l.choose(-1);

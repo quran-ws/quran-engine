@@ -48,7 +48,7 @@
 
   // the page writes itself once, on a first visit; after that, on the button
   const written = () => { try { return localStorage.getItem('qvp.site.written'); } catch { return '1'; } };
-  const write = () => window.MOTION.write(window.MUSHAF.book.leaves);
+  const write = () => window.MOTION.write(window.MUSHAF.book.leaves).then(() => window.TOOLS.words());
   function run() {
     window.TOOLS.start();
     let waiting = true;
@@ -80,4 +80,8 @@
     document.querySelector(`[data-set="mushaf:${m}"]`).disabled = true;
     const line = () => { $('say').textContent = t('noMushaf', m); }; line(); on('lang', line);
   })).then(run);
+  // the line under the chosen mushaf in the bar
+  const seg = () => window.MOTION.glide(document.querySelector('.top .seg'), 'seg');
+  on('mushaf', () => requestAnimationFrame(seg)); on('lang', () => requestAnimationFrame(seg)); addEventListener('resize', seg);
+  document.fonts?.ready.then(seg); seg();
 })();
