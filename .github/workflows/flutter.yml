@@ -21,6 +21,8 @@ on:
       - "scripts/stage-flutter-apple.sh"
       - "Package.swift"
       - "scripts/check-darwin-engine-symbols.sh"
+      - "scripts/check-pub-package.sh"
+      - ".gitignore"
       - "scripts/sync-example-data.sh"
       - "scripts/sync-test-data.sh"
       - "scripts/sync-tajweed.sh"
@@ -48,6 +50,9 @@ jobs:
           channel: stable
           flutter-version: 3.47.9
           cache: true
+      # release.yml publishes to pub.dev only after the tag, and stops at any warning.
+      - name: The package passes pub's dry run
+        run: scripts/check-pub-package.sh
       - name: Cache page data
         uses: actions/cache@v4
         with:

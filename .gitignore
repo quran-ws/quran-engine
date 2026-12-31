@@ -29,13 +29,9 @@ packages/flutter/**/linux/**/*.so
 packages/flutter/**/*.xcframework/
 packages/flutter/**/build/
 packages/flutter/**/.dart_tool/
-# scripts/sync-example-data.sh fills it; the README keeps the directory in a fresh clone
-packages/flutter/**/assets/qvp/**
-!packages/flutter/**/assets/qvp/**/
-!packages/flutter/**/assets/qvp/**/README.md
-packages/flutter/**/assets/tajweed/**
-!packages/flutter/**/assets/tajweed/**/
-!packages/flutter/**/assets/tajweed/**/README.md
+# The Flutter example's downloaded data has its own rules, in
+# packages/flutter/qvp_flutter/example/assets/.gitignore: pub does not read a `dir/**` rule with
+# `!` lines after it as git does.
 # the web engine the Flutter package ships: built by scripts/sync-flutter-web-engine.sh
 packages/flutter/qvp_flutter/assets/wasm/qvp_ffi.wasm
 packages/flutter/qvp_flutter/assets/js/qvp.js
