@@ -48,7 +48,7 @@ const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimi
   globalThis.window ??= { devicePixelRatio: 2 }
   globalThis.Path2D ??= function () { return nothing }
   globalThis.document = { createElement: () => ({ ...canvas }) }
-  const { CanvasRenderer } = await import('./qvp.js')
+  const { CanvasRenderer } = await import('@quran.ws/engine') // as the samples import it
   const renderer = new CanvasRenderer(canvas)
   const { found } = samples.search(page)
   assert.ok(found.length > 0, 'the search of page 42 finds a word')
