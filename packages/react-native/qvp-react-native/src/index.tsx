@@ -214,6 +214,9 @@ export interface Highlight { id: string; target: Target; style?: HighlightStyle 
  * `classIndex` is one class of the scheme, left out for every class, and `color` replaces the scheme's colours, left
  * out for each class's own. Its `layer` defaults to `LAYER.THEME`; the other rules' to `LAYER.BASE`. Its colours take
  * letters, so it selects nothing until the page has its letter layer (`lettersUri`). A rule that names a freed scheme adds nothing.
+ *
+ * A change of paint runs at the longer of the old and the new `transitionMs`, so a rule with none fades in over one
+ * that has one (docs/reference/styles.md).
  */
 export interface StyleRule {
   id: string; selector?: Selector; letters?: LetterQuery; target?: Target; tajweed?: QvpTajweed | number; classIndex?: number;

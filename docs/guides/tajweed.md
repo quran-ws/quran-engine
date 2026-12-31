@@ -91,7 +91,7 @@ export function TajweedPage() {
     QvpTajweed.load('asset://pages/dar-al-maarifa.qtd')
       .then(t => setScheme((loaded = t)))
       .catch(e => setError(e.message));
-    return () => loaded?.free();
+    return () => { loaded?.free(); };
   }, []);
   if (error) return <Text>{error}</Text>;
   return (

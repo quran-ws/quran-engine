@@ -23,9 +23,9 @@ type ThemeName = keyof typeof THEMES;
 const DRESS_KINDS = [['ayah_mark', 'ayahMark', 'medallion'], ['surah_header', 'surahHeader', 'band'], ['page_frame', 'pageFrame', 'border'], ['margin_frame', 'marginFrame', 'margin frame']] as const;
 type DressKey = (typeof DRESS_KINDS)[number][1] | 'lettering';
 const NO_DRESS: Record<DressKey, number | null> = { ayahMark: null, surahHeader: null, pageFrame: null, marginFrame: null, lettering: null };
-const KIND_LABEL: Record<OrnamentKind, string> = { ayah_mark: 'medallion', surah_header: 'band', page_frame: 'border', margin_frame: 'margin frame', lettering: 'lettering' };
+const KIND_LABEL: Record<OrnamentKind, string> = { ayah_mark: 'medallion', surah_header: 'band', page_frame: 'border', margin_frame: 'margin frame', lettering: 'lettering', opening_frame: 'opening frame' };
 /** What a kind shows with no ornament chosen. */
-const NO_PICK: Record<OrnamentKind, string> = { ayah_mark: 'as printed', surah_header: 'as printed', page_frame: 'none', margin_frame: 'plain medallion', lettering: "the border's own" };
+const NO_PICK: Record<OrnamentKind, string> = { ayah_mark: 'as printed', surah_header: 'as printed', page_frame: 'none', margin_frame: 'plain medallion', lettering: "the border's own", opening_frame: "the border's own" };
 const LABEL_NAMES: [DressLabel, string][] = [['surah_name', 'surah name'], ['surah_number', 'surah number'], ['juz', 'juz'], ['page_number', 'page number'], ['margin_mark', 'margin marks']];
 /** A colour well has no native picker here: a tap steps through these, then back to the design's own. */
 const WELL_COLORS = ['#b8860b', '#1a73e8', '#0a7d32', '#c62828', '#7b1fa2', '#231f20'];

@@ -22,6 +22,11 @@ const LIST = [
   ornament(3, 'ayah_mark', 'font-003-regular'), ornament(4, 'lettering', 'mushaf-qalun-1443'),
   ornament(5, 'margin_frame', 'qalun-kfgqpc-1441'),
 ];
+// the styles as the native module answers them: each ornament by its index
+const STYLES = [
+  { style: 'qalun-kfgqpc-1441', riwayah: "Qalun 'an Nafi'", lineage: 'scan', ayahMark: 0, surahHeader: 1, pageFrame: 2, marginFrame: 5 },
+  { style: 'font-003-regular', riwayah: "Qalun 'an Nafi'", lineage: 'scan', ayahMark: 3, surahHeader: null, pageFrame: null, marginFrame: null },
+];
 const INFO = { ayahMark: 0, surahHeader: 1, pageFrame: 2, marginFrame: 5, lettering: 4, ayahMarks: 7, surahHeaders: 1, frameRepeats: 12, labels: 3, draws: 40, revision: 3, viewBox: [-20, -20, 400, 600] };
 const LABELS: PageLabel[] = [
   { label: 'surah_name', number: 36, side: 'right', isDrawn: true, x0: 20, y0: 8, x1: 200, y1: 30, ink: { x0: 120, y0: 10, x1: 198, y1: 26 }, baseline: 24 },
@@ -35,6 +40,7 @@ beforeEach(() => {
   M.__calls.length = 0;
   M.__answer('loadOrnaments', 7);
   M.__answer('ornamentList', LIST);
+  M.__answer('ornamentStyles', STYLES);
   M.__answer('ornamentCount', LIST.length);
   M.__answer('ornamentInfo', (_: number, i: number) => LIST[i] ?? null);
   M.__answer('ornamentPart', (_: number, i: number, k: number) => LIST[i]?.parts[k] ?? null);

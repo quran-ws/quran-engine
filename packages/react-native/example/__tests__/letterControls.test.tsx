@@ -22,13 +22,13 @@ const WORD: Word = {
   x0: 10, y0: 60, x1: 60, y1: 100, text: 'ٱلرَّحِيمِ', firstPath: 20, nPaths: 6,
   wordKey: '1:1:4', ayahKey: '1:1', textStandard: '', signs: [], label: '', paths: [],
 };
-const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
+const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, sign: -1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
 // the third letter of the word, a ra with a shaddah and a fathah
 const LETTER: Letter = {
   word: 3, index: 2, at: 2, codePoint: 0x0631, text: 'ر', moreAt: -1, nMoreAt: 0, nMembers: 3, nMarks: 2,
   x0: 20, y0: 70, x1: 30, y1: 90, hasInk: true, members: [], marks: [],
 };
-const ON_BODY: LetterHit = { word: 3, letter: 2, path: 22, at: 2, line: 1, distance: 0, mark: 0, markName: '', isExact: true, isBody: true };
+const ON_BODY: LetterHit = { word: 3, letter: 2, path: 22, at: 2, line: 1, sign: -1, distance: 0, mark: 0, markName: '', isExact: true, isBody: true };
 const ON_SHADDAH: LetterHit = { ...ON_BODY, path: 23, at: 3, mark: 9, markName: 'shaddah', isBody: false };
 
 beforeEach(() => {

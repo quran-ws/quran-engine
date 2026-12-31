@@ -22,11 +22,34 @@ function headerDefaults() {
   return out;
 }
 
+// The engine's name tables, in id order, read from its sources as the defaults are: the module
+// refuses a name a table does not hold, so the stand-in needs the real ones.
+function engineNames() {
+  const read = path => readFileSync(join(__dirname, '..', '..', '..', '..', 'crates', path), 'utf8');
+  const format = read(join('qvp-format', 'src', 'lib.rs'));
+  const names = read(join('qvp-ffi', 'src', 'names.rs'));
+  const found = (text, pattern) => [...text.matchAll(pattern)].map(m => m[1]);
+  // the arms of one enum's `as_str`, without the last, which is id 255
+  const arms = type => {
+    const body = format.slice(format.indexOf(`impl ${type} {`));
+    const at = body.indexOf('pub fn as_str');
+    return found(body.slice(at, body.indexOf('\n    }', at)), /Self::\w+ => "([^"]*)"/g).filter(n => n !== 'other' && n !== 'unknown');
+  };
+  const array = name => found(names.match(new RegExp(`const ${name}[^=]*= \\[([^\\]]*)\\]`))[1], /"([^"]*)"/g);
+  const out = {
+    marks: found(format.slice(format.indexOf('\nmarks! {')), /^\s+\w+ = \d+ => "([^"]*)",/gm).filter(n => n !== 'unknown'),
+    kinds: arms('PathKind'), families: arms('Family'), categories: arms('Category'), decorations: arms('DecoKind'),
+    divisions: array('DIVISION_NAMES'), places: array('PLACE_NAMES'),
+  };
+  for (const [table, list] of Object.entries(out)) if (!list.length) throw new Error(`qvpModule mock: no ${table} names found`);
+  return out;
+}
+
 const calls = [];
 const answers = {};
 const constants = {
   version: 'test', formatVersion: 0,
-  marks: [], kinds: [], families: [], categories: [], decorations: [], divisions: [], places: [],
+  ...engineNames(),
   defaults: headerDefaults(),
 };
 const module = new Proxy({}, {

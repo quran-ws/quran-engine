@@ -38,6 +38,11 @@ beforeEach(() => {
   M.__answer('loadTajweed', 5);
   M.__answer('tajweedHeader', JSON.stringify(HEADER));
   M.__answer('tajweedClassCount', COLORS.length);
+  // the classes and the legend as the engine reads them: each colour a number
+  M.__answer('tajweedInfo', {
+    classes: HEADER.classes.map((c, index) => ({ ...c, index, color: COLORS[index] })),
+    legend: HEADER.legend.map(e => ({ ...e, color: COLORS[e.classes[0]!] })),
+  });
   M.__answer('tajweedClassColor', (_: number, i: number) => COLORS[i] ?? 0);
   M.__answer('tajweedClassAt', (_: number, __: number, word: number, at: number) => (word === 3 && at === 2 ? 2 : null));
 });
@@ -51,8 +56,10 @@ test('a scheme loads, reads its header and colours, and frees once', async () =>
   expect(t.header.name.en).toBe('Dar al-Maarifa');
   expect(t.classCount).toBe(3);
   // each class with its index and the colour the engine reads
-  expect(t.classes.map(c => [c.index, c.id, c.rgba])).toEqual([[0, 'ghunnah', 0x169200ff], [1, 'ikhfa', 0x169200ff], [2, 'qalqalah', 0xdd0008ff]]);
-  expect(callsOf('tajweedClassColor')).toEqual([[5, 0], [5, 1], [5, 2]]);
+  expect(t.classes.map(c => [c.index, c.id, c.color])).toEqual([[0, 'ghunnah', 0x169200ff], [1, 'ikhfa', 0x169200ff], [2, 'qalqalah', 0xdd0008ff]]);
+  // one call reads them all, and no call asks for a colour a class at a time
+  expect(callsOf('tajweedInfo')).toEqual([[5]]);
+  expect(callsOf('tajweedClassColor')).toEqual([]);
   expect(t.legend.map(e => e.classes)).toEqual([[0, 1], [2]]);
   expect(await t.classColor(9)).toBe(0);
   expect(await Qvp.tajweedClassCount(t.id)).toBe(3);
@@ -106,8 +113,8 @@ const WORD: Word = {
   x0: 10, y0: 60, x1: 60, y1: 100, text: 'ٱلرَّحِيمِ', firstPath: 20, nPaths: 6,
   wordKey: '1:1:4', ayahKey: '1:1', textStandard: '', signs: [], label: '', paths: [],
 };
-const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
-const LETTER_HIT: LetterHit = { word: 3, letter: 2, path: 22, at: 2, line: 1, distance: 0, mark: 0, markName: '', isExact: true, isBody: true };
+const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, sign: -1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
+const LETTER_HIT: LetterHit = { word: 3, letter: 2, path: 22, at: 2, line: 1, sign: -1, distance: 0, mark: 0, markName: '', isExact: true, isBody: true };
 
 async function openApp(withLayer: boolean) {
   M.__answer('surahs', []);

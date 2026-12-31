@@ -17,6 +17,7 @@ beforeEach(() => {
   M.__answer('atlasPageOf', 42);
   M.__answer('loadOrnaments', 7);
   M.__answer('ornamentList', []);
+  M.__answer('ornamentStyles', []);
   M.__answer('ornamentFind', -1);
 });
 

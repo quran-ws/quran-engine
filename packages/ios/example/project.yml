@@ -46,6 +46,16 @@ targets:
         script: |
           "$SRCROOT/sync-pages.sh"
         basedOnDependencyAnalysis: false
+  DemoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Demo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ws.quran.qvp.demo.tests
+        GENERATE_INFOPLIST_FILE: "YES"
   DemoUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -60,9 +70,9 @@ targets:
 schemes:
   Demo:
     build:
-      targets: { Demo: all, DemoUITests: [test] }
+      targets: { Demo: all, DemoTests: [test], DemoUITests: [test] }
     run:
       config: Debug
     test:
       config: Debug
-      targets: [DemoUITests]
+      targets: [DemoTests, DemoUITests]
