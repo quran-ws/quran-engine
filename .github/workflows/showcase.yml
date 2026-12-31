@@ -91,6 +91,17 @@ jobs:
             tar -xzf "dist/$asset" -C dist/site-$m --strip-components=1
           done
 
+      # The text of pages 1 and 2 is placed by the engine at build time, from the files that the
+      # page will wear there.
+      - name: Fetch the frames of the first two pages
+        run: |
+          for m in 1441 1405; do
+            mkdir -p "dist/site-orn/hafs-kfgqpc-$m"
+            for f in all opening-frames; do
+              curl --fail --location --retry 3 --silent --show-error "https://cdn.quran.ws/qvp/v1.1.0/ornaments/hafs-kfgqpc-$m/$f.qvo" --output "dist/site-orn/hafs-kfgqpc-$m/$f.qvo"
+            done
+          done
+
       # The tajweed scene's schemes: the latest @quran.ws/tajweed-schemes, so the page has every
       # fix of quran-ws/quran-tajweed.
       - name: Fetch the tajweed schemes
@@ -133,7 +144,7 @@ jobs:
           # Reciting by voice is off: QVP_VOICE is not set, so no part of it and no key is in
           # the page. It is turned on only when the privacy text is approved.
           QVP_PAGES_DIR=dist/site-1441 QVP_LETTERS_DIR=dist/site-1441 \
-          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 \
+          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_SPLIT_DIR=dist/site-orn \
           QVP_SVG_DIR=dist/site-svg QVP_FONT_QPC=dist/site-qpc QVP_DATA_ROOT=https://cdn.quran.ws/ \
           QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
             "$RUNNER_TEMP/fonttools/bin/python" web/demo/build.py
@@ -146,6 +157,7 @@ jobs:
           ! find "$public" -type f | grep -iE '\.(onnx|tflite|safetensors|pt|pth|ort|mlmodel|ckpt)$|config\.local'
           test ! -e "$public/qvp"
           test -f "$public/404.html"
+          for m in 1441 1405; do test -f "$public/openings/hafs-kfgqpc-$m-1-0.svg"; done
           test -f web/demo/site/public/llms.txt
           test -f web/demo/site/public/docs/api/index.html
           du -sh web/demo/site/public

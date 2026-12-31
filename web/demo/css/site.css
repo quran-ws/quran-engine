@@ -496,3 +496,6 @@ html[dir=ltr] .zoomer .slide,html[dir=ltr] .fine-zoom .field input[type=range]{d
 /* on a phone the reader's page starts under the page that stays on the screen, so its tools are
    never behind it, and the comparison before it has left when a panel is read */
 @media (max-width:699px){.yours{padding-top:calc(55svh + 12px)}}
+/* the text of the first two pages while their frame is still coming: placed as the frame's box,
+   which is fitted in the page inside its padding of 4 px */
+.still-text{position:absolute;inset:4px;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}

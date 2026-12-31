@@ -110,6 +110,16 @@ if shown:
     except (OSError, subprocess.CalledProcessError) as error:
         print(f'skipped  the still pictures: {getattr(error, "stderr", None) or error}')
 
+# the text of pages 1 and 2 where their decorated frame will put it (openings.cjs): the first
+# view shows it while the frame's file is still coming
+if split:
+    for m in SOURCES:
+        if m in manifest['mushafs']:
+            try:
+                subprocess.run(['node', os.path.join(demo, 'openings.cjs'), SOURCES[m][0], split, m, os.path.join(out, 'openings')], check=True, capture_output=True, text=True)
+            except (OSError, subprocess.CalledProcessError) as error:
+                print(f'skipped  the text of the first pages: {getattr(error, "stderr", None) or error}')
+
 code = {}
 for platform, refs in SNIPPETS.items():
     for ref in refs:
@@ -216,7 +226,9 @@ if CDN:
 # brotli copies of what the first screen reads, for a server that hands them out as they are
 try:
     import brotli
-    for name in ['app.js', 'qvp.js', 'qvp_ffi.wasm']:
+    drawings = os.path.join(out, 'openings')
+    drawings = ['openings/' + n for n in sorted(os.listdir(drawings))] if os.path.isdir(drawings) else []
+    for name in ['app.js', 'qvp.js', 'qvp_ffi.wasm', *drawings]:
         at = os.path.join(out, name)
         if os.path.exists(at):
             with open(at, 'rb') as f, open(at + '.br', 'wb') as g:

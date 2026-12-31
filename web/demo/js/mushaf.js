@@ -213,8 +213,17 @@
       done(lost);
       return { spec, set, tj, refused };
     }
+    // The drawing of page n's text in its decorated frame, when the page wears what the site's
+    // first view wears: build.py places it for that only.
+    stillOf(m, n) {
+      const own = ['frame', 'header', 'marker', 'head', 'number', 'margin', 'frameScale', 'frameGap', 'bandGap', 'markScale', 'labelScale', 'lines', 'zoom', 'lead', 'fillH', 'padTop', 'padBottom', 'opening'];
+      if (n > 2 || own.some(k => JSON.stringify(view[k]) !== JSON.stringify(PLAIN[k]))) return null;
+      return file(`openings/${id(m)}-${n}-${+this.book.spread}.svg`).then(b => URL.createObjectURL(new Blob([b], { type: 'image/svg+xml' }))).catch(() => null);
+    }
     // Page n and all it wears, read while the old page stays. `wait` is how long the ornaments
-    // may keep the text waiting: after it the page shows without them.
+    // may keep the text waiting: after it the page shows without them. Pages 1 and 2 cannot show
+    // without their frame, which places their lines: after the wait their text is shown from the
+    // drawing made for it, and the page takes its place around the same words.
     async prepare(n, wait = 0) {
       const m = site.mushaf;
       if (!n) return { n };
@@ -222,31 +231,64 @@
       const e = await engine();
       try { page = await loadPage(m, n, { letters: true }); }
       catch (e) { console.error(e); window.FAILED?.(e); return { n, failed: true }; }
+      const drawing = wait && n <= 2 ? this.stillOf(m, n) : null;
       const all = this.assets(m, n);
-      const got = wait ? await Promise.race([all, new Promise(r => setTimeout(r, wait))]) : await all;
-      return { n, m, e, page, got, later: got ? null : all };
+      let got = wait ? await Promise.race([all, new Promise(r => setTimeout(r, wait))]) : await all, still = null;
+      if (!got && n <= 2) {
+        still = await drawing;
+        if (!still) got = await all;
+      }
+      return { n, m, e, page, got, still, later: got ? null : all };
     }
-    adopt({ n, m, e, page, got, later, failed }) {
+    adopt({ n, m, e, page, got, still, later, failed }) {
       this.turn++;
+      this.unstill();
       if (failed) { this.fail(n); return; }
       if (this.page) this.page.free();
       if (!n) { this.page = null; this.n = 0; this.el.hidden = true; return; }
       this.e = e; this.page = page; this.n = n; this.m = m; this.dims = []; this.hl = 0; this.word = -1; this.open.clear();
       this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove();
-      this.wear(got || { spec: dressSpec(this.book.spread), set: null, tj: null, refused: [] });
+      if (still) this.hold(still);
+      else this.wear(got || { spec: dressSpec(this.book.spread), set: null, tj: null, refused: [] });
       // the frame that was late comes in by a fade
-      if (later) later.then(() => { if (this.page === page) this.dress(this.turn, ['frame']); });
+      if (later) later.then(all => { if (this.page !== page) return; if (still) { if (this.still && !all.refused.includes('ornaments')) this.wear(all); } else this.dress(this.turn, ['frame']); });
+    }
+    // the text alone, in the ink of the page, where the frame will leave it
+    hold(url) {
+      this.still = this.el.appendChild(el('div', 'still-text'));
+      this.still.setAttribute('aria-hidden', 'true');
+      this.still.style.cssText = `background:${inkOf()};-webkit-mask-image:url(${url});mask-image:url(${url})`;
+      this.el.style.background = paperOf(); this.el.classList.add('framed');
+      this.canvas.style.visibility = 'hidden';
+      this.el.dataset.page = this.n;
+      this.name();
+      window.FIRST_PAGE = window.FIRST_PAGE || performance.now();
+      for (const f of this.book.stoodFns) f(this);
+    }
+    unstill() {
+      if (!this.still) return;
+      this.still.remove(); this.still = null; this.canvas.style.visibility = '';
     }
     name() { if (this.n) this.el.setAttribute('aria-label', window.SITE.t('pageAria', this.n, window.SITE.t('y' + this.m))); }
     fail(n) { this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove(); this.el.append(el('p', 'mpage-error', window.SITE.t('failed', n))); }
     async dress(turn = this.turn, change = null) {
       const p = this.page; if (!p) return;
       const got = await this.assets(this.m, this.n);
+      // without its frame a page of the drawing stays as it is, with the line that asks again
+      if (this.still && got.refused.includes('ornaments')) return;
       if (turn === this.turn && p === this.page) this.wear(got, change);
     }
     // everything the state asks of this page, from a clean page each time
     wear({ spec, set, tj, refused }, change = null) {
       const p = this.page;
+      // the page fades in once over the drawing of its text, which lies where its words are
+      const drawn = this.still;
+      if (drawn) {
+        this.still = null; this.canvas.style.visibility = '';
+        const in_ = window.MOTION.still ? 0 : 300;
+        if (in_) this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: in_, fill: 'backwards' });
+        setTimeout(() => drawn.remove(), in_ + 50);
+      }
       this.refused = refused;
       // a change the reader asked for shows as a change: the old drawing fades over the new one
       const faded = change && !change.includes('zoom') && !change.includes('tajweed') ? window.MOTION.fade(this.el, this.canvas) : null;
@@ -311,7 +353,7 @@
       return word < 0 ? null : { word, x, y };
     }
     fit(keep = false) {
-      const p = this.page; if (!p) return;
+      const p = this.page; if (!p || this.still) return;
       const W = this.el.clientWidth, H = this.el.clientHeight; if (!W || !H) return;
       this.dpr = Math.min(Math.max(2, devicePixelRatio || 1), 3);
       if (this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr)) { this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr); }
@@ -382,6 +424,8 @@
       this.more.setAttribute('aria-label', window.SITE.t(down ? 'moreDown' : 'moreUp'));
     }
     tap(x, y) {
+      // the drawing of the text is not yet a page: nothing on it answers
+      if (this.still) return;
       if (this.book.parts && this.book.parts.tap(this, x, y)) return;
       const q = this.page.viewToLayout(this.view, x, y);
       const hit = this.page.hitTestView(q.x, q.y, { maxDistance: 6 });
@@ -404,7 +448,7 @@
       });
       for (const k of ['pointerup', 'pointercancel', 'pointerleave']) this.el.addEventListener(k, e => { fingers.delete(e.pointerId); if (fingers.size < 2) span = null; });
       this.el.addEventListener('pointermove', e => {
-        if (!this.page) return;
+        if (!this.page || this.still) return;
         const [x, y] = local(e);
         if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [x, y]);
         if (span && fingers.size === 2) { window.ZOOM.pinch(span.zoom, apart() / span.d); return; }
@@ -428,7 +472,7 @@
       this.el.addEventListener('pointerleave', () => this.book.parts?.hover(null));
       let wheel = null;
       this.el.addEventListener('wheel', e => {
-        if (this.page && (e.ctrlKey || e.metaKey)) {
+        if (this.page && !this.still && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
           if (!wheel) wheel = { zoom: view.zoom, by: 0 };
           wheel.by -= e.deltaY * 0.01; window.ZOOM.pinch(wheel.zoom, Math.exp(wheel.by));
@@ -446,7 +490,7 @@
 
   class Book {
     constructor(host) {
-      this.host = host; this.turn = 0; this.pickers = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
+      this.host = host; this.turn = 0; this.pickers = []; this.stoodFns = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
       this.busy = new Set(); this.broken = new Set();
       this.note = host.parentElement.appendChild(el('div', 'stagenote')); this.note.hidden = true;
       const held = host.querySelectorAll('.leaf');
@@ -495,7 +539,7 @@
       // both pages are read while the old ones stay, and they change together
       const turn = ++this.turn, first = !this.host.dataset.shown;
       const todo = [...want.keys()].filter(i => again || this.leaves[i].n !== want[i] || !this.leaves[i].page || this.leaves[i].m !== site.mushaf);
-      const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first && want[i] > 2 ? 3000 : 0)));
+      const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first ? (want[i] > 2 ? 3000 : 1500) : 0)));
       if (turn !== this.turn) { for (const x of ready) x.page?.free(); return this.showing; }
       // another mushaf fades in over the one it replaces
       const faded = !first && todo.some(i => this.leaves[i].page && this.leaves[i].m !== site.mushaf) ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
@@ -533,6 +577,7 @@
     key(leaf, e) {
       if (!leaf.page) return;
       if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); this.turnBy(e.key === 'PageDown' ? 1 : -1); return; }
+      if (leaf.still) return;
       if (e.key === 'Enter' && view.hide && leaf.word >= 0) { leaf.open.add(leaf.word); leaf.page.unmaskWord(leaf.word); leaf.draw(); this.did('hide'); return; }
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) return;
       e.preventDefault();

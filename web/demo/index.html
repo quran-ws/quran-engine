@@ -31,9 +31,10 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
     var orn=QVP_ORN+'hafs-kfgqpc-'+m+'/';
     (m==='1441'?['all']:['page-frames','surah-headers','ayah-markers','margin-frames']).forEach(function(k){files.push(orn+k+'.qvo')});
     if(pair[0]<=2)files.push(orn+'opening-frames.qvo');
+    pair.forEach(function(p){if(p<=2)files.push('openings/hafs-kfgqpc-'+m+'-'+p+'-'+(pair.length>1?1:0)+'.svg')});
   }
   files.push('site.json');
-  files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;document.head.appendChild(l)});
+  files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;if(f.indexOf('opening-frames')>0)l.fetchPriority='low';document.head.appendChild(l)});
 })();
 </script>
 <script>

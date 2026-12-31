@@ -68,7 +68,7 @@
       if (!waiting) return;
       waiting = false;
       // the pages are both there before the first word goes
-      const ready = () => window.MUSHAF.book.leaves.every(l => l.el.hidden || l.el.dataset.ready);
+      const ready = () => window.MUSHAF.book.leaves.every(l => l.el.hidden || l.el.dataset.ready || l.still);
       const then = () => {
         if (!ready()) return setTimeout(then, 50);
         window.WALK.start();
@@ -77,7 +77,9 @@
       };
       then();
     };
+    // a page standing as the drawing of its text is there too: nothing moves when its frame comes
     window.MUSHAF.book.readyFns.push(go);
+    window.MUSHAF.book.stoodFns.push(go);
     setTimeout(go, 8000);
   }
   // a mushaf that this build lacks cannot be chosen, and one line says so
