@@ -6,6 +6,21 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
+  1, the border, the running heads, the side marks and the page number go, and the text takes the
+  whole width with a margin of 4 % on each side. The page at zoom 1 is as before. To get the 1.0
+  look back, set `keepSurround: true` in the layout spec or on the page view (C: `keep_surround = 1`).
+  One exception to "a zero field of an option struct keeps the old behaviour": `keep_surround` is
+  0 for an app built with a 1.0 header too, so that app gets the new look.
+- The page views of Android, iOS, Flutter, React Native and web fade the surround out as the text
+  grows, and back in as it returns. With reduced motion the change is at once.
+
+### Added
+
+- `keep_surround` (`keepSurround`) in the layout spec, and on the page views.
+
 ## [1.0.1] - 2026-12-31
 
 This release changes the packaging only. The engine and its calls are those of 1.0.0.

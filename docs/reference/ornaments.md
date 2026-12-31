@@ -79,7 +79,15 @@ border has one size and one place on every page, and no mark touches it. A page 
 neither was released before 1.0: its border takes the air beside the text above and below it too,
 as the engine of 0.15.0 placed it.
 
-**Enlarged text keeps the same air on four sides.** When the reader zooms in and `gapY` is 0, the
+**An enlarged page leaves its surround out.** When the reader zooms past the printed size, the
+border, the running heads, the side marks and the page number go. The text, the ayah markers, the
+surah headers, the basmalah, tajweed and highlights stay. The text takes the whole width, with a
+margin of 4 % on each side. At zoom 1 the page is the printed one. The page views fade the surround
+out as the text grows, over 220 ms, and at once when the system asks for reduced motion. Set
+`keepSurround` in the layout spec, or on the page view, to keep the surround as 1.0 did. The next
+paragraph and the two notes about reflow below describe that choice.
+
+**A kept surround has the same air on four sides.** When the reader zooms in and `gapY` is 0, the
 text stands in the middle of the border by its ink, and the air above and below it becomes the air
 beside it, less than the printed page's or more. It moves from the printed page's air at zoom 1 to
 that at zoom 1.1. A border grows by whole repeats, and what they leave over opens the rows, so it
@@ -99,7 +107,7 @@ around the border.
   viewport that is too wide for that, such as a phone on its side, shows the printed page whole
   through `fitScale`. So does a viewport that only a border more than a quarter bigger would
   fill.
-- Under reflow, the border and the labels keep the size they have on the printed page. The
+- Under reflow with `keepSurround`, the border and the labels keep the size they have on the printed page. The
   rows keep their width, and the border grows down by whole repeats. A band holds its title:
   the engine caps the title's growth, as `bannerZoom` does.
 - With `pageFrameScale` 0, a side of the border takes at most 7.5 % of the content width up to
@@ -185,6 +193,20 @@ pale tints turn dark, and the strong colours take a middle lightness. `colors` a
 they are, on a light page and on a dark one. A lettering has two parts: 0 is the labels, in
 the page's ink, and 1 is the plain medallion of a margin mark, in a tint of the colour the
 border is mostly painted in.
+
+## Where the app gets what the surround said
+
+An enlarged page draws no running head and no page number, and `dressLabels()` lists none. An app
+that shows them in its own bar asks for them. These calls work at every zoom, dressed or not.
+
+| what | call |
+|---|---|
+| the page number | `page.page` |
+| the surahs on the page | the `surah` of each of `page.ayahs`, in reading order |
+| a surah's name | `atlas.surah(number)`, its `arabic` or `latin` |
+| the juz and the hizb | `atlas.juzOf(surah, ayah)` and `atlas.divisionOf('hizb', surah, ayah)`, with an ayah of the page |
+
+`pageLabel(language)`, which a page view reads to a screen reader, names the page number, as in 1.0.
 
 ## The two opening pages
 
