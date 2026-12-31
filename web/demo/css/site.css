@@ -457,3 +457,14 @@ html[dir=ltr] .zoomer .slide,html[dir=ltr] .fine-zoom .field input[type=range]{d
 .room .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .room .field input{width:100%;min-height:36px;accent-color:var(--accent)}
 .room output{font-weight:700}
+/* on a phone the card is short: the word and its letters are seen whole, and a card with more
+   below says so with a shade at its lower edge, gone once it is scrolled to the end */
+@media (max-width:699px){
+  .step .card{gap:6px;padding:12px 14px;background:linear-gradient(transparent,var(--surface) 70%) bottom/100% 36px no-repeat local,radial-gradient(farthest-side at 50% 100%,#00000030,transparent) bottom/100% 14px no-repeat scroll,var(--surface)}
+  .step .words{gap:2px}
+  .step .words .steps li{grid-template-columns:48px minmax(0,1fr);min-height:0;padding-block:0;margin:0}
+  .step .words #lvline{height:34px;padding:2px 6px}
+  .step .words #lvword{height:56px}
+  .step .words .letters{min-height:40px}
+  .step .words .letters .crop{width:44px;height:40px}
+}
