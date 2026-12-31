@@ -247,7 +247,7 @@ typedef struct { uint32_t color, stroke; QvpStr name; } QvpOrnamentPart;
 /* what a page wears. ayah_mark, surah_header, page_frame: ornament indices, QVP_NONE for none. margin_frame: the ornament
    around the words of a margin mark; it shows with QVP_LABELS_MARGIN_MARK, and with QVP_NONE the words stand in the plain
    medallion of the lettering. lettering: the ornament the labels are drawn in; QVP_NONE takes the one printed with the
-   border, or the first of the set. labels: QVP_LABELS_* bits, 0 for none; every label works with a border and without one,
+   border, or the worn mushaf's, or hafs-kfgqpc-1441's, or the first by style id. labels: QVP_LABELS_* bits, 0 for none; every label works with a border and without one,
    and pages 1 and 2 show none, as in print. gap: air between the text and the border beside it, in page units, as close as
    whole repeats of the pattern allow. gap_y: the same above and below the text: 0 = the mushaf's own, negative = none. The mushaf's own is QVP_DEFAULT_BORDER_GAP_Y on a page that states its blank, and gap on one released before 1.0.
    The text a border goes around is the room the whole mushaf draws in, so the border keeps its size and place from page to page. band_gap: how far a surah band stays inside the text column on

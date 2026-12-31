@@ -581,7 +581,7 @@ enum class QvpDressLabel(val id: Int) { SURAH_NAME(0), SURAH_NUMBER(1), JUZ(2), 
  * [labels] are the labels around the text. They work with a border and without one, and pages 1 and
  * 2 show none, as in print. A margin mark stands in the [marginFrame], and without one in the plain
  * medallion of the lettering. [lettering] is what the labels are drawn in: null takes the lettering
- * printed with the border, or the first of the set.
+ * printed with the border, or the worn mushaf's, or the one of `hafs-kfgqpc-1441`, or the first by style id.
  *
  * [gap] is the air between the text and the border, the same on all four sides, and [bandGap] how
  * far a surah band stays inside the text column on each side, both in page units.

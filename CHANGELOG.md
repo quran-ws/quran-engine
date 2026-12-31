@@ -123,6 +123,9 @@ The other breaking changes, the names among them, are under "Changed".
   (`ornaments/<style>/<kind>.qvo`) and a manifest, beside the mushaf folders. An app loads what its
   page wears and adds the rest later. `scripts/package-ornaments.sh` writes them, and
   `qvp-convert ornaments` has `--kind`.
+- **Labels without a named lettering** are drawn in the one the worn border names, else that of the
+  mushaf whose margin frame, header or ayah mark is worn, else that of `hafs-kfgqpc-1441`, else the
+  first by style id. It no longer depends on the order of the set.
 
 - **Web, `CanvasRenderer.draw(page)`:** with no view, the call sizes the canvas to its CSS size
   times the pixel ratio, lays the page out again only when that size changed, keeps the rest of the

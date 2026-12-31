@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const PAGES: [u32; 4] = [2, 42, 187, 604];
-const KINDS: [&str; 5] = ["surah-headers", "page-frames", "margin-frames", "ayah-markers", "labels"];
+const KINDS: [&str; 6] = ["surah-headers", "page-frames", "margin-frames", "ayah-markers", "labels", "opening-frames"];
 
 /// What a dressed page paints, by shape and not by the numbers a set gives its outlines.
 fn painted(page: &mut Page, set: &Arc<Ornaments>, spec: &DressSpec, what: &str) -> Vec<String> {
@@ -45,13 +45,6 @@ fn wear(set: &Ornaments, style: &str, frame_of: &str, kinds: &[&str]) -> DressSp
     }
     if has("labels") {
         spec.labels = LABELS_ALL;
-        // with no frame to name it, the default is the first lettering of the set, and a set of
-        // one style's files starts with another than the whole set does
-        if !has("page-frames") {
-            let frame = set.set().find(OrnamentKind::PageFrame, frame_of);
-            let named = frame.and_then(|f| set.set().ornaments[f].border()).map(|b| b.lettering.as_str());
-            spec.lettering = pick(OrnamentKind::Lettering, named.unwrap_or("hafs-kfgqpc-1441"));
-        }
     }
     spec
 }
@@ -87,13 +80,41 @@ fn small_files_draw_what_the_whole_set_draws() {
         let files: Vec<PathBuf> =
             KINDS.iter().map(|k| folder.join(format!("{k}.qvo"))).filter(|f| f.exists()).collect();
         let kinds: Vec<&str> = files.iter().map(|f| f.file_stem().unwrap().to_str().unwrap()).collect();
-        // margin words are lettered as the frame a page wears is: with none of its own, a style
-        // takes a frame's lettering from that frame's folder
-        let borrowed = dir.join("hafs-kfgqpc-1441/labels.qvo");
-        let lettering = (kinds.contains(&"margin-frames") && !kinds.contains(&"labels")).then_some(borrowed);
+        // a colouring of the opening frames is worn with the page frame of the style it colours,
+        // which has no file in this folder
+        let frame_of = style.strip_suffix("-coloured").unwrap_or(&style);
+        let coloured = frame_of != style && folder.join("opening-frames.qvo").exists();
+        let borrowed_frame = coloured.then(|| dir.join(frame_of).join("page-frames.qvo"));
+        let frame_of = if coloured { frame_of } else { style.as_str() };
+        // margin words are lettered for the mushaf of the margin frame: its own labels, or those of
+        // the mushafs that have pages when it has none
+        let own = dir.join(&style).join("labels.qvo");
+        let own = if own.exists() { own } else { dir.join(PAGE_LETTERING).join("labels.qvo") };
+        let lettering = kinds.contains(&"margin-frames").then_some(own);
+        // the whole set holds no decorated frame: an app of today adds the mushaf's opening file
+        let opening = folder.join("opening-frames.qvo");
+        let opening = opening.exists().then_some(opening);
+        let want_set = match &opening {
+            Some(_) => {
+                let file = common::data(&format!("pages/opening/opening-{style}.qvo")).expect("the opening file");
+                Arc::new(whole.with(&file).unwrap().expect("the frames are new to the whole set"))
+            }
+            None => whole.clone(),
+        };
         let all = folder.join("all.qvo");
-        let mut sets = vec![("all", load(&[all].into_iter().chain(lettering.clone()).collect::<Vec<_>>()))];
-        let mut order: Vec<PathBuf> = files.iter().cloned().chain(lettering.clone()).collect();
+        let mut sets = vec![(
+            "all",
+            load(
+                &[all]
+                    .into_iter()
+                    .chain(opening.clone())
+                    .chain(borrowed_frame.clone())
+                    .chain(lettering.clone())
+                    .collect::<Vec<_>>(),
+            ),
+        )];
+        let mut order: Vec<PathBuf> =
+            files.iter().cloned().chain(borrowed_frame.clone()).chain(lettering.clone()).collect();
         sets.push(("one by one", load(&order)));
         order.reverse();
         sets.push(("reversed", load(&order)));
@@ -102,10 +123,20 @@ fn small_files_draw_what_the_whole_set_draws() {
         let mut asked: Vec<Vec<&str>> = kinds
             .iter()
             .filter(|k| **k != "labels")
-            .map(|&k| if k == "margin-frames" { vec![k, "labels"] } else { vec![k] })
+            // a decorated frame is taken with a page frame: a style without one, and no colouring
+            // of another, has no way to wear it
+            .filter(|k| **k != "opening-frames" || kinds.contains(&"page-frames") || coloured)
+            .map(|&k| match k {
+                "margin-frames" => vec![k, "labels"],
+                "opening-frames" => vec!["page-frames", k],
+                _ => vec![k],
+            })
             .collect();
         let mut every = kinds.clone();
-        if lettering.is_some() {
+        if coloured {
+            every.push("page-frames");
+        }
+        if lettering.is_some() && !every.contains(&"labels") {
             every.push("labels");
         }
         if every.contains(&"labels") {
@@ -113,10 +144,14 @@ fn small_files_draw_what_the_whole_set_draws() {
         }
         asked.push(every);
         for kinds in &asked {
-            for page in &mut pages {
-                let want = painted(page, &whole, &wear(&whole, &style, &style, kinds), &style);
+            for (page, number) in pages.iter_mut().zip(PAGES) {
+                let want = painted(page, &want_set, &wear(&want_set, &style, frame_of, kinds), &style);
+                if number == 2 && kinds.contains(&"opening-frames") && kinds.contains(&"page-frames") {
+                    let plain = painted(page, &whole, &wear(&whole, &style, frame_of, kinds), &style);
+                    assert!(plain != want, "{style}: page 2 took no decorated frame");
+                }
                 for (how, small) in &sets {
-                    let got = painted(page, small, &wear(small, &style, &style, kinds), &style);
+                    let got = painted(page, small, &wear(small, &style, frame_of, kinds), &style);
                     assert!(got == want, "{style} {kinds:?} {how}: {:?}", got.iter().zip(&want).find(|(a, b)| a != b));
                     compared += 1;
                 }
@@ -124,6 +159,7 @@ fn small_files_draw_what_the_whole_set_draws() {
                 if let [kind] = kinds[..] {
                     let file = folder.join(format!("{kind}.qvo"));
                     let small = load(&[file]);
+                    let want = painted(page, &whole, &wear(&whole, &style, &style, kinds), &style);
                     assert!(
                         painted(page, &small, &wear(&small, &style, &style, kinds), &style) == want,
                         "{style} {kind} alone"

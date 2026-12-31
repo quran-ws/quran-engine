@@ -33,10 +33,6 @@ const TRACE_QUANT: u16 = 1000;
 /// the frame is 100 high: 0.3 of a pixel of a print 20 cm high at 600 dpi.
 const THIN: f64 = 0.006;
 
-/// The lettering of the mushaf the pages come from. It is written first, because the engine
-/// takes the first one for labels that stand beside no border.
-const PAGE_LETTERING: &str = "hafs-kfgqpc-1441";
-
 #[derive(Clone, Debug, Default)]
 pub struct BuildOptions {
     /// Only these styles; empty takes every style the catalogue lists. A page frame brings
@@ -73,13 +69,15 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
     let wanted = |style: &str| opts.styles.is_empty() || opts.styles.iter().any(|w| w == style);
     let kind_wanted = |kind: OrnamentKind| opts.kinds.is_empty() || opts.kinds.contains(&kind);
     let mut b = Builder { dir, set: OrnamentSet::default(), report: Report::default(), labels: HashMap::new() };
+    // the decorated frames are built by themselves, when asked for by the flag or by their kind
+    let opening = opts.opening || opts.kinds.contains(&OrnamentKind::OpeningFrame);
     for rec in assets {
         let style = rec.s("style");
         let Some(kind) = OrnamentKind::ALL.iter().copied().find(|k| k.catalog_type() == rec.s("type")) else {
             b.report.warnings.push(format!("{}: unknown type {:?}", rec.s("id"), rec.s("type")));
             continue;
         };
-        if !wanted(style) || !kind_wanted(kind) || (kind == OrnamentKind::OpeningFrame) != opts.opening {
+        if !wanted(style) || !kind_wanted(kind) || (kind == OrnamentKind::OpeningFrame) != opening {
             continue;
         }
         let license = license_of(&[rec]);
@@ -111,7 +109,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         .filter(|rec| !opts.redistributable_only || license_of(&[rec]).redistributable)
         .filter_map(|rec| layout_style(&cat, rec))
         .collect();
-    let letterings = !opts.opening && kind_wanted(OrnamentKind::Lettering);
+    let letterings = !opening && kind_wanted(OrnamentKind::Lettering);
     let mut layouts: Vec<(&String, &Json)> =
         cat.get("label_layouts").and_then(|l| l.obj()).into_iter().flatten().filter(|_| letterings).collect();
     layouts.sort_by_key(|(_, layout)| layout.s("style") != PAGE_LETTERING);

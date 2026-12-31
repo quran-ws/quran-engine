@@ -12,6 +12,19 @@
 //! the engine's job, not the file's.
 use crate::{cmds_bbox, decode_cmds, encode_cmds, read_varint, unzigzag, write_varint, zigzag, Cmd, Error, IBox};
 
+/// The lettering the mushafs with page data print their labels in: their own page frames name it.
+/// Labels are drawn in it when no worn frame names one.
+pub const PAGE_LETTERING: &str = "hafs-kfgqpc-1441";
+
+/// The mushafs whose own page frame names a lettering of another id, as quran-assets has them. A
+/// set that lacks the frame still draws their labels as one that holds it.
+pub const FRAME_LETTERINGS: &[(&str, &str)] = &[
+    ("qalun-kfgqpc-1441", "qalun-kfgqpc-1443"),
+    ("shubah-kfgqpc-1442", "shubah-kfgqpc-1443"),
+    ("susi-kfgqpc-1437", "duri-kfgqpc-1443"),
+    ("warsh-kfgqpc-1440", "warsh-kfgqpc-1442"),
+];
+
 pub const ORNAMENTS_MAGIC: &[u8; 4] = b"QVO2";
 /// 1/1000 of an asset unit, for an asset about 100 units tall and for a label in points.
 pub const ORNAMENT_QUANT: u16 = 1000;

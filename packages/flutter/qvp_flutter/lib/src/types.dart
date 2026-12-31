@@ -2030,7 +2030,7 @@ final class QvpDressSpec {
   final Object? marginFrame;
 
   /// The lettering the labels are drawn in: a [QvpOrnament], its index or a style name. Null
-  /// takes the one of the border's mushaf, or the set's first.
+  /// takes the one of the border's mushaf, or of the worn mushaf, or of `hafs-kfgqpc-1441`, or the first by style id.
   final Object? lettering;
 
   /// The labels to show. `QvpDressLabel.values.toSet()` is all of them.

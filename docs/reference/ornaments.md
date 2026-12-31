@@ -30,7 +30,7 @@ page.undress();
 | `style` | a mushaf of the set: its medallion, band, border and margin frame together | none |
 | `ayahMark`, `surahHeader`, `pageFrame`, `marginFrame` | an ornament of that kind, its index or its style name. It overrides `style` for that kind | the style's |
 | `labels` | `true` for every label, or a list of `surah_name`, `surah_number`, `juz`, `page_number`, `margin_mark` | none |
-| `lettering` | what the labels are drawn in: an ornament of that kind, its index or its style name | the one printed with the border, or the first of the set |
+| `lettering` | what the labels are drawn in: an ornament of that kind, its index or its style name | the one printed with the border; else that of the mushaf whose margin frame, header or ayah mark is worn; else that of `hafs-kfgqpc-1441` (what the mushafs with page data print); else the first by style id. It does not depend on the order of the files in the set |
 | `gap` | the air beside the text, between it and the border, in page units | 12 |
 | `gapY` | the same above and below the text. 0 takes the mushaf's own, and a negative value is no air. The mushaf's own is 1 on a page that states its blank, and `gap` on a page released before 1.0 | 0 |
 | `bandGap` | how far a surah band stays inside the text column on each side, in page units | 0 |
@@ -197,6 +197,9 @@ const set = engine.loadOrnaments(await fetchBytes('ornaments.qvo'));
 set.add(await fetchBytes('opening-hafs-kfgqpc-1441.qvo'));
 page.dress(set, { style: 'hafs-kfgqpc-1441' });   // pages 1 and 2 wear the decorated frame
 ```
+
+The same drawing is `ornaments/<style>/opening-frames.qvo` among the
+[small files](../guides/ornaments.md#small-files).
 
 The file is large: 2.6 MB to 8.9 MB, 1.5 MB to 4.4 MB gzipped (the 1405 style 1.5 MB, the
 'Adi style 2.0 MB, Kabir 2.9 MB, Mumtaza 3.0 MB). Load it only when the reader wants that style,

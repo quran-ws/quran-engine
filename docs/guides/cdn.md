@@ -49,7 +49,8 @@ first page. Take the whole `ornaments.qvo` of the mushaf folder instead when the
 any style, offline or without a wait. A style has the files of the kinds it has. `labels.qvo` in
 the folder of a page frame holds the lettering that frame is printed with, so a page with a
 border and labels needs `page-frames.qvo` and `labels.qvo`. `all.qvo` is everything of the style
-but the decorated frames of pages 1 and 2, which stay in the mushaf folders under `opening/`.
+but the decorated frames of pages 1 and 2, which are large: they are `opening-frames.qvo`, for the
+styles that have one, and the same drawings as `opening/opening-<style>.qvo` in the mushaf folders.
 The manifest gives the data version, the ornament format (`QVO2`), the older style ids
 (`aliases`), and for each file its size, its sha256 and what it holds. A file of another format
 than the one your engine reads is refused by `loadOrnaments` and `add`.

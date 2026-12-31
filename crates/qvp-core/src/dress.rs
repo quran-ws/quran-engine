@@ -39,7 +39,8 @@ pub struct DressSpec {
     /// lettering.
     pub margin_frame: u32,
     /// The lettering the labels are drawn in. [`NONE`] takes the one printed with the border,
-    /// or the first of the set.
+    /// or that of the mushaf whose margin frame, band or ayah mark is worn, or
+    /// `hafs-kfgqpc-1441`'s, or the first by style id.
     pub lettering: u32,
     /// Which labels the page shows: [`crate::LABELS_SURAH_NAME`] and the other bits, 0 for
     /// none. The two opening pages of a mushaf show none, as in print.
@@ -128,6 +129,24 @@ pub const LINE_ART_PAGE_FRAME: u32 = 4;
 pub const LINE_ART_MARGIN_FRAME: u32 = 8;
 /// Line art for every kind.
 pub const LINE_ART_ALL: u32 = 15;
+
+/// The lettering of a spec that names none: the one the worn border names; else that of the
+/// mushaf whose other ornaments are worn; else [`PAGE_LETTERING`]'s; else the first by style id.
+/// Where a file or an add put a lettering in the set never decides.
+fn default_lettering(set: &OrnamentSet, frame: Option<&Ornament>, worn: [Option<&Ornament>; 3]) -> u32 {
+    let lettering = |style: &str| set.find(OrnamentKind::Lettering, style);
+    let named = |frame: &Ornament| frame.border().and_then(|b| lettering(&b.lettering));
+    let of_mushaf = |style: &str| match set.find(OrnamentKind::PageFrame, style) {
+        Some(i) => named(&set.ornaments[i]),
+        None => lettering(FRAME_LETTERINGS.iter().find(|m| m.0 == style).map_or(style, |m| m.1)),
+    };
+    let first = || {
+        let all = set.ornaments.iter().enumerate().filter(|(_, o)| o.kind == OrnamentKind::Lettering);
+        all.min_by_key(|(_, o)| &o.style).map(|(i, _)| i)
+    };
+    let found = frame.and_then(named).or_else(|| worn.into_iter().flatten().find_map(|o| of_mushaf(&o.style)));
+    found.or_else(|| lettering(PAGE_LETTERING)).or_else(first).map_or(NONE, |i| i as u32)
+}
 
 /// The [`DressSpec::line_art`] bit of one kind. A lettering has none: it is one ink already.
 pub fn line_art_bit(kind: OrnamentKind) -> u32 {
@@ -904,11 +923,7 @@ impl Page {
         let lettering = match lettering {
             Some(_) => spec.lettering,
             None if labels == 0 => NONE,
-            None => {
-                let printed = frame.and_then(|o| o.border()).map_or("", |b| b.lettering.as_str());
-                let first = || set.ornaments.iter().position(|o| o.kind == OrnamentKind::Lettering);
-                set.find(OrnamentKind::Lettering, printed).or_else(first).map_or(NONE, |i| i as u32)
-            }
+            None => default_lettering(set, frame, [margin_frame, header, mark]),
         };
         let extent = mark.and_then(|o| Some((o, ayah_mark_extent(ornaments, o)?)));
         let mut mark_reach: Option<(f32, f32)> = None;
@@ -1122,6 +1137,28 @@ mod tests {
     }
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 2e-2
+    }
+
+    /// With no frame to name one, the labels take the same lettering whatever order the files of
+    /// a set were added in.
+    #[test]
+    fn the_default_lettering_does_not_depend_on_the_order_of_a_set() {
+        let named = |styles: &[&str]| {
+            let mut set = ornament_set();
+            let one = set.ornaments[LETTERING as usize].clone();
+            for style in styles {
+                set.ornaments.push(Ornament { style: (*style).to_owned(), ..one.clone() });
+            }
+            set.ornaments.remove(LETTERING as usize);
+            let set: Arc<Ornaments> = Arc::new(set.into());
+            let mut p = mushaf(3);
+            let spec = DressSpec { labels: LABELS_ALL, ..DressSpec::default() };
+            let taken = p.dress(&set, &spec).unwrap().lettering();
+            set.set().ornaments[taken as usize].style.clone()
+        };
+        assert_eq!(named(&["b", "a"]), "a");
+        assert_eq!(named(&["a", "b"]), "a");
+        assert_eq!(named(&["a", PAGE_LETTERING, "b"]), PAGE_LETTERING);
     }
 
     /// The pieces of a letter layer are drawn under indices past the page's own paths. A border

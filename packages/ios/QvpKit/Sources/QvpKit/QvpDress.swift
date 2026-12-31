@@ -243,7 +243,7 @@ public struct DressSpec: Equatable {
     /// `DressLabel.marginMark`. Without one the words stand in the plain medallion of the lettering.
     public var marginFrame: OrnamentChoice?
     /// What the labels are drawn in. nil takes the lettering printed with the border, or the
-    /// first of the set.
+    /// the worn mushaf's, or `hafs-kfgqpc-1441`'s, or the first by style id.
     public var lettering: OrnamentChoice?
     /// The labels around the text. They work with a border and without one, and pages 1 and 2
     /// show none, as in print.

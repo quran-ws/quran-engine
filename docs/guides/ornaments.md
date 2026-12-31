@@ -27,9 +27,9 @@ ornaments.add(await bytes(`${small}/hafs-kfgqpc-1441/labels.qvo`))
 ```
 
 Take the whole `ornaments.qvo` instead when the reader can pick any style without a wait. A set
-takes a file at any time; a page takes what was added when it is dressed again. When no page
-frame is worn to name the lettering of the labels, name it in the dress, or the first lettering
-of the set is taken.
+takes a file at any time; a page takes what was added when it is dressed again. For labels, add the
+`labels.qvo` of the mushaf whose ornaments the page wears; a mushaf with no such file takes that of
+`hafs-kfgqpc-1441`.
 
 ## The opening pages
 

@@ -20,6 +20,8 @@ KINDS = {
     "ayah-markers": "ayah_mark",
     "labels": "lettering",
 }
+# the decorated frames of pages 1 and 2: a file of their own, and no part of `all`, for their size
+OPENING = "opening-frames"
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -59,6 +61,8 @@ def main(tool, assets, out, version, engine_commit, assets_commit):
         if done.returncode:
             sys.exit(f"ornament-files: {' '.join(command)}\n{done.stderr}")
 
+    catalog = json.loads((Path(assets) / "catalog.json").read_text())
+    opening = {a["style"] for a in catalog["assets"] if a["type"] == OPENING and a["license"]["status"] == "confirmed"}
     whole = out / "whole.tmp"
     build(whole)
     kinds_of = {}
@@ -74,7 +78,7 @@ def main(tool, assets, out, version, engine_commit, assets_commit):
         folder = out / style
         folder.mkdir()
         wanted = [k for k, inner in KINDS.items() if inner in kinds or (k == "labels" and "page_frame" in kinds)]
-        for kind in [*wanted, "all"]:
+        for kind in [*wanted, *([OPENING] if style in opening else []), "all"]:
             path = folder / f"{kind}.qvo"
             build(path, "--style", style, *([] if kind == "all" else ["--kind", kind]))
             data = path.read_bytes()
@@ -91,6 +95,9 @@ def main(tool, assets, out, version, engine_commit, assets_commit):
     lost = {(k, s) for s, kinds in kinds_of.items() for k in kinds} - held
     if lost:
         sys.exit(f"ornament-files: in the whole set and in no small file: {sorted(lost)}")
+    lost = opening - {f["mushaf"] for f in files if f["kind"] == OPENING}
+    if lost:
+        sys.exit(f"ornament-files: opening frames of a style with no folder: {sorted(lost)}")
     manifest = {
         "name": "quran-engine-ornaments",
         "version": version,
