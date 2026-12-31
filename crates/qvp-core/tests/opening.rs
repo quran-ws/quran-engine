@@ -266,12 +266,16 @@ fn an_opening_page_wears_the_frame_of_the_print() {
                 words_are_reached(p, &tag);
             }
             assert!((scales[0] / scales[1] - 1.0).abs() < 0.06, "{style}: {scales:?}");
-            // once the text is reflowed it leaves the drawing for the ordinary frame
-            let zoomed = LayoutSpec { reflow: Some(ReflowSpec { zoom: 1.5, ..ReflowSpec::default() }), ..layout };
-            one.layout(&zoomed);
-            let d = one.dress_of().unwrap();
-            assert!(d.draws.iter().any(|t| t.flags & 0xff == OrnamentKind::PageFrame as u32), "{style}");
-            assert!(!d.draws.iter().any(|t| t.flags & 0xff == OrnamentKind::OpeningFrame as u32), "{style}");
+            // once the text is reflowed it leaves the drawing: for nothing around it, and for the
+            // ordinary frame where the surround is kept
+            for keep_surround in [false, true] {
+                let zoom = Some(ReflowSpec { zoom: 1.5, ..ReflowSpec::default() });
+                one.layout(&LayoutSpec { reflow: zoom, keep_surround, ..layout });
+                let d = one.dress_of().unwrap();
+                let has = |k: OrnamentKind| d.draws.iter().any(|t| t.flags & 0xff == k as u32);
+                assert_eq!(has(OrnamentKind::PageFrame), keep_surround, "{style}");
+                assert!(!has(OrnamentKind::OpeningFrame), "{style}");
+            }
         }
     }
 }

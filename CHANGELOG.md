@@ -43,10 +43,12 @@ All notable changes to the engine and its packages. The format follows
 
 ### Data
 
-- **`data-v1.1.1`: the letters of `hafs-kfgqpc-1405` follow quran-svg-elements v5.0.1.** A haa in
+- **`data-v1.2.0`: the letters of `hafs-kfgqpc-1405` follow quran-svg-elements v5.0.1.** A haa in
   the open form has its whole stroke: before, the letter before it held part of it. The change is in
   534 letter layers (2,201 words). Page files, text, ornaments and `hafs-kfgqpc-1441` are those of
   `data-v1.1.0`. Engine 1.0.0 reads it.
+- **`data-v1.2.0`: ornament sets of the 1.1 converter.** The sets hold the windows of the side
+  marks and the boxed marks of `hafs-kfgqpc-1405`. A 1.0 engine reads them and draws as before.
 
 ## [1.0.1] - 2026-12-31
 
