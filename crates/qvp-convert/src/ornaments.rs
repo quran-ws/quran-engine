@@ -594,7 +594,7 @@ impl Builder<'_> {
                 j.get("view_box").and_then(|b| b.arr().get(i)?.num()).map(|v| v as f32).ok_or("a label has no view_box")
             };
             let at = |key: &str| l.f(&format!("in_medallion.{key}")).map(|v| v as f32).ok_or("no in_medallion");
-            let words_size = [sized(l, 0)?, sized(l, 1)?];
+            let mut words_size = [sized(l, 0)?, sized(l, 1)?];
             // with no medallion drawn, the words stand in the middle of the stated one
             let (size, words_at, has_two_caps, medallion) = match drawn {
                 Some((behind, medallion)) => (
@@ -606,8 +606,12 @@ impl Builder<'_> {
                 ),
                 None => {
                     let size = size.ok_or("no medallion size")?;
-                    let middle = |i: usize| (size[i] - words_size[i]) / 2.0;
-                    (size, [middle(0), middle(1)], is_tall, Outlines::default())
+                    // a number set under the words is centred with them
+                    let slots = l.get("number_slots").map(|v| v.arr()).unwrap_or(&[]);
+                    let under = slots.iter().filter_map(|n| Some(n.f("baseline")? as f32));
+                    words_size[1] = under.fold(words_size[1], f32::max);
+                    let at = [(size[0] - words_size[0]) / 2.0, (size[1] - words_size[1]) / 2.0];
+                    (size, at, is_tall, Outlines::default())
                 }
             };
             let mut mark = MarginMark {
