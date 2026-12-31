@@ -19,13 +19,17 @@ assert.deepEqual(page.paths.map(path => [...path.pts]), [
 ])
 assert.deepEqual(page.paths.map(path => path.rule), ['evenodd', 'nonzero'])
 assert.deepEqual(page.words, [
-  { text: 'one', index: 0, surah: 2, ayah: 3, word: 1, lineIndex: 0, ayahIndex: 0, firstPath: 0, nPaths: 1, box: [1, 2, 3.5, 3.5], x0: 1, y0: 2, x1: 3.5, y1: 3.5 },
-  { text: 'two', index: 1, surah: 2, ayah: 3, word: 2, lineIndex: 0, ayahIndex: 0, firstPath: 1, nPaths: 1, box: [5, 6, 7, 8], x0: 5, y0: 6, x1: 7, y1: 8 }
+  { text: 'one', textStandard: 'uno', signs: [{ kind: 'waqf', side: 'after', sign: '\u06d6' }], index: 0, surah: 2, ayah: 3, word: 1, lineIndex: 0, ayahIndex: 0, firstPath: 0, nPaths: 1, box: [1, 2, 3.5, 3.5], x0: 1, y0: 2, x1: 3.5, y1: 3.5 },
+  { text: 'two', textStandard: '', signs: [], index: 1, surah: 2, ayah: 3, word: 2, lineIndex: 0, ayahIndex: 0, firstPath: 1, nPaths: 1, box: [5, 6, 7, 8], x0: 5, y0: 6, x1: 7, y1: 8 }
 ])
 assert.deepEqual(page.lines, [{ index: 0, lineNumber: 1, firstWord: 0, nWords: 2, box: [1, 2, 7, 8], x0: 1, y0: 2, x1: 7, y1: 8 }])
 assert.deepEqual(page.ayahs, [{ index: 0, surah: 2, ayah: 3, fragment: 1, fragments: 1, flags: 0,
   firstWord: 0, nWords: 2, ayahMarkDecoration: -1, rubuAlHizb: 0, box: [1, 2, 7, 8], x0: 1, y0: 2, x1: 7, y1: 8 }])
 assert.deepEqual(page.decorations, [])
+// a page of an engine before 1.0 is refused, and the message says what to do
+const old = Uint8Array.from(bytes)
+old[4] = 1
+assert.throws(() => decodeGeometry(old), /page format 1 is the data of an engine before 1\.0/)
 const interactivePage = Object.assign(Object.create(QvpLitePage.prototype), { words: page.words })
 assert.equal(interactivePage.hitTest(2, 3), page.words[0])
 assert.equal(interactivePage.hitTest(6, 7), page.words[1])

@@ -33,7 +33,7 @@ A page file is a 64-byte header followed by six sections whose lengths the heade
 | offset | size | field |
 |---|---|---|
 | 0 | 4 | magic `QVP1` |
-| 4 | u16 | format version, 1 |
+| 4 | u16 | format version, 2. Version 1 is the page data of the engines before 1.0, and a reader of version 2 refuses it |
 | 6 | u16 | `quant`, the quantisation factor |
 | 8 | u16 | page number |
 | 10 | u16 | `blank_top`: the blank of the page box above the first printed row of the mushaf, in quant units. 0 = not given |
@@ -99,8 +99,24 @@ The juz, hizb and nisf numbers derive from the `rubu_al_hizb` number:
 | first path | zigzag delta from the previous word's end (`first + count`) |
 | surah, ayah, word | zigzag deltas from the previous word |
 | line index, ayah-fragment index | zigzag deltas from the previous word |
-| text, `rasm_imlai`, qpc, rasm, search | five `opt` string indices; only the first is set in production data, the rest come from the words sidecar |
+| text, `text_standard`, search | three `opt` string indices |
+| sign count | u8 |
+| signs | one record per sign, below |
 | path count | varint |
+
+`text` is the word alone as quran-text writes it, in the encoding of the KFGQPC font.
+`text_standard` is the same word in standard Unicode. Neither holds a sign. `search` is the key
+that search compares.
+
+**Signs**, inside their word's record, in printed order:
+
+| field | coding |
+|---|---|
+| kind | u8: 0 division, 1 waqf, 2 sajdah, 3 sajdah line |
+| side | u8: 1 before the word, 0 after it |
+| sign | varint: the code point, at most `0xFFFF` |
+| first path | varint: the first path that draws the sign |
+| path count | varint: 0 when the page draws the sign with no path of its own |
 
 **Paths**, stored column by column so that like bytes sit together:
 
@@ -422,7 +438,7 @@ where the last section ends.
 The sections are: 1 tables, 2 operations, 3 run lengths, 4 segments, 5 back references,
 6 splits, 7 corrections, 8 large corrections, 9 x deltas, 10 y deltas.
 
-An offset (`at`) is a code-point offset in the word's `qpc` text. `0xFFFF` means that the
+An offset (`at`) is a code-point offset in the word's `text`. `0xFFFF` means that the
 source gives no offset.
 
 A varint in a letter layer holds at most 32 bits: it has at most five bytes, and a fifth
@@ -473,7 +489,7 @@ codes every run in this form when it reads a page, so it hashes its runs as they
 memory. A glyph outline's points are in glyph space.
 
 Strings, boxes, a path's origin and every word field but its path run are not in the
-digest. So a words sidecar, which changes word texts, does not change it. Paths alike in
+digest. Paths alike in
 kind, mark, family, flags and geometry are alike to it. The page digest of a page of one
 word and one path, page 3, `quant` 100, a body path with flags 0 drawn by
 `M 0,0 L 10,0 L 0,10 Z`, is `0x5e3b2943ec1296d2`. Its input is these 46 bytes:
@@ -986,10 +1002,8 @@ a layer, and leaves the page as it was, in this order:
    that word only. No page of the mushaf has overlapping runs.
 5. A layer whose counts, added to the page's, do not fit the engine's indices.
 
-The engine does not refuse a layer for its offsets. When the page has a words sidecar that
-gives a word's `qpc` text, the engine counts an offset at or past the length of that text as
-no offset. It checks again when a sidecar comes after the layer. Without a sidecar it uses the
-offsets as stored.
+The engine does not refuse a layer for its offsets. It counts an offset at or past the length
+of the word's `text` as no offset. For a word with no `text` it uses the offsets as stored.
 
 The engine numbers the pieces after the page's own paths. A page with `N` paths and a layer
 with `P` pieces has the paths `0` to `N + P - 1`, the pieces in the order of the pieces
@@ -1008,9 +1022,10 @@ does not change the meaning of a version-1 file.
 
 A tajweed scheme holds the colours of one printed tajweed mushaf, for every word of the
 Quran. It gives, for each ayah, the characters of each word that the mushaf colours and the
-class of each. It holds no Quran text. The words and characters are those of the `qpc`
-text of the words sidecar (`NNN.words.json`), so one scheme serves every page of that
-text. The writer is `drawEdition` in `@quran.ws/tajweed` (the `quran-ws/quran-tajweed`
+class of each. It holds no Quran text. The words and characters are those of the word's
+`text` in the page file, so one scheme serves every page of that text. A scheme made against
+the text with its trailing signs has the same offsets, and a character past the end of `text`
+colours nothing. The writer is `drawEdition` in `@quran.ws/tajweed` (the `quran-ws/quran-tajweed`
 repository), and `@quran.ws/tajweed-schemes` publishes one file per scheme in `draws/`.
 The reader is `crates/qvp-format/src/tajweed.rs`.
 
@@ -1035,7 +1050,7 @@ Then, in order:
 | byte | field |
 |---|---|
 | 0 | word: its number in the ayah, from 1. A ۞ or ۩ that stands alone is not counted. |
-| 1 | first: the first character, a code-point offset in the word's `qpc` text |
+| 1 | first: the first character, a code-point offset in the word's `text` |
 | 2 | last: the last character, inclusive |
 | 3 | class, in the low 7 bits. The high bit (`0x80`) marks a record that colours the marks of those characters only, not a letter. |
 
