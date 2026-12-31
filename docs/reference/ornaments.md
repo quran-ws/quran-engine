@@ -80,9 +80,11 @@ neither was released before 1.0: its border takes the air beside the text above 
 as the engine of 0.15.0 placed it.
 
 **Enlarged text keeps the same air on four sides.** When the reader zooms in and `gapY` is 0, the
-air above and below grows to the air beside the text, measured from the ink of the rows. It grows
-from the printed page's air at zoom 1 and is full at zoom 1.3. A border grows by whole repeats;
-what they leave over is shared equally above and below. Where a set lists the sides of a border one
+text stands in the middle of the border by its ink, and the air above and below it becomes the air
+beside it, less than the printed page's or more. It moves from the printed page's air at zoom 1 to
+that at zoom 1.1. A border grows by whole repeats, and what they leave over opens the rows, so it
+does not add to the air. Where the text does not fill the border of the printed page, as on pages 1
+and 2 enlarged a little, the border keeps that height and only the two sides are equal. Where a set lists the sides of a border one
 by one, text taller than the longest goes on the way the list grows: one more whole piece at each
 side of the middle one.
 

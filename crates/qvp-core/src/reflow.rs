@@ -570,7 +570,11 @@ impl Page {
         }
         // a border stands the same air from the ink on every side, so it is measured from every
         // path that is drawn
-        let drawn = shape.framed.then(|| self.drawn_rows(&out, &rows, &headers, &strokes, omitted_header_paths));
+        let mut drawn = shape.framed.then(|| self.drawn_rows(&out, &rows, &headers, &strokes, omitted_header_paths));
+        if let Some(drawn) = drawn.as_mut().filter(|_| printed_y.is_none()) {
+            let deco_rows = self.deco_rows(&rows, &headers);
+            self.centre_text(&mut out, shape, drawn, &headers, &deco_rows);
+        }
         self.fit_extent(&mut out, shape, printed_y.is_some(), omitted_header_paths, drawn.as_deref());
         out
     }
@@ -723,6 +727,64 @@ impl Page {
         (spec.breaks != Breaks::Printed && ok && lines.len() == rows.len()).then_some(lines)
     }
 
+    /// Move the rows of text so that their ink stands in the middle of the text box, and so the
+    /// same air from the border on both sides. A surah's band and name stand on the column,
+    /// which inside a border is in the middle of the box, so they move by what the rows do not.
+    fn centre_text(
+        &self,
+        out: &mut Reflowed,
+        shape: &RowSpec,
+        drawn: &mut [Vec<(u32, Placement)>],
+        headers: &HashMap<usize, u32>,
+        deco_rows: &[u32],
+    ) {
+        let q = self.quant();
+        let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (_, row) in drawn.iter().enumerate().filter(|(r, _)| !headers.contains_key(r)) {
+            for &(pi, p) in row {
+                let b = self.drawn_box(pi);
+                if !b.is_empty() {
+                    (x0, x1) = (x0.min(p.kx * b.x0 as f32 / q + p.dx), x1.max(p.kx * b.x1 as f32 / q + p.dx));
+                }
+            }
+        }
+        // the middle of the box, and how far that is from the middle of the rows
+        let centre = (shape.row_w + shape.margins.1 - shape.margins.0) / 2.0;
+        let of_band = centre - shape.row_w / 2.0;
+        let of_text = if x0.is_finite() { centre - (x0 + x1) / 2.0 } else { of_band };
+        let dx = |row: u32| if headers.contains_key(&(row as usize)) { of_band } else { of_text };
+        for (r, row) in drawn.iter_mut().enumerate() {
+            for (_, p) in row {
+                p.dx += dx(r as u32);
+            }
+        }
+        for (p, &row) in out.word_place.iter_mut().zip(&out.word_row) {
+            if row != NONE {
+                p.dx += dx(row);
+            }
+        }
+        for (p, &row) in out.deco_place.iter_mut().zip(deco_rows) {
+            if row != NONE {
+                p.dx += dx(row);
+            }
+        }
+        // a sajdah's line and a repeated mark stand over words, on rows of text
+        for p in out.sajdah_line_place.iter_mut().filter(|p| **p != Placement::IDENTITY) {
+            p.dx += of_text;
+        }
+        for r in &mut out.repeats {
+            r.placement.dx += of_text;
+        }
+    }
+
+    /// The box of a path as it is drawn: a letter piece has an index past the page's own paths.
+    fn drawn_box(&self, path: u32) -> qvp_format::IBox {
+        match self.letters.as_deref() {
+            Some(letters) => letters.path_box(self.data(), path),
+            None => self.data().paths[path as usize].bbox,
+        }
+    }
+
     /// Measure what was laid out, and move it so the topmost ink sits where the caller asked
     /// the first row to start. `printed_lines` is true when the rows keep the printed line
     /// positions.
@@ -746,11 +808,7 @@ impl Page {
             x1 = x1.max(p.kx * b.x1 as f32 / q + p.dx);
         };
         for &(pi, p) in drawn.into_iter().flatten().flatten() {
-            // a letter piece is drawn under an index past the page's own paths
-            let bbox = match self.letters.as_deref() {
-                Some(lt) => lt.path_box(d, pi),
-                None => d.paths[pi as usize].bbox,
-            };
+            let bbox = self.drawn_box(pi);
             if !bbox.is_empty() {
                 grow(&p, &bbox);
             }
@@ -768,7 +826,8 @@ impl Page {
                 }
             }
         }
-        if let Some(t) = shape.title {
+        // inside a border the air is measured from what is drawn, not from the room a title has
+        if let Some(t) = shape.title.filter(|_| drawn.is_none()) {
             let name = d.decorations.iter().position(|x| x.kind == DecoKind::SurahName && x.line as usize == t.line);
             if let Some(p) = name.map(|i| out.deco_place[i]).filter(|p| *p != Placement::IDENTITY) {
                 let centre = p.apply(0.0, t.center).1;

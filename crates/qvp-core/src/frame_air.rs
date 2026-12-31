@@ -66,6 +66,22 @@ fn air(page: &mut Page, set: &Ornaments, frame: u32, spec: &LayoutSpec) -> [f32;
     ]
 }
 
+/// On enlarged text the four airs are one: within a px on a phone, within a twentieth on a wider
+/// screen.
+///
+/// A border is never shorter than on the printed page, so where the text does not fill that
+/// (`grown` false, the opening pages) only the two sides are held to each other.
+fn uneven(air: [f32; 4], spec: &LayoutSpec, grown: bool) -> Option<String> {
+    let air = if grown { air } else { [air[0], air[0], air[2], air[2]] };
+    let most = air.into_iter().fold(f32::NEG_INFINITY, f32::max);
+    let least = air.into_iter().fold(f32::INFINITY, f32::min);
+    let allowed = if spec.viewport_w < 600.0 { 1.0 } else { (0.05 * most).max(1.0) };
+    let enlarged = spec.reflow.is_some_and(|r| r.zoom >= crate::defaults::BORDER_AIR_ZOOM);
+    let [l, t, r, b] = air;
+    (enlarged && most - least > allowed)
+        .then(|| format!("uneven air: left {l:.1}, above {t:.1}, right {r:.1}, below {b:.1}"))
+}
+
 /// What is wrong with the border of the page as `spec` lays it out, if anything. `over` is set
 /// to how much more air there is above the text than beside it, and `askew` to how far the two
 /// sides differ.
@@ -77,7 +93,10 @@ fn fault(
     over: &mut f32,
     askew: &mut f32,
 ) -> Option<String> {
+    let height = |page: &mut Page, spec: &LayoutSpec| page.layout(spec).around.border.as_ref().unwrap().height;
+    let printed = height(page, &LayoutSpec { reflow: None, ..*spec });
     let [l, t, r, b] = air(page, set, frame, spec);
+    let grown = height(page, spec) > printed + 0.5;
     let beside = l.min(r);
     (*over, *askew) = (t - beside, (l - r).abs());
     let border = set.set().ornaments[frame as usize].border().unwrap();
@@ -88,6 +107,8 @@ fn fault(
         Some(format!("{t:.1} px above the text, {b:.1} below"))
     } else if t < beside - 0.3 {
         Some(format!("{t:.1} px above the text, {beside:.1} beside"))
+    } else if let Some(uneven) = uneven([l, t, r, b], spec, grown) {
+        Some(uneven)
     } else if (pieces - fit.height).abs() * fit.unit * page.current_layout().unwrap().scale > 0.5 {
         Some(format!("a side of {pieces} in a border of {}", fit.height))
     } else {
@@ -102,7 +123,7 @@ fn every_border_reaches_as_far_as_the_text_with_the_same_air() {
     let plain: Arc<Ornaments> = Arc::new(qvp_format::testing::ornament_set().into());
     let mut sets = vec![(plain, (1..=604u32).collect::<Vec<_>>())];
     if let Some(bytes) = data("ornaments.qvo") {
-        sets.push((Arc::new(Ornaments::load(&bytes).unwrap()), vec![1, 2, 3, 42, 50, 77, 187, 300, 604]));
+        sets.push((Arc::new(Ornaments::load(&bytes).unwrap()), vec![1, 2, 3, 42, 50, 77, 187, 300, 440, 604]));
     }
     // by border: layouts tried, faults, and the first of them
     let mut table = std::collections::BTreeMap::<(usize, u32, String), (u32, u32, String)>::new();
@@ -181,7 +202,8 @@ fn the_air_grows_from_the_printed_pages_and_a_named_gap_is_kept() {
         match gap_y {
             None => {
                 assert!((steps[0] - printed).abs() < 0.5, "{printed} then {steps:?}");
-                assert!(steps[..7].windows(2).all(|w| w[1] >= w[0] - 0.05), "{steps:?}");
+                // up to the zoom where it is the air beside the text, which the line breaks then set
+                assert!(steps[..3].windows(2).all(|w| w[1] >= w[0] - 0.05), "{steps:?}");
             }
             Some(_) => assert!(steps.iter().all(|&a| (a - printed).abs() < 0.1), "{printed} then {steps:?}"),
         }

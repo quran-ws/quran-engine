@@ -11,7 +11,7 @@ use crate::Page;
 
 /// How much further apart than asked for the rows of a reflowed page may stand to reach the
 /// end of its border, as a share of the space between two rows.
-const MOST_SPREAD: f32 = 0.25;
+const MOST_SPREAD: f32 = 1.0;
 
 /// How to place lines vertically. All lengths in *viewport pixels*.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -523,7 +523,7 @@ impl Page {
         // out as the printed lines can keep the printed line positions too. Inside a border the
         // rows open up to meet its sides instead.
         let printed_spacing = spec.line_spacing <= 1.0 + 1e-6 && !spec.fill_height && !bordered;
-        let column = self.row_column(row_w, zoom, (-margin_l / zoom, (page_w - margin_l) / zoom));
+        let column = self.row_column(row_w, zoom, (-margin_l / zoom, (page_w - margin_l) / zoom), bordered);
         // A banner is drawn at `header_scale · layout scale`, and the layout scale carries the
         // reader's zoom, so a banner left at scale 1 grows with it. Its size against the print
         // is `header_scale · zoom`, and this holds that to what the host asked for. A dressed
@@ -586,8 +586,17 @@ impl Page {
                     let grown = ((r.zoom - 1.0) / (crate::defaults::BORDER_AIR_ZOOM - 1.0)).clamp(0.0, 1.0);
                     (around, h) = self.reflowed_surround(&p.around, zoom, ink, beside, grown);
                     let gaps = (flow.row_band.len() as f32 - 1.0).max(1.0);
-                    spread = ((h - ink) / gaps).clamp(0.0, MOST_SPREAD * pitch);
-                    flow = rows(pitch + spread, 0.0);
+                    // what the whole repeats leave over goes between the rows, so that the air
+                    // above and below the ink stays that beside it. Rows that opened for their
+                    // ink do not grow by all that is added, so it is asked for again.
+                    for _ in 0..6 {
+                        let short = h - (flow.y1 - flow.y0);
+                        if short.abs() < 0.05 {
+                            break;
+                        }
+                        spread = (spread + short / gaps).clamp(0.0, MOST_SPREAD * pitch);
+                        flow = rows(pitch + spread, 0.0);
+                    }
                     down = (h - (flow.y1 - flow.y0)).max(0.0) / 2.0;
                 }
                 let top = (spec.pad_top + p.blank.1) / scale + around.margin()[1];

@@ -43,7 +43,7 @@ pub const BORDER_GAP_Y: f32 = 1.0;
 /// The reader's zoom at which the air above and below enlarged text in a border has grown to the
 /// air beside it. It grows from the printed page's, so no step of an animated zoom jumps, and it
 /// is under the first zoom step of every page.
-pub(crate) const BORDER_AIR_ZOOM: f32 = 1.3;
+pub(crate) const BORDER_AIR_ZOOM: f32 = 1.1;
 /// The width of the text column against the width of the page. Every full line of this mushaf
 /// is set to it, so a border and a surah band stand the same on every page.
 pub(crate) const COLUMN: f32 = 0.9435;

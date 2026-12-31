@@ -192,6 +192,9 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Fixed
 
+- **Enlarged text in a page border stood nearer to some sides than to others.** The text is now
+  centred by its ink, and the air above and below it is the air beside it from zoom 1.1 on, not 1.3.
+  The rows take what the border's whole repeats leave over.
 - **A set that a page had worn refused to take more ornaments**, so a decorated opening frame
   added after page 42 wore its border was refused and pages 1 and 2 kept the ordinary one.
   `add` now works at any time, in every wrapper. An ornament the set has already is left as it

@@ -381,9 +381,10 @@ impl Page {
     }
 
     /// The same edges on rows `row_w` wide that start at 0, with the page reflowed at `zoom`.
-    /// `laid` holds the left and right edges of the laid-out text box.
-    pub(crate) fn row_column(&self, row_w: f32, zoom: f32, laid: (f32, f32)) -> (f32, f32) {
-        let centre = row_w / 2.0;
+    /// `laid` holds the left and right edges of the laid-out text box. The column stands in the
+    /// middle of the rows, and inside a border (`framed`) in the middle of the box.
+    pub(crate) fn row_column(&self, row_w: f32, zoom: f32, laid: (f32, f32), framed: bool) -> (f32, f32) {
+        let centre = if framed { (laid.0 + laid.1) / 2.0 } else { row_w / 2.0 };
         let half = (self.column_width() / zoom / 2.0).min(centre - laid.0).min(laid.1 - centre);
         (centre - half.max(0.5), centre + half.max(0.5))
     }
@@ -511,7 +512,7 @@ impl Page {
     /// box then has. Nothing in it changes size on the screen: the sides grow by whole repeats,
     /// and never get shorter than on the printed page.
     ///
-    /// The air above and below the ink grows to the air beside it: `beside` is how far the ink
+    /// The air above and below the ink comes to the air beside it: `beside` is how far the ink
     /// of the rows stays inside the text box on its closer side, and `grown`, 0 to 1, how much
     /// of the way the reader has come from the printed page to enlarged text. A `gap_y` the
     /// host names is kept, and so is the border of a page released before 1.0.
@@ -533,7 +534,8 @@ impl Page {
         let air = match (own, self.states_blank()) {
             (false, _) => out.line.1,
             (true, false) => out.line.0,
-            (true, true) => out.line.1 + (out.line.0 + beside.max(0.0) - out.line.1).max(0.0) * grown,
+            // as much as beside the ink, more or less than the printed page has
+            (true, true) => out.line.1 + (out.line.0 + beside - out.line.1) * grown,
         };
         let gap = air - b.inset * fit.unit;
         let run = border::run_of_at_least(b, (ink_h + 2.0 * gap) / fit.unit + 2.0 * b.inset);
