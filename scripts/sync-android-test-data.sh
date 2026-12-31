@@ -3,7 +3,8 @@
 # not part of the SDK. Input: QVP_PAGES, dist/pages or the data release named by QVP_DATA_TAG.
 # Output: packages/android/qvp/src/androidTest/assets/{NNN.qvp, passage.json, zoom.json, hit.json, ink-band.json,
 # dress.json, qvo2-dress.hex, letters.json, signs.json, qvp1-letters*.hex, qvl1-letters*.hex}. The letter files are synthetic pages and
-# letter layers from conformance/, not page data.
+# letter layers from conformance/, not page data. The ornament files (page-frames.qvo and the
+# other small files of hafs-kfgqpc-1441) come from the same release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -58,6 +59,28 @@ fi
 # one tajweed scheme (scripts/sync-tajweed.sh); the tests that need it skip without it
 rm -f "$destination"/*.qtd
 if [ -f dist/tajweed/dar-al-maarifa.qtd ]; then cp dist/tajweed/dar-al-maarifa.qtd "$destination/"; fi
+# The view tests wear the frames of the 1441 mushaf: its small files, from dist/ornaments when
+# that holds this tag, else from the release. Releases before data-v1.1.0 have none.
+rm -f "$destination"/*.qvo
+case "$tag" in
+  data-v0.*|data-v1.0.*) ;;
+  *)
+    ornaments=dist/ornaments
+    if [ "$(cat $ornaments/.tag 2>/dev/null)" != "$tag" ]; then
+      small=quran-engine-ornaments.tar.gz
+      url="https://github.com/quran-ws/quran-engine/releases/download/$tag"
+      mkdir -p dist
+      curl --fail --location --retry 3 "$url/$small" --output "dist/$small"
+      curl --fail --location --retry 3 "$url/$small.sha256" --output "dist/$small.sha256"
+      (cd dist && shasum -a 256 -c "$small.sha256" >/dev/null)
+      rm -rf $ornaments && mkdir -p $ornaments
+      tar -xzf "dist/$small" -C $ornaments --strip-components=1
+      echo "$tag" > $ornaments/.tag
+    fi
+    for f in page-frames ayah-markers surah-headers labels opening-frames; do
+      cp "$ornaments/hafs-kfgqpc-1441/$f.qvo" "$destination/"
+    done ;;
+esac
 cp conformance/scenarios/passage.json "$destination/passage.json"
 cp conformance/scenarios/zoom.json "$destination/zoom.json"
 cp conformance/scenarios/hit.json "$destination/hit.json"

@@ -5,12 +5,15 @@
 Before step 1, after the last change to any page data, run
 `scripts/zoom-tables.sh <1441 pages> <1405 pages>` and commit the two tables it writes.
 
-One thing no automated test covers, since a unit test cannot build an Android view. Check it on a
-device before the release:
+The `device` job of `android.yml` covers `QvpPageView` on an emulator, in
+`QvpPageViewCheckTest`: the page label that the view gives to accessibility services, in English
+and Arabic, with an app's own `contentDescription` kept; the selection band under a long press,
+moved by `page.select` and removed by `clearSelection`; and a decorated opening frame added after
+another page wore its border. Look at the three frames that the job keeps in its artifact
+(`page-042-dressed.png`, `page-042-band.png`, `page-001-opening.png`).
 
-- Android `QvpPageView`: TalkBack reads the page label, in Arabic with
-  `labelLanguage = QvpLanguage.ARABIC`. A long press draws the selection band. `page.select` then
-  moves the band, and `clearSelection` takes it off.
+The tests do not hear TalkBack. To hear it read the page label on a device is an extra manual
+check.
 
 1. On a release branch, run `scripts/set-version.sh X.Y.Z`, move the `Unreleased` section of
    `CHANGELOG.md` under the new version, and copy per-package entries into each package's
