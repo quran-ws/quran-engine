@@ -2,20 +2,74 @@
 
 use std::cell::RefCell;
 
-/// Run one entry point's body and turn a panic in the engine into the function's error
-/// value (0, -1 or null) instead of aborting the host process. The C ABI is the boundary
-/// between a page file the host downloaded and the app that renders it; a malformed file
-/// must never take the app down. On wasm32 there is no unwinding, so a panic still traps
-/// there.
+/// Run one entry point's body and turn a panic in the engine into the function's failure
+/// value (0 or null) instead of aborting the host process, with the reason in
+/// `qvp_last_error`. The C ABI is the boundary between a page file the host downloaded and the
+/// app that renders it; a malformed file must never take the app down. On wasm32 there is no
+/// unwinding, so a panic still traps there.
+///
+/// A signed result has no default: 0 means success for one function and failure for the next,
+/// so each states its own with [`guard_or`]. `docs/reference/c-abi.md` lists them all, and
+/// `panic_tests.rs` holds every entry to that list.
 pub(crate) fn guard<T: FfiDefault>(body: impl FnOnce() -> T) -> T {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
-        Ok(v) => v,
-        Err(_) => T::ffi_default(),
+    guard_or(T::ffi_default(), body)
+}
+
+/// [`guard`] with the value the function's header documents as failure.
+pub(crate) fn guard_or<T>(failure: T, body: impl FnOnce() -> T) -> T {
+    caught(body).unwrap_or(failure)
+}
+
+/// The body's value, or `None` when the engine panicked in it.
+pub(crate) fn caught<T>(body: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        #[cfg(test)]
+        forced::before();
+        let v = body();
+        #[cfg(test)]
+        forced::after();
+        v
+    }))
+    .map_err(|why| {
+        let why = why.downcast_ref::<&str>().copied().or_else(|| why.downcast_ref::<String>().map(String::as_str));
+        failed(&format!("the engine panicked: {}", why.unwrap_or("no message")));
+    })
+    .ok()
+}
+
+/// A panic on demand, for the tests: at the start of the next guarded body on this thread, or at
+/// its end, when the body has done its work.
+#[cfg(test)]
+pub(crate) mod forced {
+    use std::cell::Cell;
+
+    #[derive(Clone, Copy, PartialEq)]
+    pub(crate) enum At {
+        Never,
+        Start,
+        End,
+    }
+    thread_local!(static NEXT: Cell<At> = const { Cell::new(At::Never) });
+
+    pub(crate) fn panic_at(at: At) {
+        NEXT.set(at);
+    }
+    fn here(at: At) {
+        if NEXT.get() == at {
+            NEXT.set(At::Never);
+            panic!("forced by a test");
+        }
+    }
+    pub(crate) fn before() {
+        here(At::Start);
+    }
+    pub(crate) fn after() {
+        here(At::End);
     }
 }
 
-/// The value an entry point returns when the engine panicked: null for pointers, -1 for
-/// signed results (never a valid index), 0 for everything else.
+/// The value an entry point returns when the engine panicked, where its type settles it: null
+/// for pointers, 0 for unsigned results and floats.
 pub(crate) trait FfiDefault {
     fn ffi_default() -> Self;
 }
@@ -35,16 +89,6 @@ impl FfiDefault for u32 {
 impl FfiDefault for f32 {
     fn ffi_default() -> f32 {
         0.0
-    }
-}
-impl FfiDefault for i32 {
-    fn ffi_default() -> i32 {
-        -1
-    }
-}
-impl FfiDefault for i64 {
-    fn ffi_default() -> i64 {
-        -1
     }
 }
 impl<T> FfiDefault for *mut T {
@@ -101,7 +145,7 @@ thread_local! {
 }
 
 thread_local! {
-    /// Why the last load on this thread failed; empty when it did not.
+    /// Why the last load on this thread failed, or the last panic; empty when there is neither.
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -125,7 +169,8 @@ pub(crate) fn loading() {
 
 /// Why the last load on this thread failed, in English, or an empty string when it did not
 /// fail. The loads are those of a page, an atlas, ornaments, a tajweed scheme, a passage and a
-/// letter layer.
+/// letter layer. A call that panicked leaves its reason here too, `the engine panicked: …`,
+/// until the next load.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_last_error(out: *mut QvpStr) {
     guard(|| {
@@ -184,7 +229,6 @@ pub(crate) unsafe fn fill_with<T>(out: *mut T, cap: u32, records: impl ExactSize
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qvp_core::Page;
 
     #[test]
     fn a_short_buffer_gets_a_truncated_copy_and_the_full_count() {
@@ -197,16 +241,6 @@ mod tests {
         let n = unsafe { fill_with(out.as_mut_ptr().cast::<[u32; 2]>(), 2, records.iter().map(|r| [r[1], r[0]])) };
         assert_eq!((n, out), (3, [2, 1, 4, 3]));
         assert_eq!(unsafe { fill_with(std::ptr::null_mut::<[u32; 2]>(), 0, records.iter().copied()) }, 3);
-    }
-
-    #[test]
-    fn a_panic_inside_an_entry_point_becomes_the_error_value() {
-        let signed: i32 = guard(|| panic!("engine bug"));
-        let unsigned: u32 = guard(|| panic!("engine bug"));
-        let pointer: *mut Page = guard(|| panic!("engine bug"));
-        assert_eq!((signed, unsigned), (-1, 0));
-        assert!(pointer.is_null());
-        assert_eq!(guard(|| 7u32), 7);
     }
 }
 

@@ -1,6 +1,6 @@
 //! Hit testing: the word under a point, line bands and hit areas.
 
-use crate::abi::{fill_with, guard, read_spec};
+use crate::abi::{fill_with, guard, guard_or, read_spec};
 use crate::convert::hit_area;
 use crate::types::*;
 use qvp_core::*;
@@ -9,7 +9,7 @@ use qvp_core::*;
 /// gap-aware ones do when they find an outline.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_hit_test_exact(page: *const Page, x: f32, y: f32, out: *mut QvpHit) -> i32 {
-    guard(|| match (*page).hit_test_exact(x, y) {
+    guard_or(0, || match (*page).hit_test_exact(x, y) {
         Some(h) => {
             *out = hx((*page).exact_to_hit(h));
             1
@@ -19,7 +19,7 @@ pub unsafe extern "C" fn qvp_hit_test_exact(page: *const Page, x: f32, y: f32, o
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_hit_test_exact_view(page: *const Page, view_x: f32, view_y: f32, out: *mut QvpHit) -> i32 {
-    guard(|| match (*page).hit_test_exact_view(view_x, view_y) {
+    guard_or(0, || match (*page).hit_test_exact_view(view_x, view_y) {
         Some(h) => {
             *out = hx((*page).exact_to_hit(h));
             1
@@ -68,7 +68,7 @@ pub unsafe extern "C" fn qvp_hit_test(
     opt: *const QvpHitOptions,
     out: *mut QvpHit,
 ) -> i32 {
-    guard(|| match hopt(opt).and_then(|o| (*page).hit_test(x, y, &o)) {
+    guard_or(0, || match hopt(opt).and_then(|o| (*page).hit_test(x, y, &o)) {
         Some(h) => {
             *out = hx(h);
             1
@@ -84,7 +84,7 @@ pub unsafe extern "C" fn qvp_hit_test_view(
     opt: *const QvpHitOptions,
     out: *mut QvpHit,
 ) -> i32 {
-    guard(|| match hopt(opt).and_then(|o| (*page).hit_test_view(view_x, view_y, &o)) {
+    guard_or(0, || match hopt(opt).and_then(|o| (*page).hit_test_view(view_x, view_y, &o)) {
         Some(h) => {
             *out = hx(h);
             1
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn qvp_hit_test_letter(
     opt: *const QvpHitOptions,
     out: *mut QvpLetterHit,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }
@@ -138,7 +138,7 @@ pub unsafe extern "C" fn qvp_hit_test_letter_view(
     opt: *const QvpHitOptions,
     out: *mut QvpLetterHit,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }

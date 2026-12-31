@@ -1,6 +1,6 @@
 //! Page and metadata: load a page and read its words, ayahs, lines, decorations and surahs.
 
-use crate::abi::{failed, fill, fill_with, guard, loaded, loading, out_str, QvpStr, STR_BUF};
+use crate::abi::{failed, fill, fill_with, guard, guard_or, loaded, loading, out_str, QvpStr, STR_BUF};
 use crate::convert::{ayah_mark, header, target};
 use crate::types::*;
 use qvp_core::meta::Language;
@@ -59,7 +59,7 @@ pub unsafe extern "C" fn qvp_geometry(page: *const Page, out: *mut QvpGeometry) 
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_word_info(page: *const Page, index: u32, out: *mut QvpWordInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let d = p.data();
         let Some(w) = d.words.get(index as usize) else { return 0 };
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn qvp_word_info(page: *const Page, index: u32, out: *mut 
 /// The word in standard Unicode, without signs. 0 for no such word.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_word_text_standard(page: *const Page, index: u32, out: *mut QvpStr) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         if index as usize >= p.data().words.len() {
             return 0;
@@ -115,7 +115,7 @@ pub unsafe extern "C" fn qvp_word_signs(page: *const Page, index: u32, out: *mut
 /// they were.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_path_sign(page: *const Page, path: u32, out_word: *mut u32, out_index: *mut u32) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let Some((word, index)) = (*page).path_sign(path) else { return 0 };
         if !out_word.is_null() {
             *out_word = word;
@@ -128,7 +128,7 @@ pub unsafe extern "C" fn qvp_path_sign(page: *const Page, path: u32, out_word: *
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ayah_info(page: *const Page, index: u32, out: *mut QvpAyahInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let Some(a) = p.data().ayahs.get(index as usize) else { return 0 };
         let q = p.quant();
@@ -153,7 +153,7 @@ pub unsafe extern "C" fn qvp_ayah_info(page: *const Page, index: u32, out: *mut 
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_line_info(page: *const Page, index: u32, out: *mut QvpLineInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let Some(l) = p.data().lines.get(index as usize) else { return 0 };
         let q = p.quant();
@@ -177,7 +177,7 @@ pub unsafe extern "C" fn qvp_line_info(page: *const Page, index: u32, out: *mut 
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_decoration_info(page: *const Page, index: u32, out: *mut QvpDecorationInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let p = &*page;
         let Some(d) = p.data().decorations.get(index as usize) else { return 0 };
         let q = p.quant();
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn qvp_find_word(page: *const Page, surah: u32, ayah: u32,
     let Ok(word) = u16::try_from(word) else {
         return -1;
     };
-    guard(|| (*page).find_word(surah, ayah, word).map(|i| i as i32).unwrap_or(-1))
+    guard_or(-1, || (*page).find_word(surah, ayah, word).map(|i| i as i32).unwrap_or(-1))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_target_words(page: *const Page, t: *const QvpTarget, out: *mut u32, cap: u32) -> u32 {
@@ -242,7 +242,7 @@ pub unsafe extern "C" fn qvp_surah_count(page: *const Page) -> u32 {
 /// Strings point into a thread-local buffer valid until the next string-returning call.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_surah_at(page: *const Page, i: u32, out: *mut QvpSurah) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let v = (*page).surahs();
         let Some(s) = v.get(i as usize) else { return 0 };
         let joined = format!("{}\u{0}{}\u{0}{}", s.arabic, s.latin, s.english);
@@ -374,7 +374,7 @@ pub unsafe extern "C" fn qvp_recite_map(
     let Ok(ayah) = u16::try_from(ayah) else {
         return -1;
     };
-    guard(|| match (*page).recite_map(surah, ayah, n_segments) {
+    guard_or(-1, || match (*page).recite_map(surah, ayah, n_segments) {
         Some(v) => fill(out, cap, &v) as i32,
         None => -1,
     })

@@ -1,6 +1,6 @@
 //! Tajweed: a printed mushaf's colour scheme on the letters of a page.
 
-use crate::abi::{failed, fill, guard, loaded, loading, out_str, QvpStr};
+use crate::abi::{failed, fill, guard, guard_or, loaded, loading, out_str, QvpStr};
 use qvp_core::*;
 
 /// Decode a scheme's QTD1 file (`draws/<scheme>.qtd` of `@quran.ws/tajweed-schemes`).
@@ -47,7 +47,7 @@ pub unsafe extern "C" fn qvp_tajweed_class_color(t: *const Tajweed, class_index:
 /// The class that colours character `at` of a page's word, or QVP_NONE.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_tajweed_class_at(page: *const Page, t: *const Tajweed, word: u32, at: u32) -> u32 {
-    guard(|| {
+    guard_or(u32::MAX, || {
         if page.is_null() || t.is_null() {
             return NONE;
         }

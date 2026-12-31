@@ -1,6 +1,6 @@
 //! Atlas: cross-page lookup from the atlas file.
 
-use crate::abi::{failed, fill_with, guard, in_str, loaded, loading, out_str, QvpStr, STR_BUF};
+use crate::abi::{failed, fill_with, guard, guard_or, in_str, loaded, loading, out_str, QvpStr, STR_BUF};
 use crate::types::*;
 use qvp_core::*;
 
@@ -31,7 +31,7 @@ pub unsafe extern "C" fn qvp_atlas_page_of(a: *const Atlas, surah: u32, ayah: u3
     let Ok(ayah) = u16::try_from(ayah) else {
         return -1;
     };
-    guard(|| (*a).page_of(surah, ayah).map(|p| p as i32).unwrap_or(-1))
+    guard_or(-1, || (*a).page_of(surah, ayah).map(|p| p as i32).unwrap_or(-1))
 }
 /// out: first_surah, first_ayah, last_surah, last_ayah
 #[no_mangle]
@@ -39,7 +39,7 @@ pub unsafe extern "C" fn qvp_atlas_page_range(a: *const Atlas, page: u32, out: *
     let Ok(page) = u16::try_from(page) else {
         return 0;
     };
-    guard(|| match (*a).page_range(page) {
+    guard_or(0, || match (*a).page_range(page) {
         Some((f, l)) => {
             *out = f.0;
             *out.add(1) = f.1;
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn qvp_atlas_surah(a: *const Atlas, n: u32, out: *mut QvpA
     let Ok(n) = u16::try_from(n) else {
         return 0;
     };
-    guard(|| match (*a).surah(n) {
+    guard_or(0, || match (*a).surah(n) {
         Some(s) => {
             atlas_surah_out(s, out);
             1
@@ -93,7 +93,7 @@ pub unsafe extern "C" fn qvp_atlas_surah(a: *const Atlas, n: u32, out: *mut QvpA
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_atlas_surah_at(a: *const Atlas, i: u32, out: *mut QvpAtlasSurah) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let atlas = &*a;
         match atlas.surahs.get(i as usize) {
             Some(s) => {
@@ -113,7 +113,7 @@ pub unsafe extern "C" fn qvp_atlas_division(a: *const Atlas, kind: u8, n: u32, o
     let Ok(n) = u16::try_from(n) else {
         return 0;
     };
-    guard(|| {
+    guard_or(0, || {
         let r = match kind {
             0 => (*a).juz(n),
             1 => (*a).hizb(n),
@@ -139,7 +139,7 @@ pub unsafe extern "C" fn qvp_atlas_division_of(a: *const Atlas, kind: u8, surah:
     let Ok(ayah) = u16::try_from(ayah) else {
         return -1;
     };
-    guard(|| {
+    guard_or(-1, || {
         let r = match kind {
             0 => (*a).juz_at(surah, ayah),
             1 => (*a).hizb_at(surah, ayah),
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn qvp_atlas_pages_of_juz(a: *const Atlas, n: u32, out: *m
     let Ok(n) = u16::try_from(n) else {
         return 0;
     };
-    guard(|| match (*a).pages_of_juz(n) {
+    guard_or(0, || match (*a).pages_of_juz(n) {
         Some((f, l)) => {
             *out = f;
             *out.add(1) = l;

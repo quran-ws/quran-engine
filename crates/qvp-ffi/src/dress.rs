@@ -1,6 +1,6 @@
 //! Dress: another mushaf's ornaments placed on this page, and the labels around its text.
 
-use crate::abi::{failed, fill_with, guard, in_str, loaded, loading, read_spec, QvpStr};
+use crate::abi::{caught, failed, fill_with, guard, guard_or, in_str, loaded, loading, read_spec, QvpStr};
 use qvp_core::*;
 
 /// The handle a host holds: an ornament set a dressed page keeps a share of, so a new
@@ -161,7 +161,7 @@ pub unsafe extern "C" fn qvp_ornaments_load(bytes: *const u8, len: usize) -> *mu
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ornaments_add(s: *mut Ornaments, bytes: *const u8, len: usize) -> i32 {
     loading();
-    guard(|| {
+    guard_or(0, || {
         if s.is_null() || bytes.is_null() {
             failed("no bytes");
             return 0;
@@ -198,7 +198,7 @@ pub unsafe extern "C" fn qvp_ornament_count(s: *const Ornaments) -> u32 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ornament_find(s: *const Ornaments, kind: u32, style: *const u8, len: u32) -> i32 {
-    guard(|| {
+    guard_or(-1, || {
         if s.is_null() {
             return -1;
         }
@@ -208,7 +208,7 @@ pub unsafe extern "C" fn qvp_ornament_find(s: *const Ornaments, kind: u32, style
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ornament_info(s: *const Ornaments, i: u32, out: *mut QvpOrnament) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if s.is_null() || out.is_null() {
             return 0;
         }
@@ -232,7 +232,7 @@ pub unsafe extern "C" fn qvp_ornament_info(s: *const Ornaments, i: u32, out: *mu
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ornament_part(s: *const Ornaments, i: u32, part: u32, out: *mut QvpOrnamentPart) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if s.is_null() || out.is_null() {
             return 0;
         }
@@ -247,13 +247,31 @@ pub unsafe extern "C" fn qvp_ornament_part(s: *const Ornaments, i: u32, part: u3
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_dress(page: *mut Page, set: *const Ornaments, spec: *const QvpDressSpec) -> i32 {
-    guard(|| {
+    keeping_layout(page, || {
         if page.is_null() || set.is_null() {
             return 0;
         }
         let Some(spec) = read_spec(spec).and_then(|s| dress_spec(&s)) else { return 0 };
         (*page).dress(&*set, &spec).is_some() as i32
     })
+    .unwrap_or(0)
+}
+
+/// Run a call that lays a page out again. After a panic in it the page is undressed and laid out
+/// from the spec it had, so it is not left with no layout and drawing nothing.
+unsafe fn keeping_layout<T>(page: *mut Page, body: impl FnOnce() -> T) -> Option<T> {
+    let spec = if page.is_null() { None } else { (*page).current_layout().map(|l| l.spec) };
+    let done = caught(body);
+    if done.is_none() && !page.is_null() {
+        // not `caught`: the reason in qvp_last_error stays that of the call
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            (*page).undress();
+            if let Some(spec) = spec {
+                (*page).layout(&spec);
+            }
+        }));
+    }
+    done
 }
 
 /// The engine's spec from the C one. `None` when the colour count overflows.
@@ -310,15 +328,15 @@ pub(crate) fn outline(o: &Outline) -> QvpOutline {
 
 #[no_mangle]
 pub unsafe extern "C" fn qvp_undress(page: *mut Page) {
-    guard(|| {
+    keeping_layout(page, || {
         if !page.is_null() {
             (*page).undress()
         }
-    })
+    });
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_dress_info(page: *const Page, out: *mut QvpDressInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() || out.is_null() {
             return 0;
         }
@@ -354,7 +372,7 @@ pub unsafe extern "C" fn qvp_dress_draw_list(page: *const Page, out: *mut QvpDre
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_dress_outline(page: *const Page, number: u32, out: *mut QvpOutline) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() || out.is_null() {
             return 0;
         }
@@ -417,7 +435,7 @@ pub unsafe extern "C" fn qvp_dress_spec_style(
     len: u32,
     spec: *mut QvpDressSpec,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let end = std::mem::offset_of!(QvpDressSpec, margin_frame) + std::mem::size_of::<u32>();
         if s.is_null() || spec.is_null() || (spec.cast::<u32>().read() as usize) < end {
             return 0;
@@ -451,7 +469,7 @@ pub unsafe extern "C" fn qvp_ornament_style_count(s: *const Ornaments) -> u32 {
 /// Style `i` of the set, in the set's order. 0 for no such style.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_ornament_style(s: *const Ornaments, i: u32, out: *mut QvpOrnamentStyle) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if s.is_null() || out.is_null() {
             return 0;
         }

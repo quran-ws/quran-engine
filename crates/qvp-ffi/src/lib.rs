@@ -22,6 +22,8 @@ mod letters;
 mod memory;
 mod names;
 mod page;
+#[cfg(test)]
+mod panic_tests;
 mod passage;
 mod style;
 mod tajweed;

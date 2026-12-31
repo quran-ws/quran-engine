@@ -1,6 +1,6 @@
 //! Highlights, selection and memorisation: bands over words, the selected range, masks and reveal.
 
-use crate::abi::{fill, fill_with, guard, out_str, QvpStr, BOX_BUF};
+use crate::abi::{fill, fill_with, guard, guard_or, out_str, QvpStr, BOX_BUF};
 use crate::convert::{band_height, hstyle, raw_band, target, vb};
 use crate::types::*;
 use qvp_core::*;
@@ -273,7 +273,7 @@ pub unsafe extern "C" fn qvp_reveal_goto(page: *mut Page, at: i64) -> u8 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_position(page: *const Page) -> i64 {
-    guard(|| (*page).reveal_position().unwrap_or(-2))
+    guard_or(-2, || (*page).reveal_position().unwrap_or(-2))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_step_count(page: *const Page) -> u32 {
@@ -281,7 +281,7 @@ pub unsafe extern "C" fn qvp_reveal_step_count(page: *const Page) -> u32 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_step_of(page: *const Page, word_index: u32) -> i64 {
-    guard(|| (*page).reveal_step_of(word_index).map(|s| s as i64).unwrap_or(-1))
+    guard_or(-1, || (*page).reveal_step_of(word_index).map(|s| s as i64).unwrap_or(-1))
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_reveal_stop(page: *mut Page) {

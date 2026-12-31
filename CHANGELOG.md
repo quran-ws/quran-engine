@@ -183,6 +183,10 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Fixed
 
+- **A C call that panicked could answer success.** `qvp_dress` answered -1, which every wrapper
+  read as dressed, over a page that had lost its layout. After a panic every call now answers its
+  failure value and leaves the reason in `qvp_last_error`, and a dress or an undress that panics
+  leaves the page undressed in its layout. `docs/reference/c-abi.md` lists the values.
 - **iOS: `QvpPageCache.reconfigure` fits a page that its dress moved.** With an ornament set that
   arrived after the pages, `reconfigure` drew each dressed page at the view of the undressed one
   until the reader reset it.

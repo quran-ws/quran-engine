@@ -4,7 +4,7 @@
 //!
 //! Every call takes a NULL page as a page with no layer, and every out-pointer may be NULL.
 
-use crate::abi::{failed, fill_with, guard, loading};
+use crate::abi::{failed, fill_with, guard, guard_or, loading};
 use crate::convert::letter_query;
 use crate::types::*;
 use qvp_core::*;
@@ -17,7 +17,7 @@ use qvp_core::*;
 #[no_mangle]
 pub unsafe extern "C" fn qvp_attach_letters(page: *mut Page, bytes: *const u8, len: u32) -> i32 {
     loading();
-    guard(|| {
+    guard_or(-1, || {
         // the size check comes before the slice is formed: a slice may not reach isize::MAX
         // bytes, which a u32 length can on wasm32
         if page.is_null() || bytes.is_null() || len as usize > defaults::MAX_LETTER_LAYER_BYTES {
@@ -50,7 +50,7 @@ pub unsafe extern "C" fn qvp_letter_count(page: *const Page, word: u32) -> u32 {
 /// it was.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_letter_info(page: *const Page, word: u32, letter: u32, out: *mut QvpLetterInfo) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn qvp_path_letter(
     out_at: *mut u32,
     out_sign: *mut u32,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }
@@ -140,7 +140,7 @@ pub unsafe extern "C" fn qvp_path_letter(
 /// 0 for a word-level mark's offset, an offset no letter has, or no layer.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_letter_at_offset(page: *const Page, word: u32, at: u32, out_letter: *mut u32) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if page.is_null() {
             return 0;
         }

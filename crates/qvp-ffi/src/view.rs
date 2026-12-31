@@ -1,6 +1,6 @@
 //! The reader's pan and zoom over a layout, and the zoom control a pinch drives.
 
-use crate::abi::{guard, Spec};
+use crate::abi::{guard, guard_or, Spec};
 use crate::layout::layout_spec;
 use crate::types::*;
 use qvp_core::*;
@@ -87,14 +87,14 @@ pub unsafe extern "C" fn qvp_view_to_layout(page: *const Page, view: *const QvpV
 /// finger went; `qvp_swipe_pages` reads it in the muṣḥaf's own order.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_view_swipe(dx: f32, dy: f32, vx: f32, vy: f32) -> i32 {
-    guard(|| qvp_core::swipe_direction(dx, dy, vx, vy))
+    guard_or(0, || qvp_core::swipe_direction(dx, dy, vx, vy))
 }
 
 /// How many pages a released drag turns, in reading order: +1 the next page, -1 the one before,
 /// 0 when it is not a swipe. A muṣḥaf is read right to left, so a flick right turns to the next.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_swipe_pages(dx: f32, dy: f32, vx: f32, vy: f32) -> i32 {
-    guard(|| qvp_core::swipe_pages(dx, dy, vx, vy))
+    guard_or(0, || qvp_core::swipe_pages(dx, dy, vx, vy))
 }
 
 // ───────────── the reader's zoom control ─────────────
@@ -229,7 +229,7 @@ pub unsafe extern "C" fn qvp_zoom_at_step(page: *mut Page, spec: *const QvpLayou
 /// the printed size. `fit_scale` is the view scale the page is fitted at (0 = it is at it).
 #[no_mangle]
 pub unsafe extern "C" fn qvp_zoom_is_zoomed(zoom: *const QvpZoom, view: *const QvpView, fit_scale: f32) -> i32 {
-    guard(|| qvp_core::Zoom::from(*zoom).is_zoomed((*view).into(), fit_scale) as i32)
+    guard_or(0, || qvp_core::Zoom::from(*zoom).is_zoomed((*view).into(), fit_scale) as i32)
 }
 
 /// What a sideways drag on this page means: 0 pan it, 1 turn the page.

@@ -4,7 +4,7 @@
 //! A zeroed struct is not the same thing: in several fields zero is a value of its own, such as
 //! ragged rows for `reflow_fill`.
 
-use crate::abi::{guard, Spec};
+use crate::abi::{guard_or, Spec};
 use crate::dress::QvpDressSpec;
 use crate::passage::QvpPassageSpec;
 use crate::types::*;
@@ -41,7 +41,7 @@ unsafe fn zeroed<T: Spec>() -> T {
 /// The defaults of a hit test. 0 for a null pointer or a `struct_size` too small.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_hit_options_default(out: *mut QvpHitOptions) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let d = HitOptions::default();
         let mut s: QvpHitOptions = zeroed();
         s.max_distance = if d.max_distance.is_finite() { d.max_distance } else { 0.0 };
@@ -54,7 +54,7 @@ pub unsafe extern "C" fn qvp_hit_options_default(out: *mut QvpHitOptions) -> i32
 /// The defaults of a layout: the page as printed, to be given the caller's viewport.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_layout_spec_default(out: *mut QvpLayoutSpec) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let d = LayoutSpec::default();
         let r = ReflowSpec::default();
         let mut s: QvpLayoutSpec = zeroed();
@@ -80,7 +80,7 @@ pub unsafe extern "C" fn qvp_layout_spec_default(out: *mut QvpLayoutSpec) -> i32
 /// The defaults of a highlight: the band `qvp_highlight_add` draws with no style.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_highlight_style_default(out: *mut QvpHighlightStyle) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let d = HighlightStyle::default();
         let mut s: QvpHighlightStyle = zeroed();
         s.mode = match d.mode {
@@ -104,7 +104,7 @@ pub unsafe extern "C" fn qvp_highlight_style_default(out: *mut QvpHighlightStyle
 /// The defaults of a passage layout: one row, as wide as the passage.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_passage_spec_default(out: *mut QvpPassageSpec) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let d = PassageSpec::default();
         let mut s: QvpPassageSpec = zeroed();
         s.width = d.width;
@@ -128,7 +128,7 @@ pub unsafe extern "C" fn qvp_passage_spec_default(out: *mut QvpPassageSpec) -> i
 /// The defaults of a dress: nothing worn, to be given the ornaments.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_dress_spec_default(out: *mut QvpDressSpec) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let d = DressSpec::default();
         let mut s: QvpDressSpec = zeroed();
         s.ayah_mark = d.ayah_mark;

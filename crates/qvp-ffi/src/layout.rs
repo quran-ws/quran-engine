@@ -1,6 +1,6 @@
 //! Layout: lay the page out for a viewport and read what the layout draws, and where.
 
-use crate::abi::{fill, fill_with, guard, read_spec, LAYOUT_BUF};
+use crate::abi::{caught, fill, fill_with, guard, guard_or, read_spec, LAYOUT_BUF};
 use crate::convert::placement;
 use crate::types::*;
 use crate::view::QvpView;
@@ -57,7 +57,7 @@ pub(crate) unsafe fn layout_spec(spec: *const QvpLayoutSpec) -> Option<LayoutSpe
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_layout(page: *mut Page, spec: *const QvpLayoutSpec, out: *mut QvpLayout) {
-    guard(|| {
+    let done = caught(|| {
         let Some(s) = layout_spec(spec) else {
             // refused: a layout of zeros, with no lines, and the page keeps the one it has
             std::ptr::write_bytes(out, 0, 1);
@@ -65,7 +65,11 @@ pub unsafe extern "C" fn qvp_layout(page: *mut Page, spec: *const QvpLayoutSpec,
         };
         let l = (*page).layout(&s);
         *out = read_layout(l);
-    })
+    });
+    // a panic answers as a refusal does
+    if done.is_none() && !out.is_null() {
+        std::ptr::write_bytes(out, 0, 1);
+    }
 }
 
 /// The layout the page already has, without computing one: what a host reads after a call that
@@ -266,7 +270,7 @@ pub unsafe extern "C" fn qvp_layout_row_words(page: *const Page, row: u32, out: 
 /// The row a word landed on in a reflowed layout, or `QVP_NONE`.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_layout_word_row(page: *const Page, word: u32) -> u32 {
-    guard(|| {
+    guard_or(u32::MAX, || {
         (*page)
             .current_layout()
             .and_then(|l| l.reflow.as_ref())
@@ -386,7 +390,7 @@ pub unsafe extern "C" fn qvp_layout_printed_height(page: *const Page, spec: *con
 /// out: x0,y0,x1,y1 in viewport px through the current layout
 #[no_mangle]
 pub unsafe extern "C" fn qvp_word_bounds_view(page: *const Page, word_index: u32, out: *mut f32) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if word_index as usize >= (*page).data().words.len() {
             return 0;
         }

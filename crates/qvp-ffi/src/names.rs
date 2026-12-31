@@ -1,6 +1,6 @@
 //! Names: the name tables the engine owns, and the engine's own version.
 
-use crate::abi::{guard, in_str, out_str, QvpStr};
+use crate::abi::{guard, guard_or, in_str, out_str, QvpStr};
 use crate::types::QvpTarget;
 use qvp_core::qvp_format::{Category, DecoKind, Family, Mark, PathKind};
 use std::ffi::c_char;
@@ -8,7 +8,7 @@ use std::ffi::c_char;
 /// 0 = not a colour; 1 = a colour that states its alpha; 2 = an opaque one that states none.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_color_parse(s: *const u8, len: u32, out: *mut u32) -> i32 {
-    guard(|| match qvp_core::color::parse_color(in_str(s, len)) {
+    guard_or(0, || match qvp_core::color::parse_color(in_str(s, len)) {
         Some((rgba, states_alpha)) => {
             *out = rgba;
             if states_alpha {
@@ -26,7 +26,7 @@ pub unsafe extern "C" fn qvp_color_parse(s: *const u8, len: u32, out: *mut u32) 
 pub unsafe extern "C" fn qvp_target_parse(s: *const u8, len: u32, out: *mut QvpTarget) -> i32 {
     use qvp_core::target::{parse_target, TargetKey};
     use qvp_core::Target;
-    guard(|| {
+    guard_or(0, || {
         let Some(key) = parse_target(in_str(s, len)) else { return 0 };
         let word_key = matches!(key, TargetKey::Word(..));
         let (code, a, b, c): (u8, u32, u32, u32) = match key {
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn qvp_name(table: u8, id: u8, out: *mut QvpStr) {
 /// The id of a name in a table, or 255 when the table has no such name.
 #[no_mangle]
 pub unsafe extern "C" fn qvp_name_id(table: u8, s: *const u8, len: u32) -> u8 {
-    guard(|| {
+    guard_or(255, || {
         let name = in_str(s, len);
         (0..name_count(table)).map(|i| i as u8).find(|&i| name_of(table, i) == name).unwrap_or(255)
     })

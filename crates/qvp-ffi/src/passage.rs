@@ -1,6 +1,6 @@
 //! Passage: a range of complete ayahs laid out on rows of a given width.
 
-use crate::abi::{failed, fill_with, guard, loaded, loading, out_str, read_spec, QvpStr};
+use crate::abi::{caught, failed, fill_with, guard, guard_or, loaded, loading, out_str, read_spec, QvpStr};
 use crate::convert::placement;
 use crate::dress::{draws, dress_spec, outline, Ornaments, QvpDressDraws, QvpDressSpec, QvpOutline};
 use crate::layout::refreshed;
@@ -224,7 +224,7 @@ pub unsafe extern "C" fn qvp_passage_layout(
     spec: *const QvpPassageSpec,
     out: *mut QvpPassageLayout,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         let Some(spec) = passage_spec(spec) else { return 0 };
         let Some(l) = (*passage).layout(&spec) else { return 0 };
         if !out.is_null() {
@@ -352,7 +352,7 @@ pub unsafe extern "C" fn qvp_passage_dress(
     set: *const Ornaments,
     spec: *const QvpDressSpec,
 ) -> i32 {
-    guard(|| {
+    let done = caught(|| {
         if passage.is_null() {
             return 0;
         }
@@ -364,7 +364,12 @@ pub unsafe extern "C" fn qvp_passage_dress(
                 0
             }
         }
-    })
+    });
+    // a panic answers as a refusal does, and leaves the passage undressed as one
+    if done.is_none() && !passage.is_null() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (*passage).undress()));
+    }
+    done.unwrap_or(0)
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_passage_undress(passage: *mut Passage) {
@@ -388,7 +393,7 @@ pub unsafe extern "C" fn qvp_passage_dress_draw_list(passage: *const Passage, ou
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_passage_dress_outline(passage: *const Passage, number: u32, out: *mut QvpOutline) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         if passage.is_null() || out.is_null() {
             return 0;
         }

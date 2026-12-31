@@ -1,6 +1,6 @@
 //! Crop: the bounds of a target and a standalone SVG of it.
 
-use crate::abi::{guard, out_str, QvpStr};
+use crate::abi::{guard_or, out_str, QvpStr};
 use crate::convert::target;
 use crate::types::*;
 use qvp_core::*;
@@ -13,7 +13,7 @@ pub unsafe extern "C" fn qvp_crop_bounds(
     keep_ayah_marks: u8,
     out: *mut QvpCropBounds,
 ) -> i32 {
-    guard(|| match (*page).crop_bounds(&target(t), pad, keep_ayah_marks != 0) {
+    guard_or(0, || match (*page).crop_bounds(&target(t), pad, keep_ayah_marks != 0) {
         Some(c) => {
             *out = QvpCropBounds {
                 x0: c.x0,
@@ -38,7 +38,7 @@ pub unsafe extern "C" fn qvp_crop_svg(
     background: u32,
     out: *mut QvpStr,
 ) -> i32 {
-    guard(|| {
+    guard_or(0, || {
         match (*page).crop_svg(
             &target(t),
             pad,

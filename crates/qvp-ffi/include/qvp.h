@@ -17,6 +17,8 @@
  *    QvpTheme is the exception: zeroed, it changes nothing.
  *  - coordinates are page units (viewBox space, y down) unless the name says "view" (viewport px
  *    through the current layout: view_x = offset_x + x*scale ; view_y = offset_y + (y + dy[line])*scale)
+ *  - a panic is a bug in the engine: the native libraries catch it, the call answers as it answers a failure
+ *    and qvp_last_error says "the engine panicked: ...". docs/reference/c-abi.md lists what each call answers.
  *  - threads: use a page from one thread at a time. A call that takes a const QvpPage* can still update
  *    the page's caches (the draw list, pending rule changes), so two threads must not call into one page at
  *    once, not even with const calls. Different pages can be used on different threads.
