@@ -50,7 +50,7 @@
     zoom: v => num(v, 1, 4, 1), fillH: v => v === '1', wgap: v => num(v, 0.5, 3, 1), relax: v => num(v, 0, 1, 0.5), stretch: v => num(v, 1, 3.5, 2), lead: v => num(v, 1, 2.2, 1), padTop: v => num(v, 0, 120, 0), padBottom: v => num(v, 0, 120, 0),
     zmode: v => (['free', 'lens'].includes(v) ? v : 'steps'), fill: v => (['ragged', 'justified'].includes(v) ? v : 'centered'), gaps: v => (v === 'printed' ? v : 'uniform'), breaks: v => (['even', 'greedy'].includes(v) ? v : 'fitted'), hide: v => (['hide', 'block'].includes(v) ? v : null),
   };
-  const view = { ...PLAIN, page: num(query.get('page'), 1, 604, 42) };
+  const view = { ...PLAIN, page: num(query.get('page'), 1, 604, 41) };
   for (const [k, p] of Object.entries(PARAMS)) if (query.has(p)) view[k] = read[k](query.get(p)) ?? PLAIN[k];
 
   const listeners = [];
@@ -611,10 +611,11 @@
       for (const l of this.leaves) l.edges3d();
       this.host.dataset.shown = '1';
       this.leaves[0].el.classList.toggle('lone', this.spread && !want[1]);
-      // the word panel is never empty: a word of a middle line, four letters or more
+      // the word panel is never empty: the site's example, فَهَزَمُوهُم (2:251:1, seven letters, on page
+      // 41 in both mushafs); on another page a word of a middle line, four letters or more
       const at = this.leaves.find(l => l.n === n) || this.leaves[0];
       if (at.page && (!this.picked || !this.picked.leaf.page || this.picked.page !== this.picked.leaf.n || this.picked.m !== site.mushaf)) {
-        const w = at.page.words.find(x => x.line >= 5 && at.page.letters(x.index).length >= 4) || at.words()[0];
+        const w = at.page.words.find(x => x.surah === 2 && x.ayah === 251 && x.word === 1) || at.page.words.find(x => x.line >= 5 && at.page.letters(x.index).length >= 4) || at.words()[0];
         if (w) this.pick(at, w.index, true);
       }
       changed(['page']);

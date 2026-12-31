@@ -14,8 +14,8 @@ const [page, letters, out, scheme] = process.argv.slice(2);
   p.attachLetters(readFileSync(letters));
   mkdirSync(out, { recursive: true });
   const INK = '#1b1a17', MARK = '#15654a';
-  // a line in the middle of the page
-  const word = p.words.find(w => w.line === 8 && w.word > 2) || p.words[0], line = `line:${word.line}`;
+  // the site's example word, and its line
+  const word = p.words.find(w => w.surah === 2 && w.ayah === 251 && w.word === 1) || p.words[0], line = `line:${word.line}`;
   const key = `${word.surah}:${word.ayah}:${word.word}`;
   const save = (name, target, paper) => {
     let svg = p.cropSvg(target, { pad: 2, keepAyahMarks: target !== key });

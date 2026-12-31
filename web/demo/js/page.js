@@ -7,7 +7,7 @@
   const { state, on, t, el, loadPage, pagesOf, engine, theme, reduced } = window.SITE;
 
   class PageView {
-    constructor(host, { page = 42, onWord = null, onLoad = null, zoom = true, letters = true, mushaf = null, tap = true } = {}) {
+    constructor(host, { page = 41, onWord = null, onLoad = null, zoom = true, letters = true, mushaf = null, tap = true } = {}) {
       Object.assign(this, { host, n: page, onWord, onLoad, letters, mushaf, canZoom: zoom });
       this.page = null; this.word = -1; this.hl = 0; this.raf = 0; this.timer = 0; this.fitScale = 1;
       host.classList.add('mpage');

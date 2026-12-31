@@ -134,7 +134,7 @@ const PATCHES = {
   tajweed: { tajweed: 'dar-al-maarifa' },
   zoom: { zoom: 1.6 },
   hide: { hide: 'hide' },
-  find: { q: 'الله', sel: ['2:253:1', '2:253:6'] },
+  find: { q: 'الله', sel: ['2:251:1', '2:251:5'] },
 };
 for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
   for (const lang of ['ar', 'en']) for (const m of ['1441', '1405']) {
@@ -147,6 +147,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     check((await p.run(`return ${ink}`)).every(n => n > 2000), `${name}: a blank page at first`);
     await p.shot(name);
     check(await p.run(`return getComputedStyle(document.getElementById('dock')).display === 'none'`), `${name}: the install bar is on the opening`);
+    check(await p.run(`const k = MUSHAF.book.picked, w = k.leaf.page.words[k.word]; return MUSHAF.view.page === 41 && w.surah === 2 && w.ayah === 251 && w.word === 1 && k.leaf.page.letters(k.word).length === 7 && document.querySelectorAll('#lvletters .crop').length === 7`), `${name}: the example word is not on page 41 with its seven letters`);
     await walk(p, name);
     await toYours(p);
     // a tap on a word fills the panel with that word
@@ -169,7 +170,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
         check(r.code.includes('qvp') || r.code.includes('Qvp'), `${name}: no code`);
       }
     }
-    await p.run(`await MUSHAF.reset(); await MUSHAF.book.show(42);`);
+    await p.run(`await MUSHAF.reset(); await MUSHAF.book.show(41);`);
     for (const tool of ['custom', 'find', 'tajweed', 'zoom', 'hide', 'code']) {
       await p.run(`document.querySelector('[data-tool=${tool}]').click();`);
       await p.until(`!document.getElementById('panel').hidden && document.querySelector('#panel .body').children.length`, `panel ${tool}`);
@@ -233,7 +234,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
 const PRINT = `[...document.querySelectorAll('#book .leaf:not([hidden])')].map(l=>{const c=l.querySelector('canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<d.length;i+=28)h=(h*31+d[i]+d[i+1]*3+d[i+2]*7+d[i+3]*11)|0;return h+l.style.background}).join()`;
 for (const m of ['1441', '1405']) {
   errors.length = 0;
-  const p = await open(`index.html?m=${m}&page=42`, 1440, 900);
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
   await p.until(ready, 'the first view'); await p.settle();
   await p.run(`document.querySelector('[data-tool=custom]').click();`); await sleep(1500);
   const print = async () => { await sleep(350); return p.run(`return ${PRINT}`); };
@@ -252,7 +253,7 @@ for (const m of ['1441', '1405']) {
     check(await p.run(`return !document.querySelector('[data-reset=part]').disabled`), `custom ${m}: ${part} cannot be reset`);
     await p.run(`document.querySelector('[data-reset=part]').click();`);
     check(await print() === from, `custom ${m}: ${part} does not go back`);
-    if (part === 'header') await p.run(`await MUSHAF.book.show(42);`);
+    if (part === 'header') await p.run(`await MUSHAF.book.show(41);`);
   }
   // the looks, and the address that carries a look
   for (const look of ['sepia', 'night', 'oneInk', 'large', 'tajweed', 'plain']) {
@@ -281,7 +282,7 @@ for (const m of ['1441', '1405']) {
 // ── search and copy ──
 for (const m of ['1441', '1405']) {
   errors.length = 0;
-  const p = await open(`index.html?m=${m}&page=42`, 1440, 900);
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
   await p.until(ready, 'the first view'); await p.settle();
   await p.run(`document.querySelector('[data-tool=find]').click();`); await sleep(500);
   // typing, letter by letter, while the panel redraws

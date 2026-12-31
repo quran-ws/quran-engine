@@ -105,7 +105,7 @@ if shown:
     pages, letters = SOURCES[shown]
     schemes = os.path.join(out, 'tajweed', TAJWEED_VERSION, shown, 'dar-al-maarifa.qtd')
     try:
-        subprocess.run(['node', os.path.join(demo, 'stills.cjs'), os.path.join(pages, '042.qvp'), os.path.join(letters, '042.qvl'),
+        subprocess.run(['node', os.path.join(demo, 'stills.cjs'), os.path.join(pages, '041.qvp'), os.path.join(letters, '041.qvl'),
                         os.path.join(out, 'stills'), *([schemes] if os.path.exists(schemes) else [])], check=True, capture_output=True, text=True)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f'skipped  the still pictures: {getattr(error, "stderr", None) or error}')
