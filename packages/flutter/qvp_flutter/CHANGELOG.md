@@ -1,8 +1,3 @@
-## 1.0.1
-
-The first 1.x version on pub.dev: 1.0.0 was not published there. The engine and its calls are
-those of 1.0.0, so read the 1.0.0 section below before you move from 0.15.
-
 ## Unreleased
 
 ### Changed
@@ -25,6 +20,11 @@ those of 1.0.0, so read the 1.0.0 section below before you move from 0.15.
 - The digits of a page number stand on one baseline when their boxes differ in height.
 - Flutter web: a file that the server refuses is an error that names it and its status, and the
   next address is tried.
+
+## 1.0.1
+
+The first 1.x version on pub.dev: 1.0.0 was not published there. The engine and its calls are
+those of 1.0.0, so read the 1.0.0 section below before you move from 0.15.
 
 ## 1.0.0
 
