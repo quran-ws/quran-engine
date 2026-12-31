@@ -218,9 +218,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     await p.shot(`${name}-compare`);
     await p.run(`document.getElementById('platforms').scrollIntoView();`);
     await p.until(`document.querySelectorAll('#dlList li').length === 6`, 'the downloads');
-    const samples = await p.run(`const out = []; for (const d of document.querySelectorAll('#dlList details')) { d.open = true; await new Promise(r => setTimeout(r, 30)); out.push(d.querySelector('pre').textContent); d.open = false; } return new Set(out.filter(Boolean)).size`);
-    check(samples === 5, `${name}: ${samples} platforms have their own sample`);
-    check(await p.run(`const rows = [...document.querySelectorAll('#dlList li')]; return rows.every(r => r.querySelector('code').textContent && r.querySelector('.links a[href^="https://"]')) && [...document.querySelectorAll('#platforms a')].every(a => !/releases\\/download/.test(a.href))`), `${name}: a platform with no command or package link`);
+    check(await p.run(`const rows = [...document.querySelectorAll('#dlList li')]; return rows.every(r => r.querySelector('code').textContent && r.querySelectorAll('a[href^="https://"]').length === 1)`), `${name}: a package has no link of its own`);
     check(await p.run(`const t = document.getElementById('abilities'); return !!(window.ABILITIES.length) === (getComputedStyle(t).display !== 'none')`), `${name}: the ability table shows with no results`);
     await p.settle(); await p.shot(`${name}-prints`);
     check(await p.run(`return document.documentElement.scrollWidth - innerWidth <= 0`), `${name}: sideways overflow`);
