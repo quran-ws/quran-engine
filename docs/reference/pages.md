@@ -59,6 +59,16 @@ A word has two texts of the same letters, and its signs apart from both.
   `before` or `after`; `sign` is the character. A saktah sign (U+06DC) at the end of a word is
   a waqf sign; inside a word it is part of the text.
 
+To join a word and its signs yourself, keep the order of `signs`:
+
+<!-- snippet: web/snippets.mjs#join-signs -->
+```js
+// a word with its waqf and sajdah signs, as copied text has it
+const signs = page.wordSigns(i).filter(s => s.kind === 'waqf' || s.kind === 'sajdah')
+const word = page.wordTextStandard(i) + signs.map(s => s.sign).join('')
+```
+<!-- /snippet -->
+
 `text` and `textStandard` hold no sign. `page.text` and `page.selectionText` join the signs on
 request ([Text and search](search.md)). A sign is addressed by its word and its index in
 `signs`: `Sel.wordSign(word, index)` selects the paths that draw it, and `pathSign`, `pathLetter`

@@ -193,3 +193,12 @@ export function highlight(page) {
   page.removeHighlight(handle)
   // end
 }
+
+export function joinSigns(page, i) {
+  // snippet:join-signs
+  // a word with its waqf and sajdah signs, as copied text has it
+  const signs = page.wordSigns(i).filter(s => s.kind === 'waqf' || s.kind === 'sajdah')
+  const word = page.wordTextStandard(i) + signs.map(s => s.sign).join('')
+  // end
+  return word
+}

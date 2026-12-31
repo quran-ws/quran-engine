@@ -8,7 +8,7 @@ and under what terms an app may use it.
 
 | file | what |
 |---|---|
-| `NNN.qvp` | one printed page in the QVP1 format ([file formats](../internals/format.md)): outlines, words with their two texts and their signs, ayah fragments, lines, decorations |
+| `NNN.qvp` | one printed page in the QVP1 format, version 2 ([file formats](../internals/format.md)): outlines, words with their two texts and their signs, ayah fragments, lines, decorations |
 | `atlas.qva` | the cross-page index in the QVA1 format: pages, surahs, the 240 `rubu_al_hizb` boundaries |
 | `atlas.json` | the same atlas as JSON, for tooling. A surah's number is `number`. The key `n`, with the same value, is deprecated and stays through 1.x |
 | `surah-names/qvp/NNN.qvp` | one compact, title-only engine asset for surah `NNN` |

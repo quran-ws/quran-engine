@@ -21,6 +21,14 @@ All notable changes to the engine and its packages. The format follows
    | text to copy or share | `page.text(target)` or `page.selectionText()`: as before, standard Unicode with the waqf and sajdah signs |
    | text to draw with the KFGQPC font | `word.text`, or `page.text(target, {standard: false})` with every sign |
 
+   A word holds no sign. `page.text` joins them for you; by hand, it is the word and then its
+   signs:
+
+   ```js
+   const signs = page.wordSigns(i).filter(s => s.kind === 'waqf' || s.kind === 'sajdah')
+   const copied = page.wordTextStandard(i) + signs.map(s => s.sign).join('')
+   ```
+
    `text` and `selectionText` join the division sign (U+06DE) and the sajdah line (U+06E4) only
    with `standard: false`. `page.wordSigns(i)` always gives every sign of a word.
 

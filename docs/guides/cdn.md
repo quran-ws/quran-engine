@@ -33,7 +33,7 @@ https://cdn.quran.ws/qvp/<version>/<mushaf>/<mushaf>.tar.br
 
 Each mushaf names its newest version in a file of its own,
 `https://cdn.quran.ws/qvp/<mushaf>/latest.json`. Each manifest states its mushaf under
-`mushaf`. Do not mix files of two mushafs: an atlas, a words file and a letter layer belong to
+`mushaf`. Do not mix files of two mushafs: an atlas and a letter layer belong to
 their own pages. The ornament set and the decorated frames of pages 1 and 2 (["The two opening pages"](../reference/ornaments.md#the-two-opening-pages)) serve both, and each folder holds a copy. The bundle does not have the
 frames. `scripts/mushafs.sh` states the ids for the scripts, which also accept the names used
 before 1.0.

@@ -63,6 +63,11 @@ const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimi
   assert.equal(canvas.style.background, '#fbf5e6')
   samples.highlight(page)
   if (existsSync(`${base}/604.qvp`)) {
+    for (let n = 1; n <= 604; n++) {
+      const other = engine.loadPage(await bytes(`${base}/${String(n).padStart(3, '0')}.qvp`))
+      for (const w of other.words) assert.equal(samples.joinSigns(other, w.index), other.text({ target: 1, a: w.index }), `page ${n} word ${w.index}`)
+      other.free()
+    }
     const start = performance.now()
     const all = await samples.searchMushaf(engine, await bytes(`${base}/atlas.qva`), name => bytes(`${base}/${name}`), 'الله')
     assert.ok(all.some(m => m.page === 1) && all.some(m => m.page > 500), 'the mushaf search reaches both ends')
