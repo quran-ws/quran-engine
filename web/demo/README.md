@@ -22,7 +22,12 @@ Open http://localhost:8771/.
 
 ## What the build takes
 
-The repository holds no data, no font and no key. `build.py` reads these variables. A mushaf
+The repository holds no data, no font and no key. The head names, page numbers and margin words
+of the print of 1405, as far as they are drawn, are read from
+`https://cdn.quran.ws/engine/site/v1/labels-hafs-kfgqpc-1405.qvo` until the published ornament set
+holds them.
+
+`build.py` reads these variables. A mushaf
 with no pages is left out, and the page says so.
 
 | variable | what it names | without it |
@@ -30,6 +35,7 @@ with no pages is left out, and the page says so.
 | `QVP_PAGES_DIR`, `QVP_LETTERS_DIR` | pages and letter layers of the 1441 print, from one build | `dist/pages`, `dist/letters` |
 | `QVP_PAGES_DIR_1405`, `QVP_LETTERS_DIR_1405` | the same for the 1405 print | `dist/hafs-kfgqpc-1405/` |
 | `QVP_ORNAMENTS_DIR` | `ornaments.qvo` and the opening frames (`opening/`) | the files beside the pages |
+| `QVP_LABELS_1405` | the writing of 1405 the release does not hold yet (above), for a build with no CDN | `dist/labels-hafs-kfgqpc-1405.qvo` |
 | `QVP_TAJWEED_DIR` | the tajweed schemes (`<scheme>.qtd`), a folder for each mushaf | `dist/tajweed` (`scripts/sync-tajweed.sh`) |
 | `QVP_SVG_DIR`, `QVP_FONT_QPC`, `QVP_FONT_QURAN` | page SVGs, QPC page fonts and the Hafs font, for the comparison | those columns say they are not in the build |
 | `QVP_ABILITIES` | the test results of each platform | `conformance/abilities.json` |
