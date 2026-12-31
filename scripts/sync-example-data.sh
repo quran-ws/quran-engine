@@ -55,6 +55,11 @@ stage() {
     fi
     echo "synced   $data ($(echo "$2" | wc -w | tr -d ' ') pages, $n letter layers)"
   done
+  # an app cannot open without its default mushaf
+  if [ -z "$(find "$out/qvp/$DATA_VERSION/$MUSHAF_1441" -name '*.qvp' -print -quit)" ]; then
+    echo "error: $out/qvp/$DATA_VERSION/$MUSHAF_1441 stays empty" >&2
+    exit 1
+  fi
 }
 
 for platform in "${@:-all}"; do

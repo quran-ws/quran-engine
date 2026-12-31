@@ -159,10 +159,7 @@ void main() {
       matching: find.byType(FilterChip),
     );
     if (toggle.evaluate().isEmpty) {
-      expect(
-        find.textContaining('no tajweed scheme ('),
-        findsOneWidget,
-      );
+      expect(find.textContaining('no tajweed scheme ('), findsOneWidget);
     } else if (!p.hasLetters()) {
       expect(
         find.text('tajweed needs the letter layer, and this page has none'),

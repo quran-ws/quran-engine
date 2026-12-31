@@ -9,9 +9,13 @@ import 'package:qvp_flutter/qvp_flutter.dart';
 import '../../../../snippets/flutter/page.dart';
 
 void main() {
-  testWidgets('the shortest page sample says why it shows no page', (tester) async {
+  testWidgets('the shortest page sample says why it shows no page', (
+    tester,
+  ) async {
     await tester.runAsync(() async {
-      await tester.pumpWidget(const MaterialApp(home: MushafPage(asset: 'missing.qvp')));
+      await tester.pumpWidget(
+        const MaterialApp(home: MushafPage(asset: 'missing.qvp')),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     await tester.pump();
@@ -21,21 +25,24 @@ void main() {
 
   final root = Platform.environment['QVP_REPO'] ?? '../../..';
   final file = File('$root/dist/pages/042.qvp');
-  final library = Platform.environment['QVP_LIB'] ??
+  final library =
+      Platform.environment['QVP_LIB'] ??
       '$root/target/release/${Platform.isMacOS ? 'libqvp_ffi.dylib' : 'libqvp_ffi.so'}';
 
-  testWidgets('the search, copy, undress, hide, colour and highlight samples',
-      (tester) async {
+  testWidgets('the search, copy, undress, hide, colour and highlight samples', (
+    tester,
+  ) async {
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        copied = (call.arguments as Map)['text'] as String;
-      }
-      return null;
-    });
-    final page = QvpEngine.open(path: library)
-        .loadPage(file.readAsBytesSync());
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    final page = QvpEngine.open(path: library).loadPage(file.readAsBytesSync());
     addTearDown(page.free);
 
     final marks = searchPage(page);

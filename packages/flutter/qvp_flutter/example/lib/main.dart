@@ -316,7 +316,9 @@ class _ReaderPageState extends State<ReaderPage>
       initMs = sw.elapsedMicroseconds / 1000;
       engine = e;
       // on the web the address of the app can name the mushaf and the page: ?mushaf=…&p=…
-      final asked = kIsWeb ? Uri.base.queryParameters : const <String, String>{};
+      final asked = kIsWeb
+          ? Uri.base.queryParameters
+          : const <String, String>{};
       if (kMushafs.contains(asked['mushaf'])) mushaf = asked['mushaf']!;
       await _loadMushaf();
       await loadPage(int.tryParse(asked['p'] ?? '') ?? kPages.first);
@@ -712,8 +714,8 @@ class _ReaderPageState extends State<ReaderPage>
   }
 
   void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s), duration: const Duration(seconds: 2)),
-      );
+    SnackBar(content: Text(s), duration: const Duration(seconds: 2)),
+  );
 
   // ── copy / crop ──
   Future<void> copy() async {
@@ -761,7 +763,7 @@ class _ReaderPageState extends State<ReaderPage>
       () => cropInfo = svg == null || box == null
           ? 'crop failed'
           : 'SVG ${svg.length} chars · ${svg.substring(0, svg.indexOf('>') + 1).replaceAll(RegExp(r'\s+'), ' ')}\n'
-              'box ${box.x0.toStringAsFixed(1)},${box.y0.toStringAsFixed(1)} → ${box.x1.toStringAsFixed(1)},${box.y1.toStringAsFixed(1)} · ${box.nWords} words${box.ayahMarkDecoration != qvpNone ? ' · ayahMark' : ''}',
+                'box ${box.x0.toStringAsFixed(1)},${box.y0.toStringAsFixed(1)} → ${box.x1.toStringAsFixed(1)},${box.y1.toStringAsFixed(1)} · ${box.nWords} words${box.ayahMarkDecoration != qvpNone ? ' · ayahMark' : ''}',
     );
   }
 
@@ -936,8 +938,8 @@ class _ReaderPageState extends State<ReaderPage>
     tajweedInfo = h == null
         ? ''
         : c == null
-            ? '${h.wordKey}: no tajweed class here'
-            : '${h.wordKey}: ${_tajweedLabel(t!.classes[c].label)}';
+        ? '${h.wordKey}: no tajweed class here'
+        : '${h.wordKey}: ${_tajweedLabel(t!.classes[c].label)}';
     if (c != null) _snack(tajweedInfo);
     setState(() {});
   }
@@ -948,8 +950,8 @@ class _ReaderPageState extends State<ReaderPage>
     final t = selAyah != null
         ? T.ayah(selAyah!.$1, selAyah!.$2)
         : selWord >= 0
-            ? T.ayah(p.words[selWord].surah, p.words[selWord].ayah)
-            : T.page();
+        ? T.ayah(p.words[selWord].surah, p.words[selWord].ayah)
+        : T.page();
     p.maskOptions(blockColor: QvpColor.fromColor(pal.line));
     p.mask(t, maskMode);
     setState(() {});
@@ -1195,44 +1197,43 @@ class _ReaderPageState extends State<ReaderPage>
 
   // a reader never sees an empty page: the place of the page says why, and offers to try again
   Widget _errorView() => ColoredBox(
-        color: pal.panel,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  pageError ?? '',
-                  key: const ValueKey('pageError'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: pal.fg),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: () => loadPage(errorPage),
-                  child: const Text('Try again'),
-                ),
-              ],
+    color: pal.panel,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              pageError ?? '',
+              key: const ValueKey('pageError'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: pal.fg),
             ),
-          ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => loadPage(errorPage),
+              child: const Text('Try again'),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _mushafButton() => PopupMenuButton<String>(
-        key: const ValueKey('mushaf'),
-        tooltip: 'Mushaf',
-        onSelected: useMushaf,
-        itemBuilder: (_) => [
-          for (final m in kMushafs)
-            CheckedPopupMenuItem(
-                value: m, checked: m == mushaf, child: Text(m)),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Center(child: Text(mushaf.substring(mushaf.length - 4))),
-        ),
-      );
+    key: const ValueKey('mushaf'),
+    tooltip: 'Mushaf',
+    onSelected: useMushaf,
+    itemBuilder: (_) => [
+      for (final m in kMushafs)
+        CheckedPopupMenuItem(value: m, checked: m == mushaf, child: Text(m)),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Center(child: Text(mushaf.substring(mushaf.length - 4))),
+    ),
+  );
 
   Widget _navBar() {
     return Material(
@@ -1348,17 +1349,17 @@ class _ReaderPageState extends State<ReaderPage>
   }
 
   Widget _h2(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(
-          t.toUpperCase(),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
-            color: pal.muted,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      t.toUpperCase(),
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.6,
+        color: pal.muted,
+      ),
+    ),
+  );
   Widget _hint(String t) =>
       Text(t, style: TextStyle(color: pal.muted, fontSize: 12));
   TextStyle get _ar => const TextStyle(fontSize: 26, height: 1.6);
@@ -1419,7 +1420,10 @@ class _ReaderPageState extends State<ReaderPage>
                         textDirection: TextDirection.rtl,
                         child: Row(
                           children: [
-                            Text(p.wordTextStandard(m.word), style: const TextStyle(fontSize: 18)),
+                            Text(
+                              p.wordTextStandard(m.word),
+                              style: const TextStyle(fontSize: 18),
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               '${m.wordKey}${m.isLooseMatch ? ' ~' : ''}',
@@ -1900,8 +1904,9 @@ class _ReaderPageState extends State<ReaderPage>
                 max: revealOn && revealStepCount > 0
                     ? (revealStepCount - 1).toDouble()
                     : 0,
-                divisions:
-                    revealOn && revealStepCount > 0 ? revealStepCount : null,
+                divisions: revealOn && revealStepCount > 0
+                    ? revealStepCount
+                    : null,
                 onChanged: revealOn
                     ? (v) {
                         revealPos = v.round();
@@ -1936,28 +1941,27 @@ class _ReaderPageState extends State<ReaderPage>
       int div,
       String text,
       ValueChanged<double> f,
-    ) =>
-        Row(
-          children: [
-            SizedBox(
-              width: 84,
-              child: Text(label, style: const TextStyle(fontSize: 12)),
-            ),
-            Expanded(
-              child: Slider(
-                value: v,
-                min: min,
-                max: max,
-                divisions: div,
-                onChanged: f,
-              ),
-            ),
-            SizedBox(
-              width: 44,
-              child: Text(text, style: const TextStyle(fontSize: 12)),
-            ),
-          ],
-        );
+    ) => Row(
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(label, style: const TextStyle(fontSize: 12)),
+        ),
+        Expanded(
+          child: Slider(
+            value: v,
+            min: min,
+            max: max,
+            divisions: div,
+            onChanged: f,
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(text, style: const TextStyle(fontSize: 12)),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2075,23 +2079,22 @@ class _ReaderPageState extends State<ReaderPage>
       V value,
       List<DropdownMenuItem<V>> items,
       ValueChanged<V?> f,
-    ) =>
-        Row(
-          children: [
-            SizedBox(
-              width: 84,
-              child: Text(text, style: const TextStyle(fontSize: 12)),
-            ),
-            Expanded(
-              child: DropdownButton<V>(
-                isExpanded: true,
-                value: value,
-                items: items,
-                onChanged: f,
-              ),
-            ),
-          ],
-        );
+    ) => Row(
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(text, style: const TextStyle(fontSize: 12)),
+        ),
+        Expanded(
+          child: DropdownButton<V>(
+            isExpanded: true,
+            value: value,
+            items: items,
+            onChanged: f,
+          ),
+        ),
+      ],
+    );
     Widget slider(
       String text,
       double v,
@@ -2100,28 +2103,27 @@ class _ReaderPageState extends State<ReaderPage>
       int div,
       String shown,
       ValueChanged<double> f,
-    ) =>
-        Row(
-          children: [
-            SizedBox(
-              width: 84,
-              child: Text(text, style: const TextStyle(fontSize: 12)),
-            ),
-            Expanded(
-              child: Slider(
-                value: v,
-                min: min,
-                max: max,
-                divisions: div,
-                onChanged: f,
-              ),
-            ),
-            SizedBox(
-              width: 76,
-              child: Text(shown, style: const TextStyle(fontSize: 12)),
-            ),
-          ],
-        );
+    ) => Row(
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(text, style: const TextStyle(fontSize: 12)),
+        ),
+        Expanded(
+          child: Slider(
+            value: v,
+            min: min,
+            max: max,
+            divisions: div,
+            onChanged: f,
+          ),
+        ),
+        SizedBox(
+          width: 76,
+          child: Text(shown, style: const TextStyle(fontSize: 12)),
+        ),
+      ],
+    );
 
     // One colour well per part of each chosen ornament. A kind drawn as line art has one ink.
     // Line art starts at the page's ink, which is what the engine draws it in.
@@ -2166,8 +2168,8 @@ class _ReaderPageState extends State<ReaderPage>
                       Text(
                         c == own
                             ? (isLineArt
-                                ? 'the page\'s ink'
-                                : 'the design\'s own')
+                                  ? 'the page\'s ink'
+                                  : 'the design\'s own')
                             : QvpColor.hex(c),
                       ),
                     ],
@@ -2203,12 +2205,14 @@ class _ReaderPageState extends State<ReaderPage>
     } else if (info == null) {
       readout = 'the engine refused that dress';
     } else {
-      readout = '${info.ayahMarks} medallions · ${info.surahHeaders} bands · '
+      readout =
+          '${info.ayahMarks} medallions · ${info.surahHeaders} bands · '
           '${info.pageFrame == null ? 'no border' : '${info.frameRepeats} border repeats'}'
           ' · ${info.labels} labels';
       for (final i in [..._worn, info.lettering].whereType<int>()) {
         final o = set.list[i], l = o.licence;
-        readout += '\n${o.style} ${_kindLabel[o.kind]}: '
+        readout +=
+            '\n${o.style} ${_kindLabel[o.kind]}: '
             '${l.id.isEmpty ? 'licence unstated' : l.id}, ${l.status}, '
             'redistributable: ${l.redistributable}';
       }
@@ -2219,34 +2223,30 @@ class _ReaderPageState extends State<ReaderPage>
       Map<K, String> names,
       Set<K> on,
       ValueChanged<Set<K>> f,
-    ) =>
-        Wrap(
-          spacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(text, style: const TextStyle(fontSize: 12)),
-            for (final e in names.entries)
-              FilterChip(
-                label: Text(e.value),
-                selected: on.contains(e.key),
-                onSelected: (v) =>
-                    f({...on.where((x) => x != e.key), if (v) e.key}),
-              ),
-          ],
-        );
+    ) => Wrap(
+      spacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(text, style: const TextStyle(fontSize: 12)),
+        for (final e in names.entries)
+          FilterChip(
+            label: Text(e.value),
+            selected: on.contains(e.key),
+            onSelected: (v) =>
+                f({...on.where((x) => x != e.key), if (v) e.key}),
+          ),
+      ],
+    );
 
-    Widget ornament(QvpOrnamentKind k, String none) => dropdown<int?>(
-        _kindLabel[k]!,
-        dressPicks[k],
-        [
+    Widget ornament(QvpOrnamentKind k, String none) =>
+        dropdown<int?>(_kindLabel[k]!, dressPicks[k], [
           DropdownMenuItem(value: null, child: Text(none)),
           for (final o in set.ofKind(k))
             DropdownMenuItem(
               value: o.index,
               child: Text(label(o), overflow: TextOverflow.ellipsis),
             ),
-        ],
-        (v) => pick(k, v));
+        ], (v) => pick(k, v));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2422,8 +2422,9 @@ class _ReaderPageState extends State<ReaderPage>
           ],
           selected: {letterTarget},
           showSelectedIcon: false,
-          onSelectionChanged:
-              on ? (v) => setState(() => letterTarget = v.single) : null,
+          onSelectionChanged: on
+              ? (v) => setState(() => letterTarget = v.single)
+              : null,
         ),
         const SizedBox(height: 6),
         Wrap(

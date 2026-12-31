@@ -151,7 +151,7 @@ async function openApp(withLayer: boolean) {
 
 test('the example colours tajweed by default, one rule a class, and the legend toggles its classes', async () => {
   const { root, press, pressLabel, shown, tajweedStyles } = await openApp(true);
-  expect(last('loadTajweed')).toEqual(['asset://pages/dar-al-maarifa.qtd']);
+  expect(last('loadTajweed')).toEqual(['asset://tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd']);
   expect(tajweedStyles()).toEqual([
     { id: 'tajweed:0', tajweed: 5, classIndex: 0, transitionMs: 260 },
     { id: 'tajweed:1', tajweed: 5, classIndex: 1, transitionMs: 260 },

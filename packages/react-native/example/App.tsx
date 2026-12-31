@@ -34,8 +34,10 @@ type TapTarget = 'word' | 'letter' | 'mark';
 const LETTER_COLORS = ['#c62828', '#1a73e8', '#0a7d32', '#ef6c00'];
 const NO_LETTERS = 'no letter layer for this page';
 const partColor = (rgbaValue: number) => '#' + (rgbaValue >>> 8).toString(16).padStart(6, '0');
-/** The one tajweed scheme the example bundles, beside the pages (`asset://pages/`). */
-const TAJWEED_URI = 'asset://pages/dar-al-maarifa.qtd';
+/** The bundled data, in the folders of the CDN that `scripts/sync-example-data.sh` fills. */
+const DATA = 'asset://qvp/v1.0.0/hafs-kfgqpc-1441';
+/** The one tajweed scheme the example bundles. */
+const TAJWEED_URI = 'asset://tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd';
 /** A scheme's label in English, else Arabic, else the fallback. */
 const say = (label: Record<string, string> | undefined, fallback = '') => label?.en || label?.ar || fallback;
 
@@ -144,9 +146,9 @@ function Demo() {
   const pageViewH = useRef(0);
   const th = THEMES[theme];
 
-  useEffect(() => { QvpAtlas.load('asset://pages/atlas.qva').then(setAtlas).catch(e => setNote('no atlas: ' + e.message)); }, []);
+  useEffect(() => { QvpAtlas.load(`${DATA}/atlas.qva`).then(setAtlas).catch(e => setNote('no atlas: ' + e.message)); }, []);
   // The ornament set sits beside the pages when the sync script found one; the demo works without it.
-  useEffect(() => { QvpOrnaments.load('asset://pages/ornaments.qvo').then(setOrnaments).catch(() => setOrnaments(null)); }, []);
+  useEffect(() => { QvpOrnaments.load(`${DATA}/ornaments.qvo`).then(setOrnaments).catch(() => setOrnaments(null)); }, []);
   // The tajweed scheme sits beside the pages when the data was synced; the demo works without it.
   useEffect(() => {
     let live = true, held: QvpTajweed | null = null;
@@ -325,7 +327,7 @@ function Demo() {
     return next && next !== own ? [...rest, [o.index, part, next]] : rest;
   });
   const worn = !ornaments || !dressInfo ? [] : [...chosen, dressInfo.lettering === null ? null : ornaments.list[dressInfo.lettering]].flatMap(o => (o ? [o] : []));
-  const dressReadout = !ornaments ? 'no ornament set (put ornaments.qvo beside the pages)'
+  const dressReadout = !ornaments ? 'no ornament set (run scripts/sync-example-data.sh react-native)'
     : !dress ? 'as printed'
     : !dressInfo ? 'the engine refused that dress'
     : `${dressInfo.ayahMarks} medallions · ${dressInfo.surahHeaders} bands · ${dressInfo.pageFrame === null ? 'no border' : `${dressInfo.frameRepeats} border repeats`} · ${dressInfo.labels} labels` +
@@ -389,8 +391,8 @@ function Demo() {
         ref={qvp.ref}
         style={st.page}
         onLayout={e => (pageViewH.current = e.nativeEvent.layout.height)}
-        pageUri={`asset://pages/${pad3(pageNo)}.qvp`}
-        lettersUri={`asset://pages/${pad3(pageNo)}.qvl`}
+        pageUri={`${DATA}/${pad3(pageNo)}.qvp`}
+        lettersUri={`${DATA}/${pad3(pageNo)}.qvl`}
         padTop={padTop} padBottom={padBottom} padSide={8}
         lineSpacing={lineSpacing} fillHeight={fillHeight}
         paperColor={th.paper} defaultInk={th.ink}
@@ -466,7 +468,7 @@ function Demo() {
             ))}
           </View>
           <Text style={[st.small, { color: th.fg, opacity: 0.8 }]}>{!hasLetters ? 'the colours need the page letter layer' : tajweedLine || 'tap a letter to see its class'}</Text>
-        </>) : <Text style={[st.small, { color: th.fg, opacity: 0.8 }]}>no Tajweed scheme (put dar-al-maarifa.qtd beside the pages)</Text>}
+        </>) : <Text style={[st.small, { color: th.fg, opacity: 0.8 }]}>no Tajweed scheme (run scripts/sync-tajweed.sh, then sync the data)</Text>}
 
         <Section title="Letters" fg={th.fg} />
         <View style={st.row}>
