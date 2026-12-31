@@ -319,31 +319,26 @@ console.log(`ok  ${inks.cases.length} ink band scenarios match the engine`)
   }
   // One renderer shows a page after another. The engine can give a freed page's address to the
   // next page, whose dress has the same revision, so the raster belongs to the page object.
-  let sameAddress = 0
+  // Which address the allocator picks cannot be forced, so the next page here is a second page
+  // object on the same handle: to the renderer it has the address and the revision of the first,
+  // and only the object differs.
   {
     const c = canvas(W, H), r = new CanvasRenderer(c), view = { scale: 1, offsetX: 0, offsetY: 0 }
-    const paints = () => r.ornamentLayer ? r.ornamentLayer.ctx.calls.paints : 0
-    for (let i = 0, address = 0; i < 12; i++) {
-      // Where the allocator puts a page is its own business: hold the pages that land elsewhere,
-      // so that it comes to hand out the address of the one before.
-      const held = []
-      let page = engine.loadPage(readFileSync(pagePath))
-      while (i && page.h !== address && held.length < 16) { held.push(page); page = engine.loadPage(readFileSync(pagePath)) }
-      held.forEach(p => p.free())
-      page.layout(inks.spec)
-      page.dress(set, dressed.cases[0].dress)
-      if (page.h === address) sameAddress++
-      address = page.h
-      const before = paints()
-      r.draw(page, view, 1)
-      const after = paints()
-      assert.ok(after > before, `renderer: page ${i + 1} draws its own border`)
-      r.draw(page, view, 1)
-      assert.equal(paints(), after, 'renderer: a frame that moves nothing keeps the border')
-      // without its dress first, so that the allocator has its place free for the next page
-      page.undress(); page.free()
-    }
-    assert.ok(sameAddress > 0, 'renderer: no page took the address of the one before, so this shows nothing')
+    const paints = () => r.ornamentLayer.ctx.calls.paints
+    const page = engine.loadPage(readFileSync(pagePath))
+    page.layout(inks.spec)
+    page.dress(set, dressed.cases[0].dress)
+    r.draw(page, view, 1)
+    const first = paints()
+    assert.ok(first > 0, 'renderer: a page draws its border')
+    r.draw(page, view, 1)
+    assert.equal(paints(), first, 'renderer: a frame that moves nothing keeps the border')
+    const next = Object.assign(Object.create(Object.getPrototypeOf(page)), page)
+    assert.equal(next.h, page.h)
+    assert.equal(next.dressInfo().revision, page.dressInfo().revision)
+    r.draw(next, view, 1)
+    assert.ok(paints() > first, 'renderer: the page that took the address draws its own border')
+    page.free()   // once: the two objects share the handle
   }
   // an undressed page has no ornament layer
   inkPage.undress()
