@@ -28,6 +28,7 @@
 
   // strings: [Arabic, English]
   const S = {
+    aloneCode: ['رسم السطر أو الكلمة أو الحرف وحده', 'Drawing a line, a word or a letter alone'],
     noMushaf: ['طبعة {} غير متوفرة في هذا البناء.', 'This build does not hold the print of {}.'],
     navPage: ['المصحف', 'Mushaf'],
     tools: ['أدوات الصفحة', 'Page tools'], tool_ornaments: ['الزخارف', 'Ornaments'], tool_colours: ['الألوان', 'Colours'], tool_tajweed: ['التجويد', 'Tajweed'], tool_zoom: ['تكبير النص', 'Text size'], tool_hide: ['إخفاء الكلمات', 'Hide words'], tool_code: ['الكود', 'Code'],

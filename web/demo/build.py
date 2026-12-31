@@ -41,9 +41,9 @@ SOURCES = {
 }
 # the code beside the scenes: the regions of the tested files, by platform
 SNIPPETS = {'web': ('page.mjs#readme', 'page.mjs#page', 'snippets.mjs#load', 'snippets.mjs#draw', 'snippets.mjs#dress', 'snippets.mjs#style',
-                    'snippets.mjs#hit', 'snippets.mjs#hide', 'snippets.mjs#letters', 'snippets.mjs#tajweed', 'snippets.mjs#reflow'),
-            'react-native': ('Page.tsx#readme', 'Page.tsx#page'), 'flutter': ('page.dart#readme', 'page.dart#page'),
-            'android': ('PageActivity.kt#readme', 'PageActivity.kt#page'), 'ios': ('PageViewController.swift#readme', 'PageViewController.swift#page')}
+                    'snippets.mjs#hit', 'snippets.mjs#hide', 'snippets.mjs#alone', 'snippets.mjs#letters', 'snippets.mjs#tajweed', 'snippets.mjs#reflow'),
+            'react-native': ('Page.tsx#readme', 'Page.tsx#page', 'Page.tsx#tajweed', 'Page.tsx#alone'), 'flutter': ('page.dart#readme', 'page.dart#page', 'page.dart#tajweed', 'page.dart#alone'),
+            'android': ('PageActivity.kt#readme', 'PageActivity.kt#page', 'PageActivity.kt#tajweed', 'PageActivity.kt#alone'), 'ios': ('PageViewController.swift#readme', 'PageViewController.swift#page', 'PageViewController.swift#tajweed', 'PageViewController.swift#alone')}
 
 
 def put(source, directory, name=None):

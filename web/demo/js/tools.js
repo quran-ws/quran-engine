@@ -106,8 +106,8 @@
     const v = M.view;
     if (p !== 'web') {
       const spec = M.dressSpec(false);
-      if (spec) missing.push('ornaments'); if (v.paper || v.ink || v.marks) missing.push('colours'); if (v.tajweed) missing.push('navTajweed'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide');
-      return { text: fit(S[p].readme), missing };
+      if (spec) missing.push('ornaments'); if (v.paper || v.ink || v.marks) missing.push('colours'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide');
+      return { text: fit(v.tajweed ? S[p].readme + '\n\n' + S[p].tajweed.replace(/dar-al-maarifa/g, v.tajweed) : S[p].readme), missing };
     }
     const w = S.web, parts = [fit(w.readme)], spec = M.dressSpec(false);
     const needsBase = spec || v.tajweed;
@@ -141,7 +141,14 @@
     row.append(copy('shareLink', () => location.href), copy('copySettings', settings));
     return row;
   }
-  function codePanel(box) { box.append(field(t('platform'), platformSelect())); codeBlock(box); box.append(share()); }
+  function codePanel(box) {
+    box.append(field(t('platform'), platformSelect())); codeBlock(box); box.append(share());
+    // the line, the word and the letter of the word panel, drawn alone
+    const d = el('details'), c = el('pre'), inner = el('code'); c.dir = 'ltr'; c.tabIndex = 0;
+    const text = window.SNIPPETS[state.platform].alone; window.CODE.paint(inner, text); c.append(inner);
+    const wrap = el('div', 'codebox'); wrap.append(window.CODE.copyButton(() => text), c);
+    d.append(el('summary', '', t('aloneCode')), wrap); box.append(d);
+  }
 
   // ── the word panel: the line, the word alone and each letter, drawn by the engine ──
   function words(leaf, word) {
