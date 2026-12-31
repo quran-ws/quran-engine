@@ -935,9 +935,13 @@ class MainActivity : AppCompatActivity() {
         // the page the reader is turning to is often already sitting in the neighbour cache
         ready.remove(target)?.let { showPage(it, target); return }
         Thread {
-            val bytes = assets.open("pages/$name.qvp").readBytes()
-            val t0 = System.nanoTime()
-            val p = runCatching { QvpPage(bytes) }.getOrNull() ?: return@Thread
+            var t0 = 0L
+            val opened = runCatching {
+                val read = assets.open("pages/$name.qvp").use { it.readBytes() }
+                t0 = System.nanoTime()
+                read to QvpPage(read)
+            }
+            val (bytes, p) = opened.getOrElse { e -> runOnUiThread { sayNoPage(target, name, e) }; return@Thread }
             val ms = (System.nanoTime() - t0) / 1e6
             attachLetters(p, name)
             runOnUiThread {
@@ -948,6 +952,14 @@ class MainActivity : AppCompatActivity() {
                 showPage(p, target)
             }
         }.start()
+    }
+
+    /** A page that did not open says why and offers to ask for it again. */
+    private fun sayNoPage(target: Int, name: String, why: Throwable) {
+        if (isFinishing || isDestroyed || pending != target) return
+        Snackbar.make(root, "Page $target did not open. pages/$name.qvp: ${why.message}", Snackbar.LENGTH_INDEFINITE)
+            .setAction("Retry") { loadPage(target) }
+            .show()
     }
 
     private var pending = -1

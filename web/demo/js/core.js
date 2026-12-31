@@ -180,7 +180,8 @@
   const base = mushaf => `${window.QVP_DATA || `qvp/${DATA}/`}hafs-kfgqpc-${mushaf}/`;
   // site.json, written by build.py: the pages that this build holds of each mushaf
   let manifest = null;
-  const info = () => manifest || (manifest = fetch('site.json').then(r => r.json()));
+  const info = () => manifest || (manifest = bytes('site.json').then(b => JSON.parse(new TextDecoder().decode(b)))
+    .catch(e => { manifest = null; throw e; }));
   async function pagesOf(mushaf) {
     const m = (await info()).mushafs['hafs-kfgqpc-' + mushaf];
     return !m ? [] : m.pages === 604 ? Array.from({ length: 604 }, (_, i) => i + 1) : m.pages;

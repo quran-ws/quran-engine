@@ -29,6 +29,12 @@ All notable changes to the engine and its packages. The format follows
 
 - The digits of a page number stand on one baseline when their boxes differ in height, as the
   zero of the 1405 lettering does.
+- React Native: a page or passage that did not load is no longer remembered as loaded, so a file
+  that fails once does not leave the view empty. `retryLoad` on a page view reads it again.
+- iOS: `QvpPageCache` says which pages failed and why (`failures`), and `retry(_:)` loads one
+  again.
+- Flutter web: a file that the server refuses is an error that names it and its status, and the
+  next address is tried.
 
 ## [1.0.1] - 2026-12-31
 
