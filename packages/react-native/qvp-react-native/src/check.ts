@@ -26,7 +26,6 @@ export function oneOf(what: string, v: unknown, list: readonly string[]): void {
   if (v != null && !(typeof v === 'string' && list.includes(v))) throw new TypeError(`${what}: '${v}' is not one of ${list.join(', ')}`);
 }
 
-export const FORMS = ['rasmUthmani', 'rasmImlai', 'qpc', 'rasm', 'search', 'rasm_uthmani', 'rasm_imlai'] as const;
 export const DIVISIONS = ['juz', 'hizb', 'nisf', 'rubuAlHizb', 'rubu_al_hizb'] as const;
 export const SEARCH_MODES = ['includes', 'exact', 'prefix'] as const;
 export const MASK_MODES = ['hide', 'block', 'blur'] as const;

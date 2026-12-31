@@ -4,40 +4,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import ws.quran.qvp.BandHeight
 import ws.quran.qvp.Division
-import ws.quran.qvp.Form
 import ws.quran.qvp.HighlightMode
 import ws.quran.qvp.MaskMode
+import ws.quran.qvp.QvpSign
+import ws.quran.qvp.QvpSignKind
+import ws.quran.qvp.QvpSignSide
 import ws.quran.qvp.SearchMode
 
 /**
  * The names the bridge reads and sends for the library's enums. JavaScript sends the camelCase
- * names of the TypeScript types (`'rasmImlai'`), and older callers send the snake or upper
- * spellings. All three name the same constant, and a word's `forms` keys come back in camelCase.
+ * names of the TypeScript types (`'sajdahLine'`), and older callers send the snake or upper
+ * spellings. All three name the same constant, and a sign's kind goes back in camelCase.
  */
 class MarshalNamesTest {
     @Test
-    fun aFormTakesEverySpellingOfItsName() {
-        for (name in listOf("rasmImlai", "rasm_imlai", "RASM_IMLAI", "RasmImlai")) {
-            assertEquals(name, Form.RASM_IMLAI, Marshal.form(name))
-        }
-        assertEquals(Form.RASM_UTHMANI, Marshal.form("rasmUthmani", Form.SEARCH))
-        assertEquals(Form.QPC, Marshal.form("qpc"))
-        assertEquals(Form.SEARCH, Marshal.form("search"))
-        assertEquals(Form.RASM, Marshal.form(3.0))
-    }
-
-    @Test
-    fun anUnknownFormGivesTheDefault() {
-        assertEquals(Form.RASM_UTHMANI, Marshal.form("notAForm"))
-        assertEquals(Form.SEARCH, Marshal.form("", Form.SEARCH))
-        assertEquals(Form.SEARCH, Marshal.form(null, Form.SEARCH))
-        assertEquals(Form.RASM_UTHMANI, Marshal.form(9.0))
-    }
-
-    @Test
-    fun aFormKeyIsTheTypeScriptName() {
-        assertEquals(listOf("rasmUthmani", "rasmImlai", "qpc", "rasm", "search"), Form.entries.map { Marshal.jsName(it) })
-        for (f in Form.entries) assertEquals(f, Marshal.form(Marshal.jsName(f)))
+    fun aSignGoesToJavaScriptInTheTypeScriptNames() {
+        assertEquals(listOf("division", "waqf", "sajdah", "sajdahLine"), QvpSignKind.entries.map { Marshal.jsName(it) })
+        assertEquals(mapOf("kind" to "sajdahLine", "side" to "after", "sign" to "\u06e4"),
+                     Marshal.sign(QvpSign(QvpSignKind.SAJDAH_LINE, QvpSignSide.AFTER, "\u06e4")))
     }
 
     @Test

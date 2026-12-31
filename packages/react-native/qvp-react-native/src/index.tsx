@@ -39,7 +39,7 @@ export const DRESS_LABEL = ['surah_name', 'surah_number', 'juz', 'page_number', 
 export const LETTER_PART = { ALL: 0, BODY_AND_DOTS: 1, MARKS: 2 } as const;
 
 // ── colours ──────────────────────────────────────────────────────────────────────────────────
-import { css, oneOf, checkTarget, FORMS, DIVISIONS, SEARCH_MODES, MASK_MODES, HIGHLIGHT_MODES, BAND_HEIGHTS, type Color } from './check';
+import { css, oneOf, checkTarget, DIVISIONS, SEARCH_MODES, MASK_MODES, HIGHLIGHT_MODES, BAND_HEIGHTS, type Color } from './check';
 export { css, type Color };
 /** Colour with a replaced alpha (0..1). */
 export function rgba(c: Color, alpha: number): string {
@@ -94,13 +94,19 @@ export const Sel = {
   /** Every member of a letter whose path has this mark, by name or id. A body that the page stores as a mark counts too. */
   letterMarkNamed: (w: number, letter: number, mark: string | number): Selector =>
     typeof mark === 'string' ? { selector: SELECTOR.letterMarkNamed, a: w, b: letter, c: markId(mark), mark } : { selector: SELECTOR.letterMarkNamed, a: w, b: letter, c: mark },
-  /** The ink of the `qpc` characters `from` to `to` of word `w`, both included, by code-point offset. `from` after `to` is a bad selector. */
+  /** The ink of the characters of its `text` `from` to `to` of word `w`, both included, by code-point offset. `from` after `to` is a bad selector. */
   wordChars: (w: number, from: number, to: number): Selector => ({ selector: SELECTOR.wordChars, a: w, b: from, c: to }),
+  /** The paths that draw sign `index` of word `w`, as `wordSigns` counts them. */
+  wordSign: (w: number, index: number): Selector => ({ selector: SELECTOR.wordSign, a: w, b: index }),
 };
 
 // ── records ──────────────────────────────────────────────────────────────────────────────────
-/** A text form. Every form but `rasmUthmani` needs the words sidecar (`wordsUri`). */
-export type Form = 'rasmUthmani' | 'rasmImlai' | 'qpc' | 'rasm' | 'search';
+/** What a sign written beside a word is. */
+export type SignKind = 'division' | 'waqf' | 'sajdah' | 'sajdahLine';
+/** A sign written beside a word: its kind, the side of the word it stands on, and its character. */
+export interface Sign { kind: SignKind; side: 'before' | 'after'; sign: string }
+/** The sign a path draws: `index` as `wordSigns` counts them. */
+export interface PathSign { word: number; index: number }
 /** What a highlight paints: the words' ink, a band behind them, or both. */
 export type HighlightMode = 'ink' | 'band' | 'both';
 /** How a mask covers a word: it hides the ink, or draws a block or a blur over it. */
@@ -109,18 +115,20 @@ export type MaskMode = 'hide' | 'block' | 'blur';
 export type DivisionKind = 'juz' | 'hizb' | 'nisf' | 'rubuAlHizb';
 /** One path of a word: its kind, its mark, and the mark's category and family, by id and by name. */
 export interface WordPath { index: number; kind: number; kindName: string; mark: number; markName: string; nthMark: number; nthInWord: number; category: number; categoryName: string; family: number; familyName: string; line: number }
-/** One word of the page. The box is in page units; `forms` holds the text forms the page has. */
+/** One word of the page. The box is in page units. `text` is the word alone as quran-text writes it, in the encoding of
+ * the KFGQPC font, and draws right only with that font; `textStandard` is the word in standard Unicode, for labels and
+ * copying. Neither holds the signs written beside the word: `signs` does, in printed order. */
 export interface Word {
   index: number; surah: number; ayah: number; word: number; line: number; lineIndex: number; ayahIndex: number;
   x0: number; y0: number; x1: number; y1: number; text: string; firstPath: number; nPaths: number;
-  wordKey: string; ayahKey: string; forms: Partial<Record<Form, string>>; label: string; paths: WordPath[];
+  wordKey: string; ayahKey: string; textStandard: string; signs: Sign[]; label: string; paths: WordPath[];
 }
 /** One decoration of the page: an ayah mark, a surah name, a basmalah or other furniture. The box is in page units. */
 export interface Deco { index: number; decoration: number; decorationName: string; surah: number; ayah: number; line: number; x0: number; y0: number; x1: number; y1: number; text: string; firstPath: number; nPaths: number }
 /** The one hit shape for every hit test; the exact variants report distance 0. `isExact` is true only when the point is inside an outline. */
-export interface Hit { word: number; path: number; decoration: number; line: number; distance: number; isExact: boolean; wordKey: string | null; ayahKey: string | null }
+export interface Hit { word: number; path: number; decoration: number; line: number; sign: number; distance: number; isExact: boolean; wordKey: string | null; ayahKey: string | null }
 /** One path of a letter: a page path, or a piece cut from a joined outline (`isCut`) at an index past the page's own
- * paths. `at` is its code-point offset in the word's `qpc` text, -1 when it has none. `mark` is the path's mark id and
+ * paths. `at` is its code-point offset in the word's `text`, -1 when it has none. `mark` is the path's mark id and
  * `markName` its name, as the engine names it; body ink has 0. */
 export interface LetterMember { path: number; at: number; mark: number; markName: string; isBody: boolean; isCut: boolean }
 /**
@@ -142,7 +150,7 @@ export interface PathLetter { letter: number; at: number }
  * distance to the letter's box in page units. `at` is the offset of the path hit or of the letter, -1 when none. `mark`
  * is the mark id of the path hit and `markName` its name. `isBody` is true when the path is a body member of its letter.
  */
-export interface LetterHit { word: number; letter: number; path: number; at: number; line: number; distance: number; mark: number; markName: string; isExact: boolean; isBody: boolean }
+export interface LetterHit { word: number; letter: number; path: number; at: number; line: number; sign: number; distance: number; mark: number; markName: string; isExact: boolean; isBody: boolean }
 /**
  * Letters by what they are (`findLetters`, a style rule's `letters`). `scope` is the words to look in (the page when
  * left out). `text` is the letter's character, one Unicode scalar, or its code point as a number; left out or `''` is
@@ -156,8 +164,8 @@ export interface Ayah { index: number; surah: number; ayah: number; fragment: nu
 export interface Line { index: number; lineNumber: number; isHeader: boolean; firstWord: number; nWords: number; bbox: number[]; bandY0: number; bandY1: number; center: number }
 /** The selected words, their text, and the citation of the selection. */
 export interface SelectionInfo { words: number[]; text: string; citation: string; textWithCitation: string }
-/** What a loaded page is: its number, its size in page units, its record counts, and the text forms it has. */
-export interface PageInfo { page: number; width: number; height: number; nLines: number; nAyahs: number; nWords: number; nPaths: number; nDecorations: number; lineSpacing: number; forms: Form[]; loadMs: number; bytes: number; uri?: string }
+/** What a loaded page is: its number, its size in page units, its record counts, and its size. */
+export interface PageInfo { page: number; width: number; height: number; nLines: number; nAyahs: number; nWords: number; nPaths: number; nDecorations: number; lineSpacing: number; loadMs: number; bytes: number; uri?: string }
 /** One search match. `isLooseMatch` is true when only the loose pass found it, and a UI should say so. */
 export interface Match { word: number; index: number; isLooseMatch: boolean; wordKey: string; text: string }
 /** One surah with text on the page: its ayah count, its banner and basmalah flags, its place and its names. */
@@ -326,8 +334,6 @@ export interface QvpPageViewProps extends ViewProps {
   /** 'asset://pages/042.qvp' | 'file:///…' | '/abs/path' | 'base64:…' — the package ships no page data. */
   pageUri?: string;
   pageBase64?: string;
-  /** optional NNN.words.json sidecar (derived forms), same URI schemes */
-  wordsUri?: string;
   /** optional NNN.qvl letter layer, same URI schemes. It is attached after the page loads, and a new value attaches
    * that layer to the page in view, in place of the one before. The engine has no detach: with the prop left out
    * again, the layer stays until the next page loads. A layer the engine refuses is logged; `hasLetters` says. */
@@ -613,10 +619,14 @@ const named = (v: string | number, names: string[]) => {
 /** Get a mark's id by its name. A number passes through; a name the engine does not have throws. */
 export function markId(name: string | number): number { return named(name, MARKS); }
 
-/** How `search` matches: the form, the mode, whether it normalises, whether it tries the loose pass, and the most matches (0 for all). */
-export interface SearchOptions { form?: Form; mode?: 'includes' | 'exact' | 'prefix'; normalize?: boolean; looseMatch?: boolean; limit?: number }
-/** How `text` joins the words: the form, and the separators between words and between lines. */
-export interface TextOptions { form?: Form; wordSep?: string; lineSep?: string }
+/** How `search` matches: the mode, whether it normalises, whether it tries the loose pass, and the most matches (0 for all). */
+export interface SearchOptions { mode?: 'includes' | 'exact' | 'prefix'; normalize?: boolean; looseMatch?: boolean; limit?: number }
+/** What a text takes. `standard` (true when left out) takes the words in standard Unicode, false their `text`, which
+ * needs the KFGQPC font. `signs` (true when left out) adds the signs: with `standard`, the waqf and sajdah signs;
+ * without it, every sign. */
+export interface TextForm { standard?: boolean; signs?: boolean }
+/** How `text` joins the words: what it takes, and the separators between words and between lines. */
+export interface TextOptions extends TextForm { wordSep?: string; lineSep?: string }
 /** How a crop is cut: the padding in page units, whether the ayah marks stay, and the background. */
 export interface CropOptions { pad?: number; keepAyahMarks?: boolean; background?: Color }
 /** How a gap-aware hit test resolves a point: the farthest distance (0 for no bound), the gap bias, and whether an exact hit wins. */
@@ -632,9 +642,14 @@ export const Qvp = {
   decorations: (tag: number): Promise<Deco[]> => M.decorations(tag),
   findWord: (tag: number, s: number, a: number, w: number): Promise<number> => M.findWord(tag, s, a, w),
   targetWords: async (tag: number, target: Target): Promise<number[]> => { checkTarget(target); return M.targetWords(tag, target); },
-  wordForm: async (tag: number, index: number, form: Form = 'rasmUthmani'): Promise<string> => { oneOf('form', form, FORMS); return M.wordForm(tag, index, form); },
-  hasForm: async (tag: number, form: Form): Promise<boolean> => { oneOf('form', form, FORMS); return M.hasForm(tag, form); },
-  attachWords: (tag: number, json: string | object): Promise<number> => M.attachWords(tag, typeof json === 'string' ? json : JSON.stringify(json)),
+  /** The word alone as quran-text writes it (`Word.text`); '' for no such word. */
+  wordText: (tag: number, i: number): Promise<string> => M.wordText(tag, i),
+  /** The word in standard Unicode, without signs; '' for no such word. */
+  wordTextStandard: (tag: number, i: number): Promise<string> => M.wordTextStandard(tag, i),
+  /** The signs written beside a word, in printed order. */
+  wordSigns: (tag: number, i: number): Promise<Sign[]> => M.wordSigns(tag, i),
+  /** The sign a path draws, or null. */
+  pathSign: (tag: number, path: number): Promise<PathSign | null> => M.pathSign(tag, path),
   surahs: (tag: number): Promise<Surah[]> => M.surahs(tag),
   divisions: (tag: number): Promise<Division[]> => M.divisions(tag),
   surahHeaders: (tag: number): Promise<SurahHeader[]> => M.surahHeaders(tag),
@@ -652,8 +667,8 @@ export const Qvp = {
   pageLabel: async (tag: number, language: 'en' | 'ar' = 'en'): Promise<string> => { oneOf('language', language, ['en', 'ar']); return M.pageLabel(tag, language); },
   /** Where the current layout put decoration `i`, or null. */
   decorationPlacement: (tag: number, i: number): Promise<Placement | null> => M.decorationPlacement(tag, i),
-  text: async (tag: number, target: Target = 'page', opts?: TextOptions): Promise<string> => { checkTarget(target); oneOf('form', opts?.form, FORMS); return M.text(tag, target, opts ?? null); },
-  search: async (tag: number, query: string, opts?: SearchOptions): Promise<Match[]> => { oneOf('form', opts?.form, FORMS); oneOf('search mode', opts?.mode, SEARCH_MODES); return M.search(tag, query, opts ?? null); },
+  text: async (tag: number, target: Target = 'page', opts?: TextOptions): Promise<string> => { checkTarget(target); return M.text(tag, target, opts ?? null); },
+  search: async (tag: number, query: string, opts?: SearchOptions): Promise<Match[]> => { oneOf('search mode', opts?.mode, SEARCH_MODES); return M.search(tag, query, opts ?? null); },
   citation: (tag: number, words: number[]): Promise<string> => M.citation(tag, words),
   hitTestExact: (tag: number, x: number, y: number): Promise<Hit | null> => M.hitTestExact(tag, x, y),
   hitTest: (tag: number, x: number, y: number, opts?: HitOptions): Promise<Hit | null> => M.hitTest(tag, x, y, opts ?? null),
@@ -671,7 +686,7 @@ export const Qvp = {
   select: (tag: number, anchor: number, focus: number = anchor): Promise<SelectionInfo> => M.select(tag, anchor, focus),
   clearSelection: (tag: number): Promise<void> => M.clearSelection(tag),
   selection: (tag: number): Promise<SelectionInfo> => M.selection(tag),
-  selectionText: async (tag: number, form: Form = 'rasmUthmani', includeCitation = false): Promise<string> => { oneOf('form', form, FORMS); return M.selectionText(tag, form, includeCitation); },
+  selectionText: (tag: number, opts: TextForm & { citation?: boolean } = {}): Promise<string> => M.selectionText(tag, opts),
   unmaskNext: (tag: number, n = 1): Promise<number> => M.unmaskNext(tag, n),
   maskBack: (tag: number, n = 1): Promise<number> => M.maskBack(tag, n),
   unmaskWord: (tag: number, i: number): Promise<boolean> => M.unmaskWord(tag, i),
@@ -715,7 +730,7 @@ export const Qvp = {
   hitTestLetter: (tag: number, x: number, y: number, opts?: HitOptions): Promise<LetterHit | null> => M.hitTestLetter(tag, x, y, opts ?? null),
   /** The same for a point in view dp (points on iOS), as `hitTestView` takes it. */
   hitTestLetterView: (tag: number, x: number, y: number, opts?: HitOptions): Promise<LetterHit | null> => M.hitTestLetterView(tag, x, y, opts ?? null),
-  /** The class of a tajweed scheme that colours `qpc` character `at` of word `word`, as an index of `classes`, or null.
+  /** The class of a tajweed scheme that colours character `at` of the `text` of word `word`, as an index of `classes`, or null.
    * With `hitTestLetterView`: the class of the letter under a finger (`hit.word`, `hit.at`). */
   tajweedClassAt: (tag: number, tajweed: QvpTajweed | number, word: number, at: number): Promise<number | null> => M.tajweedClassAt(tag, tajweedId(tajweed), word, at),
 
@@ -924,7 +939,7 @@ function dressSpec(spec: DressSpec): object {
 }
 
 type Tail<F> = F extends (tag: number, ...rest: infer R) => infer Ret ? (...rest: R) => Ret : never;
-const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordForm', 'hasForm', 'attachWords', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'pageLabel', 'decorationPlacement', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
+const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordText', 'wordTextStandard', 'wordSigns', 'pathSign', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'pageLabel', 'decorationPlacement', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
 type PageMethod = (typeof pageMethods)[number];
 /** The page-bound part of `Qvp`, with the tag already bound. */
 export type PageApi = { [K in PageMethod]: Tail<(typeof Qvp)[K]> };

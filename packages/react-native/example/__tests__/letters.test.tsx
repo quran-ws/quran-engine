@@ -122,7 +122,6 @@ test('lettersUri and a style rule with letters reach the native view', async () 
     tree = ReactTestRenderer.create(
       <QvpPageView
         pageUri="asset://pages/001.qvp"
-        wordsUri="asset://pages/001.words.json"
         lettersUri="asset://pages/001.qvl"
         styles={[
           { id: 'lam', letters, color: '#c62828', transitionMs: 200 },
@@ -133,7 +132,6 @@ test('lettersUri and a style rule with letters reach the native view', async () 
   });
   const native = tree.root.find(n => (n.type as unknown) === 'QvpPageView');
   expect(native.props.lettersUri).toBe('asset://pages/001.qvl');
-  expect(native.props.wordsUri).toBe('asset://pages/001.words.json');
   // the query goes as it is; the colour goes as '#rrggbbaa', as in every rule
   expect(native.props.styles).toEqual([
     { id: 'lam', letters, color: '#c62828ff', transitionMs: 200 },

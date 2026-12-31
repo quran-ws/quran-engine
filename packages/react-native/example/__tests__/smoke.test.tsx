@@ -20,12 +20,12 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 // Page 1 and its fourth word, as the native view reports them.
 const INFO: PageInfo = {
   page: 1, width: 345, height: 550, nLines: 8, nAyahs: 7, nWords: 33, nPaths: 200, nDecorations: 9,
-  lineSpacing: 60, forms: ['rasmUthmani'], loadMs: 1, bytes: 30000,
+  lineSpacing: 60, loadMs: 1, bytes: 30000,
 };
 const WORD: Word = {
   index: 3, surah: 1, ayah: 1, word: 4, line: 2, lineIndex: 1, ayahIndex: 0,
   x0: 10, y0: 60, x1: 60, y1: 100, text: 'ٱلرَّحِيمِ', firstPath: 20, nPaths: 6,
-  wordKey: '1:1:4', ayahKey: '1:1', forms: {}, label: '', paths: [],
+  wordKey: '1:1:4', ayahKey: '1:1', textStandard: '', signs: [], label: '', paths: [],
 };
 const HIT: Hit = { word: 3, path: 21, decoration: -1, line: 1, distance: 0, isExact: true, wordKey: '1:1:4', ayahKey: '1:1' };
 

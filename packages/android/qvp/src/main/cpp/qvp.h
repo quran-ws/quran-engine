@@ -87,7 +87,8 @@ enum { QVP_TARGET_PAGE = 0, QVP_TARGET_WORD, QVP_TARGET_WORDS, QVP_TARGET_AYAH, 
 enum { QVP_SELECTOR_PAGE = 0, QVP_SELECTOR_PATH, QVP_SELECTOR_WORD_PATH, QVP_SELECTOR_WORD_MARK, QVP_SELECTOR_WORD_MARK_NAMED, QVP_SELECTOR_WORD_BODY, QVP_SELECTOR_WORD_MARKS,
        QVP_SELECTOR_WORD, QVP_SELECTOR_AYAH, QVP_SELECTOR_LINE, QVP_SELECTOR_MARK, QVP_SELECTOR_CATEGORY, QVP_SELECTOR_FAMILY, QVP_SELECTOR_KIND, QVP_SELECTOR_DECORATION, QVP_SELECTOR_DECORATION_INDEX,
        QVP_SELECTOR_LETTER, QVP_SELECTOR_LETTER_MARK, QVP_SELECTOR_LETTER_MARK_NAMED, QVP_SELECTOR_WORD_CHARS,
-       QVP_SELECTOR_WORD_SIGN /* a = word, b = index among its signs: the paths that draw that sign */ };
+       QVP_SELECTOR_WORD_SIGN };
+/* WORD_SIGN: a = word, b = index among its signs: the paths that draw that sign. */
 /* The letter selectors read a letter layer (qvp_attach_letters). With no layer they select nothing, and a rule
    added before the layer takes it when it comes. A cut path is taken only when every one of its pieces is.
    LETTER: a word, b the letter's index in the word, c a part (QVP_LETTER_PART_*; c > 2 is a bad selector).

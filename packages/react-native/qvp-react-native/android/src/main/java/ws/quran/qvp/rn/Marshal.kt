@@ -118,22 +118,17 @@ object Marshal {
     }
 
     /** The constant of [entries] that [v] names, in any of its spellings: the constant's own
-     * (RASM_IMLAI), snake case (rasm_imlai) or the camelCase of the TypeScript types (rasmImlai). */
+     * (SAJDAH_LINE), snake case (sajdah_line) or the camelCase of the TypeScript types (sajdahLine). */
     private fun <E : Enum<E>> named(entries: List<E>, v: String): E? {
         val key = v.replace("_", "")
         return entries.firstOrNull { it.name.replace("_", "").equals(key, ignoreCase = true) }
     }
-    /** A constant's name as the TypeScript types spell it: RASM_IMLAI is rasmImlai. */
+    /** A constant's name as the TypeScript types spell it: SAJDAH_LINE is sajdahLine. */
     fun jsName(e: Enum<*>): String {
         val parts = e.name.lowercase().split('_')
         return parts[0] + parts.drop(1).joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
     }
 
-    fun form(v: Any?, d: Form = Form.RASM_UTHMANI): Form = when (v) {
-        is Number -> Form.entries.getOrElse(v.toInt()) { d }
-        is String -> named(Form.entries, v) ?: d
-        else -> d
-    }
     fun searchMode(v: Any?): SearchMode = when (v) {
         is Number -> SearchMode.entries.getOrElse(v.toInt()) { SearchMode.INCLUDES }
         is String -> named(SearchMode.entries, v) ?: SearchMode.INCLUDES
@@ -238,14 +233,12 @@ object Marshal {
     }
     private val names by lazy { Names() }
 
-    /** The forms a page has: [Form.RASM_UTHMANI] always, and each other form the words sidecar gave. */
-    fun forms(p: QvpPage): List<Form> = Form.entries.filter { it == Form.RASM_UTHMANI || p.hasForm(it) }
+    fun sign(g: QvpSign): Map<String, Any?> = mapOf("kind" to jsName(g.kind), "side" to jsName(g.side), "sign" to g.sign)
+    fun pathSign(r: QvpPathSign): Map<String, Any?> = mapOf("word" to r.word, "index" to r.index)
 
-    /** One word and its paths. [forms] is [forms] of the page, read once by the caller. */
-    fun word(p: QvpPage, w: QvpWord, forms: List<Form>): Map<String, Any?> {
+    /** One word and its paths. */
+    fun word(p: QvpPage, w: QvpWord): Map<String, Any?> {
         val n = names
-        val text = LinkedHashMap<String, String>()
-        for (f in forms) text[jsName(f)] = p.wordForm(w.index, f)
         val paths = (w.firstPath until w.firstPath + w.nPaths).map { i ->
             val kind = p.pathKind(i); val mark = p.pathMark(i); val cat = p.pathCategory(i); val fam = p.pathFamily(i)
             mapOf("index" to i, "kind" to kind, "kindName" to n.kind[kind], "mark" to mark, "markName" to n.mark[mark], "nthMark" to p.pathNthMark(i),
@@ -253,22 +246,22 @@ object Marshal {
         }
         return mapOf("index" to w.index, "surah" to w.surah, "ayah" to w.ayah, "word" to w.word, "line" to w.line, "lineIndex" to w.lineIndex, "ayahIndex" to w.ayahIndex,
             "x0" to w.x0, "y0" to w.y0, "x1" to w.x1, "y1" to w.y1, "text" to w.text, "firstPath" to w.firstPath, "nPaths" to w.nPaths,
-            "wordKey" to w.wordKey, "ayahKey" to w.ayahKey, "forms" to text, "label" to p.wordLabel(w.index), "paths" to paths)
+            "wordKey" to w.wordKey, "ayahKey" to w.ayahKey, "textStandard" to p.wordTextStandard(w.index), "signs" to p.wordSigns(w.index).map { sign(it) }, "label" to p.wordLabel(w.index), "paths" to paths)
     }
     fun decoration(d: QvpDecoration): Map<String, Any?> = mapOf("index" to d.index, "decoration" to d.decoration, "decorationName" to names.decoration[d.decoration and 0xff],
         "surah" to d.surah, "ayah" to d.ayah, "line" to d.line, "x0" to d.x0, "y0" to d.y0, "x1" to d.x1, "y1" to d.y1, "text" to d.text, "firstPath" to d.firstPath, "nPaths" to d.nPaths)
     fun hit(p: QvpPage, h: QvpHit): Map<String, Any?> {
         val w = if (h.word >= 0) p.words[h.word] else null
-        return mapOf("word" to h.word, "path" to h.path, "decoration" to h.decoration, "line" to h.line, "distance" to h.distance, "isExact" to h.isExact, "wordKey" to w?.wordKey, "ayahKey" to w?.ayahKey)
+        return mapOf("word" to h.word, "path" to h.path, "decoration" to h.decoration, "line" to h.line, "sign" to h.sign, "distance" to h.distance, "isExact" to h.isExact, "wordKey" to w?.wordKey, "ayahKey" to w?.ayahKey)
     }
     fun letterMember(m: QvpLetterMember): Map<String, Any?> = mapOf("path" to m.path, "at" to m.at, "mark" to m.mark, "markName" to m.markName, "isBody" to m.isBody, "isCut" to m.isCut)
     /** One letter with its members and, apart, its marks, both in the engine's order. -1 is an absent offset. */
     fun letter(l: QvpLetter): Map<String, Any?> = mapOf("word" to l.word, "index" to l.index, "at" to l.at, "codePoint" to l.codePoint, "text" to l.text,
         "moreAt" to l.moreAt, "nMoreAt" to l.nMoreAt, "nMembers" to l.nMembers, "nMarks" to l.nMarks, "x0" to l.x0, "y0" to l.y0, "x1" to l.x1, "y1" to l.y1,
         "hasInk" to l.hasInk, "members" to l.members.map { letterMember(it) }, "marks" to l.marks.map { letterMember(it) })
-    fun pathLetter(r: QvpPathLetter): Map<String, Any?> = mapOf("letter" to r.letter, "at" to r.at)
+    fun pathLetter(r: QvpPathLetter): Map<String, Any?> = mapOf("letter" to r.letter, "at" to r.at, "sign" to r.sign)
     fun letterHit(h: QvpLetterHit): Map<String, Any?> = mapOf("word" to h.word, "letter" to h.letter, "path" to h.path, "at" to h.at, "line" to h.line,
-        "distance" to h.distance, "mark" to h.mark, "markName" to h.markName, "isExact" to h.isExact, "isBody" to h.isBody)
+        "sign" to h.sign, "distance" to h.distance, "mark" to h.mark, "markName" to h.markName, "isExact" to h.isExact, "isBody" to h.isBody)
     /** The (word, letter) pairs of [QvpPage.findLetters] as {word, letter} records. */
     fun foundLetters(found: List<Pair<Int, Int>>): List<Map<String, Any?>> = found.map { mapOf("word" to it.first, "letter" to it.second) }
     fun ayah(a: QvpAyah): Map<String, Any?> = mapOf("index" to a.index, "surah" to a.surah, "ayah" to a.ayah, "fragment" to a.fragment, "fragments" to a.fragments, "flags" to a.flags, "rubuAlHizb" to a.rubuAlHizb, "firstWord" to a.firstWord, "nWords" to a.nWords,
@@ -295,12 +288,12 @@ object Marshal {
     fun atlasRubuAlHizb(r: QvpAtlasRubuAlHizb): Map<String, Any?> = mapOf("rubuAlHizb" to r.rubuAlHizb, "surah" to r.surah, "ayah" to r.ayah, "page" to r.page, "ayahKey" to r.ayahKey)
     fun layout(l: QvpLayout): Map<String, Any?> = mapOf("scale" to l.scale, "offsetX" to l.offsetX, "offsetY" to l.offsetY, "contentW" to l.contentW, "contentH" to l.contentH, "lineSpacing" to l.lineSpacing, "fitScale" to l.fitScale, "fitX" to l.fitX, "fitY" to l.fitY, "lineDy" to l.lineDy.toList(),
         "slots" to l.slotTop.indices.map { listOf(l.slotTop[it], l.slotBottom[it]) })
-    fun pageInfo(p: QvpPage, forms: List<Form>): Map<String, Any?> = mapOf("page" to p.pageNo, "width" to p.width, "height" to p.height, "nLines" to p.nLines, "nAyahs" to p.nAyahs, "nWords" to p.nWords, "nPaths" to p.nPaths, "nDecorations" to p.nDecorations,
-        "lineSpacing" to p.lineSpacing, "forms" to forms.map { jsName(it) })
+    fun pageInfo(p: QvpPage): Map<String, Any?> = mapOf("page" to p.pageNo, "width" to p.width, "height" to p.height, "nLines" to p.nLines, "nAyahs" to p.nAyahs, "nWords" to p.nWords, "nPaths" to p.nPaths, "nDecorations" to p.nDecorations,
+        "lineSpacing" to p.lineSpacing)
     fun selection(p: QvpPage): Map<String, Any?> {
         val ws = p.selection()
         return mapOf("words" to ws.toList(), "text" to (if (ws.isEmpty()) "" else p.text(Target.words(ws))), "citation" to (if (ws.isEmpty()) "" else p.citation(ws)),
-            "textWithCitation" to (if (ws.isEmpty()) "" else p.selectionText(Form.RASM_UTHMANI, true)))
+            "textWithCitation" to (if (ws.isEmpty()) "" else p.selectionText(citation = true)))
     }
 
     /** Any Kotlin value (maps, lists, arrays, primitives) → a bridge value. */

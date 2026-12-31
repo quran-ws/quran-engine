@@ -93,6 +93,8 @@ function Demo() {
   const [pathOn, setPathOn] = useState<Map<number, Selector>>(new Map());
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<Match[]>([]);
+  // A match's `text` needs the KFGQPC font: the list shows the word in standard Unicode.
+  const standardMatches = (m: Match[]) => Promise.all(m.map(async x => ({ ...x, text: await qvp.wordTextStandard(x.word) })));
   const [markColors, setMarkColors] = useState(false);
   const [hideMarks, setHideMarks] = useState(false);
   const [gold, setGold] = useState(false);
@@ -232,7 +234,7 @@ function Demo() {
     const letters = await qvp.hasLetters().catch(() => false);
     setHasLetters(letters); setLetterLine(letters ? 'tap a letter or a mark' : NO_LETTERS);
     if (!letters) setTapTarget('word');
-    if (query.trim()) setMatches(await qvp.search(query.trim()));
+    if (query.trim()) setMatches(await standardMatches(await qvp.search(query.trim())));
     if (pendingAyah.current) { const [s, a] = pendingAyah.current; pendingAyah.current = null; selectAyah(s, a); }
     if (playing) setPlayIdx(0);
   }, [qvp, atlas, query, playing, selectAyah]);
@@ -242,7 +244,7 @@ function Demo() {
     let live = true;
     const q = query.trim();
     if (!q) { setMatches([]); return; }
-    qvp.search(q).then(m => live && setMatches(m)).catch(() => {});
+    qvp.search(q).then(standardMatches).then(m => live && setMatches(m)).catch(() => {});
     return () => { live = false; };
   }, [query, qvp]);
 
@@ -337,7 +339,7 @@ function Demo() {
     let text: string;
     if (selection && selection.words.length) text = selection.textWithCitation;
     else if (selAyah && ayahInfo) text = `${ayahInfo.text} (${selAyah[0]}:${selAyah[1]})`;
-    else if (selWord) text = `${selWord.text} (${await qvp.citation([selWord.index])})`;
+    else if (selWord) text = `${await qvp.text(T.word(selWord.index))} (${await qvp.citation([selWord.index])})`;
     else return;
     flash('copied: ' + text);
   };
@@ -358,9 +360,9 @@ function Demo() {
   };
 
   // ── selection panel ──
-  const selMain = selection && selection.words.length > 1 ? selection.text : selWord ? selWord.text : ayahInfo ? ayahInfo.text : '—';
+  const selMain = selection && selection.words.length > 1 ? selection.text : selWord ? selWord.textStandard : ayahInfo ? ayahInfo.text : '—';
   const selInfo = selection && selection.words.length > 1 ? `selection · ${selection.words.length} words · ${selection.citation}`
-    : selWord ? `wordKey ${selWord.wordKey} · line ${selWord.line} · ${selWord.nPaths} paths\n${selWord.forms.rasmImlai ? `rasmImlai ${selWord.forms.rasmImlai} · search ${selWord.forms.search}\n` : ''}${selWord.label}`
+    : selWord ? `wordKey ${selWord.wordKey} · line ${selWord.line} · ${selWord.nPaths} paths\n${selWord.signs.length ? `signs ${selWord.signs.map(g => g.sign).join(' ')}\n` : ''}${selWord.label}`
     : selAyah && ayahInfo ? `ayah ${selAyah[0]}:${selAyah[1]} · ${ayahInfo.count} words${ayahInfo.isComplete ? '' : ' (continues on another page)'}` : '';
 
   const hud = stats ? [
@@ -388,7 +390,6 @@ function Demo() {
         style={st.page}
         onLayout={e => (pageViewH.current = e.nativeEvent.layout.height)}
         pageUri={`asset://pages/${pad3(pageNo)}.qvp`}
-        wordsUri={`asset://pages/${pad3(pageNo)}.words.json`}
         lettersUri={`asset://pages/${pad3(pageNo)}.qvl`}
         padTop={padTop} padBottom={padBottom} padSide={8}
         lineSpacing={lineSpacing} fillHeight={fillHeight}
