@@ -1,7 +1,9 @@
 """Clean cuts in the letters pages (without seam strips, unseal_cuts.py): crumbs and spurs that cutting left behind.
 A crumb is a contour thinner than about a pixel that hangs on a cut: it goes to the piece it shares its longest edge with. A spur is an edge drawn out and back: it goes. A letter may be made of two pieces on purpose (body and joining stroke); that cut stays.
 Works on the edges: ends closer than NEAR are one point; an edge and the same edge the other way cancel, and the rings are joined there. No curve is changed.
-Usage: cut_crumbs.py IN_PAGES OUT_PAGES REPORT.json FAULTS.json   (the faults the engine's checks list; only those words and words with crumbs are touched)"""
+Usage: cut_crumbs.py IN_PAGES OUT_PAGES REPORT.json FAULTS.json   (the faults the engine's checks list; only those words and words with crumbs are touched)
+No word is left out in silence: a path command that is not M, C, c, Z or z, or any other error in a word, fails the run and names the word.
+Test: python3 scripts/test_cut_crumbs.py (needs numpy)"""
 import collections, json, os, re, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -13,6 +15,8 @@ NUM = re.compile(r'[MmCcLlZz]|-?(?:\d+\.?\d*|\.\d+)')
 
 def contours(d):
     """Closed rings of cubic segments (n,4,2); path data of these pages is M, c, C, z only."""
+    bad = re.search(r'[^MCcZz0-9.,\s-]', d)                                  # NUM would drop it and read the numbers after it as the wrong command
+    if bad: raise ValueError(f'path command {bad[0]!r} is not read')
     T = NUM.findall(d); i = 0; R = []; cur = None; p = s = None; cmd = None
     while i < len(T):
         if T[i].isalpha(): cmd = T[i]; i += 1
@@ -165,7 +169,14 @@ def page(a):
     dst.write_text(WORD.sub(f, t)); return R
 
 
+def check(R):
+    """Stops the build when page() had to leave a word as it was; names every such word."""
+    bad = [f'  page {p} word {w}: {l[1]}' for p, w, L in R for l in L if l[0] == 'ERROR']
+    if bad: sys.exit('\n'.join([f'cut_crumbs: {len(bad)} word(s) not cleaned:'] + bad))
+
+
 if __name__ == "__main__":
     A, B = map(Path, sys.argv[1:3]); B.mkdir(parents=True, exist_ok=True); N = [f'{n:03d}' for n in range(1, 605)]
     with ProcessPoolExecutor(int(os.environ.get("J", 6))) as ex: R = [x for r in ex.map(page, [(A / f'{n}.svg', B / f'{n}.svg') for n in N], chunksize=4) for x in r]
     json.dump(R, open(sys.argv[3], 'w'), ensure_ascii=False, indent=0); C = collections.Counter(l[0] for x in R for l in x[2]); print(len(R), 'words', dict(C)); D = [abs(l[1]) for x in R for l in x[2] if l[0] == 'area']; print('area change max', max(D, default=0))
+    check(R)
