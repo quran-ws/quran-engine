@@ -1,0 +1,17 @@
+/* One motion language for this site and the mushafs site: durations, curves and distances.
+   Only transform and opacity move, and nothing moves for a reader who asks for less motion. */
+:root{--m-fast:160ms;--m-base:280ms;--m-turn:560ms;--m-ease:cubic-bezier(.2,.7,.2,1);--m-turn-ease:cubic-bezier(.33,.05,.2,1);--m-rise:8px;--m-lift:-5px}
+@media(prefers-reduced-motion:reduce){:root{--m-fast:0ms;--m-base:0ms;--m-turn:0ms;--m-rise:0px;--m-lift:0px}}
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:var(--m-base)}
+/* a part of the page comes once, when it is first reached */
+.m-wait{opacity:0;transform:translateY(var(--m-rise))}
+.m-in{transition:opacity var(--m-base) var(--m-ease),transform var(--m-base) var(--m-ease)}
+/* a control answers the press, a card rises under the pointer */
+.btn,.tile,.pick{transition:transform var(--m-fast) var(--m-ease)}
+.btn:active,.pick:active{transform:scale(.97)}
+@media(hover:hover){.dl>li{transition:transform var(--m-fast) var(--m-ease)}.dl>li:hover{transform:translateY(var(--m-lift))}}
+/* the words under the first page come with a small rise; the page itself stands at once */
+@keyframes m-rise{from{opacity:0;transform:translateY(var(--m-rise))}}
+.opening>*{animation:m-rise var(--m-base) var(--m-ease) backwards}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}.opening>*{animation:none}}

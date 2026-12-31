@@ -261,9 +261,13 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .pen input[type=range]{flex:1;min-width:120px}
 
 /* motions: a change fades over the old drawing; nothing moves by itself */
+.opening .hint{display:none}
+.first{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:multiply;z-index:1}
+/* enlarged text takes room: one wide leaf, about three quarters of the open book */
+html:not(.app) #book.bare .leaf,html:not(.app) #book.bare .leaf.framed{aspect-ratio:auto;width:min(100%,calc(var(--leaf-h) * 1.05));height:var(--leaf-h)}
 .ghost{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 .glide{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:4}
-.leaf{transition:background-color .2s}
+.leaf{transition:background-color .4s,box-shadow .26s}
 
 /* without motion, or without scripts, the steps are plain sections with still pictures */
 .plainwalk .step,.plainwalk .step.tall{min-height:0;margin-bottom:24px}

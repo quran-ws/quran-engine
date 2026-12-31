@@ -114,11 +114,12 @@
     slider: ['موضع الحد بين الطبعتين', 'Where one print ends and the other begins'],
     oneOnly: ['هذه الصفحة غير متوفرة في طبعة {} في هذا البناء.', 'This build does not hold this page of the print of {}.'],
     eachPart: ['تخصيص كل جزء', 'Customise each part'],
-    zoomWay: ['طريقة التكبير', 'Way of zooming'], waySteps: ['درجات المحرّك', 'The engine’s steps'], wayFree: ['حر', 'Free'], wayLens: ['عدسة (دون نقل الكلمات)', 'Lens (words stay on their lines)'],
+    zoomWay: ['طريقة التكبير', 'Way of zooming'], waySteps: ['درجات ثابتة', 'Fixed steps'], wayFree: ['حر', 'Free'], wayLens: ['عدسة (دون نقل الكلمات)', 'Lens (words stay on their lines)'],
     fill: ['محاذاة السطور', 'Line alignment'], fillCentre: ['في الوسط', 'Centred'], fillStart: ['من اليمين', 'From the right'], fillBoth: ['ضبط الطرفين', 'Justified'],
     gapsKind: ['المسافات بين الكلمات', 'Gaps between words'], gapsEven: ['متساوية', 'Even'], gapsPrinted: ['كما في الطبعة', 'As printed'],
     breaks: ['توزيع الكلمات على السطور', 'How words fill the lines'], breaksFitted: ['متوازن', 'Fitted'], breaksEven: ['سطور متقاربة', 'Even lines'], breaksGreedy: ['ملء كل سطر', 'Fill each line'],
     wordGap: ['اتساع المسافة', 'Width of the gap'], relax: ['توسيع السطر القصير', 'Opening short lines'], stretch: ['أقصى اتساع للمسافة', 'Widest gap'], lead: ['تباعد السطور', 'Line spacing'], markSize: ['حجم علامة الآية', 'Size of the ayah mark'],
+    zframe: ['الإطار مع النص المكبّر', 'Frame with the larger text'],
     fillHeight: ['توزيع السطور على ارتفاع الصفحة', 'Spread the lines over the height'], padding: ['هوامش الصفحة', 'Page padding'], padTop: ['أعلى الصفحة', 'Top'], padBottom: ['أسفل الصفحة', 'Bottom'],
     loading: ['جارٍ التحميل…', 'Loading…'], loadFail: ['تعذّر التحميل.', 'It did not load.'], retry: ['إعادة المحاولة', 'Try again'],
     openingPages: ['إطارا الصفحتين 1 و2', 'Frames of pages 1 and 2'], openingPlain: ['إطار الطبعة', 'The print’s own'], openingColoured: ['الملوّن', 'Coloured'],
@@ -134,7 +135,10 @@
   };
   const t = (k, ...v) => { let i = 0; return (S[k] ? S[k][state.lang === 'en' ? 1 : 0] : k).replace(/\{\}/g, () => v[i++]); };
 
-  const THEME = () => { const c = getComputedStyle(document.documentElement); return { paper: c.getPropertyValue('--paper').trim(), ink: c.getPropertyValue('--ink').trim(), mark: c.getPropertyValue('--mark').trim(), band: c.getPropertyValue('--band').trim(), select: c.getPropertyValue('--select').trim() }; };
+  // The colours of theme.css, with the same values here: a stylesheet that fails or comes late
+  // must never leave a page without ink.
+  const COLOURS = { paper: '#ffffff', ink: '#231f20', mark: '#b0232c', band: '#c9a44c52', select: '#2a6fdb3d' };
+  const THEME = () => { const c = getComputedStyle(document.documentElement); return Object.fromEntries(Object.entries(COLOURS).map(([k, v]) => [k, c.getPropertyValue('--' + k).trim() || v])); };
   function apply() {
     const d = document.documentElement;
     d.lang = state.lang; d.dir = state.lang === 'en' ? 'ltr' : 'rtl'; d.dataset.theme = state.theme;

@@ -4,7 +4,7 @@
 
 **Mushaf pages that an app can read, colour and touch, down to one letter.**
 
-<a href="https://engine.quran.ws/?lang=en"><img src="https://raw.githubusercontent.com/quran-ws/quran-engine/main/.github/showcase.png" alt="The live demo: a mushaf page with tajweed colours on each letter" width="820"></a>
+<a href="https://engine.quran.ws/?lang=en"><img src="https://raw.githubusercontent.com/quran-ws/quran-engine/main/.github/share-1.png" alt="The live demo: a mushaf page with tajweed colours on each letter" width="820"></a>
 
 [Live demo](https://engine.quran.ws/?lang=en) · [العرض بالعربية](https://engine.quran.ws/) · [Documentation](https://github.com/quran-ws/quran-engine/blob/main/docs/README.md)
 

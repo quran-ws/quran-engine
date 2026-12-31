@@ -41,14 +41,14 @@ ws.onmessage = m => {
   if (d.id) waiting.get(d.id)(d);
   else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
   else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map(a => a.value || a.description).join(' '));
-  else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/googletagmanager/.test(d.params.entry.url || '')) errors.push(`${d.params.entry.text} ${d.params.entry.url || ''}`);
+  else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/ERR_BLOCKED_BY_CLIENT/.test(d.params.entry.text) && !/googletagmanager/.test(d.params.entry.url || '')) errors.push(`${d.params.entry.text} ${d.params.entry.url || ''}`);
 };
 const send = (method, params = {}, sessionId) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const failures = [];
 const check = (ok, what) => { if (!ok) { failures.push(what); console.log('FAIL', what); } };
 
-async function open(query, w, h, { slow = 1, motion = false } = {}) {
+async function open(query, w, h, { slow = 1, motion = false, block = null } = {}) {
   const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
   const { result: { sessionId: s } } = await send('Target.attachToTarget', { targetId, flatten: true });
   await send('Runtime.enable', {}, s); await send('Log.enable', {}, s); await send('Page.enable', {}, s);
@@ -56,6 +56,7 @@ async function open(query, w, h, { slow = 1, motion = false } = {}) {
   await size(w, h);
   if (motion) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, s);
   if (w < 500) await send('Emulation.setTouchEmulationEnabled', { enabled: true }, s);
+  if (block) { await send('Network.enable', {}, s); await send('Network.setBlockedURLs', { urls: block }, s); }
   if (slow > 1) await send('Emulation.setCPUThrottlingRate', { rate: slow }, s);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try { localStorage.clear(); } catch {}' }, s);
   const t0 = Date.now();
@@ -119,7 +120,7 @@ async function walk(p, name) {
   // back up, a step at a time: each takes its own setting away
   await p.run(`WALK.go(2);`); await p.until(`WALK.at === 2`, 'back to the ornaments'); await sleep(600);
   check(await p.run(`const v=MUSHAF.view; return !v.hide && v.zoom === 1 && !v.tajweed && !v.paper && v.frame === 'hafs-kfgqpc-1414'`), `${name}: going back does not undo: ${await view()}`);
-  check(await p.run(`return [...document.querySelectorAll('.step')].at(-1).dataset.step === 'zoom' && [...document.querySelectorAll('#walk, #prints, #yours, #pages, #compare')].map(e => e.id).join() === 'walk,prints,yours,pages,compare' && [...document.querySelectorAll('[data-tool]')].at(-1).dataset.tool === 'zoom'`), `${name}: the order of the sections, the steps or the tools`);
+  check(await p.run(`const order = document.documentElement.classList.contains('app') ? 'walk,yours,prints,pages,compare' : 'walk,prints,yours,pages,compare'; return [...document.querySelectorAll('.step')].at(-1).dataset.step === 'zoom' && [...document.querySelectorAll('#walk, #prints, #yours, #pages, #compare')].map(e => e.id).join() === order && [...document.querySelectorAll('[data-tool]')].at(-1).dataset.tool === 'zoom'`), `${name}: the order of the sections, the steps or the tools`);
   // the last step's larger text is put back on the reader's page
   await p.run(`WALK.go(WALK.KEYS.length - 1);`); await p.until(`WALK.at === WALK.KEYS.length - 1 && MUSHAF.view.zoom > 1`, 'the last step');
   await p.run(`WALK.go(WALK.KEYS.length);`); await p.until(`WALK.at === WALK.KEYS.length && MUSHAF.view.zoom === 1`, 'the printed lines again');
@@ -317,13 +318,15 @@ for (const [w, h] of [[1440, 900], [390, 844]]) for (const lang of ['ar', 'en'])
       m: SITE.state.mushaf, pages: MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).map(l => l.n).join(), of: [...new Set(MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).map(l => l.m))].join(), step: WALK.at, zoom: MUSHAF.view.zoom, history: history.length, y: Math.round(scrollY),
       layout: [document.getElementById('stagebox'), ...document.querySelectorAll('.leaf:not([hidden])')].map(box).join(' ') }`);
   const first = await at();
+  // a phone shows the switch where it matters: not on the steps of the walk
+  const app = w < 700;
   check(first.seen && first.tall >= 44 && first.checked === first.m && first.stops === 1, `${name}: the switch is not in the first screen, or not marked ${JSON.stringify(first)}`);
   await p.shot(`switch-${w}-${lang}-a`);
   // through a change every frame shows one mushaf only, each page in its own frame
   const change = async act => {
     // what the step before asked for has arrived
-    await p.until(`MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).every(l => l.spec?.pageFrame === (MUSHAF.view.frame === 'own' ? MUSHAF.id(l.m) : MUSHAF.view.frame))`, 'the frame of the step');
-    await p.run(`window.mixed = []; const look = () => { const on = MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page); const bad = new Set(on.map(l => l.m)).size > 1 || on.some(l => l.spec?.pageFrame !== (MUSHAF.view.frame === 'own' ? MUSHAF.id(l.m) : MUSHAF.view.frame)); if (bad) mixed.push(on.map(l => l.m + ':' + l.spec?.pageFrame).join(' ')); window.watching = requestAnimationFrame(look); }; look();`);
+    await p.until(`MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).every(l => MUSHAF.book.bare || l.spec?.pageFrame === (MUSHAF.view.frame === 'own' ? MUSHAF.id(l.m) : MUSHAF.view.frame))`, 'the frame of the step');
+    await p.run(`window.mixed = []; const look = () => { const on = MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page); const bad = new Set(on.map(l => l.m)).size > 1 || !MUSHAF.book.bare && on.some(l => l.spec?.pageFrame !== (MUSHAF.view.frame === 'own' ? MUSHAF.id(l.m) : MUSHAF.view.frame)); if (bad) mixed.push(on.map(l => l.m + ':' + l.spec?.pageFrame).join(' ')); window.watching = requestAnimationFrame(look); }; look();`);
     await act();
     await p.until(`MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).every(l => l.m === SITE.state.mushaf)`, 'the other mushaf'); await sleep(600);
     const bad = await p.run(`cancelAnimationFrame(window.watching); return mixed.slice(0, 3)`);
@@ -336,9 +339,10 @@ for (const [w, h] of [[1440, 900], [390, 844]]) for (const lang of ['ar', 'en'])
     if (where === 'zoomed') { await p.run(`WALK.go(8);`); await p.until(`WALK.at === 8`, 'the tools'); await p.run(`await MUSHAF.set({ zoom: 1.6 });`); await sleep(900); }
     const was = await at();
     const to = await change(click(was.m === '1441' ? '1405' : '1441'));
-    check(to.seen && to.m !== was.m && to.checked === to.m && to.of === to.m, `${name} ${where}: the mushaf did not change ${JSON.stringify(to)}`);
+    check((app && where !== 'intro' || to.seen) && to.m !== was.m && to.checked === to.m && to.of === to.m, `${name} ${where}: the mushaf did not change ${JSON.stringify(to)}`);
     for (const k of ['pages', 'step', 'zoom', 'history', 'y', 'layout']) check(to[k] === was[k], `${name} ${where}: ${k} changed from ${was[k]} to ${to[k]}`);
     if (where === 'intro') await p.shot(`switch-${w}-${lang}-b`);
+    if (app && where === 'step') continue;
     const back = await change(async () => { await p.run(`document.querySelector('#mswitch [aria-checked=true]').focus();`); await p.key('ArrowRight'); });
     check(back.m === was.m && back.checked === back.m, `${name} ${where}: an arrow does not take the other mushaf back`);
     check(await p.run(`return document.activeElement.dataset.mushaf === SITE.state.mushaf`), `${name} ${where}: the focus did not follow the choice`);
@@ -448,6 +452,14 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   await p.until(ready, 'the first view'); await sleep(1200);
   check(await p.run(`return WALK.at === 8 && MUSHAF.view.page === 50 && MUSHAF.view.paper === '#f3e7cf' && MUSHAF.book.leaves.every(l => !l.page || !l.page.maskHidden().length)`), 'shared address: not on the tools with its state');
   await p.shot('shared');
+  await p.close();
+}
+// without the colours of the stylesheet, or without both stylesheets, the pages still have their ink
+for (const block of [['*css/theme.css*'], ['*css/*.css*']]) for (const [w, h] of [[1440, 900], [390, 844]]) {
+  const p = await open('index.html', w, h, { block });
+  await p.until(`window.MUSHAF?.book && [...document.querySelectorAll('.leaf')].filter(e => !e.hidden).every(e => e.dataset.ready)`, 'the first view without ' + block);
+  await sleep(600);
+  check(await p.run(`return !document.querySelector('.mpage-error, .failed') && (${ink}).every(n => n > 1000)`), `${w}: a leaf is empty when ${block} does not come`);
   await p.close();
 }
 // a phone profile: the processor four times slower

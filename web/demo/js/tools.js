@@ -36,9 +36,9 @@
       try { s = await M.scheme(state.mushaf, M.view.tajweed); } catch { box.append(window.SITE.failLine(t('noScheme'), draw)); return; }
       const list = el('div', 'legend');
       s.header.legend.forEach((entry, i) => {
-        const on = !M.view.off.includes(i), label = ((state.lang === 'en' && entry.label.en) || entry.label.ar).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        const on = !M.view.off.includes(i), label = M.ruling(entry, state.lang).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
         const b = button('', on, () => M.set({ off: on ? [...M.view.off, i] : M.view.off.filter(x => x !== i) }));
-        const dot = el('i'); dot.style.background = entry.color; b.append(dot, label); b.dataset.rule = i; list.append(b);
+        const dot = el('i'); dot.style.background = M.readable(entry.color); b.append(dot, label); b.dataset.rule = i; list.append(b);
       });
       box.append(list, el('p', 'fine', t('tjFrom')));
     },

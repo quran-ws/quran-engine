@@ -1,0 +1,124 @@
+/* The site on a phone (html.app): see js/phone.js. Targets are 44px, text is 16px or more. */
+html.app{scroll-behavior:auto}
+.app body{padding-bottom:0}
+.app .dock,.app .rail,.app .top .gh,.app #rewrite{display:none}
+.app .home{display:block}
+.app #app{height:100svh;min-height:480px;display:grid;grid-template:"top" auto "stage" minmax(0,1fr) "sheet" auto "nav" auto/minmax(0,1fr);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+.app .top{grid-area:top;border:0;padding:4px 12px;column-gap:4px;flex-wrap:nowrap}
+.app .top .brand{margin-inline-end:auto;font-size:20px}
+.app .top .plain{font-size:16px;min-height:44px;min-width:44px;justify-content:center}
+.app .burger{font-size:22px;cursor:pointer}
+/* in the walk the whole screen is the page and its step */
+.app #app:not([data-at=opening]) .top{display:none}
+.app #app .stagecol{grid-area:stage;position:static;height:auto;min-height:0;padding:6px 8px 4px;gap:0;background:none;display:flex;flex-direction:column}
+.app #app .stagecol .dots{display:none}
+.app #app .stagebox{flex:1;min-height:0;height:auto;container-type:size}
+.app #app .book{height:100%;align-items:center}
+.app #app .book .leaf,.app #app .book .leaf.framed{aspect-ratio:674/1000;width:min(100cqw - 10px,(100cqh - 10px)*.674);height:auto}
+.app #app .book:not(.look) .leaf.framed{aspect-ratio:674/1000}
+
+.app .asheet{grid-area:sheet;max-height:clamp(204px,38svh,300px);overflow-y:auto;padding:8px 16px 4px;background:linear-gradient(transparent,var(--surface) 75%) bottom/100% 28px no-repeat local,linear-gradient(transparent,#0000001f) bottom/100% 12px no-repeat scroll,var(--surface);border-top:1px solid var(--line);border-radius:16px 16px 0 0;font-size:16px}
+.app #app[data-at=opening] .asheet{height:184px;max-height:none}
+.app #app[data-at=yours] .asheet{max-height:clamp(170px,36svh,320px)}
+.app .opening,.app .step,.app .yours{display:none}
+.app .opening.on,.app .yours.on{display:flex}
+.app .step.on{display:block}
+.app .walk{padding:0;margin:0;min-width:0}
+.app .opening{flex-direction:column;align-items:center;text-align:center;gap:4px;padding:0;min-height:0}
+.app .opening h1,.app .opening .row{display:none}
+.app .opening .say{font-size:17px;margin:0}
+.app .opening .hint{display:block;font-size:16px;color:var(--soft);margin:0}
+.app .step,.app .step.tall{min-height:0;height:auto;padding:0;margin:0}
+.app .step .card{position:relative;top:auto;max-height:none;padding:0;border:0;box-shadow:none;background:none;overflow:visible}
+.app .step .count,.app .step .nav,.app .step .still{display:none}
+.app .step h3{font-size:18px;color:var(--text);padding-inline-end:76px;line-height:1.5}
+.app .step .card>p[data-t]{font-size:16px;margin:2px 0 6px;line-height:1.55}
+.app .step[data-step=word] [data-t^=say_],.app .step[data-step=pen] [data-t^=say_],.app .step:not([data-step=word]):not([data-step=pen]) .do{display:none}
+.app .step .do{font-weight:600}
+.app .step .how{position:absolute;inset-block-start:-6px;inset-inline-end:0;margin:0;border:0}
+.app .step .how summary{min-height:44px;min-width:64px;display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer}
+.app .step .how[open]{position:fixed;inset:30svh 0 0 0;z-index:8;background:var(--surface);overflow:auto;padding:8px 12px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 20px #0003}
+.app .step .act{margin:0}
+.app .step .act .row{flex-wrap:wrap;gap:8px}
+.app .step .act .row>*{flex:none}
+.app .step .frames{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;-webkit-mask-image:linear-gradient(to right,transparent,#000 48px);mask-image:linear-gradient(to right,transparent,#000 48px)}
+.app [dir=ltr] .step .frames,.app[dir=ltr] .step .frames{-webkit-mask-image:linear-gradient(to left,transparent,#000 48px);mask-image:linear-gradient(to left,transparent,#000 48px)}
+.app .step .frames .pick{flex:none;width:92px;font-size:14px;line-height:1.3;padding-block:2px;gap:0}
+.app .step .zoomer .foot,.app .step[data-step=recite] .fine{display:none}
+.app .step .frames .pick canvas,.app .step .frames .pick svg,.app .step .frames .pick img{max-height:44px}
+.app .step .words{gap:2px}
+.app .step .words .steps li:not(:nth-child(2)),.app .step .words .steps h3{display:none}
+.app .step .words .steps li{grid-template-columns:minmax(0,1fr)}
+.app .step .words #lvword{height:52px}
+.app .step .words #ref{font-size:16px}
+.app .rules{font-size:16px}
+.app .zoomer .foot,.app .zoom-controls .room{font-size:16px}
+.app .zoom-controls .room{display:none}
+.app .zoomer{gap:2px}
+.app .step .pen,.app .pen{gap:2px}
+.app .pen .meters{font-size:16px;row-gap:0}
+.app .pen input[type=range]{flex:1 0 100%;min-height:44px}
+
+.app .anav{grid-area:nav;position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px 8px;background:var(--surface)}
+.app .anav .btn{min-width:104px;min-height:48px;font-size:17px}
+.app .anav [hidden]{display:none}
+.app #app[data-at=opening] .anav{justify-content:center}
+.app #app[data-at=opening] .acount{display:none}
+.app #app[data-at=opening] .anav .primary{min-width:min(280px,80%)}
+.app .acount{font-size:16px;color:var(--soft);margin-inline:auto}
+.app .aline{position:absolute;inset:0 0 auto;height:3px;background:var(--accent);transform-origin:right;transition:transform var(--m-base) var(--m-ease)}
+.app [dir=ltr] .aline,.app[dir=ltr] .aline{transform-origin:left}
+.app #app[data-at=opening] .aline{display:none}
+
+.app .mswitch{justify-content:center;font-size:16px}
+.app .mswitch[hidden]{display:none}
+.app .mswitch button{min-height:44px;min-width:72px;font-size:16px}
+
+/* the reader's page */
+.app .yours.on{flex-direction:column;gap:8px;padding:0;margin:0}
+.app .yours h2{font-size:18px;margin:0}
+.app .yours>.say{display:block;font-size:0;height:0;margin:0}
+.app .toolbar{flex-wrap:wrap;margin:0;justify-content:flex-start;flex:none;gap:8px}
+.app .toolbar .group{flex-wrap:wrap;gap:8px}
+.app .move{font-size:16px;gap:8px}
+.app .yours .words{display:none}
+.app #panel:not([hidden]){animation:none;inset:auto 0 0 0;height:min(48svh,460px);touch-action:pan-y;padding-bottom:calc(16px + env(safe-area-inset-bottom));font-size:16px}
+.app .phead{touch-action:none;position:relative;padding-top:10px}
+.app .phead::before{content:"";position:absolute;top:0;inset-inline:0;margin:auto;width:44px;height:4px;border-radius:2px;background:var(--line)}
+
+/* enlarged text takes the width of the screen */
+.app #app .book.bare .leaf,.app #app .book.bare .leaf.framed{aspect-ratio:auto;width:calc(100cqw - 4px);height:calc(100cqh - 6px)}
+.app .pen .lens{touch-action:none}
+.app .division{margin:0;font-size:16px;color:var(--soft);text-align:center}
+.app .division:empty{display:none}
+.app footer a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center}
+
+/* with a tool's sheet open the page takes the room above it */
+@media (orientation:portrait){.app #app.tooled .asheet{height:calc(min(48svh,460px) - 62px);max-height:none}}
+
+/* the pages before and after, beside the one shown, seen while a turn moves the strip */
+.app .book{position:relative}
+.app #app .stagecol{overflow:clip}
+.app .side-leaf{position:absolute;aspect-ratio:auto;visibility:hidden;pointer-events:none;box-shadow:0 10px 24px -14px #0007}
+
+/* every control under a finger */
+.app .btn,.app .plain,.app select,.app input:not([type=range]),.app .tabs button,.app .copy,.app summary{min-height:44px;font-size:16px}
+.app .btn{min-width:44px}
+.app .linkish{min-height:44px;font-size:16px}
+.app input[type=range]{min-height:44px}
+.app .leaf .more{width:44px;height:44px}
+.app .fine,.app .note,.app .field,.app footer{font-size:16px}
+
+.app dialog.menu{width:min(100vw - 24px,440px);font-size:16px}
+.app dialog.menu nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-block:12px}
+.app dialog.menu h2{font-size:18px;margin-bottom:6px}
+.platbox{display:flex;flex-direction:column;gap:8px;min-width:0;margin-bottom:16px}
+.platbox .install{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px}
+.platbox .install code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+
+/* a phone on its side: the page at one side, the step at the other */
+@media (orientation:landscape){
+  .app #app{grid-template:"top top" auto "stage sheet" minmax(0,1fr) "stage nav" auto/minmax(0,1fr) minmax(280px,1.1fr);min-height:300px}
+  .app .asheet,.app #app[data-at] .asheet{max-height:none;min-height:0;border-radius:0}
+  .app #panel:not([hidden]){inset:0 auto 0 0;width:min(55vw,460px);height:auto}
+}
