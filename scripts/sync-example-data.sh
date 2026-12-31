@@ -3,7 +3,7 @@
 # the folders of the CDN: qvp/<version>/<mushaf>/ and tajweed/<version>/<mushaf>/.
 #
 # Usage: scripts/sync-example-data.sh android|flutter|react-native|ios|web|all
-# Input, for each mushaf: the pages (.qvp, .words.json, atlas.qva, ornaments.qvo, opening/), the
+# Input, for each mushaf: the pages (.qvp, atlas.qva, ornaments.qvo, opening/), the
 # letter layers NNN.qvl and the tajweed scheme dar-al-maarifa.qtd.
 #   hafs-kfgqpc-1441  dist/pages, dist/letters, dist/tajweed/hafs-kfgqpc-1441 (else dist/tajweed)
 #                     QVP_PAGES_DIR, QVP_LETTERS_DIR name other directories
@@ -42,7 +42,7 @@ stage() {
     if [ ! -f "$pages/atlas.qva" ]; then echo "skipped  $m: no page data at $pages"; continue; fi
     n=0
     for p in $2; do
-      cp "$pages/$p.qvp" "$pages/$p.words.json" "$data/"
+      cp "$pages/$p.qvp" "$data/"
       if [ -f "$letters/$p.qvl" ]; then cp "$letters/$p.qvl" "$data/"; n=$((n + 1)); fi
     done
     cp "$pages/atlas.qva" "$data/"

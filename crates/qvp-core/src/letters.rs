@@ -1035,8 +1035,7 @@ impl Page {
         }
     }
 
-    /// Put each member's checked offset into its context. Runs after an attach and after a
-    /// words sidecar.
+    /// Put each member's checked offset into its context. Runs after an attach.
     pub(crate) fn check_letter_offsets(&mut self) {
         let Some(lt) = self.letters.as_deref_mut() else { return };
         let (words, strings) = (&self.data.words, &self.data.strings);

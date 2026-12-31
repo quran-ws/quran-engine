@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fill example/pages/ with the complete mushaf (604 × .qvp + .words.json, plus atlas.qva, plus
+# Fill example/pages/ with the complete mushaf (604 × .qvp, plus atlas.qva, plus
 # ornaments.qvo when the source has one), which the app bundles as a folder reference. example/pages/ is a build artefact (gitignored); the Swift
 # package ships no data.
 # The letter layers (NNN.qvl) come from $QVP_LETTERS, else dist/letters, else the page source
@@ -64,8 +64,8 @@ copy_tajweed() {
 
 letter_count() { find pages -maxdepth 1 -name '*.qvl' | wc -l | tr -d ' '; }
 
-# 604 pages + 604 sidecars + atlas.qva. The letter layers and the scheme do not count.
-want=1209
+# 604 pages + atlas.qva. The letter layers and the scheme do not count.
+want=605
 have=$( (ls pages 2>/dev/null || true) | grep -vEc '\.(qvl|qtd)$' || true)
 if [ "$have" -ge "$want" ] && [ -f pages/atlas.qva ] && [ -z "${QVP_FORCE_SYNC:-}" ] \
    && [ "$(cat pages/.tag 2>/dev/null)" = "$TAG" ]; then
@@ -107,7 +107,6 @@ rm -rf pages; mkdir -p pages
 for n in $(seq 1 604); do
   p=$(printf '%03d' "$n")
   cp "$SRC/$p.qvp" pages/
-  [ -f "$SRC/$p.words.json" ] && cp "$SRC/$p.words.json" pages/
 done
 cp "$SRC/atlas.qva" pages/
 copy_ornaments "$SRC"

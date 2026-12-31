@@ -1050,18 +1050,17 @@ fn signs_doc(all: &[Fixture]) -> String {
     let kinds = ["division", "waqf", "sajdah", "sajdahLine"];
     let words = (0..n_words)
         .map(|w| {
-            let signs = h
-                .p
-                .word_signs(w)
-                .iter()
-                .map(|g| {
-                    J::Obj(vec![
-                        ("kind", s(kinds[g.kind as usize])),
-                        ("side", s(if g.before { "before" } else { "after" })),
-                        ("sign", num(g.sign)),
-                    ])
-                })
-                .collect();
+            let signs =
+                h.p.word_signs(w)
+                    .iter()
+                    .map(|g| {
+                        J::Obj(vec![
+                            ("kind", s(kinds[g.kind as usize])),
+                            ("side", s(if g.before { "before" } else { "after" })),
+                            ("sign", num(g.sign)),
+                        ])
+                    })
+                    .collect();
             J::Obj(vec![
                 ("text", s(h.p.word_text(w))),
                 ("textStandard", s(h.p.word_text_standard(w))),

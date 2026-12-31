@@ -39,7 +39,7 @@ chmod +x "$tree/bin/curl" "$tree/bin/brotli"
 # a package of empty files, with the names publish-cdn.sh asks for
 package() {
   mkdir -p "$1/surah-names/qvp" "$1/surah-names/svg" "$1/opening"
-  for n in $(seq -w 1 604); do : > "$1/$n.qvp"; : > "$1/$n.words.json"; done
+  for n in $(seq -w 1 604); do : > "$1/$n.qvp"; done
   for n in $(seq -w 1 114); do : > "$1/surah-names/qvp/$n.qvp"; : > "$1/surah-names/svg/$n.svg"; done
   for f in atlas.qva atlas.json ornaments.qvo opening/opening-mushaf-test.qvo surah-names/qvp/all.qvp \
     surah-names/svg/all.svg surah-names/surah-names.woff2 surah-names/surah-names.css surah-names/map.json; do

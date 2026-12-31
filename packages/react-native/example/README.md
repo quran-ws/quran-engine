@@ -29,8 +29,7 @@ stays a separate toggle.
 
 The package ships no page data. The example copies a subset from `dist/pages` (built by
 `cargo run -p qvp-convert --release -- batch pages dist/pages` at the repo root) into
-`android/app/src/main/assets/pages/` and `ios/QvpExample/pages/` (both gitignored): pages 001–021, 440–445, 582, 604 (`.qvp` +
-`.words.json`, and `.qvl` when `dist/letters` has the page's letter layer), `atlas.qva` and
+`android/app/src/main/assets/pages/` and `ios/QvpExample/pages/` (both gitignored): pages 001–021, 440–445, 582, 604 (`.qvp`, and `.qvl` when `dist/letters` has the page's letter layer), `atlas.qva` and
 `ornaments.qvo` when the release has one.
 `scripts/sync-example-data.sh react-native` copies them to both. The Tajweed panel reads
 `dar-al-maarifa.qtd` from the same folder. `scripts/sync-tajweed.sh` fetches it into
@@ -45,7 +44,7 @@ the same file on both platforms. Without the ornament set, the dress panel says 
 
 ```sh
 mkdir -p android/app/src/main/assets/pages
-for i in $(seq 1 21) 440 441 442 443 444 445 582 604; do n=$(printf %03d $i); cp ../../../dist/pages/$n.qvp ../../../dist/pages/$n.words.json android/app/src/main/assets/pages/; done
+for i in $(seq 1 21) 440 441 442 443 444 445 582 604; do n=$(printf %03d $i); cp ../../../dist/pages/$n.qvp android/app/src/main/assets/pages/; done
 cp ../../../dist/pages/atlas.qva android/app/src/main/assets/pages/
 cp ../../../dist/pages/ornaments.qvo android/app/src/main/assets/pages/   # if present
 ```

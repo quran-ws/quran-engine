@@ -8,7 +8,7 @@
 #         and dist/hafs-kfgqpc-1405/source.tag, the quran-svg-elements release of its words archive.
 #         The ornament set and the opening frames below serve every mushaf, and each package
 #         holds them.
-# Inputs of hafs-kfgqpc-1441: dist/pages/ (604 pages and sidecars, atlas.qva, generated surah-name assets),
+# Inputs of hafs-kfgqpc-1441: dist/pages/ (604 pages, atlas.qva, generated surah-name assets),
 #         pages/.tag (the quran-svg-elements tag).
 #         Optional: dist/letters/ (604 letter layers, NNN.qvl, built from the same source
 #         release as the pages).
@@ -36,8 +36,6 @@ name="quran-engine-pages-$mushaf"
 [ -f "$pages/atlas.qva" ] || { echo "error: $pages is missing; run the batch converter first" >&2; exit 1; }
 count="$(find "$pages" -maxdepth 1 -type f -name '*.qvp' | wc -l | tr -d ' ')"
 [ "$count" = 604 ] || { echo "error: expected 604 pages in $pages, found $count" >&2; exit 1; }
-sidecars="$(find "$pages" -maxdepth 1 -type f -name '*.words.json' | wc -l | tr -d ' ')"
-[ "$sidecars" = 604 ] || { echo "error: expected 604 word sidecars in $pages, found $sidecars" >&2; exit 1; }
 if [ ! -d "$pages/surah-names/qvp" ] || [ ! -d "$pages/surah-names/svg" ]; then
   echo "error: $pages/surah-names is incomplete; run the batch converter first" >&2
   exit 1
@@ -106,7 +104,7 @@ mkdir -p "$stage/surah-names"
 if [ -n "$ornaments" ] && [ -f "$ornaments" ]; then
   cp "$ornaments" "$stage/"
 fi
-cp "$pages"/*.qvp "$pages"/*.words.json "$pages"/atlas.qva "$pages"/atlas.json "$stage/"
+cp "$pages"/*.qvp "$pages"/atlas.qva "$pages"/atlas.json "$stage/"
 cp -R "$pages"/surah-names/. "$stage/surah-names/"
 if [ "$letters" = 604 ]; then cp "$layers"/[0-9][0-9][0-9].qvl "$stage/"; fi
 if [ "${#opening[@]}" != 0 ]; then mkdir "$stage/opening"; cp "${opening[@]}" "$stage/opening/"; fi
@@ -173,4 +171,4 @@ mkdir -p dist
 tar -czf "dist/$name.tar.gz" -C "$(dirname "$stage")" "$name"
 (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
 extra=""; [ -n "$ornaments" ] && [ -f "$ornaments" ] && extra=" $ornaments"
-echo "packaged dist/$name.tar.gz ($letters letter layers, $count pages, $sidecars word sidecars, $surah_names surah names, data version $v); next: gh release create data-v$v dist/$name.tar.gz dist/$name.tar.gz.sha256$extra"
+echo "packaged dist/$name.tar.gz ($letters letter layers, $count pages, $surah_names surah names, data version $v); next: gh release create data-v$v dist/$name.tar.gz dist/$name.tar.gz.sha256$extra"

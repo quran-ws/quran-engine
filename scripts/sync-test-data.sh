@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetch the test data that the gates need, into the gitignored paths the tests read.
 #
-#   dist/pages/   the built page data (NNN.qvp, atlas.qva, NNN.words.json) from the data
+#   dist/pages/   the built page data (NNN.qvp, atlas.qva) from the data
 #                 release on GitHub; needed by the ABI test and every wrapper test.
 #                 Each directory records its tag, and a tag that does not match is refetched.
 #                 A locally built dist/pages records no tag, so set QVP_KEEP_PAGES=1 to keep it.

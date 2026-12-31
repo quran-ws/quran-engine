@@ -89,9 +89,7 @@ fi
   exit 1
 }
 pages=( "$SRC"/*.qvp )
-sidecars=( "$SRC"/*.words.json )
 [ "${#pages[@]}" = 604 ] || { echo "expected 604 QVP pages in $SRC, found ${#pages[@]}" >&2; exit 1; }
-[ "${#sidecars[@]}" = 604 ] || { echo "expected 604 word sidecars in $SRC, found ${#sidecars[@]}" >&2; exit 1; }
 surah_name_qvps=( "$SRC"/surah-names/qvp/[0-9][0-9][0-9].qvp )
 surah_name_svgs=( "$SRC"/surah-names/svg/[0-9][0-9][0-9].svg )
 [ "${#surah_name_qvps[@]}" = 114 ] || {
@@ -127,7 +125,7 @@ done
 # and are not in the bundle: a reader that needs letters fetches the layer of its page.
 layers=( "$SRC"/[0-9][0-9][0-9].qvl )
 [ "${#layers[@]}" = 0 ] || [ "${#layers[@]}" = 604 ] || { echo "expected 604 letter layers or none in $SRC, found ${#layers[@]}" >&2; exit 1; }
-for f in "${pages[@]}" "${layers[@]}" "${sidecars[@]}" "$SRC"/atlas.qva "$SRC"/atlas.json "$SRC"/VERSION.json "${surah_name_assets[@]}"; do
+for f in "${pages[@]}" "${layers[@]}" "$SRC"/atlas.qva "$SRC"/atlas.json "$SRC"/VERSION.json "${surah_name_assets[@]}"; do
   name="${f#"$SRC/"}"
   printf '%s\t%s\t%s\n' "$name" "$(wc -c < "$f" | tr -d ' ')" "$(sha256 "$f")" >> "$STAGE/.files.tsv"
 done
@@ -153,7 +151,7 @@ echo "== building $BUNDLE (solid brotli, this takes a few minutes)"
 # --format ustar keeps it to the portable header, with no pax extensions to parse.
 (
   cd "$SRC"
-  files=( *.qvp *.words.json atlas.qva atlas.json VERSION.json surah-names/qvp/*.qvp surah-names/svg/*.svg surah-names/surah-names.woff2 surah-names/surah-names.css surah-names/map.json )
+  files=( *.qvp atlas.qva atlas.json VERSION.json surah-names/qvp/*.qvp surah-names/svg/*.svg surah-names/surah-names.woff2 surah-names/surah-names.css surah-names/map.json )
   [ -f ornaments.qvo ] && files+=( ornaments.qvo )
   for f in $extras; do files+=("$f"); done
   COPYFILE_DISABLE=1 tar --format ustar -cf - "${files[@]}"
