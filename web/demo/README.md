@@ -88,7 +88,33 @@ own key. Git ignores `config.local.js`. Do not commit a key or any file of the m
 asks each reader whether to share a recording with Quran Lab, so the site's privacy policy
 must say so. The model's licence (NPL-1.2) lets nobody charge for a feature that it powers.
 
+## Privacy text for reciting by voice (a draft for the owner)
+
+Read it before the voice is turned on. It is not on the site, and the voice stays off without a key.
+
+> **التسميع بالصوت**
+>
+> يعمل التسميع بالصوت بنموذج من Quran Lab. يُنزَّل النموذج من خوادم Quran Lab إلى متصفحك، ويعمل على جهازك.
+> لا يُطلب الميكروفون ولا يُنزَّل شيء قبل أن تضغط على الزر.
+> لا يحفظ هذا الموقع صوتك ولا يرسله.
+> تسألك مكتبة Quran Lab هل تشارك تسجيل تلاوتك مع Quran Lab. القرار لك، وتنطبق على التسجيلات المشارَكة سياسة الخصوصية لديهم.
+> لتنزيل النموذج يتصل متصفحك بخوادم Quran Lab. ولتشغيل التلاوة المسجّلة يتصل بخدمة MP3Quran، ولنص المصحف بخدمة text.quran.ws.
+> نتائج التعرّف الآلي قد تخطئ، ولا تغني عن معلّم متقن.
+
+> **Reciting by voice**
+>
+> Reciting by voice uses a model from Quran Lab. The model is downloaded from Quran Lab's servers to your browser and runs on your device.
+> The microphone is not asked for and nothing is downloaded before you press the button.
+> This site does not keep or send your voice.
+> Quran Lab's library asks whether to share a recording of your recitation with Quran Lab. The choice is yours, and their privacy policy covers what you share.
+> To get the model your browser connects to Quran Lab's servers. For the recorded recitation it connects to MP3Quran, and for the text of the Quran to text.quran.ws.
+> Recognition can be wrong and does not replace a qualified teacher.
+
+Before the text is published, confirm with Quran Lab what the SDK sends besides a shared recording,
+and link their privacy policy.
+
 ## The site's image
 
-`.github/workflows/showcase.yml` builds the page as an nginx image from `site/`.
+`.github/workflows/showcase.yml` builds the page as an nginx image from `site/`. It runs by hand
+only (`workflow_dispatch`) until the owner has approved the site.
 `docs/standards/RELEASING.md`, "The demo site", has the steps to release it.

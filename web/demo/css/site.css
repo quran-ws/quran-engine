@@ -366,3 +366,8 @@ html[dir=rtl] .seg.wrap{justify-content:flex-end}
 .passage{overflow:auto;max-height:52svh;min-width:0}
 .passage canvas{display:block;margin-inline:auto;border-radius:6px}
 #panel input[type=number]{width:5.5em;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:4px 8px;min-height:38px}
+
+/* the two prints: the text and the slider beside the middle of the page, the pair centred */
+#prints .head{align-items:center;text-align:center}
+#prints .twin{grid-template-columns:auto minmax(0,440px);justify-content:center;align-items:center}
+@media (max-width:860px){#prints .twin{grid-template-columns:minmax(0,1fr)}}

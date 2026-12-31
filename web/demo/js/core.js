@@ -98,7 +98,7 @@
     lensAria: ['صفحة من المصحف تُكبَّر حتى نقطة حرف', 'A mushaf page that zooms down to the dot of a letter'],
     wallTitle: ['صفحات المصحف كلها', 'Every page of the mushaf'],
     wallLead: ['يرسم المحرّك الصفحات الظاهرة على جهازك عند وصولك إليها. اضغط على صفحة لفتحها.', 'The engine draws the pages in view on your device as you reach them. Tap a page to open it.'],
-    drawn: ['الصفحات المرسومة:', 'Pages drawn:'], of604: ['من 604', 'of 604'], drawTime: ['متوسط زمن رسم الصفحة على جهازك:', 'Mean time to draw a page on your device:'],
+    drawn: ['الصفحات المرسومة:', 'Pages drawn:'], of604: ['من 604', 'of 604'], drawTime: ['متوسط زمن فك الصفحة ورسمها مصغّرة على جهازك:', 'Mean time to decode and draw a small page on your device:'],
     goPage: ['الانتقال إلى صفحة', 'Go to page'], wallAria: ['صفحات المصحف. الأسهم للتنقل، و Enter للفتح.', 'Pages of the mushaf. Arrow keys move, Enter opens.'],
     openPage: ['فتح الصفحة {}', 'Open page {}'], close: ['إغلاق', 'Close'],
     partial: ['هذا البناء يضم {} صفحة من هذه الطبعة.', 'This build holds {} pages of this print.'],

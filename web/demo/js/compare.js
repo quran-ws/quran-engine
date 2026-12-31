@@ -15,35 +15,34 @@
     cmpWhole: ['ملفات صفحات المصحف كاملًا في Quran Engine، طبعة {}: {}.', 'The page files of the whole mushaf in Quran Engine, print of {}: {}.'],
     cmpHow: ['طريقة القياس', 'How it is measured'],
     how1: ['يقرأ كل قياس ملفاته من الخادم دون ذاكرة مؤقتة، ولا يستعمل نتائج قياس سابق. الصفحات من مصحف المدينة، بدءًا من الصفحة 3.', 'Each run reads its files from the server with no cache and reuses no earlier result. The pages are of the Madinah mushaf, from page 3.'],
-    how2: ['يشمل الزمن للمحرّك فك الملف ورسمه، ولـ SVG القراءة والإضافة إلى الصفحة، وللصور فك الضغط والرسم، وللخطوط فك الخط وعرض نص الصفحة به. لا يشمل التحميل من الشبكة.', 'The time holds, for the engine, decoding the file and drawing it; for SVG, parsing and adding it to the page; for images, decoding and drawing; for fonts, decoding the font and setting the page’s text. It leaves out the network.'],
+    how2: ['يشمل زمن المحرّك فك ملف الصفحة وبناء مساراتها ورسمها بعرض 1080 بكسل، ثم ترتيب المتصفح للإطار ورسمه، ويشمل أول تشغيل. ولـ SVG القراءة والإضافة إلى الصفحة، وللصور فك الضغط والرسم، وللخطوط فك الخط وعرض نص الصفحة به. لا يشمل التحميل من الشبكة.', 'The engine’s time holds decoding the page file, building its paths and drawing it 1080 pixels wide, then the browser’s layout and paint of that frame, first run included. For SVG it holds parsing and adding to the page; for images decoding and drawing; for fonts decoding the font and setting the page’s text. It leaves out the network.'],
+    how6: ['رقم «متوسط زمن رسم الصفحة» في قسم 604 صفحات أصغر لأنه يقيس غير ذلك: صفحة مصغّرة، وفك الملف والرسم وحدهما، دون انتظار المتصفح لرسم الإطار.', 'The mean time in the section of 604 pages is smaller because it measures something else: a small page, decoding and drawing only, without waiting for the browser to paint the frame.'],
     how3: ['الصور ملفات PNG يصنعها متصفحك من رسم المحرّك بعرض 1080 بكسل.', 'The images are PNG files that your browser makes from the engine’s drawing, 1080 pixels wide.'],
     how4: ['خط الصفحة (QPC، نسخة التجويد الملوّنة) وخط حفص يعرضان كلمات الصفحة في سطور تختلف عن سطور المصحف.', 'A page font (QPC, the coloured tajweed version) and the Hafs font set the words on lines that differ from the mushaf’s.'],
     how5: ['الذاكرة: للمحرّك مقدار الزيادة في ذاكرته والصفحات مفتوحة، وللصور حجمها بعد فك ضغطها. لا يتيح المتصفح قياس ذاكرة SVG والخطوط.', 'Memory: for the engine, how much its memory grew with the pages open; for images, their size once decoded. A browser gives no measure for SVG or fonts.'],
     wSvg: ['SVG', 'SVG'], wImg: ['صور PNG', 'PNG images'], wQpc: ['خطوط الصفحات (QPC)', 'Page fonts (QPC)'], wHafs: ['خط حفص مع النص', 'Hafs font and text'],
-    rPrint: ['مطابقة الصفحة المطبوعة', 'Same lines as print'], rZoom: ['الوضوح عند التكبير', 'Sharp when zoomed'], rTap: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'],
-    rColour: ['تلوين حرف أو علامة', 'Colouring a letter or a mark'], rReflow: ['إعادة توزيع السطور عند التكبير', 'Reflow when zoomed'],
-    rHifz: ['الحفظ ومتابعة التلاوة', 'Memorising and following a recitation'], rNative: ['تطبيقات الجوال دون متصفح', 'Phone apps without a browser'],
+    rLines: ['سطور الطبعة في الملف', 'The lines of the print are in the file'], rZoom: ['الوضوح عند التكبير', 'Sharp when zoomed'],
+    rWord: ['الكلمة عنصر مستقل', 'A word is a part of its own'], rPart: ['الحرف أو العلامة عنصر مستقل', 'A letter or a mark is a part of its own'],
+    rTap: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], rReflow: ['إعادة توزيع الكلمات عند التكبير', 'Reflow at a larger size'],
     rSize: ['حجم الملفات المقاسة', 'Size of the files measured'], rTime: ['متوسط زمن فتح الصفحة ورسمها', 'Mean time to open and draw a page'], rMemory: ['الذاكرة', 'Memory'],
     yes: ['نعم', 'Yes'], no: ['لا', 'No'],
-    noLines: ['لا، تختلف السطور والمسافات', 'No, lines and spacing differ'], noBlur: ['لا بعد حدّ دقة الصورة', 'Not past the image’s resolution'],
-    tapGap: ['نعم، حتى بين الكلمات', 'Yes, between words too'], tapDom: ['نعم، عبر عناصر الصفحة', 'Yes, through the elements'], tapBox: ['يحتاج إلى إحداثيات معدّة', 'Needs prepared boxes'],
-    tapGlyph: ['نعم، كل كلمة محرف', 'Yes, a word is a glyph'], tapText: ['نعم، من النص', 'Yes, from the text'],
-    colLayer: ['نعم، بطبقة الحروف', 'Yes, with the letter layer'], colMany: ['بآلاف العناصر في الصفحة', 'With thousands of elements'], colGlyph: ['لا، الكلمة محرف واحد', 'No, a word is one glyph'], colJoin: ['جزئيًا، وقد ينقطع اتصال الحروف', 'In part; joins can break'],
-    flowSame: ['نعم، مع بقاء رسم الكلمة المطبوع', 'Yes, words keep their printed shape'], flowOther: ['نعم، برسم يختلف عن المطبوع', 'Yes, in another shape than print'],
-    inEngine: ['في المحرّك', 'In the engine'], byDev: ['يبنيهما المطوّر', 'The developer builds them'], boxes: ['تغطية بمستطيلات', 'Covering with boxes'],
-    allNative: ['Android و iOS و Flutter و React Native', 'Android, iOS, Flutter and React Native'], webView: ['يحتاج إلى متصفح داخل التطبيق', 'Needs a web view'],
+    noData: ['لا، تأتي مع بيانات أخرى', 'No, they come with other data'], noBlur: ['لا بعد حدّ دقة الصورة', 'Not past the image’s resolution'],
+    wGlyph: ['نعم، كل كلمة محرف', 'Yes, a word is a glyph'], wText: ['نعم، في النص', 'Yes, in the text'], wPixels: ['لا، الصورة نقاط', 'No, an image is pixels'],
+    pLayer: ['نعم، مع طبقة الحروف', 'Yes, with the letter layer'], pSvg: ['العلامات نعم، والحروف في نسخة الحروف من الملفات', 'Marks yes; letters in the letters edition of the files'],
+    pGlyph: ['لا، الكلمة محرف واحد', 'No, a word is one glyph'], pChar: ['محرف في النص', 'A character in the text'],
+    tapIn: ['في المحرّك، حتى بين الكلمات', 'In the engine, between words too'], tapDev: ['ممكن، يبنيه المطوّر', 'Possible, the developer builds it'], tapBox: ['يحتاج إلى إحداثيات معدّة', 'Needs prepared boxes'],
+    flowIn: ['في المحرّك', 'In the engine'], flowBox: ['ممكن، بقص الصور بإحداثيات معدّة', 'Possible, by cutting at prepared boxes'], flowText: ['يوزّعه المتصفح بخط حفص', 'The browser does it, in the Hafs font'],
   });
   const WAYS = ['qvp', 'svg', 'img', 'qpc', 'hafs'];
   const title = w => ({ qvp: 'Quran Engine', svg: t('wSvg'), img: t('wImg'), qpc: t('wQpc'), hafs: t('wHafs') }[w]);
   // [row, then each way: its words and whether it is yes, in part or no]
   const CAN = [
-    ['rPrint', 'yes y', 'yes y', 'yes y', 'yes y', 'noLines n'],
+    ['rLines', 'yes y', 'yes y', 'yes y', 'noData n', 'noData n'],
     ['rZoom', 'yes y', 'yes y', 'noBlur n', 'yes y', 'yes y'],
-    ['rTap', 'tapGap y', 'tapDom h', 'tapBox n', 'tapGlyph y', 'tapText y'],
-    ['rColour', 'colLayer y', 'colMany h', 'no n', 'colGlyph n', 'colJoin h'],
-    ['rReflow', 'flowSame y', 'no n', 'no n', 'no n', 'flowOther h'],
-    ['rHifz', 'inEngine y', 'byDev h', 'boxes n', 'byDev h', 'byDev h'],
-    ['rNative', 'allNative y', 'webView n', 'yes y', 'yes y', 'yes y'],
+    ['rWord', 'yes y', 'yes y', 'wPixels n', 'wGlyph y', 'wText y'],
+    ['rPart', 'pLayer y', 'pSvg h', 'wPixels n', 'pGlyph n', 'pChar h'],
+    ['rTap', 'tapIn y', 'tapDev h', 'tapBox h', 'tapDev h', 'tapDev h'],
+    ['rReflow', 'flowIn y', 'tapDev h', 'flowBox h', 'tapDev h', 'flowText y'],
   ];
   let found = null;                                  // what the last run measured, by way
 
@@ -163,7 +162,7 @@
       for (const n of [1, 10, 50]) { const o = el('option', '', t('cmp' + n)); o.value = n; $('cmpPages').append(o); }
       $('cmpPages').value = now;
       $('cmpHowList').textContent = '';
-      for (let i = 1; i <= 5; i++) $('cmpHowList').append(el('li', '', t('how' + i)));
+      for (let i = 1; i <= 6; i++) $('cmpHowList').append(el('li', '', t('how' + i)));
       const whole = (await info()).mushafs['hafs-kfgqpc-' + state.mushaf];
       $('cmpWhole').textContent = whole && whole.pages === 604 ? t('cmpWhole', t('y' + state.mushaf), mb(whole.bytes)) : '';
     };

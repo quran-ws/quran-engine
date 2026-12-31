@@ -197,7 +197,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     check(await p.run(`return !window.QVP_DEMO && !document.querySelector('[data-voice]') && !window.QuranLab`), `${name}: the voice is on with no key`);
     await p.run(`TOOLS.open(null)`);
     await p.run(`document.getElementById('compare').scrollIntoView();`);
-    await p.until(`document.querySelectorAll('#cmpTable tr').length === 11`, 'the comparison');
+    await p.until(`document.querySelectorAll('#cmpTable tr').length === 10`, 'the comparison');
     await p.run(`document.getElementById('cmpPages').value = '1'; document.getElementById('cmpRun').click();`);
     await p.until(`!document.getElementById('cmpRun').disabled`, 'the measure');
     check(await p.run(`return [...document.querySelectorAll('#cmpTable tbody tr')].slice(-3).every(r => /\\d/.test(r.cells[1].textContent) && /\\d/.test(r.cells[3].textContent))`), `${name}: the measure gives no numbers: ${await p.run(`return document.getElementById('cmpNote').textContent`)}`);
