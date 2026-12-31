@@ -63,8 +63,8 @@ for (const [lang, dir, path] of [['ar', 'rtl', '?lang=ar'], ['en', 'ltr', '?lang
   check(await open(path), `${lang}: a page is drawn`);
   await sleep(1500);
   check(await run(`document.documentElement.lang === '${lang}' && document.documentElement.dir === '${dir}'`), `${lang}: the page is in ${lang}, ${dir}`);
-  const pages = requests.filter(r => /\.(qvp|qvl|qva)(\?|$)/.test(r.url));
-  check(pages.length > 0 && pages.every(r => r.url.startsWith(CDN) && r.status === 200), `${lang}: ${pages.length} page files, all from ${CDN}`);
+  const pages = requests.filter(r => /\.(qvp|qvl|qva|qvo)(\?|$)/.test(r.url));
+  check(pages.length > 0 && pages.every(r => r.url.startsWith(CDN) && r.status === 200), `${lang}: ${pages.length} page and ornament files, all from ${CDN}`);
   check(!requests.some(r => MODEL.test(r.url)), `${lang}: no model file and no voice service is asked for`);
   check(!errors.length, `${lang}: no error in the console ${errors.slice(0, 3).join(' | ')}`);
 }

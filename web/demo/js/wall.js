@@ -34,7 +34,8 @@
         let spent = 0;
         for (let k = 0; k < batch.length; k++) {
           const { s, n, mush } = batch[k];
-          if (s.done || s.gone || s.n !== n || mush !== state.mushaf || !data[k]) continue;
+          // a tile with no size, or released meanwhile, is drawn when it is given one
+          if (s.done || s.gone || !s.c.width || !s.c.height || s.n !== n || mush !== state.mushaf || !data[k]) continue;
           const t0 = performance.now();
           const p = e.loadPage(data[k]);
           p.setDefaultColor(theme().ink);
