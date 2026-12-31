@@ -108,6 +108,8 @@ jobs:
           node-version: "24"
       - name: Install shellcheck when the runner lacks it
         run: command -v shellcheck || (sudo apt-get update && sudo apt-get install -y shellcheck)
+      # scripts/test_cut_crumbs.py runs the cut cleaner of the data build, which needs numpy.
+      - run: pip install numpy==1.26.4
       - run: scripts/check.sh parity versions structure terminology shell docblocks
 
   web:

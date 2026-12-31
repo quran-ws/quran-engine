@@ -92,6 +92,7 @@ for check in "$@"; do
       # API change, regenerate the table with `python3 scripts/check-parity.py`.
       python3 scripts/test_check_parity.py
       python3 scripts/test_pack.py
+      python3 scripts/test_cut_crumbs.py
       python3 scripts/gen-defaults.py --check
       python3 scripts/check-parity.py --check
       python3 scripts/snippets.py --check
