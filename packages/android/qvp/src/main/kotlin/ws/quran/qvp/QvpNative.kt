@@ -184,6 +184,7 @@ internal object QvpNative {
     // atlas
     @JvmStatic external fun atlasLoad(bytes: ByteArray): Long
     @JvmStatic external fun atlasFree(h: Long)
+    @JvmStatic external fun atlasJson(h: Long): String
     @JvmStatic external fun atlasPageOf(h: Long, s: Int, a: Int): Int
     @JvmStatic external fun atlasPageRange(h: Long, page: Int): IntArray?
     @JvmStatic external fun atlasPageCount(h: Long): Int

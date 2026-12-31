@@ -634,6 +634,7 @@ jstring FN(cropSvg)(JNIEnv* env, jclass c, jlong h, jintArray t, jfloat pad, jbo
 
 /* ───────── atlas ───────── */
 jlong FN(atlasLoad)(JNIEnv* env, jclass c, jbyteArray bytes) { jsize n = (*env)->GetArrayLength(env, bytes); jbyte* p = (*env)->GetByteArrayElements(env, bytes, NULL); QvpAtlas* a = qvp_atlas_load((const uint8_t*)p, (size_t)n); (*env)->ReleaseByteArrayElements(env, bytes, p, JNI_ABORT); return (jlong)(intptr_t)a; }
+jstring FN(atlasJson)(JNIEnv* env, jclass c, jlong h) { QvpStr s; qvp_atlas_json(AT(h), &s); return qstr(env, s); }
 void FN(atlasFree)(JNIEnv* env, jclass c, jlong h) { qvp_atlas_free(AT(h)); }
 jint FN(atlasPageOf)(JNIEnv* env, jclass c, jlong h, jint s, jint a) { return qvp_atlas_page_of(AT(h), (uint32_t)s, (uint32_t)a); }
 jintArray FN(atlasPageRange)(JNIEnv* env, jclass c, jlong h, jint page) { uint16_t o[4]; if (!qvp_atlas_page_range(AT(h), (uint32_t)page, o)) return NULL; jint v[4] = { o[0], o[1], o[2], o[3] }; return ints(env, v, 4); }

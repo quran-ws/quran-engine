@@ -576,6 +576,8 @@ class QvpAtlas(bytes: ByteArray) : AutoCloseable {
     fun pageOf(surah: Int, ayah: Int): Int? = QvpNative.atlasPageOf(h, surah, ayah).let { if (it < 0) null else it }
     fun pageRange(page: Int): Pair<Pair<Int, Int>, Pair<Int, Int>>? = QvpNative.atlasPageRange(h, page)?.let { (it[0] to it[1]) to (it[2] to it[3]) }
     fun pageCount() = QvpNative.atlasPageCount(h)
+    /** The whole atlas as JSON. */
+    fun json(): String = QvpNative.atlasJson(h)
     fun surah(n: Int) = surah(QvpNative.atlasSurah(h, n))
     fun surahs(): List<QvpAtlasSurah> = List(QvpNative.atlasSurahCount(h)) { surah(QvpNative.atlasSurahAt(h, it))!! }
     fun pageOfSurah(n: Int) = surah(n)?.page
