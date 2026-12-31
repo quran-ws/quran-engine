@@ -64,6 +64,8 @@ All notable changes to the engine and its packages. The format follows
 
 - The showcase draws a page in the same frame it takes a new size. Before, a change of the size of
   the window painted one empty page.
+- The showcase keeps the last choice. Before, a choice that waited for a file could land after a
+  later one, and the page showed a frame the reader had taken off.
 - The digits of a page number stand on one baseline when their boxes differ in height, as the
   zero of the 1405 lettering does.
 - React Native: a page or passage that did not load is no longer remembered as loaded, so a file

@@ -267,7 +267,7 @@
   // ── the leaves ──
   class Leaf {
     constructor(host, book, held) {
-      this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.hl = 0; this.word = -1; this.open = new Set(); this.writing = false; this.dims = [];
+      this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.asked = 0; this.hl = 0; this.word = -1; this.open = new Set(); this.writing = false; this.dims = [];
       // the two leaves stand in the page from the first paint, as plain paper
       this.el = held || host.appendChild(el('div', 'leaf mpage'));
       this.canvas = this.el.appendChild(document.createElement('canvas'));
@@ -318,13 +318,13 @@
       try { page = await loadPage(m, n, { letters: true }); }
       catch (e) { console.error(e); window.FAILED?.(e); return { n, failed: true }; }
       const drawing = wait && n <= 2 ? this.stillOf(m, n) : null;
-      const all = this.assets(m, n);
+      const at = this.book.changes, all = this.assets(m, n);
       let got = wait ? await Promise.race([all, new Promise(r => setTimeout(r, wait))]) : await all, still = null;
       if (!got && n <= 2) {
         still = await drawing;
         if (!still) got = await all;
       }
-      return { n, m, e, page, got, still, later: got ? null : all };
+      return { n, m, e, page, got, still, at, later: got ? null : all };
     }
     adopt({ n, m, e, page, got, still, later, failed }) {
       this.turn++;
@@ -360,10 +360,12 @@
     fail(n) { this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove(); this.el.append(el('p', 'mpage-error', window.SITE.t('failed', n))); }
     async dress(turn = this.turn, change = null) {
       const p = this.page; if (!p) return;
+      // a later request for this leaf makes this answer stale: it is dropped when it comes
+      const asked = ++this.asked;
       const got = await this.assets(this.m, this.n);
       // without its frame a page of the drawing stays as it is, with the line that asks again
       if (this.still && got.refused.includes('ornaments')) return;
-      if (turn === this.turn && p === this.page) this.wear(got, change);
+      if (turn === this.turn && p === this.page && asked === this.asked) this.wear(got, change);
     }
     // everything the state asks of this page, from a clean page each time
     wear({ spec, set, tj, refused }, change = null) {
@@ -736,7 +738,7 @@
 
   class Book {
     constructor(host) {
-      this.host = host; this.turn = 0; this.pickers = []; this.stoodFns = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
+      this.host = host; this.turn = 0; this.changes = 0; this.pickers = []; this.stoodFns = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
       this.busy = new Set(); this.broken = new Set(); this.bare = bareAt(false);
       this.note = host.parentElement.appendChild(el('div', 'stagenote')); this.note.hidden = true;
       const held = host.querySelectorAll('.leaf');
@@ -791,6 +793,10 @@
       const turn = ++this.turn, first = !this.host.dataset.shown;
       const todo = [...want.keys()].filter(i => again || this.leaves[i].n !== want[i] || !this.leaves[i].page || this.leaves[i].m !== site.mushaf);
       const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first ? (want[i] > 2 ? 3000 : 1500) : 0)));
+      // a change made while a page was on its way was worn by the old pages only: ask again
+      for (let old; turn === this.turn && (old = todo.map((i, k) => [this.leaves[i], ready[k]]).filter(([, x]) => x.got && x.at !== this.changes)).length;) {
+        await Promise.all(old.map(async ([l, x]) => { x.at = this.changes; x.got = await l.assets(x.m, x.n); }));
+      }
       if (turn !== this.turn) { for (const x of ready) x.page?.free(); return this.showing; }
       // another mushaf fades in over the one it replaces
       const faded = !first && todo.some(i => this.leaves[i].page && this.leaves[i].m !== site.mushaf) ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
@@ -868,10 +874,11 @@
     }
     did(step) { for (const f of this.didFns) f(step); }
     async redress(change = null) {
+      this.changes++;
       this.measure();
-      const was = this.leaves.map(l => ({ l, p: l.page, turn: l.turn })).filter(x => x.p);
+      const was = this.leaves.map(l => ({ l, p: l.page, turn: l.turn, asked: ++l.asked })).filter(x => x.p);
       const got = await Promise.all(was.map(x => x.l.assets(x.l.m, x.l.n)));
-      was.forEach(({ l, p, turn }, i) => { if (l.page === p && l.turn === turn) l.wear(got[i], change); });
+      was.forEach(({ l, p, turn, asked }, i) => { if (l.page === p && l.turn === turn && l.asked === asked) l.wear(got[i], change); });
     }
   }
 

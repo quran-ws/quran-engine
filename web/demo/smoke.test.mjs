@@ -39,12 +39,15 @@ let id = 0; const waiting = new Map(); const errors = [];
 ws.onmessage = m => {
   const d = JSON.parse(m.data);
   if (d.id) waiting.get(d.id)(d);
+  else if (d.method === 'Fetch.requestPaused') setTimeout(() => send('Fetch.continueRequest', { requestId: d.params.requestId }, d.sessionId), late.has(d.sessionId) ? 1000 : 0);
   else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
   else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map(a => a.value || a.description).join(' '));
   else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/ERR_BLOCKED_BY_CLIENT/.test(d.params.entry.text) && !/googletagmanager/.test(d.params.entry.url || '')) errors.push(`${d.params.entry.text} ${d.params.entry.url || ''}`);
 };
 const send = (method, params = {}, sessionId) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// sessions whose fetched files come a second late
+const late = new Set();
 const failures = [];
 const check = (ok, what) => { if (!ok) { failures.push(what); console.log('FAIL', what); } };
 
@@ -80,7 +83,8 @@ async function open(query, w, h, { slow = 1, motion = false, block = null } = {}
   const CODES = { Tab: 9, Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39 };
   const key = async k => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: CODES[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }, s); };
   const ax = async () => (await send('Accessibility.getFullAXTree', {}, s)).result.nodes;
-  return { run, until, size, shot, settle, t0, key, ax, close: () => send('Target.closeTarget', { targetId }) };
+  const delay = async patterns => { late.add(s); await send('Fetch.enable', { patterns: patterns.map(urlPattern => ({ urlPattern })) }, s); };
+  return { run, until, size, delay, shot, settle, t0, key, ax, close: () => send('Target.closeTarget', { targetId }) };
 }
 const ready = `window.MUSHAF?.book && [...document.querySelectorAll('.leaf')].filter(e=>!e.hidden).every(e=>e.dataset.ready) && document.querySelector('#lvletters .crop')`;
 // ink pixels of the leaves: a blank page is a failure
@@ -486,6 +490,34 @@ for (const m of ['1441', '1405']) {
     check(frames > 0 && !empty, `resize ${m} to ${w}x${h}: ${empty} of ${frames} painted frames have an empty page`);
     check(sizes.length <= 2, `resize ${m} to ${w}x${h}: the page is painted at ${sizes.join(', then ')}`);
   }
+  await p.close();
+}
+// The newest change wins. A change that waits for a file must not land over a later one that
+// waited for less: another frame and a tajweed colouring, whose files come a second late, and a
+// change that wears no ornament at all, asked one after the other in every order.
+const CHANGES = { frame: { frame: 'hafs-kfgqpc-1414' }, tajweed: { tajweed: 'dar-al-maarifa' }, none: { frame: '', header: '', marker: '', head: false, number: false, margin: false } };
+for (const m of ['1441', '1405']) for (const order of ['frame tajweed none', 'frame none tajweed', 'tajweed frame none', 'tajweed none frame', 'none frame tajweed', 'none tajweed frame']) {
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(1200);
+  await p.delay(['*.qvo*', '*.qtd*']);
+  await p.run(`for (const change of ${JSON.stringify(order.split(' ').map(k => CHANGES[k]))}) { MUSHAF.set(change); await new Promise(r => setTimeout(r, 100)); }`);
+  await sleep(4000);
+  const worn = `JSON.stringify(MUSHAF.book.leaves.filter(l => l.page).map(l => [l.spec, !!l.tj]))`;
+  const asked = `JSON.stringify(MUSHAF.book.leaves.filter(l => l.page).map(() => [MUSHAF.dressSpec(MUSHAF.book.spread), !!MUSHAF.view.tajweed]))`;
+  const [shows, wants] = [await p.run(`return ${worn}`), await p.run(`return ${asked}`)];
+  check(shows === wants, `${m}: ${order}: the page wears ${shows}, the last state asks ${wants}`);
+  await p.close();
+}
+// the same for a page turn that waits for the files of a frame chosen before it
+for (const m of ['1441', '1405']) {
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(1200);
+  await p.delay(['*.qvo*']);
+  // the turn starts while the frame's files are on their way, and the last change comes before them
+  await p.run(`MUSHAF.set(${JSON.stringify(CHANGES.frame)}); await new Promise(r => setTimeout(r, 100)); MUSHAF.book.show(101); await new Promise(r => setTimeout(r, 400)); MUSHAF.set(${JSON.stringify(CHANGES.none)});`);
+  await sleep(4000);
+  const [shows, wants] = await p.run(`const l = MUSHAF.book.leaves.filter(x => x.page); return [JSON.stringify([l.map(x => x.n), l.map(x => x.spec)]), JSON.stringify([[101, 102], l.map(() => MUSHAF.dressSpec(MUSHAF.book.spread))])]`);
+  check(shows === wants, `${m}: a change during a page turn: the pages wear ${shows}, the state asks ${wants}`);
   await p.close();
 }
 // a shared address opens on the tools, whole
