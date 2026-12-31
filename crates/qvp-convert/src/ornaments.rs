@@ -339,9 +339,32 @@ impl Builder<'_> {
             bar: self.piece(s, "bar", palette)?,
             foot: self.piece(s, "foot", palette)?,
             line_layers: line_layers(s),
+            window: self.window(s, palette)?,
         };
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         Ok((SLICE_QUANT, printed_asset(rec), Extra::MarginFrame(Box::new(frame))))
+    }
+
+    /// The drawings a margin frame has for its two ended windows, if it has any.
+    fn window(&mut self, s: &Json, palette: &mut Palette) -> Result<Option<Box<MarginWindow>>, String> {
+        let has = |key: &str| s.path("files").is_some_and(|f| f.get(key).is_some());
+        let (has_cap2, has_ring) = (has("cap2"), has("ring"));
+        if !has_cap2 && !has_ring {
+            return Ok(None);
+        }
+        let len = |key: &str| length(s, key);
+        let mut w = MarginWindow::default();
+        if has_cap2 {
+            (w.join, w.end) = (len("join")?, len("text.end")?);
+            w.cap2 = self.piece(s, "cap2", palette)?;
+        }
+        if has_ring {
+            w.ring_place = [len("text.ring.half")?, len("text.ring.height")?];
+            w.ring_length = len("printed.two")?;
+            w.ring = self.piece(s, "ring", palette)?;
+        }
+        w.is_paired = s.path("pair").is_some_and(|v| matches!(v, Json::Bool(true)));
+        Ok(Some(Box::new(w)))
     }
 
     /// The frame of the two opening pages: the drawing of each, the windows each leaves for

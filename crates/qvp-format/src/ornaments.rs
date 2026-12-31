@@ -412,6 +412,30 @@ pub struct MarginFrame {
     pub foot: Outlines,
     /// The filled layers that line art keeps, beside the pen lines: solid shapes in the ink.
     pub line_layers: Vec<u16>,
+    /// The windows of a frame with two ends, where a print has drawings of its own for them.
+    /// New in 1.1: it travels in a section at the end of the file, which 1.0 does not read.
+    pub window: Option<Box<MarginWindow>>,
+}
+
+/// What a margin frame with two ends is drawn from, where its print does not close it with two
+/// plain caps: a rounded window between two caps of another drawing, and a round one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MarginWindow {
+    /// Where the straight lines leave `cap2`, from its tip.
+    pub join: f32,
+    /// How far the words stay off the tips of the two `cap2`.
+    pub end: f32,
+    /// The free place in the round window: half its width, and its height.
+    pub ring_place: [f32; 2],
+    /// The printed length of the frame with the round window.
+    pub ring_length: f32,
+    /// The two caps are the left to right mirror image of the single one.
+    pub is_paired: bool,
+    /// The cap of a frame with two ends: the ornament alone, without the straight lines. No
+    /// outlines when the single cap serves.
+    pub cap2: Outlines,
+    /// The round window, from the end of a cap on. No outlines when the print has none.
+    pub ring: Outlines,
 }
 
 /// What a label names.
@@ -707,7 +731,10 @@ impl Ornament {
                 moved.extend(b.plaque.iter_mut().flat_map(|p| [&mut p.start, &mut p.bar]));
                 moved.extend(b.units.iter_mut().flat_map(Units::runs_mut));
             }
-            Extra::MarginFrame(f) => moved.extend([&mut f.cap, &mut f.bar, &mut f.foot]),
+            Extra::MarginFrame(f) => {
+                moved.extend([&mut f.cap, &mut f.bar, &mut f.foot]);
+                moved.extend(f.window.iter_mut().flat_map(|w| [&mut w.cap2, &mut w.ring]));
+            }
             Extra::Lettering(l) => {
                 moved.extend(l.labels.iter_mut().map(|l| &mut l.outlines));
                 moved.extend(l.marks.iter_mut().flat_map(|m| [&mut m.medallion, &mut m.words]));
@@ -728,7 +755,10 @@ impl Ornament {
                 out.extend(b.plaque.iter().flat_map(|p| [p.start, p.bar]));
                 out.extend(b.units.iter().flat_map(Units::runs));
             }
-            Extra::MarginFrame(f) => out.extend([f.cap, f.bar, f.foot]),
+            Extra::MarginFrame(f) => {
+                out.extend([f.cap, f.bar, f.foot]);
+                out.extend(f.window.iter().flat_map(|w| [w.cap2, w.ring]));
+            }
             Extra::Lettering(l) => {
                 out.extend(l.labels.iter().map(|l| l.outlines));
                 out.extend(l.marks.iter().flat_map(|m| [m.medallion, m.words]));
@@ -902,6 +932,7 @@ impl OrnamentSet {
         }
         write_varint(&mut o, self.ops.len() as u32);
         o.extend_from_slice(&self.ops);
+        put_sections(&mut o, &self.ornaments);
         o
     }
 
@@ -960,6 +991,7 @@ impl OrnamentSet {
         let n_ops = read_varint(b, &mut pos)? as usize;
         let end = pos.checked_add(n_ops).ok_or(Error::Corrupt("ornament ops length"))?;
         let ops = b.get(pos..end).ok_or(Error::Truncated("ornament ops"))?.to_vec();
+        get_sections(b, end, &mut ornaments)?;
         if op_off as usize != ops.len() {
             return Err(Error::Corrupt("ornament path ops out of range"));
         }
@@ -984,6 +1016,54 @@ impl OrnamentSet {
         }
         Ok(set)
     }
+}
+
+/// The sections after the outlines: a kind, the ornament it adds to, its length and its record.
+/// 1.0 reads nothing after the outlines, so a set with sections still loads there. A reader
+/// skips a kind it does not know.
+const SECTION_MARGIN_WINDOW: u8 = 1;
+
+fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
+    for (i, orn) in ornaments.iter().enumerate() {
+        let Some(w) = orn.margin_frame().and_then(|f| f.window.as_deref()) else { continue };
+        let mut record = Vec::new();
+        put_floats(&mut record, &[w.join, w.end, w.ring_place[0], w.ring_place[1], w.ring_length]);
+        record.push(w.is_paired as u8);
+        put_run(&mut record, w.cap2);
+        put_run(&mut record, w.ring);
+        o.push(SECTION_MARGIN_WINDOW);
+        write_varint(o, i as u32);
+        write_varint(o, record.len() as u32);
+        o.extend_from_slice(&record);
+    }
+}
+
+fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<(), Error> {
+    while pos < b.len() {
+        let kind = get_u8(b, &mut pos)?;
+        let at = read_varint(b, &mut pos)? as usize;
+        let n = read_varint(b, &mut pos)? as usize;
+        let end = pos.checked_add(n).filter(|&end| end <= b.len()).ok_or(Error::Truncated("ornament section"))?;
+        if kind == SECTION_MARGIN_WINDOW {
+            let (record, mut p) = (&b[pos..end], 0);
+            let [join, edge, half, height, ring_length] = get_floats::<5>(record, &mut p)?;
+            let window = MarginWindow {
+                join,
+                end: edge,
+                ring_place: [half, height],
+                ring_length,
+                is_paired: get_u8(record, &mut p)? != 0,
+                cap2: get_run(record, &mut p)?,
+                ring: get_run(record, &mut p)?,
+            };
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::MarginFrame(f)) => f.window = Some(Box::new(window)),
+                _ => return Err(Error::Corrupt("ornament section of no margin frame")),
+            }
+        }
+        pos = end;
+    }
+    Ok(())
 }
 
 const EXTRA_NONE: u8 = 0;
@@ -1230,7 +1310,7 @@ fn get_margin_frame(b: &[u8], pos: &mut usize) -> Result<MarginFrame, Error> {
     if !sound {
         return Err(Error::Corrupt("ornament margin frame lengths"));
     }
-    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers })
+    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers, window: None })
 }
 
 fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
@@ -1665,9 +1745,47 @@ mod tests {
             bar: corner,
             foot: corner,
             line_layers: vec![8],
+            window: Some(Box::new(MarginWindow {
+                join: 636.152,
+                end: 667.948,
+                ring_place: [165.0, 298.08],
+                ring_length: 1646.803,
+                is_paired: true,
+                cap2: edge,
+                ring: corner,
+            })),
         }));
         a.ornaments.push(margin);
         a
+    }
+
+    #[test]
+    fn a_window_travels_after_the_outlines_where_1_0_does_not_read() {
+        let a = sample();
+        let new = a.encode();
+        let mut plain = a.clone();
+        for o in &mut plain.ornaments {
+            if let Extra::MarginFrame(f) = &mut o.extra {
+                f.window = None;
+            }
+        }
+        let old = plain.encode();
+        // all of a 1.0 file is there as it was, and the windows follow it
+        assert_eq!(new[..old.len()], old[..]);
+        assert!(new.len() > old.len());
+        // a set without them reads, and a section of a later kind is stepped over
+        assert!(OrnamentSet::decode(&old).unwrap().ornaments.iter().all(|o| o.margin_frame().is_none_or(|f| f.window.is_none())));
+        let mut later = new.clone();
+        later.extend([200, 0, 3, 1, 2, 3]);
+        assert_eq!(OrnamentSet::decode(&later).unwrap(), OrnamentSet::decode(&new).unwrap());
+        assert!(OrnamentSet::decode(&new[..new.len() - 1]).is_err(), "a section cut short");
+        // joined to another set, a window keeps its outlines
+        let mut joined = sample();
+        let by = joined.paths.len() as u32;
+        joined.append(sample()).unwrap();
+        let window = |i: usize, s: &OrnamentSet| s.ornaments[i].margin_frame().and_then(|f| f.window.clone()).unwrap();
+        let at = a.ornaments.iter().position(|o| o.margin_frame().is_some()).unwrap();
+        assert_eq!(window(at + a.ornaments.len(), &joined).cap2.first, window(at, &a).cap2.first + by);
     }
 
     #[test]

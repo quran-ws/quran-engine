@@ -262,6 +262,16 @@ serve more than one ornament.
 | paths | one record each, below |
 | opcode length | varint |
 | opcodes | the QVP1 opcode encoding with origin 0,0 |
+| sections | none or more, to the end of the file (1.1) |
+
+A section is `kind` u8, the number of the ornament it adds to (varint), its length (varint) and
+that many bytes. A reader skips a kind it does not know. 1.0 reads nothing after the opcodes, so
+it loads a set with sections and draws it as before.
+
+Kind 1 gives a margin frame its windows for two ends: f32 `join`, `end`, the half width and the
+height of the round window, and its printed length, then a u8 that says whether the two caps are
+mirrored left to right, then the outlines of `cap2` and of `ring`. Outlines of count 0 are pieces
+the print does not have.
 
 The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc operation.
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.
@@ -394,6 +404,11 @@ The pieces are drawn upright. x = 0 is the axis of the frame, and y = 0 is the t
 y down. The cap stands at the top. The bar follows it: straight lines, 10 asset units long, which
 take the length that the words need. The foot ends the frame. When the mark has two caps, the cap
 stands at the lower end too, turned over, and there is no foot.
+
+A print may have its own drawings for two ends. Where `cap2` is there, it takes the place of the
+cap at both ends, the bar runs under it from `join`, and the words stay `end` off the tips. Where
+`ring` is there, the mark that begins a juz is the two caps with the ring after the first one. That
+frame has its printed length, and only its scale grows with the words.
 
 A frame has the width of the medallion that the lettering has for the mark, or more for words
 that are wider than its place for them. It has the height of that medallion, or more for words
