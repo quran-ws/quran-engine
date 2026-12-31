@@ -746,7 +746,14 @@ impl Page {
             x1 = x1.max(p.kx * b.x1 as f32 / q + p.dx);
         };
         for &(pi, p) in drawn.into_iter().flatten().flatten() {
-            grow(&p, &d.paths[pi as usize].bbox);
+            // a letter piece is drawn under an index past the page's own paths
+            let bbox = match self.letters.as_deref() {
+                Some(lt) => lt.path_box(d, pi),
+                None => d.paths[pi as usize].bbox,
+            };
+            if !bbox.is_empty() {
+                grow(&p, &bbox);
+            }
         }
         for (wi, p) in out.word_place.iter().enumerate() {
             if drawn.is_none() && out.word_row[wi] != NONE {

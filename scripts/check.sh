@@ -64,6 +64,7 @@ for check in "$@"; do
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test passage_dress
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test malformed
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test dress_fit
+      QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test dress_sweep
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --lib frame_air
       QVP_REQUIRE_DATA=1 cargo test -p qvp-ffi --release --test abi
       scripts/gen-conformance.sh --check
@@ -71,6 +72,7 @@ for check in "$@"; do
       if [ -n "${QVP_1405_PAGES:-}" ]; then
         cargo run -p qvp-convert --release -- zoom-levels "$QVP_1405_PAGES" crates/qvp-core/src/zoom_table_1405.rs --check
         QVP_FRAME_PAGES="$QVP_1405_PAGES" cargo test -p qvp-core --release --lib frame_air
+        QVP_FRAME_PAGES="$QVP_1405_PAGES" cargo test -p qvp-core --release --test dress_sweep
       else
         echo "skipped  1405 zoom steps (QVP_1405_PAGES names its pages)"
       fi

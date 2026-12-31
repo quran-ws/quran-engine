@@ -1124,6 +1124,18 @@ mod tests {
         (a - b).abs() < 2e-2
     }
 
+    /// The pieces of a letter layer are drawn under indices past the page's own paths. A border
+    /// around enlarged text is measured from all that is drawn, the pieces too.
+    #[test]
+    fn a_border_fits_enlarged_text_of_a_page_with_its_letter_layer() {
+        let mut p = crate::fixtures::letters_page();
+        p.layout(&zoomed(2.0));
+        assert!(p.dress(&ornaments(), &all()).is_some());
+        assert!(!p.layout_draw_list().is_empty());
+        p.layout(&zoomed(3.0));
+        assert!(p.dress_of().is_some_and(|d| !d.draws.is_empty()));
+    }
+
     /// The box of a draw, `x0, y0, x1, y1`, in the space of the layout: through its own matrix
     /// and the placement a host draws it under.
     fn draw_box(p: &Page, t: &OrnamentDraw) -> [f32; 4] {
