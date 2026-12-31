@@ -92,11 +92,13 @@
       // 0 is the engine's own value
       syncs.push(() => { const v = M.view[key] || (key === 'relax' ? 0 : 1); r.value = v; out.textContent = read(v); });
     }
+    const kept = button(t('zframe'), null, () => M.set({ zframe: !M.view.zframe }));
+    kept.dataset.key = 'zframe'; syncs.push(() => kept.setAttribute('aria-pressed', String(M.view.zframe)));
     const fill = button(t('fillHeight'), null, () => M.set({ fillH: !M.view.fillH }));
     fill.dataset.key = 'fillH'; syncs.push(() => fill.setAttribute('aria-pressed', String(M.view.fillH)));
-    const reset = button(t('zoomReset'), null, () => M.set(Object.fromEntries(KEYS.map(k => [k, M.PLAIN[k]]))));
+    const reset = button(t('zoomReset'), null, () => M.set(Object.fromEntries([...KEYS, 'zframe'].map(k => [k, M.PLAIN[k]]))));
     reset.dataset.key = 'reset';
-    const row = el('div', 'row'); row.append(fill, reset); box.append(row);
+    const row = el('div', 'row'); row.append(fill, kept, reset); box.append(row);
     box.sync = () => syncs.forEach(f => f());
     return box;
   }

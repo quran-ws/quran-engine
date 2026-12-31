@@ -119,6 +119,7 @@
     gapsKind: ['المسافات بين الكلمات', 'Gaps between words'], gapsEven: ['متساوية', 'Even'], gapsPrinted: ['كما في الطبعة', 'As printed'],
     breaks: ['توزيع الكلمات على السطور', 'How words fill the lines'], breaksFitted: ['متوازن', 'Fitted'], breaksEven: ['سطور متقاربة', 'Even lines'], breaksGreedy: ['ملء كل سطر', 'Fill each line'],
     wordGap: ['اتساع المسافة', 'Width of the gap'], relax: ['توسيع السطر القصير', 'Opening short lines'], stretch: ['أقصى اتساع للمسافة', 'Widest gap'], lead: ['تباعد السطور', 'Line spacing'], markSize: ['حجم علامة الآية', 'Size of the ayah mark'],
+    zframe: ['الإطار مع النص المكبّر', 'Frame with the larger text'],
     fillHeight: ['توزيع السطور على ارتفاع الصفحة', 'Spread the lines over the height'], padding: ['هوامش الصفحة', 'Page padding'], padTop: ['أعلى الصفحة', 'Top'], padBottom: ['أسفل الصفحة', 'Bottom'],
     loading: ['جارٍ التحميل…', 'Loading…'], loadFail: ['تعذّر التحميل.', 'It did not load.'], retry: ['إعادة المحاولة', 'Try again'],
     openingPages: ['إطارا الصفحتين 1 و2', 'Frames of pages 1 and 2'], openingPlain: ['إطار الطبعة', 'The print’s own'], openingColoured: ['الملوّن', 'Coloured'],

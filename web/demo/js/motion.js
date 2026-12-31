@@ -18,6 +18,13 @@
     };
   }
 
+  // a drawing that lies over a leaf and fades away, or fades in and then makes way
+  function veil(host, canvas, out, ms = 260) {
+    if (still || !canvas || !host.animate) return;
+    host.querySelector(':scope>.ghost')?.remove(); host.append(canvas);
+    canvas.animate([{ opacity: out ? 1 : 0 }, { opacity: out ? 0 : 1 }], { duration: ms, easing: 'ease-out', fill: 'forwards' }).onfinish = () => canvas.remove();
+  }
+
   // where each word of the given leaves stands on the screen
   function places(leaves) {
     const out = new Map();
@@ -111,5 +118,5 @@
     });
   }
 
-  window.MOTION = { still, fade, places, slide, write };
+  window.MOTION = { still, fade, veil, places, slide, write };
 })();

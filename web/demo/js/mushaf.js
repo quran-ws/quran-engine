@@ -16,10 +16,11 @@
     frame: 'own', header: 'own', marker: 'own', head: true, number: true, margin: true,
     lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
     paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
-    wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null, passage: null,
+    wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, zframe: false, hide: null, q: '', sel: null, passage: null,
     zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false, padTop: 0, padBottom: 0, opening: null, book: true,
   };
   const PARAMS = {
+    zframe: 'zf',
     frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
     frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
     dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel', passage: 'pa',
@@ -30,7 +31,7 @@
   const dotted = v => v.split('.');
   // how a value is written in the address, and read back from it
   const write = {
-    lines: v => v.join('.'), off: v => v.join('.'), fillH: v => String(+v), head: v => String(+v), number: v => String(+v), margin: v => String(+v), book: v => String(+v),
+    lines: v => v.join('.'), off: v => v.join('.'), fillH: v => String(+v), head: v => String(+v), number: v => String(+v), margin: v => String(+v), book: v => String(+v), zframe: v => String(+v),
     tint: v => Object.entries(v).flatMap(([k, parts]) => Object.entries(parts).map(([n, c]) => `${k}.${n}.${c.slice(1)}`)).join('~'),
     sel: v => v.join('~'), q: v => v, passage: v => v,
     wordFx: v => `${v.key}.${v.value.replace('#', '')}`, letterFx: v => `${v.key}.${v.index}.${v.value.replace('#', '')}`,
@@ -39,7 +40,7 @@
     opening: v => (v === 'coloured' ? v : null),
     passage: v => (/^\d+:\d+-\d+$/.test(v) ? v : null),
     q: v => v.slice(0, 60), sel: v => { const k = v.split('~'); return k.length === 2 && k.every(x => /^\d+:\d+:\d+$/.test(x)) ? k : null; },
-    frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag, book: flag,
+    frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag, book: flag, zframe: flag,
     lines: v => dotted(v).filter(k => k in KINDS),
     tint: v => v.split('~').reduce((out, s) => { const [k, n, c] = dotted(s); if (k in KINDS && /^\d+$/.test(n) && hex(c)) (out[k] ||= {})[n] = hex(c); return out; }, {}),
     frameScale: v => num(v, 0, 2, 0), frameGap: v => num(v, 0, 40, 0), bandGap: v => num(v, 0, 20, 0), markScale: v => num(v, 0, 2, 0), labelScale: v => num(v, 0, 2, 0),
@@ -222,6 +223,12 @@
   const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = () => { const a = lum(paperOf()), b = lum(inkOf()); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
 
+  // Enlarged text takes the leaf for itself: the frame, the head names, the side signs and the
+  // page number leave, and the surah header and ayah marks stay, being part of the text. Two
+  // thresholds, so a size near the printed one does not flicker. `zframe` keeps the frame.
+  const bareAt = was => !view.zframe && view.zoom > (was ? 1.02 : 1.05);
+  const barely = spec => (spec && (spec.surahHeader || spec.ayahMark) ? Object.fromEntries(['surahHeader', 'ayahMark', 'dark'].filter(k => spec[k]).map(k => [k, spec[k]])) : null);
+
   // ── the leaves ──
   class Leaf {
     constructor(host, book, held) {
@@ -235,7 +242,7 @@
     }
     // what the state asks of page n beyond its own file
     async assets(m, n) {
-      const spec = dressSpec(this.book.spread), refused = [];
+      const spec = this.book.bare ? barely(dressSpec(this.book.spread)) : dressSpec(this.book.spread), refused = [];
       let set = null, tj = null;
       const done = this.book.loading(this);
       let lost = false;
@@ -336,7 +343,7 @@
       p.clearStyles(); p.removeMask(); p.undress(); this.dims = [];
       p.setDefaultColor(inkOf());
       this.paint();
-      this.el.classList.toggle('framed', !!(spec && spec.pageFrame));
+      this.el.classList.toggle('framed', !!(spec && spec.pageFrame) || (this.book.bare && view.frame !== ''));
       this.spec = spec; this.tj = tj;
       this.fit();
       // the frame's own box first, then the page as it is worn: the paper is measured from the frame
@@ -381,7 +388,7 @@
     }
     // what the layout is asked for at a size of the text: the printed size asks for no new rows
     layoutSpec(zoom = view.zoom) {
-      const pad = zoom > 1 ? 6 : 4, W = this.el.clientWidth, H = this.el.clientHeight;
+      const pad = zoom > 1 ? (this.book.bare ? 12 : 6) : 4, W = this.el.clientWidth, H = this.el.clientHeight;
       // enlarged text takes the paper for itself
       const around = zoom > 1 || !this.boxes ? { padTop: pad, padBottom: pad, padLeft: pad, padRight: pad } : margins(this.boxes, W, H, this.n % 2 === 1);
       const spec = { viewportW: W, viewportH: H, ...around, padTop: around.padTop + view.padTop, padBottom: around.padBottom + view.padBottom, surahHeaderFrames: true };
@@ -394,12 +401,25 @@
       const p = this.page; if (!this.view || !this.L) return null;
       const W = this.el.clientWidth, H = this.el.clientHeight, scrolled = this.view.offsetY < -2;
       let x = W / 2, y = H * 0.4, word = -1;
+      // under the fingers, when they are what changes the size
+      if (this.pin) { [x, y] = this.pin; const q = p.viewToLayout(this.view, x, y), hit = p.hitTestView(q.x, q.y, { maxDistance: 80 }); if (hit && hit.word >= 0) return { word: hit.word, x, y }; }
       if (!scrolled && this.word >= 0) {
         const w = p.words[this.word], L = p.currentLayout;
         if (w) { x = this.view.offsetX + this.view.scale * ((w.x0 + w.x1) / 2 * L.scale + L.offsetX); y = this.view.offsetY + this.view.scale * (((w.y0 + w.y1) / 2 + (L.lineDy?.[w.line] || 0)) * L.scale + L.offsetY); if (!L.reflowed) word = this.word; }
       }
       if (word < 0 && scrolled) { const q = p.viewToLayout(this.view, x, y), hit = p.hitTestView(q.x, q.y, { maxDistance: 80 }); word = hit ? hit.word : -1; }
       return word < 0 ? null : { word, x, y };
+    }
+    // the page without its words: what leaves or comes when the text is enlarged
+    shell() {
+      const p = this.page; if (!p || !this.view || this.el.hidden || !this.canvas.width) return null;
+      p.maskTransition(0); p.mask(T.page(), 'hide'); this.renderer.baseKey = ''; this.renderer.draw(p, this.view, this.dpr);
+      const copy = document.createElement('canvas'); copy.width = this.canvas.width; copy.height = this.canvas.height; copy.className = 'ghost';
+      copy.getContext('2d').drawImage(this.canvas, 0, 0);
+      p.removeMask();
+      if (view.hide) { p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
+      this.renderer.baseKey = ''; this.draw();
+      return copy;
     }
     // the leaf's paper; the fold's shade lies over its colour, and the page edges take it
     paint() { this.el.style.backgroundColor = paperOf(); this.el.style.setProperty('--leaf', paperOf()); }
@@ -507,10 +527,10 @@
       const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
       this.el.addEventListener('pointerdown', e => {
         if (e.pointerType === 'touch') fingers.set(e.pointerId, local(e));
-        if (fingers.size === 2) { span = { d: apart(), zoom: view.zoom }; down = null; return; }
+        if (fingers.size === 2) { const [a, b] = [...fingers.values()]; this.pin = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (this.n && this.book.spread) view.page = this.n; span = { d: apart(), zoom: view.zoom }; down = null; return; }
         down = { at: local(e), x: local(e)[0], y: local(e)[1], cy: e.clientY }; moved = false;
       });
-      for (const k of ['pointerup', 'pointercancel', 'pointerleave']) this.el.addEventListener(k, e => { fingers.delete(e.pointerId); if (fingers.size < 2) span = null; });
+      for (const k of ['pointerup', 'pointercancel', 'pointerleave']) this.el.addEventListener(k, e => { fingers.delete(e.pointerId); if (fingers.size < 2 && span) { span = null; setTimeout(() => { this.pin = null; }, 300); } });
       this.el.addEventListener('pointermove', e => {
         if (!this.page || this.still) return;
         const [x, y] = local(e);
@@ -538,9 +558,10 @@
       this.el.addEventListener('wheel', e => {
         if (this.page && !this.still && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
-          if (!wheel) wheel = { zoom: view.zoom, by: 0 };
+          if (!wheel) { wheel = { zoom: view.zoom, by: 0 }; if (this.n && this.book.spread) view.page = this.n; }
+          this.pin = local(e);
           wheel.by -= e.deltaY * 0.01; window.ZOOM.pinch(wheel.zoom, Math.exp(wheel.by));
-          clearTimeout(wheel.end); wheel.end = setTimeout(() => { wheel = null; }, 250);
+          clearTimeout(wheel.end); wheel.end = setTimeout(() => { wheel = null; this.pin = null; }, 250);
           return;
         }
         if (!this.page || !this.el.classList.contains('scrolls')) return;
@@ -555,7 +576,7 @@
   class Book {
     constructor(host) {
       this.host = host; this.turn = 0; this.pickers = []; this.stoodFns = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
-      this.busy = new Set(); this.broken = new Set();
+      this.busy = new Set(); this.broken = new Set(); this.bare = bareAt(false);
       this.note = host.parentElement.appendChild(el('div', 'stagenote')); this.note.hidden = true;
       const held = host.querySelectorAll('.leaf');
       this.leaves = [new Leaf(host, this, held[0]), new Leaf(host, this, held[1])];
@@ -696,6 +717,19 @@
     changed(keys);
     if (!book) return;
     book.look();
+    // across the border of the printed size the frame leaves or comes while the words move
+    if ((keys.includes('zoom') || keys.includes('zframe')) && bareAt(book.bare) !== book.bare) {
+      const moving = window.MOTION.places(book.leaves), still = window.MOTION.still;
+      book.bare = !book.bare;
+      const leaving = book.bare && !still ? book.leaves.map(l => l.shell()) : [];
+      const was = book.spread; book.measure();
+      if (was !== book.spread) await book.show(view.page, true);
+      else await book.redress(['zoom']);
+      if (still) return;
+      window.MOTION.slide(moving, book.leaves);
+      book.leaves.forEach((l, i) => window.MOTION.veil(l.el, book.bare ? leaving[i] : l.shell(), book.bare));
+      return;
+    }
     if (keys.length === 1 && keys[0] === 'book') { for (const l of book.leaves) l.fit(true); return; }
     if (keys.every(k => window.ZOOM.KEYS.includes(k) && k !== 'markScale')) {
       const moving = window.ZOOM.dragging ? null : window.MOTION.places(book.leaves);
