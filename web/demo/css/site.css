@@ -451,3 +451,9 @@ html[dir=ltr] .zoomer .slide,html[dir=ltr] .fine-zoom .field input[type=range]{d
 .failed{position:fixed;z-index:100;inset-inline:16px;bottom:16px;margin:auto;max-width:26rem;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px #0004}
 .failed p{margin:0}
 .failed button{min-height:40px;padding:0 16px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);font:inherit;cursor:pointer}
+.room summary{min-height:36px;display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:var(--soft)}
+.room summary::before{content:'+';inline-size:1em;text-align:center}
+.room[open] summary::before{content:'−'}
+.room .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.room .field input{width:100%;min-height:36px;accent-color:var(--accent)}
+.room output{font-weight:700}

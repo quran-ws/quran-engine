@@ -114,7 +114,7 @@
     gapsKind: ['المسافات بين الكلمات', 'Gaps between words'], gapsEven: ['متساوية', 'Even'], gapsPrinted: ['كما في الطبعة', 'As printed'],
     breaks: ['توزيع الكلمات على السطور', 'How words fill the lines'], breaksFitted: ['متوازن', 'Fitted'], breaksEven: ['سطور متقاربة', 'Even lines'], breaksGreedy: ['ملء كل سطر', 'Fill each line'],
     wordGap: ['اتساع المسافة', 'Width of the gap'], relax: ['توسيع السطر القصير', 'Opening short lines'], stretch: ['أقصى اتساع للمسافة', 'Widest gap'], lead: ['تباعد السطور', 'Line spacing'], markSize: ['حجم علامة الآية', 'Size of the ayah mark'],
-    fillHeight: ['توزيع السطور على ارتفاع الصفحة', 'Spread the lines over the height'], zoomReset: ['إعادة الضبط', 'Reset'],
+    fillHeight: ['توزيع السطور على ارتفاع الصفحة', 'Spread the lines over the height'], padding: ['هوامش الصفحة', 'Page padding'], padTop: ['أعلى الصفحة', 'Top'], padBottom: ['أسفل الصفحة', 'Bottom'], zoomReset: ['إعادة الضبط', 'Reset'],
     install: ['التثبيت', 'Install'], platform: ['المنصة', 'Platform'], copy: ['نسخ', 'Copy'], copied: ['تم النسخ', 'Copied'], copyCode: ['نسخ الكود', 'Copy the code'],
     full: ['المثال الكامل', 'Complete example'], tapCode: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], letterCode: ['طبقة الحروف', 'The letter layer'],
     drawCode: ['رسم الصفحة بتكبير وإزاحة', 'Drawing with a zoom and an offset'], loadCode: ['تحميل المحرّك والصفحة', 'Loading the engine and a page'],

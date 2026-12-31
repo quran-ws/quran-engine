@@ -41,6 +41,16 @@
     const print = button(t('printedSize'), null, () => M.set({ zoom: 1 }));
     print.dataset.zoom = 1;
     row.append(less, input, more); foot.append(out, print); box.append(row, foot);
+    // paper above and below the text, folded under one line
+    const room = el('details', 'room'), amounts = [];
+    const pair = el('div', 'pair');
+    room.append(el('summary', '', t('padding')), pair);
+    for (const [key, name] of [['padTop', 'padTop'], ['padBottom', 'padBottom']]) {
+      const l = el('label', 'field'), head = el('span', '', t(name)), read = el('output'), r = range(0, 120, 4, t(name), v => M.set({ [key]: v }));
+      r.dataset.key = key; head.append(' ', read); l.append(head, r); pair.append(l);
+      amounts.push(() => { r.value = M.view[key]; read.textContent = M.view[key]; });
+    }
+    box.append(room);
     box.sync = () => {
       const z = M.view.zoom;
       if (stepped()) { input.max = steps().length - 1; input.min = 0; input.step = 1; input.value = nearest(z); }
@@ -48,6 +58,7 @@
       out.textContent = '×' + z; input.setAttribute('aria-valuetext', '×' + z);
       less.disabled = z <= 1; more.disabled = z >= (stepped() ? steps().at(-1) : MAX);
       print.disabled = z === 1;
+      amounts.forEach(f => f());
     };
     return box;
   }
@@ -67,7 +78,7 @@
     ['lead', 'lead', 1, 2.2, 0.05, v => '×' + v],
     ['markScale', 'markSize', 0.5, 2, 0.05, v => '×' + v],
   ];
-  const KEYS = ['zoom', ...CHOICES.map(c => c[0]), ...AMOUNTS.map(a => a[0]), 'fillH'];
+  const KEYS = ['zoom', ...CHOICES.map(c => c[0]), ...AMOUNTS.map(a => a[0]), 'fillH', 'padTop', 'padBottom'];
   function fine() {
     const box = el('div', 'fine-zoom'), syncs = [];
     const field = (name, control, out) => { const l = el('label', 'field'), head = el('span', '', t(name)); if (out) head.append(' ', out); l.append(head, control); box.append(l); };

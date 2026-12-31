@@ -17,13 +17,13 @@
     lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
     paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
     wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null, passage: null,
-    zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false,
+    zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false, padTop: 0, padBottom: 0,
   };
   const PARAMS = {
     frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
     frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
     dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel', passage: 'pa',
-    zmode: 'zm', fill: 'zf', gaps: 'zg', breaks: 'zb', wgap: 'wg', relax: 'zr', stretch: 'zs', lead: 'ld', fillH: 'fh',
+    zmode: 'zm', fill: 'zf', gaps: 'zg', breaks: 'zb', wgap: 'wg', relax: 'zr', stretch: 'zs', lead: 'ld', fillH: 'fh', padTop: 'pt', padBottom: 'pb',
   };
   const KINDS = { frame: 'page_frame', header: 'surah_header', marker: 'ayah_mark', margin: 'margin_frame' };
   const flag = v => v !== '0', part = v => (v === 'hide' ? v : hex(v));
@@ -46,7 +46,7 @@
     wordFx: v => { const [key, c] = dotted(v); return /^\d+:\d+:\d+$/.test(key) && part(c) ? { key, value: part(c) } : null; },
     letterFx: v => { const [key, i, c] = dotted(v); return /^\d+:\d+:\d+$/.test(key) && part(c) ? { key, index: num(i, 0, 40, 0), value: part(c) } : null; },
     tajweed: v => (SCHEMES.includes(v) ? v : null), off: v => v.split('.').map(Number).filter(Number.isInteger),
-    zoom: v => num(v, 1, 4, 1), fillH: v => v === '1', wgap: v => num(v, 0.5, 3, 1), relax: v => num(v, 0, 1, 0.5), stretch: v => num(v, 1, 3.5, 2), lead: v => num(v, 1, 2.2, 1),
+    zoom: v => num(v, 1, 4, 1), fillH: v => v === '1', wgap: v => num(v, 0.5, 3, 1), relax: v => num(v, 0, 1, 0.5), stretch: v => num(v, 1, 3.5, 2), lead: v => num(v, 1, 2.2, 1), padTop: v => num(v, 0, 120, 0), padBottom: v => num(v, 0, 120, 0),
     zmode: v => (['free', 'lens'].includes(v) ? v : 'steps'), fill: v => (['ragged', 'justified'].includes(v) ? v : 'centered'), gaps: v => (v === 'printed' ? v : 'uniform'), breaks: v => (['even', 'greedy'].includes(v) ? v : 'fitted'), hide: v => (['hide', 'block'].includes(v) ? v : null),
   };
   const view = { ...PLAIN, page: num(query.get('page'), 1, 604, 42) };
@@ -242,7 +242,7 @@
     // what the layout is asked for at a size of the text: the printed size asks for no new rows
     layoutSpec(zoom = view.zoom) {
       const pad = zoom > 1 ? 6 : 4;
-      const spec = { viewportW: this.el.clientWidth, viewportH: this.el.clientHeight, padTop: pad, padBottom: pad, padLeft: pad, padRight: pad, surahHeaderFrames: true };
+      const spec = { viewportW: this.el.clientWidth, viewportH: this.el.clientHeight, padTop: pad + view.padTop, padBottom: pad + view.padBottom, padLeft: pad, padRight: pad, surahHeaderFrames: true };
       if (view.fillH) spec.fillHeight = true; else if (view.lead > 1) spec.lineSpacing = view.lead;
       if (zoom > 1 && view.zmode !== 'lens') spec.reflow = { zoom, fill: view.fill, gaps: view.gaps, breaks: view.breaks, wordGap: view.wgap, relax: view.relax, maxStretch: view.stretch };
       return spec;
