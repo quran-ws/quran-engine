@@ -151,7 +151,25 @@
 
   // ── engine and data, laid out as on the CDN: qvp/<version>/<mushaf>/NNN.qvp ──
   const DATA = 'v1.1.0';
-  const bytes = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
+  // A request that brings nothing for STALL ms is given up: without that its promise can wait
+  // for ever. What is given up or fails is asked for once more.
+  const STALL = 20000;
+  const read = async (url, more) => {
+    const stop = new AbortController();
+    let timer;
+    const wait = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), STALL); };
+    try {
+      wait();
+      const r = await fetch(url, { signal: stop.signal, ...more });
+      if (!r.ok) throw new Error(url + ' ' + r.status);
+      if (!r.body) return new Uint8Array(await r.arrayBuffer());
+      const parts = [], from = r.body.getReader();
+      for (let got = await from.read(); !got.done; got = await from.read()) { parts.push(got.value); wait(); }
+      return new Uint8Array(await new Blob(parts).arrayBuffer());
+    } finally { clearTimeout(timer); }
+  };
+  // the second request goes past the browser's cache, so it never waits behind the first
+  const bytes = url => read(url).catch(() => read(url, { cache: 'reload' }));
   const base = mushaf => `${window.QVP_DATA || `qvp/${DATA}/`}hafs-kfgqpc-${mushaf}/`;
   // site.json, written by build.py: the pages that this build holds of each mushaf
   let manifest = null;
