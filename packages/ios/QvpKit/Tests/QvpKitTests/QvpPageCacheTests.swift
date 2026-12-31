@@ -47,6 +47,37 @@ final class QvpPageCacheTests: XCTestCase {
         XCTAssertGreaterThan(configured, 4)
     }
 
+    /// The ornament set can arrive after the pages: `reconfigure` then dresses pages that are
+    /// already on screen, and each is shown at the size its dress gives it.
+    @MainActor func testReconfigureFitsAPageThatIsDressedAfterItWasShown() async throws {
+        guard #available(macOS 14.0, iOS 17.0, *) else { return }
+        let bytes = try Data(contentsOf: QvpKitTests.pages.appendingPathComponent("042.qvp"))
+        var set: QvpOrnaments?
+        let cache = QvpPageCache(capacity: 4, data: { _ in bytes }, configure: { page, _ in
+            if let set { _ = page.dress(set, DressSpec(pageFrame: 2, labels: Set(DressLabel.allCases))) }
+        })
+        let controller = cache.controller(for: 42)
+        controller.setBounds(CGSize(width: 390, height: 844), fromCanvas: 1)
+        try await waitUntil { cache.page(for: 42) != nil }
+        let printed = (controller.viewScale, controller.viewOy)
+        set = try QvpOrnaments(bytes: QvpDressTests.ornamentBytes)
+        cache.reconfigure()
+        XCTAssertNotNil(cache.page(for: 42)?.dressInfo())
+        let shown = (controller.viewScale, controller.viewOx, controller.viewOy)
+        controller.resetView()
+        XCTAssertTrue((controller.viewScale, controller.viewOy) != printed, "the border and the labels change the fit")
+        XCTAssertEqual(shown.0, controller.viewScale, "the dressed page is shown at its own fit")
+        XCTAssertEqual(shown.1, controller.viewOx)
+        XCTAssertEqual(shown.2, controller.viewOy)
+
+        // a new theme moves nothing, so the reader's zoom stays
+        controller.pinch(2, at: CGPoint(x: 195, y: 422))
+        controller.pinchEnded()
+        let zoomed = controller.viewScale
+        cache.reconfigure()
+        XCTAssertEqual(controller.viewScale, zoomed)
+    }
+
     @MainActor func testFailedLoadCanRetry() async throws {
         guard #available(macOS 14.0, iOS 17.0, *) else { return }
         let bytes = try Data(contentsOf: QvpKitTests.pages.appendingPathComponent("042.qvp"))

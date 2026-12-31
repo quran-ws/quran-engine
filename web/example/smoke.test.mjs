@@ -131,6 +131,27 @@ try {
       console.log(`ok  ${mushaf}: tajweed colours are on page 2`);
     }
   }
+  // a dressed reader turns to page 2, whose decorated frame is still on its way: no frame drawn
+  // in the wait shows a page without what it wears
+  if (existsSync(join(root, 'qvp/v1.0.0/hafs-kfgqpc-1441/ornaments.qvo'))) {
+    await page.goto(`${base}?mushaf=hafs-kfgqpc-1441&p=440`);
+    await page.waitForFunction(() => window.__qvp?.S.n === 440 && window.__qvp.S.page, null, { timeout: 30000 });
+    await page.evaluate(() => {
+      const style = document.getElementById('dressStyle');
+      style.value = [...style.options].find(o => o.value && o.value !== 'mixed').value;
+      style.dispatchEvent(new Event('change'));
+    });
+    await page.waitForFunction(() => window.__qvp.S.page.dressInfo()?.pageFrame != null, null, { timeout: 30000 });
+    await page.route('**/opening-*.qvo', async route => { await new Promise(done => setTimeout(done, 2000)); await route.continue(); });
+    await page.evaluate(() => { window.__turn = window.__qvp.loadPage(2); });
+    await page.waitForTimeout(500);
+    const during = await page.evaluate(() => ({ page: window.__qvp.S.n, worn: window.__qvp.S.page.dressInfo()?.pageFrame != null }));
+    if (!during.worn) throw new Error(`page ${during.page} is in view without its dress while the opening frame loads`);
+    await page.evaluate(() => window.__turn);
+    if (await page.evaluate(() => window.__qvp.S.n !== 2 || window.__qvp.S.page.dressInfo()?.pageFrame == null)) throw new Error('page 2 did not arrive dressed');
+    console.log('ok  the page in view keeps its dress until page 2 arrives with its own');
+  }
+
   await page.goto(`${base}?base=${encodeURIComponent(base + 'nothing-here')}`);
   await page.waitForSelector('#pageError:not([hidden])', { timeout: 15000 });
   const said = await page.locator('#pageErrorText').innerText();

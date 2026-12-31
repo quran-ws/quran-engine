@@ -199,6 +199,9 @@
     // the layer adds its pieces to the path table, so it goes on before the paths are built
     const attached = !!layer && page.attachLetters(layer);
     page.buildPaths();
+    // whatever the page wears is here before it takes the place of the page in view, so it is
+    // never drawn without it
+    await addOpening(n);
     S.loadMs = performance.now() - t;
     say(`const page = engine.loadPage(bytes)   // ${pad(n)}.qvp`);
     if (layer) say(`page.attachLetters(layer)   // ${pad(n)}.qvl → ${attached}`);
@@ -212,7 +215,6 @@
     applyTheme(); applyToggles(); applyTajweed(); showTajweed();
     carryZoom();
     renderer.baseKey = '';
-    await addOpening();
     applyDress(false);
     fit(false);
     showSelection(); showMeta(); runSearch(); showLetters();
@@ -650,8 +652,8 @@
   // says which ornaments, and the readout is the engine's. ──
   // pages 1 and 2 wear the decorated frame of the worn style, a large file of its own that is
   // read the first time one of them shows. A set takes it only while nothing wears the set.
-  async function addOpening() {
-    if (!ornaments || S.n > 2 || S.dress.pageFrame === null) return;
+  async function addOpening(n = S.n) {
+    if (!ornaments || n > 2 || S.dress.pageFrame === null) return;
     const style = ornaments.list[S.dress.pageFrame].style;
     if (!openings.has(style)) {
       openings.set(style, (async () => {

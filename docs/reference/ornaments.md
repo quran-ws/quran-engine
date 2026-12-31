@@ -50,6 +50,17 @@ The slot of a design is the transparent window it leaves for the number, the nam
 text. The paper of a scanned design, its pure white `c1`, is left open too, so the host's
 page shows through. Repaint `c1` to put a paper colour back. The engine groups them, so every platform lists the same styles.
 
+**The page and its dress arrive together.** A page is drawn with what it wears from the next
+frame on, so dress it before you show it. When the page file and the set are loaded at the same
+time, show the page once both are there: this is the recommended default, and the reader never
+sees it change under their eyes. An app can choose to show the page undressed first. When the set
+fails to load, show the page undressed and report the error.
+
+On the web, in React Native and in Flutter this needs no more than the order of your calls. In the
+Android and iOS views, call `resetView()` after you dress a page that a view already shows: the
+border and the labels change the size of the page. `QvpPageCache` does that itself: call
+`reconfigure()` when the set has arrived.
+
 **A border is part of the page.** The padding of a layout runs from the edge of the viewport
 to the edge of the artwork. `contentW`, `contentH` and the fit hold the text, the border and
 the labels, so a dressed page fits, fills, scrolls and zooms like a bare one, and a host needs

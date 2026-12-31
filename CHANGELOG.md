@@ -183,6 +183,11 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Fixed
 
+- **iOS: `QvpPageCache.reconfigure` fits a page that its dress moved.** With an ornament set that
+  arrived after the pages, `reconfigure` drew each dressed page at the view of the undressed one
+  until the reader reset it.
+- **The web example showed pages 1 and 2 without their dress** while the decorated opening frame
+  was loading. The page in view now stays until the next one is ready.
 - The air between two words is no longer measured wider than it is. A nearly level outline is now
   marked in every band it crosses, so reflowed pages and passages set some words a little further
   apart, and some lines break at another word. `words_clearance` can still answer less than the
