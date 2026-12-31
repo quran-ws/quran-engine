@@ -1713,6 +1713,68 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       // the ornament layer's raster, the page it shows and its key
       this.ornamentLayer = null; this.ornamentPage = null; this.ornamentKey = '';
       this.stats = { baseMs: 0, overlayMs: 0, basePaths: 0, overlayPaths: 0, bands: 0 };
+      // The surround of a dressed page, its border and labels, fades when it leaves or comes back.
+      this._worn = null; this._seen = null; this._fade = null; this._next = 0;
+      this._composed = null; this._surroundCanvas = null;
+    }
+    /** True while the surround of an enlarged page is fading. The renderer draws the frames of
+     * the fade itself, with the arguments of the last `draw`. */
+    get animating() { return this._fade !== null; }
+    /** what a dress draws on the page, read once for each revision: its surround is the draws
+     * with no placement */
+    _dressOf(page) {
+      const info = page.dressInfo();
+      if (!info) return { page, revision: -1, draws: [], surround: [] };
+      let w = this._worn;
+      if (!w || w.page !== page || w.revision !== info.revision) {
+        const draws = page.dressDrawList();
+        w = this._worn = { page, revision: info.revision, draws, surround: draws.filter(o => o.placement === null) };
+      }
+      return w;
+    }
+    /** Start, turn or end the fade of the surround, from what the last frame showed and what this
+     * one shows. It fades when the reader enlarges a page past the printed size or comes back to
+     * it, and not when the host asks for reduced motion. */
+    _fadeFrame(page, view, dpr) {
+      const L = page.currentLayout, worn = this._dressOf(page), now = performance.now();
+      const unit = view.scale * (L ? L.scale : 1);
+      const here = { page, shown: worn.surround.length > 0, reflowed: !!L?.reflowed, unit, draws: worn.surround,
+        place: this.placementTransform(page, view, { dx: 0, dy: 0, kx: 1, ky: 1 }, dpr), w: this.canvas.width, h: this.canvas.height };
+      const last = this._seen;
+      this._seen = here;
+      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (still || !last || last.page !== page || last.w !== here.w || last.h !== here.h) this._fade = null;
+      else if (last.shown !== here.shown && last.reflowed !== here.reflowed) {
+        // from where the fade in hand has got to, so a reader who turns back sees no jump
+        const at = this._fade ? this._fadeAt(now) : { alpha: last.shown ? 1 : 0, grown: 1 };
+        this._fade = { start: now, from: at.alpha, to: here.shown ? 1 : 0, grow: last.unit * at.grown / unit, surround: here.shown ? here : last };
+        this._paintSurround(this._fade.surround);
+      }
+      if (this._fade && now - this._fade.start >= DEFAULTS.SURROUND_FADE_MS) this._fade = null;
+      return this._fade ? this._fadeAt(now) : null;
+    }
+    /** how far the fade in hand has got: the surround's alpha, the size of the text against its
+     * new size, and its ink */
+    _fadeAt(now) {
+      const f = this._fade, t = Math.min(1, Math.max(0, (now - f.start) / DEFAULTS.SURROUND_FADE_MS)), p = 1 - (1 - t) * (1 - t);
+      return { alpha: f.from + (f.to - f.from) * p, grown: f.grow + (1 - f.grow) * p, ink: DEFAULTS.SURROUND_FADE_INK + (1 - DEFAULTS.SURROUND_FADE_INK) * p, to: f.to, grow: f.grow };
+    }
+    _paintSurround(seen) {
+      const c = this._surroundCanvas || (this._surroundCanvas = document.createElement('canvas'));
+      c.width = seen.w; c.height = seen.h;
+      const b = c.getContext('2d'), [sx, sy, tx, ty] = seen.place;
+      for (const o of seen.draws) { b.setTransform(sx, 0, 0, sy, tx, ty); paintOrnament(b, o); }
+    }
+    /** put the frame of a fade on the canvas: the surround behind, then the text, both about the
+     * middle of the canvas */
+    _compose(at) {
+      const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
+      const about = (k, alpha, image) => { c.setTransform(k, 0, 0, k, W / 2 * (1 - k), H / 2 * (1 - k)); c.globalAlpha = alpha; c.drawImage(image, 0, 0); };
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+      // a surround that leaves was drawn at the old size, and grows with the text from there
+      about(at.to ? at.grown : at.grown / at.grow, at.alpha, this._surroundCanvas);
+      about(at.grown, at.ink, this._composed);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
     }
     /**
      * The ornament layer, behind everything else. Each draw carries the placement its ink is
@@ -1722,20 +1784,22 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * The border is part of the page's content, so the engine's band holds it and the layer is
      * the same rows as the base ink. A layout that moves something counts as a new revision.
      */
-    drawOrnaments(c, page, view, dpr, bandTop, bandH, bandView) {
+    drawOrnaments(c, page, view, dpr, bandTop, bandH, bandView, inText = false) {
       const info = page.dressInfo();
       if (!info) { this.ornamentLayer = null; this.ornamentPage = null; this.ornamentKey = ''; return; }
       // the band, held to the tallest canvas a browser makes, which the band reaches only by rounding
       const W = this.canvas.width, H = Math.min(MAX_CANVAS_PX, Math.max(1, Math.ceil(bandH * dpr)));
       // The raster is the page object's own, as the draw list is: the engine can give a freed page's
       // address to the next page, and each page counts its dress revisions from the start.
-      const key = `${view.scale.toFixed(4)}|${view.offsetX.toFixed(1)}|${bandTop.toFixed(1)}|${dpr}|${info.revision}|${W}x${H}`;
+      const key = `${view.scale.toFixed(4)}|${view.offsetX.toFixed(1)}|${bandTop.toFixed(1)}|${dpr}|${info.revision}|${W}x${H}|${inText}`;
       if (!this.ornamentLayer || page !== this.ornamentPage || key !== this.ornamentKey) {
         if (!this.ornamentLayer) this.ornamentLayer = document.createElement('canvas');
         this.ornamentLayer.width = W; this.ornamentLayer.height = H;
         const b = this.ornamentLayer.getContext('2d');
         const v = bandView;
-        for (const o of page.dressDrawList()) {
+        // during a fade the surround is drawn on its own, and this layer holds the rest
+        for (const o of this._dressOf(page).draws) {
+          if (inText && o.placement === null) continue;
           const [sx, sy, tx, ty] = o.placement === null ? this.placementTransform(page, v, { dx: 0, dy: 0, kx: 1, ky: 1 }, dpr) : this.groupTransform(page, v, o.placement, dpr);
           b.setTransform(sx, 0, 0, sy, tx, ty);
           paintOrnament(b, o);
@@ -1844,7 +1908,10 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
      * @param {number} [dpr]
      */
     draw(page, view, dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1) {
+      const given = view;
       view ??= this._fit(page, dpr);
+      if (this._next) { cancelAnimationFrame(this._next); this._next = 0; }
+      const fade = this._fadeFrame(page, view, dpr);
       const paths = page.buildPaths();
       // the header's order: the styled paths, then the draw revision, then the draw list
       const styled = page.styledPaths();
@@ -1906,9 +1973,16 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
         this.baseKey = key; this.stats.baseMs = performance.now() - t0; this.stats.basePaths = n;
       }
       const t1 = performance.now();
-      const c = this.ctx;
+      // a frame of a fade is drawn aside, and put on the canvas over the surround
+      let c = this.ctx;
+      if (fade) {
+        const aside = this._composed || (this._composed = document.createElement('canvas'));
+        if (aside.width !== W) aside.width = W;
+        if (aside.height !== H) aside.height = H;
+        c = aside.getContext('2d');
+      }
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
-      this.drawOrnaments(c, page, view, dpr, bandTop, bandH, bandView);
+      this.drawOrnaments(c, page, view, dpr, bandTop, bandH, bandView, !!fade);
       const bands = page.highlightBoxesView();
       this.drawBoxes(c, bands, view, dpr);
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1925,6 +1999,10 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       }
       fill.flush();
       this.drawBoxes(c, page.maskBoxesView(), view, dpr);
+      if (fade) {
+        this._compose(fade);
+        if (typeof requestAnimationFrame === 'function') this._next = requestAnimationFrame(() => { this._next = 0; if (page._h) this.draw(page, given, dpr); });
+      }
       this.stats.overlayMs = performance.now() - t1; this.stats.overlayPaths = styled.length; this.stats.bands = bands.length;
     }
   }
