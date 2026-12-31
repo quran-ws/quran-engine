@@ -10,7 +10,21 @@ All notable changes to the engine and its packages. The format follows
 
 **Changes with no compile error. Read these first: an app looks or answers differently.**
 
-1. **Flutter page view defaults.** `QvpPageView` now starts like the views of Android and iOS: no
+1. **`word.text` has a new content under the same name.** In 0.15 it was the word in standard
+   Unicode with its signs. In 1.0 it is the word without signs in the encoding of the KFGQPC
+   font, as [quran-text](https://github.com/quran-ws/quran-text) writes it. It draws right only
+   with that font (UthmanicHafs). Check every place that reads it.
+
+   | you want | use |
+   |---|---|
+   | a label, a list, a dictionary key | `word.textStandard` (`page.wordTextStandard(i)`) |
+   | text to copy or share | `page.text(target)` or `page.selectionText()`: as before, standard Unicode with the waqf and sajdah signs |
+   | text to draw with the KFGQPC font | `word.text`, or `page.text(target, {standard: false})` with every sign |
+
+   `text` and `selectionText` join the division sign (U+06DE) and the sajdah line (U+06E4) only
+   with `standard: false`. `page.wordSigns(i)` always gives every sign of a word.
+
+2. **Flutter page view defaults.** `QvpPageView` now starts like the views of Android and iOS: no
    padding, no width cap, no shadow, a transparent paper.
 
    ```dart
@@ -26,14 +40,14 @@ All notable changes to the engine and its packages. The format follows
    )
    ```
 
-2. **The border of a dressed page, and `gapY`.** With the page files you already have, a border
+3. **The border of a dressed page, and `gapY`.** With the page files you already have, a border
    stands where 0.15.0 put it, and you change nothing. With 1.0 page files, which state the blank
    of their mushaf, the border hugs the writing: the new option `gapY` is 0 by default, which
    means the mushaf's own air. `gapY: 12` (the value of `gap`) gives the same air above the text
    as beside it, but no option puts a border on a 1.0 page file exactly where 0.15.0 put it. To
    keep that placement, keep the page files you have.
 
-3. **Colours and targets are read strictly.** A string that is not a colour or a target is now an
+4. **Colours and targets are read strictly.** A string that is not a colour or a target is now an
    error. Before, it was read as some other value or selected nothing.
 
    | before | 1.0 |
@@ -41,15 +55,15 @@ All notable changes to the engine and its packages. The format follows
    | `'red'`, `'1a73e8'`, `'#12345'` | `'#rgb'`, `'#rgba'`, `'#rrggbb'` or `'#rrggbbaa'` |
    | a key such as `'line:256'` or `'2:255:x'` | `'page'`, `'2:255'`, `'2:255:3'`, `'2:255-257'`, `'line:7'`, `'surah:2'`, each number one its field holds |
 
-4. **The band follows every selection.** Once the reader has selected on a page view (Android,
+5. **The band follows every selection.** Once the reader has selected on a page view (Android,
    iOS, Flutter), `page.select` and `page.clearSelection` from your code move and remove the
    band too. Before, only the view's own gesture drew it.
 
-5. **The page label of a screen reader.** Flutter's was `Quran Mushaf page 42` and is now
+6. **The page label of a screen reader.** Flutter's was `Quran Mushaf page 42` and is now
    `Mushaf page 42`; a UI test that looks for the old text must change. The Android and iOS
    views had no label and now have this one.
 
-6. **Pages 1 and 2 in a page frame.** They were set by their own short lines at the printed size,
+7. **Pages 1 and 2 in a page frame.** They were set by their own short lines at the printed size,
    high in the frame, with the printed gap under the surah name. They now stand in the middle of
    the frame at a bigger size, one scale for both, and the frame is that of page 3, so page 1's
    border is not where 0.15.0 put it. With the style's `opening-<style>.qvo` added to the ornament
@@ -60,6 +74,13 @@ All notable changes to the engine and its packages. The format follows
 
 | where | before | 1.0 |
 |---|---|---|
+| words sidecar | `NNN.words.json`, `page.attachWords(json)`, `page.hasForm(form)`, React Native `wordsUri` | removed: the page file holds both texts, the signs and the searched form. Delete the file and the call |
+| word forms | `page.wordForm(i, form)` | `page.wordText(i)` (KFGQPC), `page.wordTextStandard(i)`, `page.wordSigns(i)`. `rasm_imlai` and `rasm` are no longer in the page data |
+| text of a target | `page.text(target, {form, wordSep, lineSep})` | `page.text(target, {standard, signs, wordSep, lineSep})`, both true when left out. Flutter: the target is now required |
+| selected text | `page.selectionText(form, citation)` | `page.selectionText({standard, signs, citation})`; Kotlin, Swift and Dart use named arguments |
+| search | `page.search(query, {form, …})` | `page.search(query, {…})`: there is no form to choose |
+| page files | format 1 | format 2: an engine of 1.0 refuses a page file of 0.x with an error that says so. Take the page files of the 1.0 data release |
+| C | `qvp_word_form`, `qvp_attach_words`, `qvp_has_form`, `form` of `qvp_text`, `qvp_search`, `qvp_selection_text` | `qvp_word_text_standard`, `qvp_word_signs`, `qvp_path_sign`; `standard` and `signs`; `qvp_path_letter` has a new `out_sign`; `QvpHit` and `QvpLetterHit` have a `sign` |
 | Swift passage | `layout.draw(in: ctx, pages: pages)` | `try layout.draw(in: ctx, pages: pages)` |
 | Swift view and canvas | `let t = view.lineTransform(line)` | `guard let t = view.lineTransform(line) else { return }`: nil on a reflowed page |
 | Swift tajweed | `scheme.header?.name` | `scheme.header.name`; `QvpTajweed(bytes:)` throws for a header it cannot read |
@@ -72,7 +93,12 @@ All notable changes to the engine and its packages. The format follows
 `@quran.ws/engine/lite` draws its highlight band in the engine's colour (`#d6a3264d`), not
 `#bedbfa`; pass `band` to keep the old one.
 
-**Text of 1405.** The `qpc` text of 39 words of `hafs-kfgqpc-1405` now has the small maddah and
+**Signs beside a word.** A sign is addressed by its word and its index in `wordSigns`
+(`Sel.wordSign`, `page.pathSign`, the `sign` of a hit). A hit on a sign drawn outside its word,
+such as the division rosette, now gives that word. A tajweed scheme does not colour a sign
+that stands after its word.
+
+**Text of 1405.** The text of 39 words of `hafs-kfgqpc-1405` now has the small maddah and
 the sajdah sign that the mushaf draws, as quran-text writes them.
 
 **Ornament style ids.** Ornament sets built from `quran-assets` 0.2.0 name a style by its mushaf,
@@ -191,7 +217,7 @@ The other breaking changes, the names among them, are under "Changed".
   | atlas JSON, surah key `"n"` | `"number"`; `"n"` is still written, deprecated, through 1.x |
 
 - **Breaking: errors instead of silent defaults.** To move from 0.x, check these calls.
-  - An unknown name is an error. Before, `wordForm` answered with the `rasm_uthmani` text, `division`
+  - An unknown name is an error. Before, `division` answered
     with the juz, and `mask`, `highlight` and `reflow.fill` took their default.
   - A colour string must be `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, and a target string a
     valid target. React Native checks both in JavaScript.
