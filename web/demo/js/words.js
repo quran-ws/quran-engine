@@ -12,6 +12,13 @@
     search(page, query) { return query.trim() ? page.search(query.trim()).filter(m => !NUMBER.test(m.text || '')) : []; },
     // the text of the page's selection, in one of the two spellings, with its reference or without
     FORMS: ['rasm_uthmani', 'rasm_imlai'],
+    // the nth written letter of a word, as the engine counts its letters: the recitation's
+    // timings count the written ones
+    letterAt(page, word, nth) {
+      let n = 0, at = 0;
+      for (const ch of page.wordForm(word, 'qpc')) { if (/\p{L}/u.test(ch) && ch !== '\u0640' && ++n === nth) return page.letterAtOffset(word, at); at++; }
+      return -1;
+    },
     selected(page, form, cite) { return page.selectionText(form, cite); },
   };
 })();

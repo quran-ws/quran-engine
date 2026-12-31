@@ -1,12 +1,12 @@
-// Starts the page: the words and the bars, then the one view, then each section below it when
-// the reader comes near.
+// Starts the page: the words and the bars, then the mushaf and the walkthrough, then each
+// section below them when the reader comes near.
 (function () {
   'use strict';
-  const { state, set, on, t, el, apply, pagesOf } = window.SITE;
+  const { state, set, on, t, el, apply, pagesOf, query } = window.SITE;
   const $ = id => document.getElementById(id);
   apply();
 
-  // the install line of the reader's platform, at hand on every part of the page
+  // the install line of the reader's platform, at hand once the reader is past the opening
   const { PLATFORMS, copyButton } = window.CODE;
   for (const p of PLATFORMS) { const o = el('option', '', p.name); o.value = p.id; $('pick').append(o); }
   const install = () => {
@@ -22,7 +22,8 @@
   fold.onclick = () => openDock(!dock.classList.contains('open'));
   dock.addEventListener('keydown', e => { if (e.key === 'Escape') { openDock(false); fold.focus(); } });
   // an open panel on a phone closes when the focus or a tap goes elsewhere, so it covers nothing
-  for (const k of ['pointerdown', 'focusin']) document.addEventListener(k, e => { if (!dock.contains(e.target)) openDock(false); });
+  for (const k of ['pointerdown', 'focusin']) document.addEventListener(k, e => { if (!dock.contains(e.target) && e.target !== $('goInstall')) openDock(false); });
+  $('goInstall').onclick = e => { e.preventDefault(); document.body.classList.add('asked'); openDock(true); $('pick').focus(); };
 
   // the sections' links follow the section on the screen
   const links = [...$('rail').children];
@@ -44,10 +45,31 @@
       }, { rootMargin: '200px' }).observe($(id));
     }
   }
+
+  // the page writes itself once, on a first visit; after that, on the button
+  const written = () => { try { return localStorage.getItem('qvp.site.written'); } catch { return '1'; } };
+  const write = () => window.MOTION.write(window.MUSHAF.book.leaves);
   function run() {
     window.TOOLS.start();
     let waiting = true;
-    const go = () => { if (waiting) { waiting = false; (window.requestIdleCallback || setTimeout)(below); } };
+    const go = () => {
+      if (!waiting) return;
+      waiting = false;
+      // the pages are both there before the first word goes
+      const ready = () => window.MUSHAF.book.leaves.every(l => l.el.hidden || l.el.dataset.ready);
+      const then = () => {
+        if (!ready()) return setTimeout(then, 50);
+        const shared = ['page', ...Object.values(window.MUSHAF.PARAMS)].some(k => query.has(k));
+        window.WALK.start();
+        if (!window.MOTION.still) {
+          $('rewrite').hidden = false; $('rewrite').onclick = write;
+          if (!shared && !written() && scrollY < 40) write();
+          try { localStorage.setItem('qvp.site.written', '1'); } catch { /* no storage */ }
+        }
+        (window.requestIdleCallback || setTimeout)(below);
+      };
+      then();
+    };
     window.MUSHAF.book.readyFns.push(go);
     setTimeout(go, 8000);
   }

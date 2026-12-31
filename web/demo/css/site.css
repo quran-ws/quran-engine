@@ -54,10 +54,6 @@ section{scroll-margin-top:8px}
 .scene{padding:var(--section) var(--pad) 0;min-width:0}
 .head{display:flex;flex-direction:column;gap:6px;margin-bottom:18px}
 
-/* 1. from the page to the letter */
-.hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,4vw,64px);align-items:start;padding-top:16px}
-.ladder{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:820px}
-.do{font-weight:600;color:var(--accent);font-size:14.5px}
 .steps{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
 .steps li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 12px;align-items:center}
 .stage{background:var(--paper);border-radius:8px;padding:8px 14px;min-width:0;overflow:hidden}
@@ -70,12 +66,6 @@ section{scroll-margin-top:8px}
 .letters{display:flex;flex-wrap:wrap;gap:6px;min-width:0;min-height:58px}
 .letters .crop{width:clamp(62px,7vw,104px);height:clamp(58px,9svh,82px);padding:4px}
 
-/* 2. the zoom: a wide dark table round one window, the two numbers large beside it */
-.depth{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,280px);gap:var(--gap);align-items:stretch}
-.lens{position:relative;height:clamp(420px,78svh,760px);background:var(--paper);box-shadow:0 0 0 1px var(--line);border-radius:var(--radius);overflow:hidden;touch-action:none;cursor:zoom-in}
-.lens canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.meters{display:flex;flex-direction:column;gap:16px}
-.meter b{display:block;font:800 clamp(34px,4.4vw,64px)/1.15 var(--head);direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--accent);min-height:36px}
 
 /* 3. the wall of pages */
@@ -131,17 +121,8 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .install code{min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:none;font-size:13.5px;unicode-bidi:isolate}
 
 @media (max-width:860px){
-  .hero,.twin,.depth{grid-template-columns:minmax(0,1fr)}
-  .hero{gap:10px;padding-top:8px}
-  .ladder{display:contents}
-  .ladder h1,.ladder .lead,.ladder .do{order:0}
-  .folio{order:1}
-  .steps{order:2}
-  .hero>.codeband{order:3}
-  .sheet,.over>.mpage,.twin .over{height:auto;width:100%}
-  .lens{height:62svh;min-height:340px}
-  .meters{flex-direction:row;flex-wrap:wrap}
-  .meters .wide{flex:1 0 100%}
+  .twin{grid-template-columns:minmax(0,1fr)}
+  .over>.mpage,.twin .over{height:auto;width:100%}
   .steps li{grid-template-columns:minmax(0,1fr);gap:2px}
   #ref{grid-column:1}
 }
@@ -163,15 +144,11 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 
-/* the one view: the book, the tools above it and one side for the panels */
-.one{padding:8px var(--pad) 0}
 .toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin-bottom:10px}
 .toolbar .group{display:flex;flex-wrap:wrap;gap:6px}
 .toolbar [aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:var(--gap);align-items:start}
-.desk{min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px}
-.desk .note:empty{display:none}
-.book{display:flex;direction:rtl;justify-content:center;width:100%;--leaf-h:var(--fit-h,calc(100svh - 300px))}
+.main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.book{display:flex;direction:rtl;justify-content:center;width:100%;--leaf-h:calc(100svh - 185px)}
 .leaf{width:min(100%,calc(var(--leaf-h) * .627));height:auto;cursor:pointer;touch-action:pan-y}
 .leaf.framed{aspect-ratio:345/490}
 .leaf.framed{width:min(100%,calc(var(--leaf-h) * .704))}
@@ -184,11 +161,8 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .move select,.move input,.field select{border:1px solid var(--line);background:var(--surface);border-radius:6px;min-height:36px;padding:3px 8px}
 .move input{width:5em}
 .move select{max-width:11em}
-.side1{display:flex;flex-direction:column;gap:12px;min-width:0;max-height:var(--side-h,calc(100svh - 170px));overflow-y:auto;padding:2px}
-.tour,.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:none}
-.tour{border-inline-start:4px solid var(--accent)}
-.tour[hidden],.panel[hidden]{display:none}
-.tour .ok{color:var(--accent);font-weight:700;white-space:nowrap}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:none}
+.panel[hidden]{display:none}
 .codebox.mini pre{padding:8px;font-size:11.5px;max-height:none;background:var(--bg);border-radius:6px}
 .codebox.mini .copy{position:static;margin-top:4px}
 .phead{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -212,24 +186,64 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .codebox .ln.fresh{animation:fresh 2.4s ease-out}
 @keyframes fresh{from{background:var(--band)}to{background:transparent}}
 .body>.codebox pre,.body .codebox pre{max-height:none;background:var(--bg);border-radius:6px;padding-top:44px}
-.one>.lead{margin-top:14px}
 
-@media (max-width:1000px){
-  .main{grid-template-columns:minmax(0,1fr)}
-  .side1{max-height:none;overflow:visible}
-  .desk{order:0}
-}
-@media (max-width:640px){
-  .one{padding-inline:8px}
-  .toolbar{margin-bottom:6px}
-  .toolbar .group:first-child{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;padding:3px}
-  .toolbar .btn{flex:none}
-  /* a tool's panel is a sheet from below, and the page makes room for it */
-  .main.open .book{--leaf-h:clamp(260px,50svh,600px);scroll-margin-top:4px}
-  .panel{position:fixed;inset:auto 0 0 0;z-index:6;max-height:40svh;overflow-y:auto;border-radius:var(--radius) var(--radius) 0 0;box-shadow:0 -8px 24px #0003}
-  .main.open{padding-bottom:40svh}
-}
+/* the home page: one mushaf that stays, and the opening, the walkthrough and the tools beside it */
+.home{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);column-gap:var(--gap);padding:0 var(--pad);align-items:start}
+.opening,.walk,.yours{grid-column:1;min-width:0}
+.opening{grid-row:1;display:flex;flex-direction:column;justify-content:center;gap:16px;min-height:calc(100svh - 110px)}
+.opening .say{font-size:19px;color:var(--soft)}
+.stagecol{grid-column:2;grid-row:1/span 3;position:sticky;top:0;height:100svh;display:flex;flex-direction:column;justify-content:flex-start;gap:8px;padding:8px 0 64px;min-width:0}
+.stagebox{position:relative;width:100%;min-width:0}
+.walk{grid-row:2}
+.yours{grid-row:3;min-height:100svh;padding-top:24px;display:flex;flex-direction:column;gap:12px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.dots{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.dots[hidden]{display:none}
+.dots button{border:1px solid var(--line);background:var(--surface);border-radius:999px;min-width:32px;height:32px;padding:0 10px;font-size:12.5px}
+.dots button[aria-current]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.step{min-height:85svh;scroll-margin-top:0}
+.step.tall{min-height:420svh}
+.step .card{position:sticky;top:18svh;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:10px;max-height:78svh;overflow-y:auto}
+.step h3{font-size:24px;color:var(--text)}
+.step .count{font-size:12.5px;color:var(--soft);direction:ltr;align-self:flex-start}
+.step .do{font-weight:700;color:var(--accent)}
+.step .act{display:flex;flex-direction:column;gap:8px;min-width:0}
+.step .how summary{cursor:pointer;font-size:13.5px;min-height:36px;display:flex;align-items:center}
+.still:empty,.act:empty{display:none}
+.still canvas,.still img{display:block;width:100%;height:auto;max-width:360px;margin-inline:auto;border-radius:8px}
 
+/* from the page to the pen: the engine's drawing over the book */
+.pen{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px}
+.pen[hidden]{display:none}
+.pen .lens{position:relative;flex:1;min-height:0;background:var(--paper);box-shadow:0 0 0 1px var(--line);border-radius:var(--radius);overflow:hidden;touch-action:pan-y}
+.pen .lens canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pen .meters{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--soft);align-items:center}
+.pen .meters b{color:var(--text);direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.pen input[type=range]{flex:1;min-width:120px}
+
+/* motions: a change fades over the old drawing; nothing moves by itself */
+.ghost{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.glide{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:4}
+.leaf{transition:background-color .2s}
+
+/* without motion, or without scripts, the steps are plain sections with still pictures */
+.plainwalk .step,.plainwalk .step.tall{min-height:0;margin-bottom:24px}
+.plainwalk .step .card{position:static;max-height:none}
+.plainwalk .step .nav,.plainwalk .dots{display:none}
+
+@media (max-width:860px){
+  .home{display:block;padding:0 8px}
+  .opening{min-height:0;padding:16px 0 10px;gap:10px}
+  .stagecol{height:auto;padding:4px 0;gap:4px;justify-content:flex-start}
+  .book{--leaf-h:calc(55svh - 48px)}
+  .stagecol{position:sticky;top:0;z-index:3;background:var(--bg)}
+  .stagebox{height:calc(55svh - 44px)}
+  .step{min-height:60svh}
+  .step.tall{min-height:380svh}
+  .step .card{top:56svh;max-height:42svh}
+  .step h3{font-size:19px}
+  .dots button{min-width:28px;height:28px;padding:0 6px}
+}
 /* the ornaments of a group, each with its picture */
 .picks{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .picks legend{font-size:13px;color:var(--soft);padding:0;margin-bottom:4px}
@@ -259,3 +273,16 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .finds .quran{font-size:17px}
 .check{display:flex;align-items:center;gap:6px;font-size:13px}
 #findText{font-size:16px}
+
+/* the calm of the opening: no tool, no install bar until it is behind the reader */
+body[data-at=opening] .dock:not(.open){display:none}
+body[data-at=opening].asked .dock{display:flex}
+.opening h1{font-size:clamp(34px,4vw,56px);direction:ltr;text-align:start}
+html[dir=rtl] .opening h1{text-align:right}
+.yours h2{font-size:clamp(23px,2.4vw,32px)}
+.yours .say{color:var(--soft)}
+.yours .toolbar{margin:0;flex-direction:column;align-items:flex-start}
+.yours .move{justify-content:flex-start}
+.step .words{gap:4px}
+.step .words>h3{display:none}
+.book:not(.spread) .leaf+.leaf{display:none}

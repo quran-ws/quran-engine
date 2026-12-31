@@ -85,6 +85,41 @@ const ready = `window.MUSHAF?.book && [...document.querySelectorAll('.leaf')].fi
 // ink pixels of the leaves: a blank page is a failure
 const ink = `[...document.querySelectorAll('.leaf:not([hidden]) canvas')].map(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>100)n++;return n})`;
 
+const toYours = async p => { await p.run(`WALK.go(8);`); await p.until(`WALK.at === 8`, 'the tools'); await sleep(900); };
+// the walkthrough: each step sets the view, going back takes it away, and the address waits
+async function walk(p, name) {
+  const view = () => p.run(`const v={...MUSHAF.view}; delete v.page; return JSON.stringify(v)`);
+  const plain = await view();
+  const keys = await p.run(`return WALK.KEYS`);
+  for (const [i, k] of keys.entries()) {
+    await p.run(`WALK.go(${i});`);
+    if (!await p.until(`WALK.at === ${i}`, `step ${k}`)) continue;
+    await sleep(900);
+    const r = await p.run(`const s=document.getElementById('step-${k}'); s.querySelector('.how').open=true; await new Promise(r=>setTimeout(r,100));
+      return { code: s.querySelector('.lines').textContent.length, act: s.querySelector('.act').children.length, address: location.search.includes('page='), over: document.documentElement.scrollWidth - innerWidth, bar: getComputedStyle(document.getElementById('dock')).display }`);
+    await p.run(`document.querySelector('#step-${k} .how').open=false;`);
+    check(r.code > 0, `${name} step ${k}: no code line`);
+    check(k === 'pen' || r.act > 0, `${name} step ${k}: nothing to do`);
+    check(!r.address || name.includes('page='), `${name} step ${k}: the address is written before the tools`);
+    check(r.over <= 0, `${name} step ${k}: sideways overflow ${r.over}`);
+    if (k === 'pen') {
+      for (const x of [0, 0.5, 0.84]) {
+        await p.run(`const s=document.getElementById('step-pen').getBoundingClientRect(), l=innerHeight*(innerWidth<=860?0.8:0.5); scrollTo({top:scrollY+s.top-l+1+${x}*(s.height-innerHeight*0.4), behavior:'instant'});`);
+        await sleep(900);
+        check(await p.run(`const c=WALK.pen.lens.querySelector('canvas'), d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for(let i=0;i<d.length;i+=4) if(d[i+3]>100 && d[i]+d[i+1]+d[i+2]<600) n++; return n > 200`), `${name}: the pen's view is blank at ${x}`);
+        await p.shot(`${name}-pen-${x * 100}`);
+      }
+    } else {
+      if (k !== 'hide') check((await p.run(`return ${ink}`)).every(n => n > 1000), `${name} step ${k}: a blank page`);
+      await p.shot(`${name}-step-${k}`);
+    }
+  }
+  // back up, a step at a time: each takes its own setting away
+  await p.run(`WALK.go(2);`); await p.until(`WALK.at === 2`, 'back to the ornaments'); await sleep(600);
+  check(await p.run(`const v=MUSHAF.view; return !v.hide && v.zoom === 1 && !v.tajweed && !v.paper && v.frame === 'hafs-kfgqpc-1414'`), `${name}: going back does not undo: ${await view()}`);
+  await p.run(`WALK.go(0);`); await p.until(`WALK.at === 0`, 'back to the first step'); await sleep(600);
+  check(await view() === plain, `${name}: the first step is not the printed page again: ${await view()}`);
+}
 // the access checks, after the sizes
 const PATCHES = {
   ornaments: { frame: 'warsh-kfgqpc-1440', marker: 'font-003-regular', frameScale: 1.25, frameGap: 24, markScale: 1.8, tint: { frame: { 2: '#3355aa' } } },
@@ -101,10 +136,13 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     errors.length = 0;
     const p = await open(`index.html?lang=${lang}&m=${m}`, w, h);
     if (!await p.until(ready, 'the first view')) { console.log(errors); await p.close(); continue; }
-    await p.settle();
+    // a first visit writes the page once; then it is whole
+    await sleep(2000);
     check((await p.run(`return ${ink}`)).every(n => n > 2000), `${name}: a blank page at first`);
     await p.shot(name);
-    check(await p.run(`window.scrollTo(0,0); const bar=document.getElementById('dock').getBoundingClientRect().top; return [...document.querySelectorAll('.leaf:not([hidden]), #prevPage, #nextPage')].every(e=>e.getBoundingClientRect().bottom <= bar + 1)`), `${name}: the install bar covers the page or its controls`);
+    check(await p.run(`return getComputedStyle(document.getElementById('dock')).display === 'none'`), `${name}: the install bar is on the opening`);
+    await walk(p, name);
+    await toYours(p);
     // a tap on a word fills the panel with that word
     await p.run(`const l=MUSHAF.book.leaves[0], was=l.word; l.tap(l.el.clientWidth*0.5, l.el.clientHeight*0.3);`);
     check(await p.run(`return document.querySelectorAll('#lvletters .crop').length>0`), `${name}: no letters after a tap`);
@@ -139,17 +177,8 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
       }
     }
     await p.shot(`${name}-code`);
-    // the walkthrough: seven steps, then closed
-    await p.run(`document.getElementById('panel').querySelector('.phead button').click(); TOOLS.go(0);`);
-    for (let i = 0; i < 7; i++) { await p.settle(); check(await p.run(`return TOOLS.step === ${i} && !document.getElementById('tour').hidden`), `${name}: step ${i + 1}`); await p.run(`document.querySelector('#tour [data-go=next]').click();`); }
-    check(await p.run(`return TOOLS.step === -1 && document.getElementById('tour').hidden && !document.getElementById('tourStart').hidden`), `${name}: the walkthrough does not close`);
     // the sections below
-    await p.run(`document.getElementById('depth').scrollIntoView();`);
-    await p.until(`document.getElementById('lens').dataset.ready`, 'the zoom');
-    await p.run(`STARTED.depth.set(1);`); await sleep(700); await p.shot(`${name}-depth`);
-    check(await p.run(`return STARTED.depth.factor > 20`), `${name}: the zoom stops early`);
-    // the dot fills the middle of the window: a blank middle means the zoom missed it
-    check(await p.run(`const c=document.querySelector('#lens canvas'); return c.getContext('2d').getImageData(c.width/2, c.height/2, 1, 1).data[3] > 100`), `${name}: no ink in the middle at full zoom`);
+    await p.run(`document.getElementById('panel').querySelector('.phead button')?.click();`);
     await p.run(`document.getElementById('pages').scrollIntoView();`);
     await p.until(`STARTED.pages && STARTED.pages.drawn > 8`, 'the wall');
     await sleep(600); await p.shot(`${name}-wall`);
@@ -284,7 +313,7 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   const seen = new Set();
   for (let i = 0; i < 40; i++) {
     await p.key('Tab');
-    const r = await p.run(`const e=document.activeElement, s=getComputedStyle(e), b=e.getBoundingClientRect(), d=document.getElementById('dock').getBoundingClientRect(); return { id: e.tagName+'.'+e.className+(e.dataset.tool||''), ring: s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2, under: !e.closest('.dock') && b.bottom > d.top+2 && b.height < 200, leaf: e.classList.contains('leaf') }`);
+    const r = await p.run(`const e=document.activeElement, s=getComputedStyle(e), b=e.getBoundingClientRect(), d=document.getElementById('dock').getBoundingClientRect(); return { id: e.tagName+'.'+e.className+(e.dataset.tool||''), ring: s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2, under: d.height > 0 && !e.closest('.dock') && b.bottom > d.top+2 && b.height < 200, leaf: e.classList.contains('leaf') }`);
     seen.add(r.id);
     check(r.ring, `keyboard: no focus ring on ${r.id}`);
     check(!r.under, `keyboard: ${r.id} is under the install bar`);
@@ -294,6 +323,7 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   const word = () => p.run(`return document.getElementById('ref').textContent`);
   const before = await word(); await p.key('ArrowLeft'); await p.settle(); await p.key('ArrowLeft'); await p.settle();
   check(await word() !== before, 'keyboard: the arrows do not move between words');
+  await toYours(p);
   await p.run(`document.querySelector('[data-tool=custom]').focus();`); await p.key('Enter'); await p.settle();
   check(await p.run(`return TOOLS.tool === 'custom' && !!document.activeElement.closest('#panel')`), 'keyboard: Enter does not open a tool and move into it');
   await p.key('Escape'); await p.settle();
@@ -304,10 +334,31 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   const p = await open('index.html', 1440, 900, { motion: true });
   await p.until(ready, 'the first view');
   check(await p.run(`return getComputedStyle(document.documentElement).scrollBehavior === 'auto'`), 'reduced motion: smooth scrolling stays');
-  await p.run(`document.getElementById('depth').scrollIntoView();`);
-  await p.until(`document.getElementById('lens').dataset.ready`, 'the zoom');
-  await p.run(`document.getElementById('zoomRun').click();`); await sleep(150);
-  check(await p.run(`return document.getElementById('zoomRange').value === '1000'`), 'reduced motion: the zoom still travels');
+  check(await p.run(`return document.getElementById('rewrite').hidden`), 'reduced motion: the page can write itself');
+  check(await p.run(`return MUSHAF.book.leaves.every(l => !l.page || !l.page.maskHidden().length)`), 'reduced motion: the page is not whole at once');
+  for (let i = 0; i < 8; i++) { await p.run(`document.querySelectorAll('.step')[${i}].scrollIntoView();`); await sleep(500); }
+  check(await p.run(`return document.querySelectorAll('.step .still canvas').length === 8 && !!document.querySelector('#step-pen .still img')`), 'reduced motion: a step has no still picture');
+  await p.shot('reduced-steps');
+  await p.close();
+}
+// the page writes itself on a button, and a touch ends it
+{
+  const p = await open('index.html', 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(2000);
+  const hidden = () => p.run(`return MUSHAF.book.leaves.reduce((n, l) => n + (l.page && !l.el.hidden ? l.page.maskHidden().length : 0), 0)`);
+  check(await hidden() === 0, 'write: words stay hidden after the first visit writing');
+  await p.run(`document.getElementById('rewrite').click();`); await sleep(120);
+  check(await hidden() > 0, 'write: the button does not write the page');
+  await p.key('Tab'); await sleep(100);
+  check(await hidden() === 0, 'write: a key press does not finish the page');
+  await p.close();
+}
+// a shared address opens on the tools, whole
+{
+  const p = await open('index.html?m=1405&page=50&paper=f3e7cf&ink=3b2a14', 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(1200);
+  check(await p.run(`return WALK.at === 8 && MUSHAF.view.page === 50 && MUSHAF.view.paper === '#f3e7cf' && MUSHAF.book.leaves.every(l => !l.page || !l.page.maskHidden().length)`), 'shared address: not on the tools with its state');
+  await p.shot('shared');
   await p.close();
 }
 // a phone profile: the processor four times slower
@@ -315,10 +366,10 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   const p = await open('index.html', 390, 844, { slow: 4 });
   await p.until(ready, 'the first view', 60000);
   const first = Date.now() - p.t0;
-  await p.run(`document.getElementById('depth').scrollIntoView();`);
-  await p.until(`document.getElementById('lens').dataset.ready`, 'the zoom', 60000);
-  const frames = await p.run(`const t=[];let last=performance.now();for(let i=0;i<=60;i++){STARTED.depth.set(i/60);await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-last);last=n;}t.sort((a,b)=>a-b);return {median:t[30],p90:t[54]}`);
-  console.log(`phone profile (CPU /4, local server): first page ${await p.run(`return Math.round(window.FIRST_PAGE)`)} ms, first view ${first} ms; zoom frame median ${frames.median.toFixed(1)} ms, p90 ${frames.p90.toFixed(1)} ms`);
+  await sleep(3000);
+  await p.run(`WALK.go(1);`); await p.until(`WALK.at === 1 && WALK.pen?.views`, 'the pen', 60000); await sleep(1500);
+  const frames = await p.run(`const t=[];let last=performance.now();for(let i=0;i<=60;i++){WALK.pen.draw(i/10, i < 60);await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-last);last=n;}t.sort((a,b)=>a-b);return {median:t[30],p90:t[54]}`);
+  console.log(`phone profile (CPU /4, local server): first page ${await p.run(`return Math.round(window.FIRST_PAGE)`)} ms, first view ${first} ms; pen frame median ${frames.median.toFixed(1)} ms, p90 ${frames.p90.toFixed(1)} ms`);
   await p.close();
 }
 

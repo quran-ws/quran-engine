@@ -6,7 +6,7 @@
   const { state, set: siteSet, on, t, el, pad, theme } = window.SITE;
   const M = window.MUSHAF, $ = id => document.getElementById(id);
 
-  const TOOLS = ['custom', 'find', 'tajweed', 'zoom', 'hide', 'code'];
+  const TOOLS = ['custom', 'find', 'tajweed', 'zoom', 'hide', 'recite', 'code'];
   let tool = null;
   const flashed = new Set();
 
@@ -57,6 +57,7 @@
       }));
       if (M.view.hide && M.view.tajweed) box.append(note('hideTajweed'));
     },
+    recite(box) { const d = el('div', 'body'); window.RECITE.panel(d); box.append(d); },
     code(box) { codePanel(box); },
   };
 
@@ -90,6 +91,8 @@
   function stepLines(key) {
     const p = state.platform, S = window.SNIPPETS[p], v = M.view;
     const fit = c => c.replace(/hafs-kfgqpc-14(05|41)/g, M.id(state.mushaf)).replace(/042/g, pad(v.page));
+    if (key === 'pen') return S.alone || null;
+    if (key === 'recite') return p === 'web' ? S.style.split('\n')[1].replace('T.ayah(2, 255)', 'T.word(word)').replace('const handle = ', '') : null;
     if (key === 'word') return S.hit ? S.hit.split('\n').filter(l => !l.trim().startsWith('//')).join('\n') : null;
     if (key === 'orn') return p === 'web' ? dressLine(M.dressSpec(false)) : null;
     if (key === 'col') return p === 'web' ? ['dots', 'marks', 'waqf'].map(k => window.CUSTOM.lines(k)).filter(Boolean).join('\n') || null : null;
@@ -128,6 +131,8 @@
   function words(leaf, word) {
     if (word < 0) return;
     const p = leaf.page, w = p.words[word], key = `${w.surah}:${w.ayah}:${w.word}`;
+    // the colours of the paths as they are now, after a change that fades on the engine's clock
+    p.tick(performance.now());
     const crop = (target, opts) => {
       const svg = p.cropSvg(target, { pad: 1.5, keepAyahMarks: false, ...opts }), box = el('span', 'crop'); box.style.background = M.paperOf();
       if (svg) { box.innerHTML = svg; const s = box.firstElementChild; s.removeAttribute('width'); s.removeAttribute('height'); s.setAttribute('aria-hidden', 'true'); }
@@ -152,10 +157,9 @@
     tool = next;
     if (tool !== 'custom') window.CUSTOM.outline(null);
     if (tool !== 'find') window.FIND.stop();
+    if (tool !== 'recite') window.RECITE.stop();
     for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.setAttribute('aria-expanded', String(b.dataset.tool === tool));
     await draw();
-    // on a phone the page moves up, clear of the sheet
-    if (tool && matchMedia('(max-width: 640px)').matches) $('book').scrollIntoView({ block: 'start', behavior: 'instant' });
     if (focus) (tool ? $('panel').querySelector('h2') : null)?.focus({ preventScroll: true });
   }
   let turn = 0;
@@ -174,53 +178,13 @@
     if (had >= 0) panel.querySelectorAll(all)[had]?.focus({ preventScroll: true });
   }
 
-  // ── the walkthrough: seven steps, each one sentence and one action ──
-  const STEPS = [['word', null], ['orn', 'custom', 'frame'], ['col', 'custom', 'paper'], ['tj', 'tajweed'], ['zoom', 'zoom'], ['hide', 'hide'], ['code', 'code']];
-  const KEYS = { frame: 'orn', header: 'orn', marker: 'orn', head: 'orn', number: 'orn', margin: 'orn', lines: 'orn', tint: 'orn', paper: 'col', ink: 'col', dots: 'col', marks: 'col', waqf: 'col', tajweed: 'tj', off: 'tj', zoom: 'zoom', hide: 'hide' };
-  const store = v => { try { if (v === undefined) return localStorage.getItem('qvp.site.tour'); localStorage.setItem('qvp.site.tour', v); } catch { return null; } };
-  let step = store() === 'closed' ? -1 : 0;
-  const done = new Set();
-  function did(k) { if (!done.has(k)) { done.add(k); tour(); } }
   function mini(text) {
     const c = el('div', 'codebox mini'), pre = el('pre'), code = el('code'); pre.dir = 'ltr'; pre.tabIndex = 0;
     window.CODE.paint(code, text); pre.append(code); c.append(pre, window.CODE.copyButton(() => text));
     return c;
   }
   // the code panel, from anywhere on the page
-  function showCode() { open('code', true).then(() => $('toolbar').scrollIntoView({ block: 'start' })); }
-  function go(i) {
-    step = i;
-    if (i < 0 || i >= STEPS.length) { step = -1; store('closed'); tour(); return; }
-    if (STEPS[i][2]) window.CUSTOM.part = STEPS[i][2];
-    open(STEPS[i][1]);
-    tour();
-  }
-  function tour() {
-    const box = $('tour');
-    const had = box.contains(document.activeElement) && document.activeElement.dataset.go;
-    box.textContent = '';
-    $('tourStart').hidden = step >= 0;
-    if (step < 0) { box.hidden = true; return; }
-    box.hidden = false;
-    const [key] = STEPS[step];
-    const say = el('p', 'say'); say.setAttribute('aria-live', 'polite');
-    say.append(el('b', '', t('stepNo', step + 1, STEPS.length)), ' ', t('step_' + key));
-    if (done.has(key)) say.append(' ', el('span', 'ok', '✓ ' + t('done')));
-    const row = el('div', 'row');
-    const nav = (k, to, id) => { const b = button(t(k), null, () => go(to)); b.dataset.go = id; return b; };
-    if (step > 0) row.append(nav('back', step - 1, 'back'));
-    row.append(nav(step === STEPS.length - 1 ? 'finish' : 'nextStep', step + 1, 'next'), nav('skip', -1, 'skip'));
-    box.append(say, row);
-    if (key === 'code') {
-      const p = window.CODE.PLATFORMS.find(x => x.id === state.platform);
-      box.append(mini(p.install), el('p', 'fine', t('later')));
-    } else if (M.book) {
-      const text = stepLines(key);
-      box.append(text ? mini(text) : el('p', 'note', t('noStepSnippet')));
-    }
-    if (had) (box.querySelector(`[data-go=${had}]`) || box.querySelector('[data-go=next]'))?.focus({ preventScroll: true });
-    if (step < 0) $('tourStart').focus();
-  }
+  function showCode() { open('code', true).then(() => $('yours').scrollIntoView({ block: 'start' })); }
 
   // ── moving through the mushaf ──
   async function places() {
@@ -241,23 +205,24 @@
   function start() {
     const book = M.start($('book'));
     book.parts = window.CUSTOM.parts;
-    book.pickers.push((leaf, word, quiet) => { words(leaf, word); if (!quiet && word >= 0) { did('word'); if (tool === 'find') window.FIND.picked(leaf, word); } });
-    book.didFns.push(did);
-    let again = 0;
+    book.pickers.push((leaf, word, quiet) => { words(leaf, word); if (!quiet && word >= 0 && tool === 'find') window.FIND.picked(leaf, word); });
+    let again = 0, after = 0;
     book.readyFns.push(leaf => {
       // what the panel shows follows what the page wears now
       const k = book.picked;
       if (k && k.leaf === leaf && k.page === leaf.n && k.m === leaf.m) words(leaf, k.word);
+      // and once more when a fade on the engine's clock has ended
+      clearTimeout(after);
+      after = setTimeout(() => { const k = book.picked; if (k && k.page === k.leaf.n && k.m === k.leaf.m) words(k.leaf, k.word); }, 320);
       clearTimeout(again);
       again = setTimeout(async () => {
-        await draw(); tour();
+        await draw();
         const refused = book.leaves.flatMap(l => (l.page ? l.refused || [] : []));
         $('say').textContent = refused.includes('tajweed') ? t('noScheme') : refused.length ? t('noDress') : '';
         last = codeText().text.split('\n');
       }, 60);
     });
     M.on(keys => {
-      for (const k of keys) if (KEYS[k]) did(KEYS[k]);
       if (keys.includes('page') || keys.includes('mushaf')) here();
     });
     for (const k of TOOLS) {
@@ -266,19 +231,17 @@
     }
     for (const b of document.querySelectorAll('[data-code]')) b.onclick = showCode;
     $('plainAll').onclick = () => M.reset();
-    $('tourStart').onclick = () => { done.clear(); go(0); };
     $('main1').addEventListener('keydown', e => { if (e.key === 'Escape' && $('panel').contains(e.target)) { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus(); } });
     $('prevPage').onclick = () => book.turnBy(-1); $('nextPage').onclick = () => book.turnBy(1);
     $('goSurah').onchange = async e => book.show((await M.atlas(state.mushaf)).pageOfSurah(+e.target.value));
     $('goJuz').onchange = async e => book.show((await M.atlas(state.mushaf)).pagesOfJuz(+e.target.value)?.first ?? (await M.atlas(state.mushaf)).juz(+e.target.value).page);
     $('goAyah').onchange = async e => { const p = (await M.atlas(state.mushaf)).pageOf(+$('goSurah').value, +e.target.value); if (p) book.show(p); };
     $('goPage').onchange = e => { if (+e.target.value >= 1 && +e.target.value <= 604) book.show(+e.target.value); };
-    on('lang', () => { places(); draw(); tour(); const k = book.picked; if (k && k.page === k.leaf.n && k.m === k.leaf.m) words(k.leaf, k.word); });
-    on('platform', () => { last = []; draw(); tour(); });
+    on('lang', () => { places(); draw(); const k = book.picked; if (k && k.page === k.leaf.n && k.m === k.leaf.m) words(k.leaf, k.word); });
+    on('platform', () => { last = []; draw(); });
     on('mushaf', () => places());
     places().catch(e => console.error(e));
-    if (step >= 0) tour(); else tour();
   }
   window.UI = { button, field, select, note };
-  window.TOOLS = { start, open, go, codeText, dressLine, mini, redraw: draw, get tool() { return tool; }, get step() { return step; } };
+  window.TOOLS = { start, open, codeText, stepLines, dressLine, mini, redraw: draw, get tool() { return tool; },  };
 })();

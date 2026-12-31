@@ -50,7 +50,9 @@
 
   const listeners = [];
   const changed = keys => { address(); for (const f of listeners) f(keys); };
+  let shared = false;
   function address() {
+    if (!shared) return;
     const u = new URL(location.href);
     for (const [k, p] of Object.entries(PARAMS)) {
       const v = view[k], same = JSON.stringify(v) === JSON.stringify(PLAIN[k]);
@@ -151,7 +153,7 @@
     name() { if (this.n) this.el.setAttribute('aria-label', window.SITE.t('pageAria', this.n, window.SITE.t('y' + this.m))); }
     fail(n) { this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove(); this.el.append(el('p', 'mpage-error', window.SITE.t('failed', n))); }
     // everything the state asks of this page, from a clean page each time
-    async dress(turn = this.turn) {
+    async dress(turn = this.turn, change = null) {
       const p = this.page; if (!p) return;
       const spec = dressSpec(this.book.spread);
       let set = null, tj = null;
@@ -167,6 +169,9 @@
       }
       if (view.tajweed) { try { tj = await scheme(this.m, view.tajweed); } catch (e) { console.error(e); this.refused.push('tajweed'); } }
       if (turn !== this.turn || p !== this.page) return;
+      // a change the reader asked for shows as a change: the old drawing fades over the new one
+      const faded = change && !change.includes('zoom') && !change.includes('tajweed') ? window.MOTION.fade(this.el, this.canvas) : null;
+      clearTimeout(this.rules);
       p.clearStyles(); p.removeMask(); p.undress();
       p.setDefaultColor(inkOf());
       this.el.style.background = paperOf();
@@ -178,13 +183,26 @@
       this.matches = window.WORDS.search(p, view.q);
       for (const f of this.matches) p.style(Sel.word(f.word), theme().mark, { layer: LAYER.THEME });
       this.select();
-      if (tj) tj.header.legend.forEach((entry, i) => { if (!view.off.includes(i)) for (const c of entry.classes) p.styleTajweed(tj, { classIndex: c }); });
-      if (view.hide) { p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
+      if (tj) this.colour(tj, change?.includes('tajweed') && !window.MOTION.still);
+      if (view.hide) { p.maskTransition(window.MOTION.still ? 0 : 200); p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
       this.fit();
+      faded?.();
       this.el.dataset.ready = '1'; this.el.dataset.page = this.n;
       this.name();
       window.FIRST_PAGE = window.FIRST_PAGE || performance.now();
       this.book.ready(this);
+    }
+    // the colours of a tajweed mushaf come in one ruling after another, within 300 ms
+    colour(tj, inTurn) {
+      const p = this.page, rules = tj.header.legend.map((entry, i) => (view.off.includes(i) ? [] : entry.classes)).filter(c => c.length);
+      const gap = Math.min(40, 160 / Math.max(1, rules.length));
+      let i = 0;
+      const next = () => {
+        for (const c of rules[i++] || []) p.styleTajweed(tj, { classIndex: c, transitionMs: inTurn ? 120 : 0 });
+        this.draw();
+        if (i < rules.length) { if (inTurn) this.rules = setTimeout(() => { if (p === this.page) next(); }, gap); else next(); }
+      };
+      next();
     }
     // the selection is two words of one page; the engine draws its band and moves it
     select() {
@@ -276,10 +294,8 @@
         for (const l of this.leaves) l.fit();
       }).observe(host.parentElement);
       on('mushaf', () => { this.show(view.page, true); changed(['mushaf']); });
-      // the bars above can change their height: a language, a font that arrives, a turned phone
-      const again = () => requestAnimationFrame(() => { this.room(); for (const l of this.leaves) l.fit(); });
-      addEventListener('resize', again); on('lang', again); on('lang', () => this.leaves.forEach(l => l.name())); document.fonts.ready.then(again);
-      new ResizeObserver(again).observe(host.nextElementSibling);
+      const again = () => requestAnimationFrame(() => { for (const l of this.leaves) l.fit(); });
+      addEventListener('resize', again); on('lang', () => this.leaves.forEach(l => l.name()));
       on('theme', () => this.redress());
       this.show(view.page);
     }
@@ -287,15 +303,6 @@
     measure() {
       this.spread = this.host.parentElement.clientWidth >= 760 && view.zoom <= 1;
       this.host.classList.toggle('spread', this.spread);
-      this.room();
-    }
-    // the height that leaves the page and the controls under it clear of the install bar
-    room() {
-      const top = this.host.getBoundingClientRect().top + scrollY, move = this.host.nextElementSibling.offsetHeight;
-      const bar = innerWidth <= 640 ? 52 : 58;
-      this.host.style.setProperty('--fit-h', Math.max(300, innerHeight - top - move - bar - 14) + 'px');
-      const side = this.host.closest('.main').querySelector('.side1');
-      side.style.setProperty('--side-h', Math.max(420, innerHeight - (side.getBoundingClientRect().top + scrollY) - bar - 6) + 'px');
     }
     async show(n, again = false) {
       const have = await pagesOf(site.mushaf);
@@ -356,7 +363,10 @@
       for (const f of this.readyFns) f(leaf);
     }
     did(step) { for (const f of this.didFns) f(step); }
-    async redress() { this.measure(); await Promise.all(this.leaves.map(l => l.dress())); }
+    async redress(change = null) {
+      this.measure();
+      await Promise.all(this.leaves.map(l => l.dress(l.turn, change)));
+    }
   }
 
   let book = null;
@@ -366,13 +376,25 @@
     Object.assign(view, patch);
     changed(keys);
     if (!book) return;
-    if (keys.includes('zoom')) { const was = book.spread; book.measure(); if (was !== book.spread) { await book.show(view.page, true); return; } }
     if (keys.includes('hide')) for (const l of book.leaves) l.open.clear();
-    await book.redress();
+    // a new size moves the words to new lines: they slide there
+    const before = keys.includes('zoom') ? window.MOTION.places(book.leaves) : null;
+    let shown = false;
+    if (keys.includes('zoom')) { const was = book.spread; book.measure(); if (was !== book.spread) { await book.show(view.page, true); shown = true; } }
+    if (!shown) await book.redress(keys);
+    if (before) window.MOTION.slide(before, book.leaves);
   }
 
   window.MUSHAF = {
-    view, set, PLAIN, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, atlas, scheme, paperOf, inkOf, contrast,
+    share(on) {
+      if (shared === on) return;
+      shared = on;
+      if (on) { address(); return; }
+      const u = new URL(location.href);
+      for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
+      history.replaceState(null, '', u);
+    },
+    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, atlas, scheme, paperOf, inkOf, contrast,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),

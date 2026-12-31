@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fustat:wght@600..800&family=IBM+Plex+Mono&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/theme.css?v=BUILD">
 <link rel="stylesheet" href="css/site.css?v=BUILD">
+<noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-set],.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>
 </head>
 <body>
 <a class="skip" href="#main" data-t="skipMain"></a>
@@ -33,13 +34,127 @@
   <button type="button" class="plain" data-toggle="lang"></button>
   <a class="plain gh" href="https://github.com/quran-ws/quran-engine">GitHub</a>
   <nav class="rail" id="rail" data-t-label="sections">
-    <a href="#intro" data-t="navPage"></a><a href="#depth" data-t="navDepth"></a><a href="#pages" data-t="navWall"></a><a href="#prints" data-t="navTwin"></a>
+    <a href="#intro" data-t="navPage"></a><a href="#walk" data-t="walk"></a><a href="#yours" data-t="yoursTitle"></a><a href="#pages" data-t="navWall"></a><a href="#prints" data-t="navTwin"></a>
   </nav>
 </header>
 
 <main id="main">
-<section class="one" id="intro">
-  <h1 class="sr" data-t="title"></h1>
+<div class="home" id="home">
+<section class="opening" id="intro">
+  <h1>Quran Engine</h1>
+  <p class="say" data-t="what">مكتبة مفتوحة المصدر لعرض صفحات المصحف في التطبيقات.</p>
+  <p class="row"><a class="btn primary" id="startTour" href="#step-word" data-t="tourStart">بدء الجولة</a><a class="btn" id="goInstall" href="#yours" data-t="install">التثبيت</a></p>
+  <p class="row"><button type="button" class="plain" id="rewrite" data-t="rewrite" hidden>كتابة الصفحة من جديد</button></p>
+</section>
+<div class="stagecol" id="stagecol">
+  <nav class="dots" id="dots" data-t-label="walk"></nav>
+  <div class="stagebox" id="stagebox">
+    <div class="book" id="book"></div>
+    <div class="pen" id="pen" hidden></div>
+  </div>
+</div>
+<section class="walk" id="walk">
+  <h2 class="sr" data-t="walk">الجولة</h2>
+  <article class="step" id="step-word" data-step="word" aria-labelledby="h-word">
+    <div class="card">
+      <p class="count">1 / 8</p>
+      <h3 id="h-word" data-t="st_word">كل كلمة لها موضعها</h3>
+      <p data-t="say_word">يعرف المحرّك سطر كل كلمة ورقمها وحروفها.</p>
+      <p class="do" data-t="do_word">اضغط على كلمة في الصفحة.</p>
+      <div class="still"><noscript><img src="stills/word.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step tall" id="step-pen" data-step="pen" aria-labelledby="h-pen">
+    <div class="card">
+      <p class="count">2 / 8</p>
+      <h3 id="h-pen" data-t="st_pen">من الصفحة إلى القلم</h3>
+      <p data-t="say_pen">يرسم المحرّك الصفحة من ملفها في كل خطوة، فتبقى حادّة حتى حافة الحرف.</p>
+      <p class="do" data-t="do_pen">مرّر لتقريب الكلمة التي اخترتها.</p>
+      <div class="still"><noscript><img src="stills/pen.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-orn" data-step="orn" aria-labelledby="h-orn">
+    <div class="card">
+      <p class="count">3 / 8</p>
+      <h3 id="h-orn" data-t="st_orn">الزخارف</h3>
+      <p data-t="say_orn">الإطار ورأس السورة وعلامة الآية تُختار وحدها، ونص الصفحة كما هو.</p>
+      <p class="do" data-t="do_orn">اختر إطارًا.</p>
+      <div class="still"><noscript><img src="stills/orn.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-col" data-step="col" aria-labelledby="h-col">
+    <div class="card">
+      <p class="count">4 / 8</p>
+      <h3 id="h-col" data-t="st_col">الورق والحبر</h3>
+      <p data-t="say_col">لون الحبر ولون الورق يختارهما التطبيق.</p>
+      <p class="do" data-t="do_col">اختر لونًا.</p>
+      <div class="still"><noscript><img src="stills/col.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-tj" data-step="tj" aria-labelledby="h-tj">
+    <div class="card">
+      <p class="count">5 / 8</p>
+      <h3 id="h-tj" data-t="st_tj">التجويد</h3>
+      <p data-t="say_tj">تُلوّن الحروف كما في مصحف تجويد مطبوع.</p>
+      <p class="do" data-t="do_tj">اختر مصحف تجويد.</p>
+      <div class="still"><noscript><img src="stills/tj.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-zoom" data-step="zoom" aria-labelledby="h-zoom">
+    <div class="card">
+      <p class="count">6 / 8</p>
+      <h3 id="h-zoom" data-t="st_zoom">تكبير النص</h3>
+      <p data-t="say_zoom">تنتقل الكلمات إلى سطور جديدة، وتبقى كل كلمة برسمها.</p>
+      <p class="do" data-t="do_zoom">اختر حجمًا.</p>
+      <div class="still"><noscript><img src="stills/zoom.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-hide" data-step="hide" aria-labelledby="h-hide">
+    <div class="card">
+      <p class="count">7 / 8</p>
+      <h3 id="h-hide" data-t="st_hide">الإخفاء للحفظ</h3>
+      <p data-t="say_hide">تُخفى الكلمات وتبقى مواضعها.</p>
+      <p class="do" data-t="do_hide">اكشف كلمة، أو اضغط عليها في الصفحة.</p>
+      <div class="still"><noscript><img src="stills/hide.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+  <article class="step" id="step-recite" data-step="recite" aria-labelledby="h-recite">
+    <div class="card">
+      <p class="count">8 / 8</p>
+      <h3 id="h-recite" data-t="st_recite">متابعة التلاوة</h3>
+      <p data-t="say_recite">تتحرك العلامة على الكلمة المقروءة، وتنقلب الصفحة معها.</p>
+      <p class="do" data-t="do_recite">شغّل التلاوة.</p>
+      <div class="still"><noscript><img src="stills/recite.svg" alt="" loading="lazy"></noscript></div>
+      <div class="act"></div>
+      <details class="how"><summary data-t="tool_code">الكود</summary><div class="lines"></div></details>
+      <p class="row nav"><button type="button" class="btn" data-go="-1" data-t="back">السابق</button><button type="button" class="btn" data-go="1" data-t="nextStep">التالي</button></p>
+    </div>
+  </article>
+</section>
+<section class="yours" id="yours" aria-labelledby="yoursTitle">
+  <h2 id="yoursTitle" data-t="yoursTitle">صفحتك الآن</h2>
+  <p class="say" data-t="yoursSay">كل الأدوات على الصفحة نفسها، بما اخترته في الجولة. العنوان في المتصفح يحمل هذه الحالة.</p>
   <div class="toolbar" id="toolbar" role="toolbar" data-t-label="tools">
     <div class="group">
       <button type="button" class="btn" data-tool="custom" aria-expanded="false" aria-controls="panel" data-t="tool_custom"></button>
@@ -47,13 +162,13 @@
       <button type="button" class="btn" data-tool="tajweed" aria-expanded="false" aria-controls="panel" data-t="tool_tajweed"></button>
       <button type="button" class="btn" data-tool="zoom" aria-expanded="false" aria-controls="panel" data-t="tool_zoom"></button>
       <button type="button" class="btn" data-tool="hide" aria-expanded="false" aria-controls="panel" data-t="tool_hide"></button>
+      <button type="button" class="btn" data-tool="recite" aria-expanded="false" aria-controls="panel" data-t="tool_recite"></button>
       <button type="button" class="btn" data-tool="code" aria-expanded="false" aria-controls="panel" data-t="tool_code"></button>
     </div>
-    <div class="group"><button type="button" class="plain" id="plainAll" data-t="plainAll"></button><button type="button" class="plain" id="tourStart" data-t="tourStart" hidden></button></div>
+    <div class="group"><button type="button" class="plain" id="plainAll" data-t="plainAll"></button></div>
   </div>
   <div class="main" id="main1">
-    <div class="desk">
-      <div class="book" id="book"></div>
+    <section class="panel" id="panel" hidden></section>
       <div class="move">
         <button type="button" class="btn" id="prevPage" data-t="prev"></button>
         <label><span data-t="goSurah"></span><select id="goSurah"></select></label>
@@ -63,10 +178,6 @@
         <button type="button" class="btn" id="nextPage" data-t="next"></button>
       </div>
       <p class="note" id="say" aria-live="polite"></p>
-    </div>
-    <div class="side1">
-      <aside class="tour" id="tour" data-t-label="walk" hidden></aside>
-      <section class="panel" id="panel" hidden></section>
       <div class="words">
         <h3 data-t="wordPanel"></h3>
         <p id="ref" aria-live="polite"></p>
@@ -76,25 +187,9 @@
           <li><h3 data-t="letters"></h3><div id="lvletters" class="letters"></div></li>
         </ol>
       </div>
-    </div>
   </div>
 </section>
-
-<section class="scene" id="depth">
-  <div class="head"><h2 data-t="depthTitle"></h2><p class="lead" data-t="depthLead"></p></div>
-  <div class="depth">
-    <div class="lens" id="lens" tabindex="0" role="img" data-t-label="lensAria"></div>
-    <div class="meters">
-      <p class="meter"><h3 data-t="factor"></h3><b id="factor">×1</b></p>
-      <p class="meter"><h3 data-t="fileSize"></h3><b id="fileSize">—</b></p>
-      <div class="wide"><input type="range" id="zoomRange" min="0" max="1000" value="0" data-t-label="zoomLevel">
-        <div class="row"><button type="button" class="btn" id="zoomRun" data-t="zoomRun"></button><button type="button" class="btn" id="zoomBack" data-t="fit"></button></div>
-      </div>
-      <p class="fine wide" data-t="depthHint"></p>
-    </div>
-  </div>
-  <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
-</section>
+</div>
 
 <section class="scene" id="pages">
   <div class="head"><h2 data-t="wallTitle"></h2><p class="lead" data-t="wallLead"></p></div>
@@ -145,12 +240,15 @@
 <script src="js/core.js?v=BUILD"></script>
 <script src="js/page.js?v=BUILD"></script>
 <script src="js/code.js?v=BUILD"></script>
+<script src="js/motion.js?v=BUILD"></script>
 <script src="js/mushaf.js?v=BUILD"></script>
+<script src="js/pen.js?v=BUILD"></script>
+<script src="js/recite.js?v=BUILD"></script>
 <script src="js/thumbs.js?v=BUILD"></script>
 <script src="js/custom.js?v=BUILD"></script>
 <script src="js/find.js?v=BUILD"></script>
 <script src="js/tools.js?v=BUILD"></script>
-<script src="js/depth.js?v=BUILD"></script>
+<script src="js/walk.js?v=BUILD"></script>
 <script src="js/wall.js?v=BUILD"></script>
 <script src="js/twin.js?v=BUILD"></script>
 <script src="js/main.js?v=BUILD"></script>

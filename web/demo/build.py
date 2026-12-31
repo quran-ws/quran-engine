@@ -93,6 +93,17 @@ if len(manifest['mushafs']) == 2:
     except (OSError, subprocess.CalledProcessError) as error:
         print(f'skipped  the two prints: {error}')
 
+# the walkthrough's still pictures, for a reader with no scripts
+shown = next((m for m in SOURCES if m in manifest['mushafs']), None)
+if shown:
+    pages, letters = SOURCES[shown]
+    schemes = os.path.join(out, 'tajweed', TAJWEED_VERSION, shown, 'dar-al-maarifa.qtd')
+    try:
+        subprocess.run(['node', os.path.join(demo, 'stills.cjs'), os.path.join(pages, '042.qvp'), os.path.join(pages, '042.words.json'), os.path.join(letters, '042.qvl'),
+                        os.path.join(out, 'stills'), *([schemes] if os.path.exists(schemes) else [])], check=True, capture_output=True, text=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f'skipped  the still pictures: {getattr(error, "stderr", None) or error}')
+
 code = {}
 for platform, refs in SNIPPETS.items():
     for ref in refs:
