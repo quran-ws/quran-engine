@@ -18,7 +18,7 @@ cargo run -q -p qvp-core --release --example zoom_scenarios -- dist/pages/042.qv
 cargo run -q -p qvp-core --release --example hit_scenarios -- dist/pages/042.qvp "$tmp/scenarios/hit.json"
 cargo run -q -p qvp-core --release --example ink_band_scenarios -- dist/pages/042.qvp "$tmp/scenarios/ink-band.json"
 cargo run -q -p qvp-core --release --example letters_scenarios -- "$tmp"
-letters="scenarios/letters.json qvp1-letters.hex qvl1-letters.hex qvp1-letters-text.hex qvl1-letters-seam.hex qvl1-letters-body-mark.hex"
+letters="scenarios/letters.json qvp1-letters.hex qvl1-letters.hex qvp1-letters-text.hex qvp1-letters-signs.hex scenarios/signs.json qvl1-letters-seam.hex qvl1-letters-body-mark.hex"
 letters="$letters qvp1-letters-variant.hex qvl1-letters-variant.hex qvp1-letters-overlap.hex qvl1-letters-overlap.hex"
 letters="$letters qvp1-letters-counter.hex qvl1-letters-counter.hex qvp1-letters-decoration.hex qvl1-letters-decoration.hex"
 # a fixture the generator writes and this list does not name would never be compared

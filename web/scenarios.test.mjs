@@ -323,7 +323,12 @@ console.log(`ok  ${inks.cases.length} ink band scenarios match the engine`)
     const c = canvas(W, H), r = new CanvasRenderer(c), view = { scale: 1, offsetX: 0, offsetY: 0 }
     const paints = () => r.ornamentLayer ? r.ornamentLayer.ctx.calls.paints : 0
     for (let i = 0, address = 0; i < 12; i++) {
-      const page = engine.loadPage(readFileSync(pagePath))
+      // Where the allocator puts a page is its own business: hold the pages that land elsewhere,
+      // so that it comes to hand out the address of the one before.
+      const held = []
+      let page = engine.loadPage(readFileSync(pagePath))
+      while (i && page.h !== address && held.length < 16) { held.push(page); page = engine.loadPage(readFileSync(pagePath)) }
+      held.forEach(p => p.free())
       page.layout(inks.spec)
       page.dress(set, dressed.cases[0].dress)
       if (page.h === address) sameAddress++

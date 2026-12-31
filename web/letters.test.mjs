@@ -15,11 +15,10 @@ const fromHex = h => Uint8Array.from(h.match(/../g) || [], b => parseInt(b, 16))
 const layerOf = name => hex(S.fixtures[name].letters)
 /** a fixture's page with no layer */
 const bare = name => engine.loadPage(hex(S.fixtures[name].page))
-/** a fixture's page with its layer, and the words sidecar when asked */
-const loaded = (name, words) => {
+/** a fixture's page with its layer */
+const loaded = name => {
   const p = bare(name)
   assert.equal(p.attachLetters(layerOf(name)), true, `${name}: the layer attaches`)
-  if (words) p.attachWords(S.words)
   return p
 }
 const close = (a, b, what) => assert.ok(Math.abs(a - b) <= S.tolerance * Math.max(1, Math.abs(b)), `${what}: got ${a}, engine says ${b}`)
@@ -85,7 +84,7 @@ assert.throws(() => Sel.letter(0, 0, 'body'), TypeError)
 
 // ── letters: what a layer says about each word ──
 for (const c of S.letters) {
-  const p = loaded(c.fixture, c.words)
+  const p = loaded(c.fixture)
   const tag = c.name
   assert.equal(p.hasLetters(), c.hasLetters, `${tag} hasLetters`)
   assert.equal(p.nPaths, c.nPaths, `${tag} nPaths`)
@@ -121,7 +120,7 @@ console.log(`ok  ${S.letters.length} letter layers read as the engine says`)
 
 // ── selections: the four letter selectors, colours, draw revision and draw list ──
 for (const c of S.selections) {
-  const p = loaded(c.fixture, c.words)
+  const p = loaded(c.fixture)
   p.layout(S.layouts.printed)
   p.tick(0)
   const h = p.style(selector(c.selector), S.red, { transitionMs: 0, layer: 0 })
@@ -166,7 +165,7 @@ console.log(`ok  ${S.queries.length} letter queries find and colour as the engin
 
 // ── hits: the letter under a point, in page units and in view px ──
 for (const c of S.hits) {
-  const p = loaded(c.fixture, c.words)
+  const p = loaded(c.fixture)
   if (c.layout !== null) p.layout(S.layouts[c.layout])
   p.tick(0)
   const got = c.units === 'page' ? p.hitTestLetter(c.x, c.y, options(c.options)) : p.hitTestLetterView(c.x, c.y, options(c.options))
@@ -184,7 +183,6 @@ for (const seq of S.sequences) {
       case 'tick': assert.equal(p.tick(st.ms), st.animating, what); break
       case 'attach': assert.equal(p.attachLetters(layerOf(st.letters)) ? 0 : -1, st.result, what); break
       case 'attachBytes': assert.equal(p.attachLetters(fromHex(st.hex)) ? 0 : -1, st.result, what); break
-      case 'attachWords': assert.equal(p.attachWords(S.words), st.result, what); break
       case 'layout': p.layout(S.layouts[st.spec]); break
       case 'style': { const h = p.style(selector(st.selector), st.rgba, { transitionMs: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
       case 'styleLetters': { const h = p.styleLetters(st.query, st.rgba, { transitionMs: st.ms, layer: 0 }); handles[st.as] = h; assert.equal(h !== 0, st.handle, what); break }
@@ -361,3 +359,41 @@ console.log(`ok  ${S.sequences.length} letter sequences replay as the engine say
 }
 
 engine.free()
+
+// ── the text of a word and the signs beside it: conformance/scenarios/signs.json ──
+{
+  const N = JSON.parse(readFileSync(new URL('../conformance/scenarios/signs.json', import.meta.url)))
+  const own = await QvpEngine.init(readFileSync(wasmUrl))
+  const p = own.loadPage(hex(N.fixture.page))
+  assert.equal(p.attachLetters(hex(N.fixture.letters)), true)
+  N.words.forEach((w, i) => {
+    assert.equal(p.wordText(i), w.text, `wordText(${i})`)
+    assert.equal(p.wordTextStandard(i), w.textStandard, `wordTextStandard(${i})`)
+    assert.deepEqual(p.wordSigns(i), w.signs.map(g => ({ ...g, sign: String.fromCharCode(g.sign) })), `wordSigns(${i})`)
+  })
+  assert.deepEqual([p.wordText(N.words.length), p.wordTextStandard(N.words.length), p.wordSigns(N.words.length)], ['', '', []])
+  N.pathSigns.forEach((want, path) => assert.deepEqual(p.pathSign(path), want && { word: want[0], index: want[1] }, `pathSign(${path})`))
+  const all = T.words(N.words.map((_, i) => i))
+  for (const t of N.texts) {
+    const value = t.value.replaceAll('|', '\n')
+    assert.equal(p.text('page', { standard: t.standard, signs: t.signs }), value, `text ${t.standard} ${t.signs}`)
+    assert.equal(p.text(all, { standard: t.standard, signs: t.signs }), value)
+    p.select(0, N.words.length - 1)
+    assert.equal(p.selectionText({ standard: t.standard, signs: t.signs }), value, `selectionText ${t.standard} ${t.signs}`)
+    assert.equal(p.selectionText({ standard: t.standard, signs: t.signs, citation: true }), `${value} (${p.citation(p.selection())})`)
+    p.clearSelection()
+  }
+  assert.equal(p.text(), N.texts[0].value.replaceAll('|', '\n'), 'standard text with signs is the default')
+  const h = p.hitTest(N.hit.x, N.hit.y), l = p.hitTestLetter(N.hit.x, N.hit.y)
+  assert.deepEqual([h.word, h.path, h.sign], [N.hit.word, N.hit.path, N.hit.sign])
+  assert.deepEqual([l.word, l.letter, l.at, l.sign], [N.hit.letterWord, N.hit.letter, N.hit.letterAt, N.hit.letterSign])
+  for (const s of N.selectors) {
+    const handle = p.style(Sel.wordSign(s.word, s.index), N.red, { transitionMs: 0, layer: 0 })
+    p.tick(0)
+    assert.deepEqual([...p.colors()].flatMap((c, i) => (c === N.red ? [i] : [])), s.red, `wordSign(${s.word}, ${s.index})`)
+    p.removeStyle(handle)
+    p.tick(0)
+  }
+  p.free()
+  console.log('ok  words, signs and text as the engine says')
+}

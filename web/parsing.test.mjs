@@ -33,7 +33,6 @@ const word = page.words[0], far = 65536;
 
 // an unknown name is an error, never a default
 for (const [what, call] of [
-  ['form', () => page.wordForm(0, 'nonsense')],
   ['division', () => atlas.division('quarter', 5)],
   ['mask mode', () => page.mask(QVP.T.word(0), 'blr')],
   ['highlight mode', () => page.highlight(QVP.T.word(0), { mode: 'bnad' })],

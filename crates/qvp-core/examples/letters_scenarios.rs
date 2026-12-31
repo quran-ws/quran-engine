@@ -14,7 +14,8 @@
 //! write a wrong file.
 //!
 //! Run: cargo run -p qvp-core --release --example letters_scenarios -- conformance
-//! It writes conformance/scenarios/letters.json and the hex files it names.
+//! It writes conformance/scenarios/letters.json, conformance/scenarios/signs.json and the hex
+//! files they name.
 use qvp_core::*;
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -24,7 +25,7 @@ use std::sync::Mutex;
 mod fixtures;
 use fixtures::*;
 use qvp_format::letters::LetterData;
-use qvp_format::{Mark, PageData};
+use qvp_format::{Mark, PageData, SignKind, SignRec};
 
 const RED: Rgba = 0xd02020ff;
 const BLUE: Rgba = 0x2050d0ff;
@@ -38,6 +39,33 @@ fn short_text_page_data() -> PageData {
     for (word, text) in [(1, "لـ"), (2, "وا")] {
         data.words[word].text = u16::try_from(data.strings.len()).expect("few strings");
         data.strings.push(text.to_owned());
+    }
+    data
+}
+
+/// The letter fixture with signs: a rub el hizb before word 1:1:1, which no path draws; the
+/// waqf sign of word 1:1:2, drawn by path 5 and so not in its text; and a sajdah line and a
+/// sajdah sign after word 1:2:1.
+fn signed_page_data() -> PageData {
+    let mut data = letters_page_data();
+    let text: String = data.strings[data.words[1].text as usize].chars().take(3).collect();
+    let standard = u16::try_from(data.strings.len()).expect("few strings");
+    data.strings.push(text);
+    for word in 0..3 {
+        data.words[word].text_standard = data.words[word].text;
+    }
+    data.words[1].text = standard;
+    data.words[1].text_standard = standard;
+    let sign = |kind, before, sign, first_path, n_paths| SignRec { kind, before, sign, first_path, n_paths };
+    data.signs = vec![
+        sign(SignKind::Division, true, 0x06de, 0, 0),
+        sign(SignKind::Waqf, false, 0x06d6, 5, 1),
+        sign(SignKind::SajdahLine, false, 0x06e4, 0, 0),
+        sign(SignKind::Sajdah, false, 0x06e9, 0, 0),
+    ];
+    for (word, first_sign, n_signs) in [(0, 0, 1), (1, 1, 1), (2, 2, 2)] {
+        data.words[word].first_sign = first_sign;
+        data.words[word].n_signs = n_signs;
     }
     data
 }
@@ -406,6 +434,7 @@ fn fixtures() -> Vec<Fixture> {
     vec![
         make("letters", "qvp1-letters.hex", "qvl1-letters.hex", letters_page_data(), letters_layer()),
         make("shortText", "qvp1-letters-text.hex", "qvl1-letters.hex", short_text_page_data(), letters_layer()),
+        make("signed", "qvp1-letters-signs.hex", "qvl1-letters.hex", signed_page_data(), letters_layer()),
         make("seam", "qvp1-letters.hex", "qvl1-letters-seam.hex", letters_page_data(), seam_layer()),
         make("bodyMark", "qvp1-letters.hex", "qvl1-letters-body-mark.hex", letters_page_data(), body_mark_layer()),
         make(
@@ -607,7 +636,10 @@ impl<'a> Host<'a> {
         cover("qvp_path_letter");
         match self.p.path_letter(path) {
             None => null(),
-            Some((l, at)) => J::Obj(vec![("letter", idx(l)), ("at", idx(at))]),
+            Some((l, at)) => {
+                let sign = self.p.path_sign(path).map_or(QVP_NONE, |(_, i)| i as u32);
+                J::Obj(vec![("letter", idx(l)), ("at", idx(at)), ("sign", idx(sign))])
+            }
         }
     }
 
@@ -645,6 +677,7 @@ fn hit_json(h: Option<LetterHit>) -> J {
             ("path", idx(h.path)),
             ("at", idx(h.at)),
             ("line", idx(h.line)),
+            ("sign", idx(h.sign)),
             ("distance", num(h.distance)),
             ("mark", s(h.mark.as_str())),
             ("isExact", boolean(h.is_exact)),
@@ -1007,6 +1040,109 @@ fn value_of(steps: &[J], i: usize) -> String {
     let at = r.find("\"value\": ").or_else(|| r.find("\"result\": ")).expect("a step with a value");
     let rest = &r[at..];
     rest[rest.find(": ").unwrap() + 2..rest.len() - 1].to_string()
+}
+
+// ── signs.json: the text of a word and the signs written beside it ──
+
+fn signs_doc(all: &[Fixture]) -> String {
+    let mut h = Host::ready(all, "signed", Some("printed"));
+    let n_words = h.p.data().words.len() as u32;
+    let kinds = ["division", "waqf", "sajdah", "sajdahLine"];
+    let words = (0..n_words)
+        .map(|w| {
+            let signs = h
+                .p
+                .word_signs(w)
+                .iter()
+                .map(|g| {
+                    J::Obj(vec![
+                        ("kind", s(kinds[g.kind as usize])),
+                        ("side", s(if g.before { "before" } else { "after" })),
+                        ("sign", num(g.sign)),
+                    ])
+                })
+                .collect();
+            J::Obj(vec![
+                ("text", s(h.p.word_text(w))),
+                ("textStandard", s(h.p.word_text_standard(w))),
+                ("signs", J::Arr(signs)),
+            ])
+        })
+        .collect();
+    let path_signs: Vec<J> = (0..h.p.geometry().table.len() as u32)
+        .map(|path| h.p.path_sign(path).map_or_else(null, |(w, i)| nums(&[w, i as u32])))
+        .collect();
+    let flags = [(true, true), (true, false), (false, true), (false, false)];
+    let page: Vec<u32> = (0..n_words).collect();
+    let texts = flags
+        .iter()
+        .map(|&(standard, signs)| {
+            J::Obj(vec![
+                ("standard", boolean(standard)),
+                ("signs", boolean(signs)),
+                ("value", s(&h.p.text_of(&page, standard, signs, " ", "\n").replace('\n', "|"))),
+            ])
+        })
+        .collect();
+    let opt = HitOptions::default();
+    // the point of the waqf sign, on its ink
+    let (x, y) = (15.0, 5.0);
+    let hit = h.p.hit_test(x, y, &opt).expect("the sign is under the point");
+    let letter = h.p.hit_test_letter(x, y, &opt).expect("the sign is under the point");
+    assert_eq!((hit.sign, letter.sign), (0, 0), "the point hits the sign");
+    let selectors = [(1, 0), (0, 0), (1, 1), (3, 0)]
+        .iter()
+        .map(|&(word, index)| {
+            let sel = h.p.word_sign(word, index);
+            let handle = h.p.style(sel, Paint::new(RED));
+            h.p.tick(0.0);
+            let red: Vec<u32> =
+                h.p.colors().iter().enumerate().filter(|(_, &c)| c == RED).map(|(i, _)| i as u32).collect();
+            h.p.remove_style(handle);
+            h.p.tick(0.0);
+            J::Obj(vec![("word", num(word)), ("index", num(index)), ("red", nums(&red))])
+        })
+        .collect();
+    let doc = vec![
+        (
+            "note",
+            s(concat!(
+                "Replayed by every wrapper (docs/standards/TESTING.md). Load the page and attach its layer. ",
+                "Indices are -1 for QVP_NONE. In texts, a line break is written |. words: by word index. ",
+                "pathSigns: by path, [word, index] or null. texts: the whole page, word separator one space. ",
+                "hit: the word hit test and the letter hit test at the point, printed page units, default options. ",
+                "selectors: a rule of Sel.wordSign, then the paths that have its colour."
+            )),
+        ),
+        ("fixture", J::Obj(vec![("page", s("qvp1-letters-signs.hex")), ("letters", s("qvl1-letters.hex"))])),
+        ("red", num(RED)),
+        ("words", J::Lines(words)),
+        ("pathSigns", J::Arr(path_signs)),
+        ("texts", J::Lines(texts)),
+        (
+            "hit",
+            J::Obj(vec![
+                ("x", num(x)),
+                ("y", num(y)),
+                ("word", idx(hit.word)),
+                ("path", idx(hit.path)),
+                ("sign", idx(hit.sign)),
+                ("letterWord", idx(letter.word)),
+                ("letter", idx(letter.letter)),
+                ("letterAt", idx(letter.at)),
+                ("letterSign", idx(letter.sign)),
+            ]),
+        ),
+        ("selectors", J::Lines(selectors)),
+    ];
+    let mut out = String::from("{\n");
+    for (i, (k, v)) in doc.iter().enumerate() {
+        out.push_str(&format!("  \"{k}\": "));
+        v.write(2, &mut out);
+        out.push_str(if i + 1 < doc.len() { ",\n" } else { "\n" });
+    }
+    out.push_str("}\n");
+    out
 }
 
 fn main() {
@@ -1583,6 +1719,7 @@ fn main() {
     std::fs::create_dir_all(&scenarios).expect("mkdir");
     let json_path = scenarios.join("letters.json");
     std::fs::write(&json_path, out).expect("write the scenarios");
+    std::fs::write(scenarios.join("signs.json"), signs_doc(&all)).expect("write the sign scenarios");
     let mut written = BTreeSet::new();
     for f in &all {
         if written.insert(f.page_file) {

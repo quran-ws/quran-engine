@@ -236,7 +236,7 @@
     const sel = p.selection();
     if (sel.length > 1) {
       $('selWord').textContent = p.text(T.words(sel));
-      info.innerHTML = `<b>selection</b><span>${sel.length} words · ${p.citation(sel)}</span><b>search form</b><span class="v">${p.text(T.words(sel), { form: 'search' })}</span>`;
+      info.innerHTML = `<b>selection</b><span>${sel.length} words · ${p.citation(sel)}</span><b>text</b><span class="v">${p.text(T.words(sel))}</span>`;
       return;
     }
     if (!w) {
@@ -247,9 +247,9 @@
       } else { $('selWord').textContent = '—'; }
       return;
     }
-    $('selWord').textContent = w.text;
-    const rows = [['word_key', p.wordKey(w.index)], ['line', w.line], ['rasm_imlai', p.wordForm(w.index, 'rasm_imlai')], ['qpc', p.wordForm(w.index, 'qpc')], ['rasm', p.wordForm(w.index, 'rasm')], ['search', p.wordForm(w.index, 'search')], ['label', p.wordLabel(w.index)], ['paths', w.nPaths]];
-    for (const [k, v] of rows) if (v !== undefined && v !== '') info.insertAdjacentHTML('beforeend', `<b>${k}</b><span class="${/rasm_imlai|qpc|rasm|search/.test(k) ? 'v' : ''}">${v}</span>`);
+    $('selWord').textContent = p.text(T.word(w.index));
+    const rows = [['word_key', p.wordKey(w.index)], ['line', w.line], ['text', w.text], ['text_standard', p.wordTextStandard(w.index)], ['signs', p.wordSigns(w.index).map(g => `${g.sign} ${g.kind}`).join('، ')], ['label', p.wordLabel(w.index)], ['paths', w.nPaths]];
+    for (const [k, v] of rows) if (v !== undefined && v !== '') info.insertAdjacentHTML('beforeend', `<b>${k}</b><span class="${/text|signs/.test(k) ? 'v' : ''}">${v}</span>`);
     for (let i = w.firstPath; i < w.firstPath + w.nPaths; i++) {
       const kind = p.pathKind(i), mark = p.pathMark(i), nth = p.pathNthMark(i);
       const label = kind === KIND.MARK ? `${engine.markName(mark)} #${nth}` : engine.kindName(kind);
@@ -298,7 +298,7 @@
     const m = p.search(q, { mode: $('qmode').value });
     say(`page.search('${q}', { mode: '${$('qmode').value}' })   // ${m.length} match${m.length === 1 ? '' : 'es'}`);
     if (m.length) S.hlSearch = p.highlight(T.words(m.map(x => x.word)), { mode: 'both', ink: '#c62828', band: rgba('#c62828', 0.12), height: 'ink', padY: 1, radius: 1, transitionMs: S.hlMs });
-    box.innerHTML = m.length ? m.map(x => `<div data-w="${x.word}">${x.text} <span class="hint">${x.wordKey}${x.isLooseMatch ? ' ~' : ''}</span></div>`).join('') : `<div class="hint">no match on this page${atlas ? ' — try the goto box for surah names' : ''}</div>`;
+    box.innerHTML = m.length ? m.map(x => `<div data-w="${x.word}">${p.wordTextStandard(x.word)} <span class="hint">${x.wordKey}${x.isLooseMatch ? ' ~' : ''}</span></div>`).join('') : `<div class="hint">no match on this page${atlas ? ' — try the goto box for surah names' : ''}</div>`;
     box.querySelectorAll('[data-w]').forEach(el => el.onclick = () => selectWord(+el.dataset.w));
     draw();
   }
@@ -431,9 +431,9 @@
   // ── copy / crop ──
   $('copy').onclick = async () => {
     const p = S.page; let text;
-    if (p.selection().length) text = p.selectionText('rasm_uthmani', true);
+    if (p.selection().length) text = p.selectionText({ citation: true });
     else if (S.selAyah) text = `${p.text(T.ayah(...S.selAyah))} (${S.selAyah[0]}:${S.selAyah[1]})`;
-    else if (S.selWord >= 0) text = `${p.words[S.selWord].text} (${p.citation([S.selWord])})`;
+    else if (S.selWord >= 0) text = `${p.text(T.word(S.selWord))} (${p.citation([S.selWord])})`;
     else return;
     try { await navigator.clipboard.writeText(text); $('copied').textContent = 'copied'; } catch { $('copied').textContent = text; }
     setTimeout(() => $('copied').textContent = '', 1500);

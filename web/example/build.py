@@ -55,7 +55,7 @@ def stage(out_dir):
         pages = pages_dir if first else os.path.abspath(os.environ.get('QVP_PAGES_DIR_1405') or os.path.join(own, 'pages'))
         letters = letters_dir if first else os.path.abspath(os.environ.get('QVP_LETTERS_DIR_1405') or os.path.join(own, 'letters'))
         data = os.path.join(out_dir, 'qvp', DATA_VERSION, mushaf)
-        for f in files(pages, '.qvp', '.words.json', '.qva', '.qvo', '.qvl') + files(letters, '.qvl'):
+        for f in files(pages, '.qvp', '.qva', '.qvo', '.qvl') + files(letters, '.qvl'):
             put(f, data)
         for f in files(os.path.join(pages, 'opening'), '.qvo'):
             put(f, os.path.join(data, 'opening'))
@@ -102,7 +102,7 @@ if mode == 'dev':
 else:
     pages = pages_arg(sys.argv[2] if len(sys.argv) > 2 else '1-21,440-445,582,604')
     wasm = base64.b64encode(open(os.path.join(web, 'qvp_ffi.wasm'), 'rb').read()).decode()
-    emb = {'wasm': wasm, 'pages': {}, 'words': {}, 'letters': {}}
+    emb = {'wasm': wasm, 'pages': {}, 'letters': {}}
     ap = os.path.join(pages_dir, 'atlas.qva')
     if os.path.exists(ap): emb['atlas'] = base64.b64encode(open(ap, 'rb').read()).decode()
     op = os.path.join(pages_dir, 'ornaments.qvo')
@@ -113,7 +113,6 @@ else:
     for n in pages:
         k = f'{n:03d}'
         emb['pages'][k] = base64.b64encode(open(os.path.join(pages_dir, k + '.qvp'), 'rb').read()).decode()
-        emb['words'][k] = json.load(open(os.path.join(pages_dir, k + '.words.json')))
         lp = os.path.join(letters_dir, k + '.qvl')
         if os.path.exists(lp): emb['letters'][k] = base64.b64encode(open(lp, 'rb').read()).decode()
     payload = json.dumps(emb, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')

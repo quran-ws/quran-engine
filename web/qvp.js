@@ -48,8 +48,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   const CATEGORY = { NONE: 0, HARAKAH: 1, TANWIN: 2, LETTER_DOT: 3, ORTHOGRAPHIC: 4, DABT: 5, WAQF: 6, READING_SIGN: 7, STANDALONE: 8 };
   /** The decoration kinds (QVP_DECORATION_*): the page's ornaments and furniture. */
   const DECORATION = { AYAH_MARK: 0, SURAH_NAME: 1, BASMALAH: 2, DIVISION_MARK: 3, SAJDAH_MARK: 4, PAGE_NUMBER: 5, RUNNING_HEAD: 6, OTHER: 255 };
-  /** The text forms (QVP_FORM_*). Every form but `rasm_uthmani` needs the words sidecar. */
-  const FORM = { rasm_uthmani: 0, rasm_imlai: 1, qpc: 2, rasm: 3, search: 4 };
+  // the names of the QVP_SIGN_* codes and of QVP_SIGN_BEFORE and _AFTER
+  const SIGN_KINDS = ['division', 'waqf', 'sajdah', 'sajdahLine'], SIGN_SIDES = ['before', 'after'];
   /** The style layers (QVP_LAYER_*). A rule on a higher layer wins over one below it. */
   const LAYER = { BASE: 0, THEME: 10, HIGHLIGHT: 50, SELECTION: 60, TOP: 100 };
   /** The engine's name tables (QVP_NAMES_*), by key. The names come from the engine when it is initialised. */
@@ -93,8 +93,6 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     if (typeof v === 'string' && Object.hasOwn(codes, v)) return codes[v];
     throw new TypeError(`${what}: '${v}' is not one of ${Object.keys(codes).join(', ')}`);
   };
-  const FORM_CODES = { ...FORM, rasmUthmani: 0, rasmImlai: 1 };
-  const formId = v => code('form', FORM_CODES, v);
   const divisionId = v => code('division', { juz: 0, hizb: 1, nisf: 2, rubu_al_hizb: 3, rubuAlHizb: 3 }, v);
   const maskId = v => code('mask mode', { hide: 0, block: 1, blur: 2 }, v);
   const searchId = v => code('search mode', { includes: 0, exact: 1, prefix: 2 }, v);
@@ -185,8 +183,10 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     letterMark: (w, l, n) => ({ selector: 17, a: w, b: l, c: n }),
     /** every member of a letter whose path has that mark (an id or a name), a body stored as a mark included */
     letterMarkNamed: (w, l, mark) => ({ selector: 18, a: w, b: l, c: markId(mark) }),
-    /** every path that draws one of the word's qpc characters `from` to `to` (code-point offsets, both included) */
+    /** every path that draws one of the characters of the word's `text` `from` to `to` (code-point offsets, both included) */
     wordChars: (w, from, to = from) => ({ selector: 19, a: w, b: from, c: to }),
+    /** the paths that draw sign `index` of a word, as `page.wordSigns` counts them */
+    wordSign: (w, index) => ({ selector: 20, a: w, b: index }),
   };
   const markId = m => idOf('mark', m);
 
@@ -773,7 +773,24 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       return { index: i, decoration: d.getUint8(s), surah: d.getUint16(s + 2, true), ayah: d.getUint16(s + 4, true), line: d.getUint32(s + 8, true), x0: d.getFloat32(s + 12, true), y0: d.getFloat32(s + 16, true), x1: d.getFloat32(s + 20, true), y1: d.getFloat32(s + 24, true),
         text: this.e.qstr(s + 28), firstPath: d.getUint32(s + 36, true), nPaths: d.getUint32(s + 40, true) };
     }
-    wordForm(i, form = 'rasm_uthmani') { const s = this.e.scratch; if (!this.e.ex.qvp_word_form(this.h, i, formId(form), s)) return ''; return this.e.qstr(s); }
+    /** The word alone as quran-text writes it, in the encoding of the KFGQPC font: it draws right
+     * only with that font. The offsets of letters and tajweed count in it. '' for no such word. */
+    wordText(i) { return this.words[i]?.text ?? ''; }
+    /** The word in standard Unicode, without signs: for labels and copying. '' for no such word. */
+    wordTextStandard(i) { const s = this.e.scratch; return this.e.ex.qvp_word_text_standard(this.h, i, s) ? this.e.qstr(s) : ''; }
+    /** The signs written beside a word, in printed order: [{kind, side, sign}]. `kind` is
+     * 'division', 'waqf', 'sajdah' or 'sajdahLine', `side` 'before' or 'after', `sign` the character. */
+    wordSigns(i) {
+      const [at, n] = this.e.collect(4, (o, c) => this.e.ex.qvp_word_signs(this.h, i, o, c)), d = this.e.dv();
+      return Array.from({ length: n }, (_, k) => ({ kind: SIGN_KINDS[d.getUint8(at + k * 4)], side: SIGN_SIDES[d.getUint8(at + k * 4 + 1)], sign: String.fromCharCode(d.getUint16(at + k * 4 + 2, true)) }));
+    }
+    /** The sign a path draws, or null: {word, index}, `index` as `wordSigns` counts. */
+    pathSign(path) {
+      const s = this.e.scratch;
+      if (!this.e.ex.qvp_path_sign(this.h, path, s, s + 4)) return null;
+      const d = this.e.dv();
+      return { word: d.getUint32(s, true), index: d.getUint32(s + 4, true) };
+    }
     findWord(surah, ayah, word) { const i = this.e.ex.qvp_find_word(this.h, surah, ayah, word); return i < 0 ? -1 : i; }
     _target(t, at = this.e.scratch2 + 4096) {
       if (typeof t === 'string') t = parseTarget(t);
@@ -853,27 +870,29 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     ayahLabel(i) { this.e.ex.qvp_ayah_label(this.h, i, this.e.scratch); return this.e.qstr(this.e.scratch); }
 
     // ── text & search ──
-    text(target = 'page', { form = 'rasm_uthmani', wordSep = ' ', lineSep = '\n' } = {}) {
+    /**
+     * The text of a target. `standard` takes the words in standard Unicode, `false` their
+     * `text`, which needs the KFGQPC font. `signs` adds the signs: with `standard`, the waqf and
+     * sajdah signs; without it, every sign.
+     */
+    text(target = 'page', { standard = true, signs = true, wordSep = ' ', lineSep = '\n' } = {}) {
       this.e._withInputs(() => {
         const [wp, wn] = this.e.putStr(wordSep), [lp, ln] = this.e.putStr(lineSep, IN.LINE_SEP);
-        this.e.ex.qvp_text(this.h, this._target(target), formId(form), wp, wn, lp, ln, this.e.scratch);
+        this.e.ex.qvp_text(this.h, this._target(target), standard ? 1 : 0, signs ? 1 : 0, wp, wn, lp, ln, this.e.scratch);
       });
       return this.e.qstr(this.e.scratch);
     }
-    search(query, { form = 'search', mode = 'includes', normalize = true, looseMatch = true, limit = 0 } = {}) {
-      const [at, n] = this.e._withInputs(() => { const [qp, qn] = this.e.putStr(query); return this.e.collect(12, (o, c) => this.e.ex.qvp_search(this.h, qp, qn, formId(form), searchId(mode), normalize ? 1 : 0, looseMatch ? 1 : 0, limit, o, c)); });
+    search(query, { mode = 'includes', normalize = true, looseMatch = true, limit = 0 } = {}) {
+      const [at, n] = this.e._withInputs(() => { const [qp, qn] = this.e.putStr(query); return this.e.collect(12, (o, c) => this.e.ex.qvp_search(this.h, qp, qn, searchId(mode), normalize ? 1 : 0, looseMatch ? 1 : 0, limit, o, c)); });
       const d = this.e.dv(), out = [];
       for (let i = 0; i < n; i++) { const o = at + i * 12; const w = d.getUint32(o, true); out.push({ word: w, index: d.getUint32(o + 4, true), isLooseMatch: !!d.getUint8(o + 8), wordKey: this.wordKey(w), text: this.words[w].text }); }
       return out;
     }
     wordKey(i) { const w = this.words[i]; return `${w.surah}:${w.ayah}:${w.word}`; }
-    /** attach a words sidecar (object or JSON string/bytes); returns words updated */
-    attachWords(sidecar) { const s = typeof sidecar === 'string' ? sidecar : sidecar instanceof Uint8Array ? this.e.td.decode(sidecar) : JSON.stringify(sidecar); const b = this.e.te.encode(s); const p = this.e.ex.qvp_alloc(b.length); new Uint8Array(this.e.mem.buffer, p, b.length).set(b); const n = this.e.ex.qvp_attach_words(this.h, p, b.length); this.e.ex.qvp_dealloc(p, b.length); return n; }
-    hasForm(form) { return !!this.e.ex.qvp_has_form(this.h, formId(form)); }
     citation(words) { this.e._withInputs(() => this.e.ex.qvp_citation(this.h, this.e.putU32(Uint32Array.from(words)), words.length, this.e.scratch)); return this.e.qstr(this.e.scratch); }
 
     // ── letters: the optional letter layer (NNN.qvl) ──
-    // Offsets (`at`, `moreAt`) are code-point offsets in the word's qpc text; -1 is none. An
+    // Offsets (`at`, `moreAt`) are code-point offsets in the word's `text`; -1 is none. An
     // index the layer has no record of, or a page with no layer, answers null, -1 or [].
     /**
      * Attach a letter layer from the bytes of an `NNN.qvl` file; the engine copies them. The
@@ -931,14 +950,15 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       // read every record before the names: a name is one more engine call
       return raw.map(([path, a, mark, isBody, isCut]) => ({ path, at: a === NONE ? -1 : a, mark, markName: this.e.markName(mark), isBody: !!isBody, isCut: !!isCut }));
     }
-    /** Get the letter role of a path: {letter, at}, with `letter` -1 for a word-level mark and
-     * `at` -1 when none. Null for a cut path (its pieces have the role), a path with no letter
+    /** Get the letter role of a path: {letter, at, sign}, with `letter` -1 for a word-level mark,
+     * `at` -1 when none and `sign` the index of the sign it draws among its word's, or -1. Null for a cut path (its pieces have the role), a path with no letter
      * role such as a decoration, a path past the table, or no layer. */
     pathLetter(p) {
       const s = this.e.scratch;
-      if (!this.e.ex.qvp_path_letter(this.h, p, s, s + 4)) return null;
+      if (!this.e.ex.qvp_path_letter(this.h, p, s, s + 4, s + 8)) return null;
       const d = this.e.dv(), l = d.getUint32(s, true), a = d.getUint32(s + 4, true);
-      return { letter: l === NONE ? -1 : l, at: a === NONE ? -1 : a };
+      const g = d.getUint32(s + 8, true);
+      return { letter: l === NONE ? -1 : l, at: a === NONE ? -1 : a, sign: g === NONE ? -1 : g };
     }
     /** Get the index of the letter that draws the character at that offset of the word (its own
      * or a `moreAt`) or holds a mark at it; -1 when none, as `findWord` does. */
@@ -967,7 +987,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     styleTajweed(tajweed, { classIndex = null, color = null, transitionMs = 0, layer = LAYER.THEME } = {}) {
       return this.e.ex.qvp_style_add_tajweed(this.h, layer, tajweed.h, classIndex === null ? NONE : classIndex, color === null ? 0 : rgba(color), transitionMs);
     }
-    /** The tajweed class that colours `qpc` character `at` of word `w`, as an index of
+    /** The tajweed class that colours character `at` of the `text` of word `w`, as an index of
      * `tajweed.classes`, or null. With `hitTestLetterView`: the class of the letter under a finger. */
     tajweedClassAt(tajweed, w, at) { const c = this.e.ex.qvp_tajweed_class_at(this.h, tajweed.h, w, at) >>> 0; return c === NONE ? null : c; }
     /** Colour the letters a query finds (see `findLetters`), and of each the query's `part`.
@@ -977,15 +997,15 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     /** the one shape of a letter hit: indices -1 for none, the mark as its id and its name, and the word's key */
     _letterHit(s) {
       const d = this.e.dv(), f = v => (v === NONE ? -1 : v);
-      const h = { word: f(d.getUint32(s, true)), letter: f(d.getUint32(s + 4, true)), path: f(d.getUint32(s + 8, true)), at: f(d.getUint32(s + 12, true)), line: f(d.getUint32(s + 16, true)),
-        distance: d.getFloat32(s + 20, true), mark: d.getUint8(s + 24), isExact: !!d.getUint8(s + 25), isBody: !!d.getUint8(s + 26) };
+      const h = { word: f(d.getUint32(s, true)), letter: f(d.getUint32(s + 4, true)), path: f(d.getUint32(s + 8, true)), at: f(d.getUint32(s + 12, true)), line: f(d.getUint32(s + 16, true)), sign: f(d.getUint32(s + 20, true)),
+        distance: d.getFloat32(s + 24, true), mark: d.getUint8(s + 28), isExact: !!d.getUint8(s + 29), isBody: !!d.getUint8(s + 30) };
       h.markName = this.e.markName(h.mark);
       if (h.word >= 0 && h.word < this.nWords) h.wordKey = this.wordKey(h.word);
       return h;
     }
     /**
      * The letter or mark under a point in page units, or null: {word, letter, path, at, line,
-     * distance, mark, markName, isExact, isBody, wordKey}. The hit prefers ink. `letter` is -1
+     * sign, distance, mark, markName, isExact, isBody, wordKey}. The hit prefers ink. `letter` is -1
      * for a word-level mark. `mark` is the id of the path's mark and `markName` its name. A near hit (`isExact` false) has the distance to the letter's box, and
      * `opt` ({maxDistance, gapBias, preferExact}, as in `hitTest`) chooses its word; null takes
      * the engine's defaults. Null with no layer.
@@ -999,8 +1019,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     hitTestExactView(viewX, viewY) { return this.e.ex.qvp_hit_test_exact_view(this.h, viewX, viewY, this.e.scratch) ? this._hit(this.e.scratch) : null; }
     // The engine owns maxDistance through its sentinel: 0 is unlimited. Gap bias has no sentinel, so DEFAULTS.GAP_BIAS (the engine's own number) fills it.
     _hitOpt(o) { const d = this.e.dv(), at = this.e.scratch2 + 8192; d.setUint32(at, STRUCT_SIZE.hit, true); d.setFloat32(at + 4, o?.maxDistance ?? 0, true); d.setFloat32(at + 8, o?.gapBias ?? DEFAULTS.GAP_BIAS, true); d.setUint8(at + 12, o?.preferExact === false ? 0 : 1); return at; }
-    /** the one hit shape for every hit test; the exact variants report distance 0, and isExact is true only when the point is inside an outline */
-    _hit(s) { const d = this.e.dv(); const f = v => (v === NONE ? -1 : v); const h = { word: f(d.getUint32(s, true)), path: f(d.getUint32(s + 4, true)), decoration: f(d.getUint32(s + 8, true)), line: f(d.getUint32(s + 12, true)), distance: d.getFloat32(s + 16, true), isExact: !!d.getUint8(s + 20) }; if (h.word >= 0) { h.wordKey = this.wordKey(h.word); const w = this.words[h.word]; h.ayahKey = `${w.surah}:${w.ayah}`; } return h; }
+    /** the one hit shape for every hit test; `sign` is the sign of `word` that `path` draws, or -1; the exact variants report distance 0, and isExact is true only when the point is inside an outline */
+    _hit(s) { const d = this.e.dv(); const f = v => (v === NONE ? -1 : v); const h = { word: f(d.getUint32(s, true)), path: f(d.getUint32(s + 4, true)), decoration: f(d.getUint32(s + 8, true)), line: f(d.getUint32(s + 12, true)), sign: f(d.getUint32(s + 16, true)), distance: d.getFloat32(s + 20, true), isExact: !!d.getUint8(s + 24) }; if (h.word >= 0) { h.wordKey = this.wordKey(h.word); const w = this.words[h.word]; h.ayahKey = `${w.surah}:${w.ayah}`; } return h; }
     /** gap-aware: every point on a printed line resolves to the word the user meant */
     hitTest(x, y, opt = {}) { return this.e.ex.qvp_hit_test(this.h, x, y, this._hitOpt(opt), this.e.scratch) ? this._hit(this.e.scratch) : null; }
     hitTestView(viewX, viewY, opt = {}) { return this.e.ex.qvp_hit_test_view(this.h, viewX, viewY, this._hitOpt(opt), this.e.scratch) ? this._hit(this.e.scratch) : null; }
@@ -1315,7 +1335,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     select(anchor, focus = anchor) { this.e.ex.qvp_select(this.h, anchor < 0 ? NONE : anchor, focus < 0 ? NONE : focus); }
     clearSelection() { this.e.ex.qvp_select(this.h, NONE, NONE); }
     selection() { return this._u32s((o, c) => this.e.ex.qvp_selection(this.h, o, c)); }
-    selectionText(form = 'rasm_uthmani', includeCitation = false) { this.e.ex.qvp_selection_text(this.h, formId(form), includeCitation ? 1 : 0, this.e.scratch); return this.e.qstr(this.e.scratch); }
+    /** The selected words as `text` gives them, with `citation` their citation after them in brackets. */
+    selectionText({ standard = true, signs = true, citation = false } = {}) { this.e.ex.qvp_selection_text(this.h, standard ? 1 : 0, signs ? 1 : 0, citation ? 1 : 0, this.e.scratch); return this.e.qstr(this.e.scratch); }
 
     // ── memorisation ──
     mask(target, mode = 'hide') { this.e._withInputs(() => this.e.ex.qvp_mask(this.h, this._target(target), maskId(mode))); }
@@ -1902,5 +1923,5 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
   }
 
-  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, FORM, LAYER, LABELS, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
+  global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, LAYER, LABELS, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
 })(typeof window !== 'undefined' ? window : globalThis);

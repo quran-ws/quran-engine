@@ -101,9 +101,8 @@
       while (this.loading) await this.loading;
       if (n === this.n && this.page) return this.page;
       this.loading = (async () => {
-        const [pb, wb, lb] = await Promise.all([bytes(`pages/${pad(n)}.qvp`), maybe(`pages/${pad(n)}.words.json`), maybe(`letters/${pad(n)}.qvl`)]);
+        const [pb, lb] = await Promise.all([bytes(`pages/${pad(n)}.qvp`), maybe(`letters/${pad(n)}.qvl`)]);
         const p = engine.loadPage(pb);
-        if (wb) p.attachWords(wb);
         // the layer adds its pieces to the path table, so it goes on before the paths are built
         this.letters = !!lb && p.attachLetters(lb);
         p.buildPaths(); p.setDefaultColor(this.ink);
@@ -224,11 +223,14 @@
     }
   }
 
+  // A word as the Hafs font draws it: its text with its signs.
+  const withSigns = (p, i) => p.text(T.word(i), { standard: false });
+
   // The words of the page that carry text, with their place in the ayah: "surah:ayah:word".
   function wordIndex(p) {
     const by = new Map(), list = [];
     for (const w of p.words) {
-      const qpc = p.wordForm(w.index, 'qpc');
+      const qpc = withSigns(p, w.index);
       if (isNumber(qpc)) continue;
       by.set(`${w.surah}:${w.ayah}:${w.word}`, w.index); list.push({ index: w.index, surah: w.surah, ayah: w.ayah, word: w.word, qpc });
     }
@@ -257,7 +259,7 @@
         const style = { mode: 'both', ink: '#9a6b00', band: rgba('#c9a44c', 0.28), radius: 1.5, transitionMs: 220, layer: LAYER.SELECTION };
         if (hl) p.moveHighlight(hl, T.word(h.word)); else hl = p.highlight(T.word(h.word), style);
         const w = p.words[h.word], letters = st.letters ? p.letters(h.word).map(l => l.text).join(' · ') : '';
-        card('heroCard', p.wordForm(h.word, 'qpc') || w.text, tt`السورة ${w.surah}، الآية ${w.ayah}، الكلمة ${w.word}`, letters && [tr('الحروف: '), letters]);
+        card('heroCard', withSigns(p, h.word), tt`السورة ${w.surah}، الآية ${w.ayah}، الكلمة ${w.word}`, letters && [tr('الحروف: '), letters]);
         st.draw();
       },
     });
@@ -298,7 +300,7 @@
         if (c === null || off.has(entry)) { card('tjCard', '', h ? tr('لا يوجد حكم ملوّن على هذا الحرف.') : tr('اضغط على حرف ملوّن لعرض حكمه.')); st.draw(); return; }
         picked = p.highlight(T.word(h.word), { mode: 'band', band: rgba('#c9a44c', 0.2), radius: 1.5, transitionMs: 180 });
         const k = tajweed.header.classes[c], printed = tajweed.header.printed.filter(l => l !== LANG && k.label[l]);
-        card('tjCard', say(k.label), [tr('الكلمة: '), p.wordForm(h.word, 'qpc')], ...printed.map(l => tt`في المصحف: ${k.label[l]}`));
+        card('tjCard', say(k.label), [tr('الكلمة: '), withSigns(p, h.word)], ...printed.map(l => tt`في المصحف: ${k.label[l]}`));
         $('tjCard').firstChild.style.color = k.color;
         st.draw();
       },
@@ -369,7 +371,7 @@
     // of its character, so the nth written letter gives the offset, and the engine the letter.
     function engineLetter(p, word, nth) {
       let n = 0, at = 0;
-      for (const ch of p.wordForm(word, 'qpc')) { if (/\p{L}/u.test(ch) && ch !== '\u0640' && ++n === nth) return p.letterAtOffset(word, at); at++; }
+      for (const ch of p.wordText(word)) { if (/\p{L}/u.test(ch) && ch !== '\u0640' && ++n === nth) return p.letterAtOffset(word, at); at++; }
       return -1;
     }
     async function show(ms) {
@@ -390,7 +392,7 @@
         // by word, the ink alone takes the colour. By letter, a faint band holds the word and the letter takes the colour.
         const style = byLetter ? { mode: 'band', band: rgba('#c9a44c', 0.22), radius: 1.5, transitionMs: 120 } : { mode: 'ink', ink: '#c62828', transitionMs: 120 };
         if (hl) p.moveHighlight(hl, T.word(w)); else hl = p.highlight(T.word(w), style);
-        card('plCard', p.wordForm(w, 'qpc'), tt`سورة يس، الآية ${ayah}، الكلمة ${pos}`, recitation && recitation.reciter.name);
+        card('plCard', withSigns(p, w), tt`سورة يس، الآية ${ayah}، الكلمة ${pos}`, recitation && recitation.reciter.name);
       }
       if (byLetter && letters && st.letters) {
         const j = last(letters, 3, ms);
@@ -913,9 +915,9 @@
       const pngBytes = blobs.reduce((a, x) => a + x.size, 0);
       show('cmpImg', tr('صور PNG'), { time: imgTime, bytes: pngBytes, memory: tt`الصور بعد فك ضغطها ${mb(decoded)}` }, tt`بعرض ${W} بكسل، دون بيانات للكلمات أو الحروف.`);
       $('cmpPng').textContent = '≈ ' + (pngBytes / count * 604 / 1048576).toFixed(0) + ' MB';   // this cell is set left to right in the page
-      // the words of each page as text, for the Hafs font. The sidecar gives them, and no measure counts it.
+      // the words of each page as text, for the Hafs font
       const texts = [];
-      for (const [i, p] of open.entries()) { const wb = await fresh(`pages/${pad(numbers[i])}.words.json`); if (wb) p.attachWords(wb); texts.push(p.words.map(w => p.wordForm(w.index, 'qpc') || w.text).join(' ')); }
+      for (const p of open) texts.push(p.words.map(w => withSigns(p, w.index)).join(' '));
       for (const p of open) p.free();
       for (const x of bitmaps) x.close();
 
