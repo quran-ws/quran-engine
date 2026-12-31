@@ -93,6 +93,7 @@ const PATCHES = {
   tajweed: { tajweed: 'dar-al-maarifa' },
   zoom: { zoom: 1.6 },
   hide: { hide: 'hide' },
+  find: { q: 'الله', sel: ['2:253:1', '2:253:6'] },
 };
 for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
   for (const lang of ['ar', 'en']) for (const m of ['1441', '1405']) {
@@ -125,7 +126,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
       }
     }
     await p.run(`await MUSHAF.reset(); await MUSHAF.book.show(42);`);
-    for (const tool of ['custom', 'tajweed', 'zoom', 'hide', 'code']) {
+    for (const tool of ['custom', 'find', 'tajweed', 'zoom', 'hide', 'code']) {
       await p.run(`document.querySelector('[data-tool=${tool}]').click();`);
       await p.until(`!document.getElementById('panel').hidden && document.querySelector('#panel .body').children.length`, `panel ${tool}`);
       // nothing of the first view lies under the install bar
@@ -212,6 +213,32 @@ for (const m of ['1441', '1405']) {
   await p.close();
 }
 
+// ── search and copy ──
+for (const m of ['1441', '1405']) {
+  errors.length = 0;
+  const p = await open(`index.html?m=${m}&page=42`, 1440, 900);
+  await p.until(ready, 'the first view'); await p.settle();
+  await p.run(`document.querySelector('[data-tool=find]').click();`); await sleep(500);
+  // typing, letter by letter, while the panel redraws
+  await p.run(`const i=document.getElementById('findText'); i.focus(); for (const ch of 'الله') { i.value += ch; i.dispatchEvent(new Event('input')); await new Promise(r=>setTimeout(r,120)); }`);
+  await sleep(700);
+  check(await p.run(`return document.getElementById('findText').value === 'الله' && document.activeElement.id === 'findText' && document.querySelectorAll('.finds button').length > 2`), `find ${m}: typing gives no results or loses the field`);
+  await p.shot(`find-${m}`);
+  await p.run(`document.querySelector('.finds button').click();`); await sleep(300);
+  for (const run of ['word', 'ayah', 'line']) {
+    await p.run(`document.querySelector('[data-run=${run}]').click();`); await sleep(500);
+    check(await p.run(`return !!document.querySelector('.selected')?.textContent.trim()`), `find ${m}: ${run} selects no text`);
+  }
+  await p.run(`document.querySelector('[data-run=from]').click();`); await sleep(500);
+  const one = await p.run(`return document.querySelector('.selected').textContent`);
+  await p.run(`const l=MUSHAF.book.picked.leaf, list=l.words(), i=list.findIndex(w=>w.index===l.word); MUSHAF.book.pick(l, list[i+6].index);`); await sleep(600);
+  check(await p.run(`return document.querySelector('.selected').textContent.length`) > one.length, `find ${m}: a run does not grow to the tapped word`);
+  check(await p.run(`return /\\(\\d+:\\d+/.test(document.querySelector('.selected').textContent)`), `find ${m}: no reference in the text`);
+  check(!errors.length, `find ${m}: console: ${errors.join(' | ')}`);
+  console.log('done find', m);
+  await p.close();
+}
+
 // every 50 px from 320 to 1600, in both languages
 for (const lang of ['ar', 'en']) {
   const p = await open(`index.html?lang=${lang}`, 1600, 900);
@@ -237,7 +264,7 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   errors.length = 0;
   const p = await open(`index.html?lang=${lang}&theme=${theme}`, 1440, 900);
   await p.until(ready, 'the first view');
-  for (const tool of ['custom', 'tajweed', 'zoom', 'hide', 'code']) {
+  for (const tool of ['custom', 'find', 'tajweed', 'zoom', 'hide', 'code']) {
     await p.run(OPEN(tool)); await p.settle();
     const bad = await p.run(CONTRAST);
     check(!bad.length, `${theme} ${lang} ${tool}: low contrast: ${bad.join(' | ')}`);

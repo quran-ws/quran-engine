@@ -38,6 +38,9 @@
     resetPart: ['إعادة هذا الجزء', 'Reset this part'], paperSay: ['لون الورق خلفية يرسمها التطبيق تحت الصفحة.', 'The paper colour is a background the app draws under the page.'],
     bandBehind: ['خلف الكلمة', 'Behind the word'], bandInk: ['تلوين الكلمة', 'Colour the word'], pickWord: ['اضغط على كلمة في الصفحة.', 'Tap a word on the page.'], letterOf: ['الحرف', 'Letter'], labelsTogether: ['الحجم واحد لرأس الصفحة ورقمها وعلامات الهامش.', 'One size serves the page head, the number and the margin marks.'],
     noPartSnippet: ['لم يُضف بعد مثال لهذا الإعداد.', 'There is no example of this setting yet.'], hidePart: ['إخفاء جزء من الرسم', 'hiding a part of the drawing'],
+    tool_find: ['البحث والنسخ', 'Search and copy'], findLabel: ['البحث', 'Search'], found: ['عدد النتائج: {}', 'Results: {}'], notFound: ['لا توجد نتائج في الصفحات المعروضة.', 'No results on the pages shown.'], findScope: ['يجري البحث في الصفحات المعروضة.', 'The search reads the pages shown.'],
+    copyTitle: ['النسخ', 'Copying'], run_word: ['تحديد الكلمة', 'Select the word'], run_ayah: ['تحديد الآية', 'Select the ayah'], run_line: ['تحديد السطر', 'Select the line'], run_from: ['التحديد من الكلمة', 'Select from the word'], extendSay: ['اضغط على آخر كلمة في المدى.', 'Tap the last word of the run.'],
+    spelling: ['الرسم', 'Spelling'], form_rasm_uthmani: ['العثماني', 'Uthmani'], form_rasm_imlai: ['الإملائي', 'Imlai'], withRef: ['مع رقم الآية', 'With the reference'], copyText: ['نسخ النص', 'Copy the text'], clearSel: ['إلغاء التحديد', 'Clear the selection'], search: ['البحث', 'search'], selection: ['التحديد والنسخ', 'selection'],
     what: ['مكتبة مفتوحة المصدر لعرض صفحات المصحف في التطبيقات.', 'An open-source library that shows mushaf pages in apps.'],
     openCode: ['عرض الكود', 'Show the code'], noTwin: ['لا توجد صفحة في هذا البناء تتطابق سطورها في الطبعتين.', 'No page of this build has the same lines in both prints.'],
     twinCount: ['{} صفحة تتطابق كلمات سطورها في الطبعتين، وهي وحدها المعروضة هنا.', '{} pages have the same words on every line in both prints. Only these are offered here.'],
@@ -101,7 +104,7 @@
   };
   const t = (k, ...v) => { let i = 0; return (S[k] ? S[k][state.lang === 'en' ? 1 : 0] : k).replace(/\{\}/g, () => v[i++]); };
 
-  const THEME = () => { const c = getComputedStyle(document.documentElement); return { paper: c.getPropertyValue('--paper').trim(), ink: c.getPropertyValue('--ink').trim(), mark: c.getPropertyValue('--mark').trim(), band: c.getPropertyValue('--band').trim() }; };
+  const THEME = () => { const c = getComputedStyle(document.documentElement); return { paper: c.getPropertyValue('--paper').trim(), ink: c.getPropertyValue('--ink').trim(), mark: c.getPropertyValue('--mark').trim(), band: c.getPropertyValue('--band').trim(), select: c.getPropertyValue('--select').trim() }; };
   function apply() {
     const d = document.documentElement;
     d.lang = state.lang; d.dir = state.lang === 'en' ? 'ltr' : 'rtl'; d.dataset.theme = state.theme;

@@ -6,7 +6,7 @@
   const { state, set: siteSet, on, t, el, pad, theme } = window.SITE;
   const M = window.MUSHAF, $ = id => document.getElementById(id);
 
-  const TOOLS = ['custom', 'tajweed', 'zoom', 'hide', 'code'];
+  const TOOLS = ['custom', 'find', 'tajweed', 'zoom', 'hide', 'code'];
   let tool = null;
   const flashed = new Set();
 
@@ -26,6 +26,7 @@
   // ── the panels ──
   const panels = {
     custom: box => window.CUSTOM.panel(box),
+    find: box => window.FIND.panel(box),
     async tajweed(box) {
       const names = { 'dar-al-maarifa': ['دار المعرفة', 'Dar al-Maʿrifa'], 'dar-al-maarifa-tahfeez': ['دار المعرفة: التجويد والتحفيظ', 'Dar al-Maʿrifa: tahfeez'], 'lafz-e-noor': ['لفظ نور', 'Lafz-e-Noor'], 'tajweed-quran-16-line': ['مصحف 16 سطرًا', '16-line mushaf'], qurancom: ['Quran.com', 'Quran.com'] };
       box.append(field(t('scheme'), select([['', t('noTajweed')], ...M.SCHEMES.map(s => [s, names[s][state.lang === 'en' ? 1 : 0]])], M.view.tajweed || '', v => M.set({ tajweed: v || null, off: [] }))));
@@ -68,7 +69,7 @@
     const v = M.view;
     if (p !== 'web') {
       const spec = M.dressSpec(false);
-      if (spec) missing.push('ornaments'); if (v.paper || v.ink || v.dots || v.marks || v.waqf || v.wordFx || v.letterFx || v.band) missing.push('colours'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide');
+      if (spec) missing.push('ornaments'); if (v.paper || v.ink || v.dots || v.marks || v.waqf || v.wordFx || v.letterFx || v.band) missing.push('colours'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide'); if (v.q) missing.push('search'); if (v.sel) missing.push('selection');
       return { text: fit(v.tajweed ? S[p].readme + '\n\n' + S[p].tajweed.replace(/dar-al-maarifa/g, v.tajweed) : S[p].readme), missing };
     }
     const w = S.web, parts = [fit(w.readme)], spec = M.dressSpec(false);
@@ -78,6 +79,7 @@
     for (const k of ['dots', 'marks', 'waqf', 'word', 'letter', ...(v.band ? ['highlight'] : [])]) { const text = window.CUSTOM.lines(k); if (text) parts.push(text); }
     if (v.paper || v.ink) missing.push('colours');
     if ([v.dots, v.marks, v.waqf, v.wordFx?.value, v.letterFx?.value].includes('hide')) missing.push('hidePart');
+    if (v.q) missing.push('search'); if (v.sel) missing.push('selection');
     if (v.tajweed) parts.push(fit(w.letters), `const url = 'https://cdn.quran.ws/tajweed/v0.6.0/${M.id(state.mushaf)}/${v.tajweed}.qtd'`, w.tajweed);
     if (v.zoom > 1) parts.push(w.reflow.replace(/zoom: [\d.]+/, `zoom: ${v.zoom}`));
     if (v.hide) parts.push(w.hide.split('\n')[0].replace("'hide'", `'${v.hide}'`));
@@ -149,6 +151,7 @@
   async function open(next, focus = false) {
     tool = next;
     if (tool !== 'custom') window.CUSTOM.outline(null);
+    if (tool !== 'find') window.FIND.stop();
     for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.setAttribute('aria-expanded', String(b.dataset.tool === tool));
     await draw();
     // on a phone the page moves up, clear of the sheet
@@ -238,7 +241,7 @@
   function start() {
     const book = M.start($('book'));
     book.parts = window.CUSTOM.parts;
-    book.pickers.push((leaf, word, quiet) => { words(leaf, word); if (!quiet && word >= 0) did('word'); });
+    book.pickers.push((leaf, word, quiet) => { words(leaf, word); if (!quiet && word >= 0) { did('word'); if (tool === 'find') window.FIND.picked(leaf, word); } });
     book.didFns.push(did);
     let again = 0;
     book.readyFns.push(leaf => {

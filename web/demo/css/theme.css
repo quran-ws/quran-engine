@@ -1,7 +1,7 @@
 /* Every colour, face and measure of the site. A change of taste is made here. */
 :root {
   --bg:#f3f5f4; --surface:#fff; --text:#121a19; --soft:#53615f; --line:#d5ddda;
-  --accent:#146349; --mark:#b0232c; --on-accent:#fff; --paper:#fff; --ink:#231f20; --band:#c9a44c52; --focus:#146349;
+  --accent:#146349; --mark:#b0232c; --on-accent:#fff; --paper:#fff; --ink:#231f20; --band:#c9a44c52; --select:#2a6fdb3d; --focus:#146349;
   --bar:#0f2a23; --bar-surface:#173a31; --bar-text:#eef4f1; --bar-line:#2f5b4e; --bar-focus:#8fe0c0;
   --code-comment:#5d6d69; --code-string:#146349; --code-key:#a11f27;
   --head:Fustat,"IBM Plex Sans Arabic",system-ui,sans-serif;

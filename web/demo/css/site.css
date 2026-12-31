@@ -254,3 +254,8 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .partbox{position:absolute;pointer-events:none;border:1.5px solid var(--accent);border-radius:3px;z-index:2}
 .partbox span{position:absolute;bottom:100%;inset-inline-start:0;background:var(--accent);color:var(--bg);font-size:11px;line-height:1.5;padding:0 6px;border-radius:3px 3px 0 0;white-space:nowrap}
 .partbox span.in{bottom:auto;top:0}
+.selected{margin:0;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:18px;line-height:2;user-select:all;max-height:30vh;overflow-y:auto}
+.finds{max-height:180px;overflow-y:auto}
+.finds .quran{font-size:17px}
+.check{display:flex;align-items:center;gap:6px;font-size:13px}
+#findText{font-size:16px}

@@ -16,12 +16,12 @@
     frame: 'own', header: 'own', marker: 'own', head: true, number: true, margin: true,
     lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
     paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
-    wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null,
+    wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null,
   };
   const PARAMS = {
     frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
     frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
-    dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide',
+    dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel',
   };
   const KINDS = { frame: 'page_frame', header: 'surah_header', marker: 'ayah_mark', margin: 'margin_frame' };
   const flag = v => v !== '0', part = v => (v === 'hide' ? v : hex(v));
@@ -30,9 +30,11 @@
   const write = {
     lines: v => v.join('.'), off: v => v.join('.'), head: v => String(+v), number: v => String(+v), margin: v => String(+v),
     tint: v => Object.entries(v).flatMap(([k, parts]) => Object.entries(parts).map(([n, c]) => `${k}.${n}.${c.slice(1)}`)).join('~'),
+    sel: v => v.join('~'), q: v => v,
     wordFx: v => `${v.key}.${v.value.replace('#', '')}`, letterFx: v => `${v.key}.${v.index}.${v.value.replace('#', '')}`,
   };
   const read = {
+    q: v => v.slice(0, 60), sel: v => { const k = v.split('~'); return k.length === 2 && k.every(x => /^\d+:\d+:\d+$/.test(x)) ? k : null; },
     frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag,
     lines: v => dotted(v).filter(k => k in KINDS),
     tint: v => v.split('~').reduce((out, s) => { const [k, n, c] = dotted(s); if (k in KINDS && /^\d+$/.test(n) && hex(c)) (out[k] ||= {})[n] = hex(c); return out; }, {}),
@@ -173,6 +175,9 @@
       this.fit();
       if (spec && set && !p.dress(set, tinted(spec, set))) this.refused.push('dress');
       paintParts(p);
+      this.matches = window.WORDS.search(p, view.q);
+      for (const f of this.matches) p.style(Sel.word(f.word), theme().mark, { layer: LAYER.THEME });
+      this.select();
       if (tj) tj.header.legend.forEach((entry, i) => { if (!view.off.includes(i)) for (const c of entry.classes) p.styleTajweed(tj, { classIndex: c }); });
       if (view.hide) { p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
       this.fit();
@@ -180,6 +185,12 @@
       this.name();
       window.FIRST_PAGE = window.FIRST_PAGE || performance.now();
       this.book.ready(this);
+    }
+    // the selection is two words of one page; the engine draws its band and moves it
+    select() {
+      const p = this.page, [a, b] = (view.sel || []).map(key => wordOf(p, key));
+      p.selectionBand({ mode: 'band', band: theme().select, radius: 1.5 });
+      if (a && b) p.select(a.index, b.index); else p.clearSelection();
     }
     fit() {
       const p = this.page; if (!p) return;
