@@ -62,7 +62,7 @@ fn repeat(b: &Border, upright: bool) -> f32 {
 }
 
 /// The length of a side of these links, outer line to outer line.
-fn side_length(b: &Border, links: &[Link], upright: bool) -> f32 {
+pub(crate) fn side_length(b: &Border, links: &[Link], upright: bool) -> f32 {
     2.0 * start(b, upright) + links.iter().map(|&l| step(b, l, upright)).sum::<f32>()
 }
 
@@ -132,8 +132,9 @@ const LONGER: f32 = 0.2;
 const SHORTER: f32 = 0.1;
 /// How much longer than wanted a side can come out and still be looked at.
 const REACH: f32 = 1.6;
-/// A side of more links than this is no pattern but a damaged file.
-const MOST_LINKS: u32 = 1000;
+/// A side of more links than this is no pattern but a damaged file. The text of the longest page
+/// at the largest zoom takes under 2000.
+const MOST_LINKS: u32 = 5000;
 
 /// A side without plaques: `count` long edges and `short` short ones, or one of those listed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,6 +144,8 @@ pub(crate) struct Run {
     short: u32,
     /// Where it stands in the list of a design that has one.
     listed: Option<u32>,
+    /// How many times a listed side is continued past the longest of its kind.
+    more: u32,
 }
 
 impl Run {
@@ -151,6 +154,9 @@ impl Run {
     /// number.
     pub fn links(&self, b: &Border, upright: bool) -> Vec<Link> {
         if let (Some(i), Some(u)) = (self.listed, b.listed()) {
+            if upright && self.more > 0 {
+                return continued(u, i as usize, self.more).map_or_else(Vec::new, |s| links_of(&s));
+            }
             let side = if upright { u.sides.get(i as usize) } else { u.rows.get(i as usize).map(|r| &r.top) };
             return side.map_or_else(Vec::new, |s| links_of(s));
         }
@@ -210,7 +216,7 @@ fn plain(b: &Border, longest: f32, upright: bool) -> Vec<Run> {
             // same from both ends.
             if count + short > 0 && !(count % 2 == 1 && short % 2 == 1) {
                 let shorter = |r: &Run| (r.length, r.count + r.short) < (length, count + short);
-                out.insert(out.partition_point(shorter), Run { length, count, short, listed: None });
+                out.insert(out.partition_point(shorter), Run { length, count, short, listed: None, more: 0 });
             }
         }
     }
@@ -232,9 +238,78 @@ fn listed<'a>(b: &Border, sides: impl Iterator<Item = &'a [Step]>, longest: f32,
         if length > longest && !out.is_empty() {
             break;
         }
-        out.push(Run { length, count: side.len() as u32, short: 0, listed: Some(i as u32) });
+        out.push(Run { length, count: side.len() as u32, short: 0, listed: Some(i as u32), more: 0 });
     }
     out
+}
+
+/// What the listed side `next` adds to the shorter side `prev`: one piece at `head` links from
+/// the left and one at `tail` links from the right.
+fn growth(prev: &[Step], next: &[Step]) -> Option<(usize, Step, usize, Step)> {
+    if next.len() != prev.len() + 2 {
+        return None;
+    }
+    (0..=prev.len()).find_map(|i| {
+        (i..=prev.len()).rev().find_map(|j| {
+            let grown = next[..i] == prev[..i] && next[i + 1..j + 1] == prev[i..j] && next[j + 2..] == prev[j..];
+            grown.then(|| (i, next[i], prev.len() - j, next[j + 1]))
+        })
+    })
+}
+
+/// The listed upright side `i`, continued `more` times the way it grew from the shorter side of
+/// its kind: with whole pieces of its own, each beside the neighbours the list gives it. `None`
+/// when the list does not grow that way.
+fn continued(u: &Units, i: usize, more: u32) -> Option<Vec<Step>> {
+    let next = u.sides.get(i)?;
+    let (head, a, tail, z) = grown(u, i)?;
+    let n = more as usize;
+    let (left, right) = next.split_at(head);
+    let (middle, end) = right.split_at(right.len().checked_sub(tail)?);
+    Some(
+        [
+            left,
+            &std::iter::repeat_n(a, n).collect::<Vec<_>>(),
+            middle,
+            &std::iter::repeat_n(z, n).collect::<Vec<_>>(),
+            end,
+        ]
+        .concat(),
+    )
+}
+
+/// How the listed upright side `i` grew from the side before it of the same kind: the one before,
+/// or two before where two kinds alternate.
+fn grown(u: &Units, i: usize) -> Option<(usize, Step, usize, Step)> {
+    let next = u.sides.get(i)?;
+    (1..=2).find_map(|back| growth(u.sides.get(i.checked_sub(back)?)?, next))
+}
+
+/// The shortest continuation of a listed design's two longest upright sides of at least this
+/// length, so that a border reaches as far as any text does.
+fn continuation(b: &Border, length: f32) -> Option<Run> {
+    let u = b.listed()?;
+    let n = u.sides.len();
+    let bases: Vec<_> = [n.wrapping_sub(2), n.wrapping_sub(1)]
+        .into_iter()
+        .filter_map(|i| {
+            let (_, a, _, z) = grown(u, i)?;
+            let side = u.sides.get(i)?;
+            let step = step(b, a.into(), true) + step(b, z.into(), true);
+            Some((i, side_length(b, &links_of(side), true), step, side.len() as u32))
+        })
+        .collect();
+    (1..=MOST_LINKS / 2).flat_map(|more| bases.iter().map(move |&base| (base, more))).find_map(|(base, more)| {
+        let (i, printed, step, links) = base;
+        let reached = printed + more as f32 * step;
+        (reached >= length).then_some(Run {
+            length: reached,
+            count: links + 2 * more,
+            short: 0,
+            listed: Some(i as u32),
+            more,
+        })
+    })
 }
 
 /// The shortest upright side of at least this length.
@@ -244,8 +319,9 @@ pub(crate) fn run_of_at_least(b: &Border, length: f32) -> Run {
         None => length + repeat(b, true).max(b.repeat_short),
     };
     let all = uprights(b, longest);
-    let none = Run { length, count: 1, short: 0, listed: None };
-    all.iter().find(|r| r.length >= length).or(all.last()).copied().unwrap_or(none)
+    let none = Run { length, count: 1, short: 0, listed: None, more: 0 };
+    let found = all.iter().find(|r| r.length >= length).copied().or_else(|| continuation(b, length));
+    found.or(all.last().copied()).unwrap_or(none)
 }
 
 /// A side of an exact length with one plaque in its middle, or two at its ends, and how far
@@ -254,7 +330,7 @@ fn with_plaques(b: &Border, length: f32, count: u32, wanted: f32, bottom: bool) 
     let least = b.plaque.as_ref()?.least;
     let room = length - 2.0 * b.axis;
     let mut best: Option<(f32, Vec<Link>)> = None;
-    let bare = Run { length: 2.0 * b.axis, count: 0, short: 0, listed: None };
+    let bare = Run { length: 2.0 * b.axis, count: 0, short: 0, listed: None, more: 0 };
     for run in std::iter::once(bare).chain(runs(b, length)) {
         let filled = run.length - 2.0 * b.axis;
         let size = if count == 2 { (room - filled) / 2.0 } else { room - 2.0 * filled };
@@ -467,7 +543,7 @@ fn row_outset(b: &Border, plaques: u32) -> f32 {
 /// One link on each side, drawn as big as the text needs: for a page so small, or a design so
 /// deep, that no better border exists.
 fn smallest(b: &Border, text: &Text) -> Fit {
-    let none = Run { length: 2.0 * b.axis + b.repeat, count: 1, short: 0, listed: None };
+    let none = Run { length: 2.0 * b.axis + b.repeat, count: 1, short: 0, listed: None, more: 0 };
     let across = runs(b, 0.0).last().copied().unwrap_or(none);
     let upright = uprights(b, 0.0).last().copied().unwrap_or(none);
     let opening = (across.length.min(upright.length) - 2.0 * b.inset).max(across.length * 0.1);
@@ -772,6 +848,27 @@ mod tests {
         let plain = plain();
         assert_eq!(runs(&plain, 0.0).len(), 1, "one edge, however short the side");
         assert!(runs(&plain, 3000.0).windows(2).all(|r| r[0].length < r[1].length));
+    }
+
+    #[test]
+    fn a_listed_side_goes_on_past_its_longest_with_whole_pieces() {
+        let b = listed();
+        let longest = uprights(&b, f32::INFINITY).last().unwrap().length;
+        for wanted in [longest + 1.0, 3.0 * longest, 40.0 * longest] {
+            let run = run_of_at_least(&b, wanted);
+            let links = run.links(&b, true);
+            let length = side_length(&b, &links, true);
+            assert!((length - run.length).abs() < 1e-2 && length >= wanted, "{wanted}: {length}");
+            // no longer than one more pair of pieces than asked
+            assert!(length < wanted + 4.0 * 100.0, "{wanted}: {length}");
+            // the middle piece stays in the middle
+            let back: Vec<Link> = links.iter().rev().copied().collect();
+            assert_eq!(links, back, "{wanted}");
+        }
+        // a list that does not grow by one piece at each end keeps its longest
+        let mut odd = listed();
+        odd.units.as_mut().unwrap().sides.truncate(1);
+        assert_eq!(run_of_at_least(&odd, 1e5).links(&odd, true).len(), 1);
     }
 
     #[test]

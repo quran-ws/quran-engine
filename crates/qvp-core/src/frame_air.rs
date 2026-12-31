@@ -1,12 +1,16 @@
 //! The air inside a border on enlarged text: the same above and below the ink as beside it, on
 //! every page and at every zoom step. Needs dist/pages from scripts/sync-test-data.sh. Skipped
-//! when the data is missing unless QVP_REQUIRE_DATA is set.
+//! when the data is missing unless QVP_REQUIRE_DATA is set. QVP_FRAME_PAGES names the pages of
+//! another mushaf.
 use crate::{DressSpec, LayoutSpec, Ornaments, Page, Placement, ReflowSpec, LABELS_ALL};
 use qvp_format::ornaments::OrnamentKind;
 use std::sync::Arc;
 
 fn data(name: &str) -> Option<Vec<u8>> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/pages").join(name);
+    // QVP_FRAME_PAGES names another mushaf's pages, to run the same test over them
+    let dir = std::env::var("QVP_FRAME_PAGES").map(std::path::PathBuf::from);
+    let dir = dir.unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/pages"));
+    let path = dir.join(name);
     let found = std::fs::read(&path).ok();
     assert!(found.is_some() || std::env::var("QVP_REQUIRE_DATA").is_err(), "{} is missing", path.display());
     found
@@ -18,6 +22,7 @@ fn screen((w, h): (f32, f32), zoom: f32) -> LayoutSpec {
 }
 
 const PHONE: (f32, f32) = (393.0, 852.0);
+const NARROW: (f32, f32) = (320.0, 640.0);
 const WIDE: (f32, f32) = (1280.0, 800.0);
 
 fn phone(zoom: f32) -> LayoutSpec {
@@ -61,79 +66,101 @@ fn air(page: &mut Page, set: &Ornaments, frame: u32, spec: &LayoutSpec) -> [f32;
     ]
 }
 
+/// What is wrong with the border of the page as `spec` lays it out, if anything. `over` is set
+/// to how much more air there is above the text than beside it, and `askew` to how far the two
+/// sides differ.
+fn fault(
+    page: &mut Page,
+    set: &Ornaments,
+    frame: u32,
+    spec: &LayoutSpec,
+    over: &mut f32,
+    askew: &mut f32,
+) -> Option<String> {
+    let [l, t, r, b] = air(page, set, frame, spec);
+    let beside = l.min(r);
+    (*over, *askew) = (t - beside, (l - r).abs());
+    let border = set.set().ornaments[frame as usize].border().unwrap();
+    let fit = page.current_layout().unwrap().around.border.as_ref().unwrap();
+    // whole pieces from corner to corner: nothing is cut and nothing stretched
+    let pieces = crate::border::side_length(border, &fit.sides.upright, true);
+    if (t - b).abs() >= 0.3 {
+        Some(format!("{t:.1} px above the text, {b:.1} below"))
+    } else if t < beside - 0.3 {
+        Some(format!("{t:.1} px above the text, {beside:.1} beside"))
+    } else if (pieces - fit.height).abs() * fit.unit * page.current_layout().unwrap().scale > 0.5 {
+        Some(format!("a side of {pieces} in a border of {}", fit.height))
+    } else {
+        None
+    }
+}
+
+/// Every page border of the set, with every margin frame of it, at the zoom steps and at the
+/// free zooms past them, on narrow and wide screens. The lists are read from the set.
 #[test]
-fn enlarged_text_stands_as_far_from_the_border_above_and_below_as_beside() {
+fn every_border_reaches_as_far_as_the_text_with_the_same_air() {
     let plain: Arc<Ornaments> = Arc::new(qvp_format::testing::ornament_set().into());
     let mut sets = vec![(plain, (1..=604u32).collect::<Vec<_>>())];
     if let Some(bytes) = data("ornaments.qvo") {
         sets.push((Arc::new(Ornaments::load(&bytes).unwrap()), vec![1, 2, 3, 42, 50, 77, 187, 300, 604]));
     }
-    // the most the air above may be over the air beside, where whole repeats leave a rest
-    let (mut most, mut layouts) = ((0.0f32, 0, 0.0), 0);
-    let mut ran_out = 0;
-    let (mut short, mut askew) = (Vec::new(), (0.0f32, 0, 0.0));
-    for (set, pages) in &sets {
-        let frames: Vec<u32> = (0..set.set().ornaments.len() as u32)
-            .filter(|&i| set.set().ornaments[i as usize].kind == OrnamentKind::PageFrame)
-            .collect();
-        let header = set.set().ornaments.iter().position(|o| o.kind == OrnamentKind::SurahHeader).unwrap() as u32;
+    // by border: layouts tried, faults, and the first of them
+    let mut table = std::collections::BTreeMap::<(usize, u32, String), (u32, u32, String)>::new();
+    let (mut over, mut askew) = (0.0f32, 0.0f32);
+    for (k, (set, pages)) in sets.iter().enumerate() {
+        let of = |kind: OrnamentKind| -> Vec<u32> {
+            (0..set.set().ornaments.len() as u32).filter(|&i| set.set().ornaments[i as usize].kind == kind).collect()
+        };
+        let header = of(OrnamentKind::SurahHeader)[0];
+        let margins = of(OrnamentKind::MarginFrame);
+        let real = pages.len() < 100;
         for &n in pages {
             let Some(bytes) = data(&format!("{n:03}.qvp")) else { return };
             let mut page = Page::load(&bytes).unwrap();
-            for &frame in &frames {
+            for (at, frame) in of(OrnamentKind::PageFrame).into_iter().enumerate() {
+                // each margin frame takes its turn beside the borders
+                let margin = margins[(at + n as usize) % margins.len()];
                 for labels in [0, LABELS_ALL] {
-                    let dress = DressSpec { page_frame: frame, surah_header: header, labels, ..DressSpec::default() };
+                    let dress = DressSpec {
+                        page_frame: frame,
+                        surah_header: header,
+                        margin_frame: margin,
+                        labels,
+                        ..DressSpec::default()
+                    };
                     page.dress(set, &dress).unwrap();
-                    // the real sets on a wide screen too
-                    let screens: &[(f32, f32)] = if pages.len() < 100 { &[PHONE, WIDE] } else { &[PHONE] };
+                    let screens: &[(f32, f32)] = if real { &[NARROW, PHONE, WIDE] } else { &[PHONE] };
                     for &view in screens {
-                        for zoom in page.zoom_steps(&screen(view, 1.0)) {
-                            let [l, t, r, b] = air(&mut page, set, frame, &screen(view, zoom));
-                            let beside = l.min(r);
-                            if (l - r).abs() > askew.0 {
-                                askew = ((l - r).abs(), n, zoom);
+                        let mut zooms = page.zoom_steps(&screen(view, 1.0));
+                        if real {
+                            // and as large as the widest word still fits a row
+                            let most = page.reflow_max_zoom(&ReflowSpec::default());
+                            zooms.extend([(zooms.last().unwrap() + most) / 2.0, most]);
+                        }
+                        for zoom in zooms {
+                            let style = set.set().ornaments[frame as usize].style.clone();
+                            let row = table.entry((k, frame, style)).or_default();
+                            row.0 += 1;
+                            let (mut o, mut a) = (0.0, 0.0);
+                            if let Some(what) = fault(&mut page, set, frame, &screen(view, zoom), &mut o, &mut a) {
+                                if row.1 == 0 {
+                                    row.2 = format!("page {n} zoom {zoom} {view:?}: {what}");
+                                }
+                                row.1 += 1;
                             }
-                            layouts += 1;
-                            // A border that lists its sides has a longest one: text taller than it runs
-                            // on below, and only the air above can be measured.
-                            let around = page.current_layout().unwrap().around.clone();
-                            let border = set.set().ornaments[frame as usize].border().unwrap();
-                            let longest = crate::border::uprights(border, f32::INFINITY).last().map(|r| r.length);
-                            let outgrown = border.listed().is_some()
-                                && b < 0.0
-                                && longest.is_some_and(|x| around.border.unwrap().height >= x - 1e-3);
-                            if outgrown {
-                                ran_out += 1;
-                            } else {
-                                assert!(
-                                    (t - b).abs() < 0.3,
-                                    "page {n} frame {frame} zoom {zoom}: above {t}, below {b}"
-                                );
-                            }
-                            if t < beside - 0.3 {
-                                short.push((n, frame, zoom, beside, t));
-                            }
-                            if t - beside > most.0 {
-                                most = (t - beside, n, zoom);
-                            }
+                            (over, askew) = (over.max(o), askew.max(a));
                         }
                     }
                 }
             }
         }
     }
-    eprintln!(
-        "{layouts} layouts; above and below over beside by at most {:.1} px (page {}, zoom {})",
-        most.0, most.1, most.2
-    );
-    eprintln!("left and right differ by at most {:.1} px (page {}, zoom {})", askew.0, askew.1, askew.2);
-    eprintln!("{ran_out} layouts are taller than the longest side their border lists");
-    assert!(
-        short.is_empty(),
-        "{} of {layouts} have less air above than beside: {:?}",
-        short.len(),
-        &short[..short.len().min(5)]
-    );
+    for ((set, frame, style), (tried, faults, first)) in &table {
+        eprintln!("set {set} border {frame} {style}: {tried} layouts, {faults} faults {first}");
+    }
+    eprintln!("above and below over beside by at most {over:.1} px, left and right differ by at most {askew:.1} px");
+    let faults: u32 = table.values().map(|r| r.1).sum();
+    assert_eq!(faults, 0, "faults");
 }
 
 #[test]

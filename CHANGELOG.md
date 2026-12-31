@@ -189,6 +189,8 @@ The other breaking changes, the names among them, are under "Changed".
   true distance.
 - Flutter web: with more than about ten styled paths, such as tajweed colours, the page view could
   keep a stale picture of the plain ink and draw a newly coloured word twice.
+- A border whose set lists its sides (hafs-kfgqpc-1414) ended above enlarged text that was taller
+  than its longest side. Its sides now go on with whole pieces as far as the text does.
 - Web: a freed page, atlas, passage, ornament set or tajweed scheme refuses every method with
   `<name> was freed`, also the methods that answered from JavaScript's copy.
 - An index past the end in `colorOf`, `wordLabel` or `ayahLabel` answers 0 or nothing, where it

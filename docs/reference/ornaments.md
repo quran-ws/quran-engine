@@ -68,8 +68,9 @@ as the engine of 0.15.0 placed it.
 **Enlarged text keeps the same air on four sides.** When the reader zooms in and `gapY` is 0, the
 air above and below grows to the air beside the text, measured from the ink of the rows. It grows
 from the printed page's air at zoom 1 and is full at zoom 1.3. A border grows by whole repeats;
-what they leave over is shared equally above and below. A border that lists its sides has a longest
-one, and rows taller than that run on below it.
+what they leave over is shared equally above and below. Where a set lists the sides of a border one
+by one, text taller than the longest goes on the way the list grows: one more whole piece at each
+side of the middle one.
 
 **The ornament never stretches.** Each side of a border is a whole number of repeats of the
 pattern between two corners. The two directions take one scale, and the second half of a side
