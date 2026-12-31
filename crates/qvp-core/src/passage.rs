@@ -1557,12 +1557,21 @@ impl<'a> Silhouette<'a> {
 
     /// Mark one point of ink into its band.
     fn mark(&mut self, x: f64, y: f64) -> Result<(), PassageError> {
+        self.point(x, y)?;
+        self.put(((y - self.baseline) / BAND).floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32, x)
+    }
+
+    /// Count one point against the budget and take it into the box.
+    fn point(&mut self, x: f64, y: f64) -> Result<(), PassageError> {
         self.budget.points -= 1;
         if self.budget.points < 0 {
             return Err(PassageError::MeasureLimit);
         }
         self.extent = [self.extent[0].min(x), self.extent[1].min(y), self.extent[2].max(x), self.extent[3].max(y)];
-        let band = ((y - self.baseline) / BAND).floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32;
+        Ok(())
+    }
+
+    fn put(&mut self, band: i32, x: f64) -> Result<(), PassageError> {
         match self.rows.get_mut(&band) {
             Some(span) => {
                 span.0 = span.0.min(x);
@@ -1579,12 +1588,20 @@ impl<'a> Silhouette<'a> {
         Ok(())
     }
 
-    /// Mark a straight run of the outline into every band it crosses.
+    /// Mark a straight run of the outline: its ends, and where it crosses each band boundary,
+    /// into the bands on both sides, so a band reaches as far as the run does inside it.
     fn segment(&mut self, a: (f64, f64), b: (f64, f64)) -> Result<(), PassageError> {
-        let steps = ((b.1 - a.1).abs() / BAND).ceil().clamp(1.0, SEGMENT_STEPS) as u32;
-        for i in 0..=steps {
-            let t = i as f64 / steps as f64;
-            self.mark(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)?;
+        self.mark(a.0, a.1)?;
+        self.mark(b.0, b.1)?;
+        let (low, high) = (a.1.min(b.1), a.1.max(b.1));
+        let first = ((low - self.baseline) / BAND).floor() as i32 + 1;
+        let last = (((high - self.baseline) / BAND).floor() as i32).min(first.saturating_add(SEGMENT_STEPS as i32));
+        for edge in first..=last {
+            let y = self.baseline + edge as f64 * BAND;
+            let x = a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1)).clamp(0.0, 1.0);
+            self.point(x, y)?;
+            self.put(edge - 1, x)?;
+            self.put(edge, x)?;
         }
         Ok(())
     }
@@ -2296,5 +2313,18 @@ mod tests {
             let p = Page::from_data(d).unwrap();
             assert_eq!(Passage::load(&[&p], 1, 1, 1).err(), Some(PassageError::MeasureLimit));
         }
+    }
+
+    /// A band reaches as far as a nearly level run does inside it, so the air between two words
+    /// is never measured wider than the ink stands.
+    #[test]
+    fn a_level_run_fills_every_band_it_crosses() {
+        let mut budget = Budget { points: MAX_POINTS, bands: MAX_BANDS };
+        let mut ink = Silhouette::new(0.0, &mut budget);
+        ink.segment((0.0, 0.1 * BAND), (100.0, 1.1 * BAND)).unwrap();
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let (low, high) = (ink.rows[&0], ink.rows[&1]);
+        assert!(near(low.0, 0.0) && near(low.1, 90.0), "{low:?}");
+        assert!(near(high.0, 90.0) && near(high.1, 100.0), "{high:?}");
     }
 }

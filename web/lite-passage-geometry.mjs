@@ -28,7 +28,9 @@ function trace(paths, baseline, budget) {
   const bands = new Map()
   const mark = (x, y) => {
     if (--budget.points < 0) throw new RangeError('QVP passage measurement limit exceeded')
-    const row = Math.floor((y - baseline) / band_height)
+    put(Math.floor((y - baseline) / band_height), x)
+  }
+  const put = (row, x) => {
     const span = bands.get(row)
     if (span) {
       span[0] = Math.min(span[0], x)
@@ -38,11 +40,19 @@ function trace(paths, baseline, budget) {
       bands.set(row, [x, x])
     }
   }
+  // A run's ends, and where it crosses each band boundary, into the bands on both sides: a band
+  // reaches as far as the run does inside it, so the air is never measured wider than it is.
   const segment = (a, b) => {
-    const steps = Math.max(1, Math.min(512, Math.ceil(Math.abs(b[1] - a[1]) / band_height)))
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps
-      mark(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+    mark(...a)
+    mark(...b)
+    const first = Math.floor((Math.min(a[1], b[1]) - baseline) / band_height) + 1
+    const last = Math.min(Math.floor((Math.max(a[1], b[1]) - baseline) / band_height), first + 511)
+    for (let edge = first; edge <= last; edge++) {
+      if (--budget.points < 0) throw new RangeError('QVP passage measurement limit exceeded')
+      const t = Math.min(1, Math.max(0, (baseline + edge * band_height - a[1]) / (b[1] - a[1])))
+      const x = a[0] + (b[0] - a[0]) * t
+      put(edge - 1, x)
+      put(edge, x)
     }
   }
   for (const { ops, pts } of paths) {

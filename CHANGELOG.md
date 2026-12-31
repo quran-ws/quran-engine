@@ -178,6 +178,11 @@ The other breaking changes, the names among them, are under "Changed".
   React Native: a hide can fade on every platform. Before, only iOS had it.
 
 ### Fixed
+
+- The air between two words is no longer measured wider than it is. A nearly level outline is now
+  marked in every band it crosses, so reflowed pages and passages set some words a little further
+  apart, and some lines break at another word. `words_clearance` can still answer less than the
+  true distance.
 - Web: a freed page, atlas, passage, ornament set or tajweed scheme refuses every method with
   `<name> was freed`, also the methods that answered from JavaScript's copy.
 - An index past the end in `colorOf`, `wordLabel` or `ayahLabel` answers 0 or nothing, where it

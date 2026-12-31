@@ -21,11 +21,29 @@ use std::path::{Path, PathBuf};
 /// The totals over all 604 pages of the Hafs data.
 const ALL_PAGES: usize = 604;
 const ALL_LETTERS: usize = 333_220;
-const ALL_PIECES: usize = 261_953;
-const ALL_SOURCES: usize = 89_853;
+const ALL_PIECES: (usize, usize) = (261_953, 402_935);
+const ALL_SOURCES: (usize, usize) = (89_853, 92_080);
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Whether the pages under test are of the Hafs mushaf of 1405 AH: they name it.
+fn is_1405() -> bool {
+    static OTHER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OTHER.get_or_init(|| {
+        std::fs::read_to_string(repo().join("pages/001.svg"))
+            .is_ok_and(|s| s.contains("data-mushaf=\"hafs") && s.contains("-1405\""))
+    })
+}
+
+/// A total of the mushaf under test, from those of 1441 AH and of 1405 AH.
+fn of((of_1441, of_1405): (usize, usize)) -> usize {
+    if is_1405() {
+        of_1405
+    } else {
+        of_1441
+    }
 }
 
 /// `QVP_LETTERS_DIR`, or `pages-letters/`. A relative path is relative to the repository,
@@ -207,8 +225,8 @@ fn structure() {
     if std::env::var("QVP_TEST_ALL").is_ok() {
         assert_eq!(pages.len(), ALL_PAGES, "page count");
         assert_eq!(letters, ALL_LETTERS, "letters over all pages");
-        assert_eq!(pieces, ALL_PIECES, "pieces over all pages");
-        assert_eq!(sources, ALL_SOURCES, "distinct piece sources over all pages");
+        assert_eq!(pieces, of(ALL_PIECES), "pieces over all pages");
+        assert_eq!(sources, of(ALL_SOURCES), "distinct piece sources over all pages");
     }
 }
 
@@ -323,12 +341,7 @@ const KNOWN_LEFT_OUT: &[(&str, u32, f64)] = &[("001", 47, 2.5)];
 /// [`KNOWN_LEFT_OUT`] for the mushaf under test: the entries are the faults of the data of
 /// 1441 AH, and another mushaf, which its pages name, has none.
 fn known_left_out() -> &'static [(&'static str, u32, f64)] {
-    static OTHER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let other = *OTHER.get_or_init(|| {
-        std::fs::read_to_string(repo().join("pages/001.svg"))
-            .is_ok_and(|s| s.contains("data-mushaf=\"hafs") && s.contains("-1405\""))
-    });
-    if other {
+    if is_1405() {
         &[]
     } else {
         KNOWN_LEFT_OUT

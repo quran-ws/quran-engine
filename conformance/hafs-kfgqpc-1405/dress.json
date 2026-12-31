@@ -547,7 +547,7 @@
     {"surah": 2, "from": 253, "to": 256, "ayahMark": false,
      "dress": {"ayahMark": 0, "surahHeader": 1, "pageFrame": 2, "marginFrame": 5, "labels": ["surah_name", "surah_number", "juz", "page_number", "margin_mark"], "gap": 12, "bandGap": 0, "ayahMarkScale": 1, "pageFrameScale": 0, "labelScale": 0, "atBinding": false, "lineArt": [], "dark": true, "colors": []},
      "spec": {"width": 0, "scale": 0.9, "align": "right", "maxRows": 0, "keepAyahMark": false, "omitAyahMarks": false, "ellipsisWidth": 0},
-     "layout": {"width": 4127.234, "height": 39.73899, "scale": 0.9, "draws": 1056, "words": 147, "placements": 147},
+     "layout": {"width": 4126.2646, "height": 39.73899, "scale": 0.9, "draws": 1056, "words": 147, "placements": 147},
      "ornaments": [
        [51, 578269183, 256, 0, 1, 0.2789, 0, 0, 0.2789, 164.1255, 195.59, 0, 0, 110.00001, 100.00001],
        [51, 3090906111, 4096, 0, 3, 3.3467999, 0, 0, 3.3467999, 179.465, 198.9368, -0.83333325, -0.6666666, 0.8333335, 0.66666675, 0, 640034559, 0.6, 3090906111, 1, 3090905984],
