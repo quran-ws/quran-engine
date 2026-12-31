@@ -28,6 +28,11 @@
 
   // strings: [Arabic, English]
   const S = {
+    sides: ['يسار الخط طبعة 1405، ويمينه طبعة 1441.', 'Left of the line: the print of 1405. Right of it: the print of 1441.'],
+    what: ['مكتبة مفتوحة المصدر لعرض صفحات المصحف في التطبيقات.', 'An open-source library that shows mushaf pages in apps.'],
+    openCode: ['عرض الكود', 'Show the code'], noTwin: ['لا توجد صفحة في هذا البناء تتطابق سطورها في الطبعتين.', 'No page of this build has the same lines in both prints.'],
+    twinCount: ['{} صفحة تتطابق كلمات سطورها في الطبعتين، وهي وحدها المعروضة هنا.', '{} pages have the same words on every line in both prints. Only these are offered here.'],
+    noStepSnippet: ['لا يوجد بعد مثال مختبر لهذه الخطوة على هذه المنصة.', 'There is no tested example of this step for this platform yet.'],
     aloneCode: ['رسم السطر أو الكلمة أو الحرف وحده', 'Drawing a line, a word or a letter alone'],
     noMushaf: ['طبعة {} غير متوفرة في هذا البناء.', 'This build does not hold the print of {}.'],
     navPage: ['المصحف', 'Mushaf'],
@@ -43,7 +48,7 @@
     tjFrom: ['الأحكام والألوان من مشروع quran-tajweed.', 'Rulings and colours from the quran-tajweed project.'], navTajweed: ['التجويد', 'Tajweed'], ornaments: ['الزخارف', 'ornaments'], colours: ['الألوان', 'colours'], zoom: ['تكبير النص', 'text size'], hide: ['الإخفاء', 'hiding'],
     printedSize: ['حجم الطبعة', 'Printed size'], zoomSay: ['عند التكبير يعيد المحرّك توزيع الكلمات على السطور، وتبقى كل كلمة برسمها. اسحب الصفحة للتنقل.', 'A larger size moves the words to new lines, and each word keeps its drawing. Drag the page to move.'], zoomOpening: ['عند تكبير النص تلبس الصفحتان الأوليان الإطار العادي بدل المزخرف.', 'With a larger text, pages 1 and 2 wear the ordinary frame in place of the decorated one.'],
     showAll: ['إظهار الكل', 'Show all'], hideWords: ['إخفاء', 'Hide'], blockWords: ['تغطية', 'Cover'], uncover: ['كشف كلمة', 'Uncover a word'], hideSay: ['اضغط على كلمة لكشفها.', 'Tap a word to uncover it.'], hideTajweed: ['الكلمة المخفية تُخفى بألوان تجويدها أيضًا.', 'A hidden word hides its tajweed colours too.'],
-    noSnippetFor: ['لم يُضف بعد مثال «{}» على هذه المنصة.', 'The example of {} is not yet added for this platform.'], shareLink: ['نسخ رابط هذه الحالة', 'Copy a link to this state'], copySettings: ['نسخ الإعدادات', 'Copy the settings'],
+    noSnippetFor: ['لم يُضف بعد مثال «{}» على هذه المنصة.', 'The example of {} is not yet added for this platform.'], shareLink: ['نسخ رابط هذه الحالة', 'Copy a link to this state'], copyCode: ['نسخ الكود', 'Copy the code'],
     stepNo: ['{} من {}', '{} of {}'], done: ['تم', 'Done'], back: ['السابق', 'Back'], nextStep: ['التالي', 'Next'], finish: ['إنهاء', 'Finish'], skip: ['تخطي', 'Skip'], walk: ['الجولة', 'Walkthrough'],
     step_word: ['اضغط على كلمة في الصفحة.', 'Tap a word on the page.'], step_orn: ['غيّر إطار الصفحة أو علامة الآية.', 'Change the page frame or the ayah marker.'], step_col: ['اختر لون الورق والحبر.', 'Choose the colours of paper and ink.'], step_tj: ['اختر مصحف تجويد.', 'Choose a tajweed mushaf.'], step_zoom: ['كبّر النص.', 'Enlarge the text.'], step_hide: ['أخفِ الكلمات، ثم اكشف واحدة.', 'Hide the words, then uncover one.'], step_code: ['خذ كود الصفحة التي صنعتها ورابطها.', 'Take the code of your page, and its link.'],
     later: ['متابعة التلاوة والبحث والمقاطع والتصدير تُضاف لاحقًا.', 'Recitation, search, passages and export are added later.'],
@@ -133,10 +138,9 @@
   // Each view owns its page, so a style in one scene never shows in another.
   async function loadPage(mushaf, n, { words = false, letters = false } = {}) {
     const e = await engine(), at = base(mushaf) + pad(n);
-    const [pb, wb, lb] = await Promise.all([file(at + '.qvp'),
-      words ? file(at + '.words.json').catch(() => null) : null, letters ? file(at + '.qvl').catch(() => null) : null]);
+    const [pb, lb] = await Promise.all([file(at + '.qvp'), letters ? file(at + '.qvl').catch(() => null) : null]);
     const p = e.loadPage(pb);
-    if (wb) p.attachWords(wb);
+    if (words) await window.WORDS.attach(p, at, file);
     // the layer adds its pieces to the path table, so it goes on before the paths are built
     if (lb) p.attachLetters(lb);
     p.buildPaths(); p.setDefaultColor(THEME().ink);
@@ -145,7 +149,7 @@
   }
 
   window.SITE = {
-    state, set, on, t, apply, el, pad, bytes, file, base, engine, loadPage, pagesOf, theme: THEME, query,
+    state, set, on, t, apply, el, pad, bytes, file, base, engine, info, loadPage, pagesOf, theme: THEME, query,
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   };
 })();

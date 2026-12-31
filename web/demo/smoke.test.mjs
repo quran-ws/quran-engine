@@ -48,12 +48,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const failures = [];
 const check = (ok, what) => { if (!ok) { failures.push(what); console.log('FAIL', what); } };
 
-async function open(query, w, h, { slow = 1 } = {}) {
+async function open(query, w, h, { slow = 1, motion = false } = {}) {
   const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
   const { result: { sessionId: s } } = await send('Target.attachToTarget', { targetId, flatten: true });
   await send('Runtime.enable', {}, s); await send('Log.enable', {}, s); await send('Page.enable', {}, s);
   const size = (W, H) => send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: W < 500 ? 2 : 1, mobile: W < 500 }, s);
   await size(w, h);
+  if (motion) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, s);
   if (w < 500) await send('Emulation.setTouchEmulationEnabled', { enabled: true }, s);
   if (slow > 1) await send('Emulation.setCPUThrottlingRate', { rate: slow }, s);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try { localStorage.clear(); } catch {}' }, s);
@@ -75,12 +76,16 @@ async function open(query, w, h, { slow = 1 } = {}) {
     const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full }, s);
     writeFileSync(join(process.env.QVP_SHOTS, name + '.png'), Buffer.from(r.result.data, 'base64'));
   };
-  return { run, until, size, shot, settle, t0, close: () => send('Target.closeTarget', { targetId }) };
+  const CODES = { Tab: 9, Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39 };
+  const key = async k => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: CODES[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }, s); };
+  const ax = async () => (await send('Accessibility.getFullAXTree', {}, s)).result.nodes;
+  return { run, until, size, shot, settle, t0, key, ax, close: () => send('Target.closeTarget', { targetId }) };
 }
 const ready = `window.MUSHAF?.book && [...document.querySelectorAll('.leaf')].filter(e=>!e.hidden).every(e=>e.dataset.ready) && document.querySelector('#lvletters .crop')`;
 // ink pixels of the leaves: a blank page is a failure
 const ink = `[...document.querySelectorAll('.leaf:not([hidden]) canvas')].map(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>100)n++;return n})`;
 
+// the access checks, after the sizes
 const PATCHES = {
   ornaments: { frame: 'warsh-kfgqpc-1440', marker: 'font-003-regular' },
   colours: { paper: '#171b1d', ink: '#e8e4dc', marks: '#2f8f6b' },
@@ -97,6 +102,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     await p.settle();
     check((await p.run(`return ${ink}`)).every(n => n > 2000), `${name}: a blank page at first`);
     await p.shot(name);
+    check(await p.run(`window.scrollTo(0,0); const bar=document.getElementById('dock').getBoundingClientRect().top; return [...document.querySelectorAll('.leaf:not([hidden]), #prevPage, #nextPage')].every(e=>e.getBoundingClientRect().bottom <= bar + 1)`), `${name}: the install bar covers the page or its controls`);
     // a tap on a word fills the panel with that word
     await p.run(`const l=MUSHAF.book.leaves[0], was=l.word; l.tap(l.el.clientWidth*0.5, l.el.clientHeight*0.3);`);
     check(await p.run(`return document.querySelectorAll('#lvletters .crop').length>0`), `${name}: no letters after a tap`);
@@ -121,6 +127,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     for (const tool of ['ornaments', 'colours', 'tajweed', 'zoom', 'hide', 'code']) {
       await p.run(`document.querySelector('[data-tool=${tool}]').click();`);
       await p.until(`!document.getElementById('panel').hidden && document.querySelector('#panel .body').children.length`, `panel ${tool}`);
+      // nothing of the first view lies under the install bar
       // on a phone the sheet leaves the page free
       if (device === 'phone') {
         await sleep(500);
@@ -166,6 +173,65 @@ for (const lang of ['ar', 'en']) {
   }
   await p.close();
 }
+// ── access: the dark theme, the keyboard, the names a screen reader hears, reduced motion ──
+// every text on the page against what is behind it (WCAG AA: 4.5, or 3 for large text)
+const CONTRAST = `const lum=c=>{const [r,g,b]=c.map(v=>{v/=255;return v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4});return 0.2126*r+0.7152*g+0.0722*b};
+const rgb=s=>{const m=s.match(/[\\d.]+/g).map(Number);return {c:m.slice(0,3),a:m[3]??1}};
+const bg=e=>{for(;e;e=e.parentElement){const b=rgb(getComputedStyle(e).backgroundColor);if(b.a>0.5)return b.c}return rgb(getComputedStyle(document.body).backgroundColor).c};
+const bad=[];for(const e of document.querySelectorAll('body *')){if(!e.offsetParent||e.closest('[disabled],.sr,.skip,option,svg'))continue;if(![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;
+const st=getComputedStyle(e),f=rgb(st.color).c,b=bg(e),a=lum(f),c=lum(b),r=(Math.max(a,c)+0.05)/(Math.min(a,c)+0.05),big=parseFloat(st.fontSize)>=24||(parseFloat(st.fontSize)>=18.6&&+st.fontWeight>=700);
+if(r<(big?3:4.5))bad.push((e.className||e.tagName)+' '+e.textContent.trim().slice(0,20)+' '+r.toFixed(2))}return [...new Set(bad)].slice(0,8)`;
+const OPEN = tool => `document.querySelector('[data-tool=${tool}]').click();`;
+for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
+  errors.length = 0;
+  const p = await open(`index.html?lang=${lang}&theme=${theme}`, 1440, 900);
+  await p.until(ready, 'the first view');
+  for (const tool of ['ornaments', 'colours', 'tajweed', 'zoom', 'hide', 'code']) {
+    await p.run(OPEN(tool)); await p.settle();
+    const bad = await p.run(CONTRAST);
+    check(!bad.length, `${theme} ${lang} ${tool}: low contrast: ${bad.join(' | ')}`);
+    if (tool === 'ornaments') { await p.until(`[...document.querySelectorAll('.thumb')].every(c=>c.dataset.drawn)`, 'the pictures', 60000); await p.shot(`${theme}-${lang}-ornaments`); }
+  }
+  // each control has a name for a screen reader
+  const tree = await p.ax();
+  const nameless = tree.filter(n => !n.ignored && ['button', 'link', 'combobox', 'textbox', 'slider', 'spinbutton', 'application', 'tab', 'DisclosureTriangle', 'ColorWell'].includes(n.role?.value) && !n.name?.value?.trim()).map(n => n.role.value);
+  check(!nameless.length, `${theme} ${lang}: controls with no name: ${nameless}`);
+  check(!errors.length, `${theme} ${lang}: console: ${errors.join(' | ')}`);
+  await p.close();
+}
+{
+  // the keyboard alone: every stop of the Tab key shows where it is and is not under the bar
+  const p = await open('index.html', 1440, 900);
+  await p.until(ready, 'the first view'); await p.settle();
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    await p.key('Tab');
+    const r = await p.run(`const e=document.activeElement, s=getComputedStyle(e), b=e.getBoundingClientRect(), d=document.getElementById('dock').getBoundingClientRect(); return { id: e.tagName+'.'+e.className+(e.dataset.tool||''), ring: s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2, under: !e.closest('.dock') && b.bottom > d.top+2 && b.height < 200, leaf: e.classList.contains('leaf') }`);
+    seen.add(r.id);
+    check(r.ring, `keyboard: no focus ring on ${r.id}`);
+    check(!r.under, `keyboard: ${r.id} is under the install bar`);
+    if (r.leaf) break;
+  }
+  check(await p.run(`return document.activeElement.classList.contains('leaf')`), `keyboard: the page is not reached by Tab (${[...seen].join(' ')})`);
+  const word = () => p.run(`return document.getElementById('ref').textContent`);
+  const before = await word(); await p.key('ArrowLeft'); await p.settle(); await p.key('ArrowLeft'); await p.settle();
+  check(await word() !== before, 'keyboard: the arrows do not move between words');
+  await p.run(`document.querySelector('[data-tool=colours]').focus();`); await p.key('Enter'); await p.settle();
+  check(await p.run(`return TOOLS.tool === 'colours' && !!document.activeElement.closest('#panel')`), 'keyboard: Enter does not open a tool and move into it');
+  await p.key('Escape'); await p.settle();
+  check(await p.run(`return TOOLS.tool === null && document.activeElement.dataset.tool === 'colours'`), 'keyboard: Escape does not return to the tool button');
+  await p.close();
+}
+{
+  const p = await open('index.html', 1440, 900, { motion: true });
+  await p.until(ready, 'the first view');
+  check(await p.run(`return getComputedStyle(document.documentElement).scrollBehavior === 'auto'`), 'reduced motion: smooth scrolling stays');
+  await p.run(`document.getElementById('depth').scrollIntoView();`);
+  await p.until(`document.getElementById('lens').dataset.ready`, 'the zoom');
+  await p.run(`document.getElementById('zoomRun').click();`); await sleep(150);
+  check(await p.run(`return document.getElementById('zoomRange').value === '1000'`), 'reduced motion: the zoom still travels');
+  await p.close();
+}
 // a phone profile: the processor four times slower
 {
   const p = await open('index.html', 390, 844, { slow: 4 });
@@ -174,7 +240,7 @@ for (const lang of ['ar', 'en']) {
   await p.run(`document.getElementById('depth').scrollIntoView();`);
   await p.until(`document.getElementById('lens').dataset.ready`, 'the zoom', 60000);
   const frames = await p.run(`const t=[];let last=performance.now();for(let i=0;i<=60;i++){STARTED.depth.set(i/60);await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-last);last=n;}t.sort((a,b)=>a-b);return {median:t[30],p90:t[54]}`);
-  console.log(`phone profile (CPU /4, local server): first view ${first} ms; zoom frame median ${frames.median.toFixed(1)} ms, p90 ${frames.p90.toFixed(1)} ms`);
+  console.log(`phone profile (CPU /4, local server): first page ${await p.run(`return Math.round(window.FIRST_PAGE)`)} ms, first view ${first} ms; zoom frame median ${frames.median.toFixed(1)} ms, p90 ${frames.p90.toFixed(1)} ms`);
   await p.close();
 }
 

@@ -21,7 +21,7 @@ QVP_TAJWEED_DIR. A mushaf with no pages is left out, and the page says so.
 The files are links to the built ones; QVP_DEMO_COPY=1 copies them, for an image or a folder that
 is served on its own. QVP_DEMO_OUT names another output directory.
 """
-import hashlib, json, os, re, shutil, sys
+import hashlib, json, os, re, shutil, subprocess, sys
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 web = os.path.join(root, 'web'); demo = os.path.join(web, 'demo'); dist = os.path.join(root, 'dist')
@@ -84,6 +84,14 @@ for mushaf, (pages, letters) in SOURCES.items():
     for f in files(schemes, '.qtd'):
         put(f, os.path.join(out, 'tajweed', TAJWEED_VERSION, mushaf))
     manifest['mushafs'][mushaf] = {'pages': 604 if len(held) == 604 else held}
+
+# the pages whose lines hold the same words in both prints (twin.mjs reads the page files)
+if len(manifest['mushafs']) == 2:
+    try:
+        found = subprocess.run(['node', os.path.join(demo, 'twin.mjs'), *(SOURCES[m][0] for m in SOURCES)], check=True, capture_output=True, text=True)
+        manifest['twin'] = json.loads(found.stdout)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f'skipped  the two prints: {error}')
 
 code = {}
 for platform, refs in SNIPPETS.items():

@@ -17,7 +17,8 @@
     const font = /^font-(\d+)-(.+)$/.exec(s);
     if (font) return t('fontDesign', +font[1], font[2]);
     const variant = /^(hafs-kfgqpc-1405)-(.+)$/.exec(s);
-    return variant ? `${name(variant[1])}: ${variant[2].replace(/-/g, ' ')}` : s;
+    const COLOURS = { green: ['أخضر', 'green'], coloured: ['ملوّن', 'coloured'], blue: ['أزرق', 'blue'], red: ['أحمر', 'red'] };
+    return variant ? `${name(variant[1])}: ${COLOURS[variant[2]]?.[state.lang === 'en' ? 1 : 0] || variant[2].replace(/-/g, ' ')}` : s;
   };
 
   let tool = null;
@@ -41,8 +42,15 @@
     async ornaments(box) {
       const set = await M.ornaments(state.mushaf);
       for (const [key, kind, label] of [['frame', 'page_frame', 'frame'], ['header', 'surah_header', 'header'], ['marker', 'ayah_mark', 'marker']]) {
-        const options = [['own', t('ownOf')], ['', t('printed')], ...set.ofKind(kind).filter(o => o.style !== M.id(state.mushaf)).map(o => [o.style, name(o.style)])];
-        box.append(field(t(label), select(options, M.view[key], v => M.set({ [key]: v }))));
+        const own = M.id(state.mushaf);
+        const options = [['own', own, t('ownOf')], ['', '', t('printed')], ...set.ofKind(kind).filter(o => o.style !== own).map(o => [o.style, o.style, name(o.style)])];
+        const group = el('fieldset', 'picks ' + kind), legend = el('legend', '', t(label));
+        group.append(legend);
+        for (const [value, style, text] of options) {
+          const b = button('', M.view[key] === value, () => M.set({ [key]: value }), 'pick');
+          b.dataset.key = key; b.dataset.value = value; b.append(window.THUMB(kind, style), el('span', '', text)); group.append(b);
+        }
+        box.append(group);
       }
       const can = M.labelsFor(state.mushaf).length > 0;
       const b = button(t('labels'), can && M.view.labels, () => M.set({ labels: !M.view.labels }));
@@ -111,7 +119,7 @@
     const w = S.web, parts = [fit(w.readme)], spec = M.dressSpec(false);
     const needsBase = spec || v.tajweed;
     if (needsBase) parts.push(`const base = 'https://cdn.quran.ws/qvp/v1.0.0/${M.id(state.mushaf)}'`);
-    if (spec) parts.push(w.dress.replace(/\{ style:.*\}/, () => JSON.stringify(spec).replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'").replace(/,/g, ', ')));
+    if (spec) parts.push(dressLine(spec));
     if (v.marks) parts.push(w.style.split('\n')[0].replace(/'#[0-9a-f]+'/i, `'${v.marks}'`));
     if (v.paper || v.ink) missing.push('colours');
     if (v.tajweed) parts.push(fit(w.letters), `const url = 'https://cdn.quran.ws/tajweed/v0.6.0/${M.id(state.mushaf)}/${v.tajweed}.qtd'`, w.tajweed);
@@ -120,15 +128,24 @@
     if (parts.length > 1) parts.push(fit(w.readme).split('\n').pop());
     return { text: parts.join('\n'), missing };
   }
-  const settings = () => JSON.stringify({ mushaf: M.id(state.mushaf), page: M.view.page, dress: M.dressSpec(false), paper: M.paperOf(), ink: M.inkOf(), marks: M.view.marks, tajweed: M.view.tajweed, rulesOff: M.view.off, reflow: M.view.zoom > 1 ? { zoom: M.view.zoom } : null, hide: M.view.hide }, null, 2);
-  function codeBlock(box, short = false) {
+  // the lines of one step of the walkthrough, and no others
+  function stepLines(key) {
+    const p = state.platform, S = window.SNIPPETS[p], v = M.view;
+    const fit = c => c.replace(/hafs-kfgqpc-14(05|41)/g, M.id(state.mushaf)).replace(/042/g, pad(v.page));
+    if (key === 'word') return S.hit ? S.hit.split('\n').filter(l => !l.trim().startsWith('//')).join('\n') : null;
+    if (key === 'orn') return p === 'web' ? dressLine(M.dressSpec(false)) : null;
+    if (key === 'col') return p === 'web' && v.marks ? S.style.split('\n')[0].replace(/'#[0-9a-f]+'/i, `'${v.marks}'`) : null;
+    if (key === 'tj') return S.tajweed ? fit(S.tajweed.replace(/dar-al-maarifa/g, v.tajweed || 'dar-al-maarifa')) : null;
+    if (key === 'zoom') return p === 'web' ? S.reflow.replace(/zoom: [\d.]+/, `zoom: ${v.zoom > 1 ? v.zoom : 1.6}`) : null;
+    if (key === 'hide') return p === 'web' ? S.hide.split('\n')[0].replace("'hide'", `'${v.hide || 'hide'}'`) : null;
+    return null;
+  }
+  const literal = spec => JSON.stringify(spec).replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'").replace(/,/g, ', ');
+  const dressLine = spec => (spec ? window.SNIPPETS.web.dress.replace(/\{ style:.*\}/, () => literal(spec)) : null);
+  function codeBlock(box) {
     const { text, missing } = codeText(), lines = text.split('\n');
     const pre = el('pre'), code = el('code'); pre.dir = 'ltr'; pre.tabIndex = 0;
-    const fresh = lines.map(l => last.length > 0 && !last.includes(l));
-    const shown = short ? lines.filter((l, i) => fresh[i] && l.trim()).slice(-2) : lines;
-    (short && !shown.length ? lines.slice(-2) : shown).forEach(l => {
-      const line = el('span', !short && fresh[lines.indexOf(l)] ? 'ln fresh' : 'ln'); window.CODE.paint(line, l || ' '); code.append(line);
-    });
+    for (const l of lines) { const line = el('span', last.length && !last.includes(l) ? 'ln fresh' : 'ln'); window.CODE.paint(line, l || ' '); code.append(line); }
     pre.append(code);
     const wrap = el('div', 'codebox'); wrap.append(window.CODE.copyButton(() => text), pre); box.append(wrap);
     for (const m of missing) box.append(el('p', 'note', t('noSnippetFor', t(m))));
@@ -137,7 +154,7 @@
   function share() {
     const row = el('div', 'row');
     const copy = (k, text) => { const b = button(t(k), null, async () => { try { await navigator.clipboard.writeText(text()); b.textContent = t('copied'); setTimeout(() => { b.textContent = t(k); }, 1400); } catch { prompt(t(k), text()); } }); return b; };
-    row.append(copy('shareLink', () => location.href), copy('copySettings', settings));
+    row.append(copy('shareLink', () => location.href), copy('copyCode', () => codeText().text));
     return row;
   }
   function codePanel(box) {
@@ -203,6 +220,13 @@
   let step = store() === 'closed' ? -1 : 0;
   const done = new Set();
   function did(k) { if (!done.has(k)) { done.add(k); tour(); } }
+  function mini(text) {
+    const c = el('div', 'codebox mini'), pre = el('pre'), code = el('code'); pre.dir = 'ltr'; pre.tabIndex = 0;
+    window.CODE.paint(code, text); pre.append(code); c.append(pre, window.CODE.copyButton(() => text));
+    return c;
+  }
+  // the code panel, from anywhere on the page
+  function showCode() { open('code', true).then(() => $('toolbar').scrollIntoView({ block: 'start' })); }
   function go(i) {
     step = i;
     if (i < 0 || i >= STEPS.length) { step = -1; store('closed'); tour(); return; }
@@ -225,8 +249,13 @@
     if (step > 0) row.append(nav('back', step - 1, 'back'));
     row.append(nav(step === STEPS.length - 1 ? 'finish' : 'nextStep', step + 1, 'next'), nav('skip', -1, 'skip'));
     box.append(say, row);
-    if (key === 'code') box.append(el('p', 'fine', t('later')));
-    else if (M.book) { const c = el('div', 'mini'); codeBlock(c, true); box.append(c); }
+    if (key === 'code') {
+      const p = window.CODE.PLATFORMS.find(x => x.id === state.platform);
+      box.append(mini(p.install), el('p', 'fine', t('later')));
+    } else if (M.book) {
+      const text = stepLines(key);
+      box.append(text ? mini(text) : el('p', 'note', t('noStepSnippet')));
+    }
     if (had) (box.querySelector(`[data-go=${had}]`) || box.querySelector('[data-go=next]'))?.focus({ preventScroll: true });
     if (step < 0) $('tourStart').focus();
   }
@@ -272,6 +301,7 @@
       const b = $('toolbar').querySelector(`[data-tool=${k}]`);
       b.onclick = () => open(tool === k ? null : k, true);
     }
+    for (const b of document.querySelectorAll('[data-code]')) b.onclick = showCode;
     $('plainAll').onclick = () => M.reset();
     $('tourStart').onclick = () => { done.clear(); go(0); };
     $('main1').addEventListener('keydown', e => { if (e.key === 'Escape' && $('panel').contains(e.target)) { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus(); } });
@@ -286,5 +316,5 @@
     places().catch(e => console.error(e));
     if (step >= 0) tour(); else tour();
   }
-  window.TOOLS = { start, open, go, codeText, settings, get tool() { return tool; }, get step() { return step; } };
+  window.TOOLS = { start, open, go, codeText, get tool() { return tool; }, get step() { return step; } };
 })();

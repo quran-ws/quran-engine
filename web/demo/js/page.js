@@ -5,7 +5,6 @@
   'use strict';
   const { CanvasRenderer, T, LAYER } = window.QVP;
   const { state, on, t, el, loadPage, pagesOf, engine, theme, reduced } = window.SITE;
-  const isNumber = s => !!s && /^[٠-٩۝\s]+$/.test(s);
 
   class PageView {
     constructor(host, { page = 42, onWord = null, onLoad = null, zoom = true, letters = true, mushaf = null, tap = true } = {}) {
@@ -147,7 +146,7 @@
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) return;
         e.preventDefault();
         if (e.key === 'Escape') { this.choose(-1); return; }
-        const list = this.page.words.filter(w => !isNumber(this.page.wordForm(w.index, 'qpc') || w.text));
+        const list = window.WORDS.list(this.page);
         let i = list.findIndex(w => w.index === this.word);
         if (i < 0) i = 0;
         else if (e.key === 'ArrowLeft') i = Math.min(list.length - 1, i + 1);   // the next word is to the left
@@ -184,5 +183,5 @@
     return draw;
   }
 
-  window.PAGE = { PageView, pager, isNumber };
+  window.PAGE = { PageView, pager };
 })();

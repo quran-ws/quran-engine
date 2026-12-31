@@ -113,7 +113,6 @@
     new ResizeObserver(layout).observe(lens);
     on('mushaf', () => { stop(); z = 0; load(); });
     on('theme', () => { if (page) { page.setDefaultColor(theme().ink); renderer.baseKey = ''; draw(); } });
-    window.CODE.panel($('depthCode'), { main: 'draw', more: [['load', 'loadCode']] });
     load().catch(e => { console.error(e); lens.append(el('p', 'mpage-error', t('failed', 42))); });
     return { set, get factor() { return Math.pow(max, z); }, get dot() { return dot; } };
   };

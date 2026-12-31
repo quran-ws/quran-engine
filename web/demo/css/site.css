@@ -18,8 +18,9 @@ button:disabled{opacity:.4;cursor:default}
 
 /* the bar at the top: one line of tools, one line of sections, and neither wraps a word */
 .top{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;padding:6px var(--pad) 0;border-bottom:1px solid var(--line)}
-.brand{font:800 19px/1 var(--head);text-decoration:none;white-space:nowrap;margin-inline-end:auto}
+.brand{font:800 19px/1 var(--head);text-decoration:none;white-space:nowrap}
 .brand::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mark);margin-inline-start:5px}
+.what{font-size:13.5px;color:var(--soft);margin-inline-end:auto;min-width:0}
 .seg{display:flex;align-items:center;gap:2px;font-size:13px;white-space:nowrap}
 .seg>span{color:var(--soft);margin-inline-end:6px}
 .seg button{border:0;border-bottom:3px solid transparent;background:none;padding:4px 8px;min-height:36px}
@@ -148,12 +149,14 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
   body{padding-bottom:60px}
   h1{font-size:25px}
   .top .plain.gh{display:none}
+  .brand{margin-inline-end:auto}
+  .what{order:4;flex:1 0 100%;font-size:12.5px}
   .seg{order:5;flex:1 0 100%;justify-content:center}
   .wallbar label{margin-inline-start:0}
-  .dock{inset:auto auto 8px 8px;inset-inline:8px auto;background:none;min-height:0;padding:0;flex-direction:column-reverse;align-items:flex-start;gap:6px}
+  /* a slim strip of its own holds the button, so it lies over no control */
+  .dock{min-height:52px;padding:6px 8px;flex-direction:column-reverse;align-items:flex-start;gap:6px;background:var(--bg);border-top:1px solid var(--line)}
   .dock .fold{display:inline-flex;background:var(--bar);color:var(--bar-text);border-color:var(--bar-line);box-shadow:0 6px 18px #0005}
   .dock .dockbody{display:none}
-  .dock.open{inset-inline:8px}
   .dock.open .dockbody{display:flex;flex-wrap:wrap;gap:8px;align-self:stretch;background:var(--bar);padding:10px;border-radius:var(--radius);box-shadow:0 6px 18px #0005}
   .dock.open .install{flex:1 0 100%}
   .dock.open .install code{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -168,7 +171,7 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:var(--gap);align-items:start}
 .desk{min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px}
 .desk .note:empty{display:none}
-.book{display:flex;direction:rtl;justify-content:center;width:100%;--leaf-h:clamp(420px,calc(100svh - 270px),900px)}
+.book{display:flex;direction:rtl;justify-content:center;width:100%;--leaf-h:var(--fit-h,calc(100svh - 300px))}
 .leaf{width:min(100%,calc(var(--leaf-h) * .627));height:auto;cursor:pointer;touch-action:pan-y}
 .leaf.framed{aspect-ratio:345/490}
 .leaf.framed{width:min(100%,calc(var(--leaf-h) * .704))}
@@ -181,13 +184,13 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .move select,.move input,.field select{border:1px solid var(--line);background:var(--surface);border-radius:6px;min-height:36px;padding:3px 8px}
 .move input{width:5em}
 .move select{max-width:11em}
-.side1{display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(100svh - 150px);min-height:480px;overflow-y:auto;padding:2px}
+.side1{display:flex;flex-direction:column;gap:12px;min-width:0;max-height:var(--side-h,calc(100svh - 170px));overflow-y:auto;padding:2px}
 .tour,.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:none}
 .tour{border-inline-start:4px solid var(--accent)}
 .tour[hidden],.panel[hidden]{display:none}
 .tour .ok{color:var(--accent);font-weight:700;white-space:nowrap}
-.tour .mini .codebox pre{padding:8px 80px 8px 8px;font-size:11.5px;max-height:96px}
-.tour .mini .note{font-size:12px}
+.codebox.mini pre{padding:8px;font-size:11.5px;max-height:none;background:var(--bg);border-radius:6px}
+.codebox.mini .copy{position:static;margin-top:4px}
 .phead{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .phead h2{font-size:18px}
 .body{display:flex;flex-direction:column;gap:10px}
@@ -208,12 +211,12 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .codebox .ln{display:block}
 .codebox .ln.fresh{animation:fresh 2.4s ease-out}
 @keyframes fresh{from{background:var(--band)}to{background:transparent}}
-.body>.codebox pre,.body .codebox pre{max-height:340px;background:var(--bg);border-radius:6px;padding-top:44px}
+.body>.codebox pre,.body .codebox pre{max-height:none;background:var(--bg);border-radius:6px;padding-top:44px}
 .one>.lead{margin-top:14px}
 
 @media (max-width:1000px){
   .main{grid-template-columns:minmax(0,1fr)}
-  .side1{max-height:none;min-height:0;overflow:visible}
+  .side1{max-height:none;overflow:visible}
   .desk{order:0}
 }
 @media (max-width:640px){
@@ -221,9 +224,19 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
   .toolbar{margin-bottom:6px}
   .toolbar .group:first-child{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;padding:3px}
   .toolbar .btn{flex:none}
-  .book{--leaf-h:calc(100svh - 190px)}
   /* a tool's panel is a sheet from below, and the page makes room for it */
   .main.open .book{--leaf-h:clamp(260px,50svh,600px);scroll-margin-top:4px}
   .panel{position:fixed;inset:auto 0 0 0;z-index:6;max-height:40svh;overflow-y:auto;border-radius:var(--radius) var(--radius) 0 0;box-shadow:0 -8px 24px #0003}
   .main.open{padding-bottom:40svh}
 }
+
+/* the ornaments of a group, each with its picture */
+.picks{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.picks legend{font-size:13px;color:var(--soft);padding:0;margin-bottom:4px}
+.pick{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:4px;min-width:64px;font-size:11.5px;line-height:1.4}
+.pick[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pick span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thumb{display:block;border-radius:4px}
+.thumb.page_frame{width:64px;height:64px}
+.thumb.surah_header{width:120px;height:22px}
+.thumb.ayah_mark{width:36px;height:36px}

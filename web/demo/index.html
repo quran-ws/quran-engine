@@ -19,7 +19,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fustat:wght@600..800&family=IBM+Plex+Mono&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fustat:wght@600..800&family=IBM+Plex+Mono&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/theme.css?v=BUILD">
 <link rel="stylesheet" href="css/site.css?v=BUILD">
 </head>
@@ -27,6 +27,7 @@
 <a class="skip" href="#main" data-t="skipMain"></a>
 <header class="top">
   <a class="brand" href="#intro">Quran Engine</a>
+  <p class="what" data-t="what"></p>
   <div class="seg" role="group" data-t-label="mushaf"><span data-t="mushaf"></span><button type="button" data-set="mushaf:1405" data-t="y1405"></button><button type="button" data-set="mushaf:1441" data-t="y1441"></button></div>
   <button type="button" class="plain" data-toggle="theme"></button>
   <button type="button" class="plain" data-toggle="lang"></button>
@@ -77,7 +78,6 @@
       </div>
     </div>
   </div>
-  <p class="lead" data-t="lead"></p>
 </section>
 
 <section class="scene" id="depth">
@@ -93,7 +93,7 @@
       <p class="fine wide" data-t="depthHint"></p>
     </div>
   </div>
-  <div class="codeband" id="depthCode"></div>
+  <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
 </section>
 
 <section class="scene" id="pages">
@@ -105,7 +105,7 @@
   </div>
   <div class="wall" id="wall" data-t-label="wallAria" role="group"></div>
   <p class="note" id="wallNote" hidden></p>
-  <div class="codeband" id="wallCode"></div>
+  <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
 </section>
 
 <section class="scene" id="prints">
@@ -113,10 +113,11 @@
   <div class="twin">
     <div class="folio"><div class="over" id="over"><div class="mpage" id="twinLower"></div><div class="mpage upper" id="twinUpper" aria-hidden="true"></div><i class="edge" id="twinEdge"></i></div></div>
     <div class="side">
-      <div><input type="range" id="twinRange" min="0" max="1000" value="500" dir="ltr" data-t-label="slider"><div class="ends"><span data-t="m1405"></span><span data-t="m1441"></span></div></div>
-      <div class="pager" id="twinPager"></div>
+      <div><input type="range" id="twinRange" min="0" max="1000" value="0" dir="ltr" data-t-label="slider"><p class="fine" data-t="sides"></p></div>
+      <label class="field"><span data-t="goPageShort"></span><select id="twinPage"></select></label>
+      <p class="fine" id="twinCount"></p>
       <p class="note" id="twinNote" hidden></p>
-      <div class="codeband" id="twinCode"></div>
+      <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
     </div>
   </div>
 </section>
@@ -140,10 +141,12 @@
 
 <script src="qvp.js?v=BUILD"></script>
 <script src="snippets.js?v=BUILD"></script>
+<script src="js/words.js?v=BUILD"></script>
 <script src="js/core.js?v=BUILD"></script>
 <script src="js/page.js?v=BUILD"></script>
 <script src="js/code.js?v=BUILD"></script>
 <script src="js/mushaf.js?v=BUILD"></script>
+<script src="js/thumbs.js?v=BUILD"></script>
 <script src="js/tools.js?v=BUILD"></script>
 <script src="js/depth.js?v=BUILD"></script>
 <script src="js/wall.js?v=BUILD"></script>

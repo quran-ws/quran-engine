@@ -129,7 +129,6 @@
     on('mushaf', start);
     on('theme', () => { for (const [, s] of live) s.done = false; update(); });
     on('lang', () => { for (const [i, s] of live) s.b.setAttribute('aria-label', t('openPage', have[i])); $('wallNote').textContent = t('partial', have.length); });
-    window.CODE.panel($('wallCode'), { main: 'draw', more: [['load', 'loadCode']] });
     start();
     return { get drawn() { return drawn.size; }, get mean() { return count ? ms / count : 0; }, open };
   };

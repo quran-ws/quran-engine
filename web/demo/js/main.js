@@ -1,11 +1,12 @@
-// Starts the page: the words, the bars, and each scene when the reader comes near it.
+// Starts the page: the words and the bars, then the one view, then each section below it when
+// the reader comes near.
 (function () {
   'use strict';
-  const { state, set, on, t, el, apply } = window.SITE;
+  const { state, set, on, t, el, apply, pagesOf } = window.SITE;
   const $ = id => document.getElementById(id);
   apply();
 
-  // the install line of the reader's platform, at hand on every scene
+  // the install line of the reader's platform, at hand on every part of the page
   const { PLATFORMS, copyButton } = window.CODE;
   for (const p of PLATFORMS) { const o = el('option', '', p.name); o.value = p.id; $('pick').append(o); }
   const install = () => {
@@ -33,22 +34,28 @@
     }, { rootMargin: '-45% 0px -54% 0px' }).observe(section);
   }
 
+  // the sections below wait for the view, so that the first page comes first
+  const started = window.STARTED = {};
+  function below() {
+    for (const [id, start] of Object.entries(window.SCENES)) {
+      new IntersectionObserver((es, o) => {
+        if (!es[0].isIntersecting || started[id]) return;
+        o.disconnect(); started[id] = start();
+      }, { rootMargin: '200px' }).observe($(id));
+    }
+  }
+  function run() {
+    window.TOOLS.start();
+    let waiting = true;
+    const go = () => { if (waiting) { waiting = false; (window.requestIdleCallback || setTimeout)(below); } };
+    window.MUSHAF.book.readyFns.push(go);
+    setTimeout(go, 8000);
+  }
   // a mushaf that this build lacks cannot be chosen, and one line says so
-  Promise.all(['1405', '1441'].map(window.SITE.pagesOf)).then(held => ['1405', '1441'].forEach((m, i) => {
+  Promise.all(['1405', '1441'].map(pagesOf)).then(held => ['1405', '1441'].forEach((m, i) => {
     if (held[i].length) return;
     if (state.mushaf === m) set('mushaf', m === '1405' ? '1441' : '1405');
-    const b = document.querySelector(`[data-set="mushaf:${m}"]`); b.disabled = true;
+    document.querySelector(`[data-set="mushaf:${m}"]`).disabled = true;
     const line = () => { $('say').textContent = t('noMushaf', m); }; line(); on('lang', line);
   })).then(run);
-  function run() {
-  window.TOOLS.start();
-
-  const started = window.STARTED = {};
-  for (const [id, start] of Object.entries(window.SCENES)) {
-    new IntersectionObserver((es, o) => {
-      if (!es[0].isIntersecting || started[id]) return;
-      o.disconnect(); started[id] = start();
-    }, { rootMargin: '600px' }).observe($(id));
-  }
-  }
 })();

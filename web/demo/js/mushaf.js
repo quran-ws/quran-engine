@@ -92,6 +92,7 @@
       this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove();
       await this.dress(turn);
     }
+    name() { if (this.n) this.el.setAttribute('aria-label', window.SITE.t('pageAria', this.n, window.SITE.t('y' + this.m))); }
     fail(n) { this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove(); this.el.append(el('p', 'mpage-error', window.SITE.t('failed', n))); }
     // everything the state asks of this page, from a clean page each time
     async dress(turn = this.turn) {
@@ -99,6 +100,11 @@
       const spec = dressSpec(this.book.spread);
       let set = null, tj = null;
       this.refused = [];
+      // the page shows at once: as its file has it until the ornaments arrive
+      if (spec && !sets.has(this.m)) {
+        p.setDefaultColor(inkOf()); this.el.style.background = paperOf();
+        this.el.classList.toggle('framed', !!spec.pageFrame); this.fit();
+      }
       if (spec) {
         try { set = await ornaments(this.m); if (this.n <= 2 && spec.pageFrame) await opening(this.m, spec.pageFrame); }
         catch (e) { console.error(e); this.refused.push('ornaments'); }
@@ -117,6 +123,8 @@
       if (view.hide) { p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
       this.fit();
       this.el.dataset.ready = '1'; this.el.dataset.page = this.n;
+      this.name();
+      window.FIRST_PAGE = window.FIRST_PAGE || performance.now();
       this.book.ready(this);
     }
     fit() {
@@ -183,7 +191,7 @@
       }, { passive: false });
       this.el.addEventListener('keydown', e => this.book.key(this, e));
     }
-    words() { return this.page.words.filter(w => !window.PAGE.isNumber(this.page.wordForm(w.index, 'qpc') || w.text)); }
+    words() { return window.WORDS.list(this.page); }
   }
 
   class Book {
@@ -197,6 +205,10 @@
         for (const l of this.leaves) l.fit();
       }).observe(host.parentElement);
       on('mushaf', () => { this.show(view.page, true); changed(['mushaf']); });
+      // the bars above can change their height: a language, a font that arrives, a turned phone
+      const again = () => requestAnimationFrame(() => { this.room(); for (const l of this.leaves) l.fit(); });
+      addEventListener('resize', again); on('lang', again); on('lang', () => this.leaves.forEach(l => l.name())); document.fonts.ready.then(again);
+      new ResizeObserver(again).observe(host.nextElementSibling);
       on('theme', () => this.redress());
       this.show(view.page);
     }
@@ -204,6 +216,15 @@
     measure() {
       this.spread = this.host.parentElement.clientWidth >= 760 && view.zoom <= 1;
       this.host.classList.toggle('spread', this.spread);
+      this.room();
+    }
+    // the height that leaves the page and the controls under it clear of the install bar
+    room() {
+      const top = this.host.getBoundingClientRect().top + scrollY, move = this.host.nextElementSibling.offsetHeight;
+      const bar = innerWidth <= 640 ? 52 : 58;
+      this.host.style.setProperty('--fit-h', Math.max(300, innerHeight - top - move - bar - 14) + 'px');
+      const side = this.host.closest('.main').querySelector('.side1');
+      side.style.setProperty('--side-h', Math.max(420, innerHeight - (side.getBoundingClientRect().top + scrollY) - bar - 6) + 'px');
     }
     async show(n, again = false) {
       const have = await pagesOf(site.mushaf);
@@ -213,7 +234,11 @@
       view.page = n;
       // the odd page is on the right, as in the print
       const want = this.spread ? [n % 2 ? n : n - 1, n % 2 ? n + 1 : n].map(k => (have.includes(k) ? k : 0)) : [n, 0];
-      await Promise.all(this.leaves.map((l, i) => (again || l.n !== want[i] || !l.page || l.m !== site.mushaf ? l.load(want[i]) : null)));
+      // the page that was asked for first, then the one that faces it
+      for (const i of [...want.keys()].sort((a, b) => (want[b] === n) - (want[a] === n))) {
+        const l = this.leaves[i];
+        if (again || l.n !== want[i] || !l.page || l.m !== site.mushaf) await l.load(want[i]);
+      }
       this.leaves[0].el.classList.toggle('lone', this.spread && !want[1]);
       // the word panel is never empty: a word of a middle line, four letters or more
       const at = this.leaves.find(l => l.n === n) || this.leaves[0];
