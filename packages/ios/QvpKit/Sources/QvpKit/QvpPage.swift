@@ -172,9 +172,11 @@ public final class QvpPage {
     public func text(_ t: Target, standard: Bool = true, signs: Bool = true, wordSep: String = " ", lineSep: String = "\n") -> String {
         withBytes(wordSep) { wp, wn in withBytes(lineSep) { lp, ln in t.withC { tp in var s = QvpStr(); qvp_text(p, tp, standard ? 1 : 0, signs ? 1 : 0, wp, wn, lp, ln, &s); return s.string } } }
     }
+    /// `text(_:standard:signs:wordSep:lineSep:)` of a target string such as `2:255`; the page by default.
     public func text(_ s: String = "page", standard: Bool = true, signs: Bool = true, wordSep: String = " ", lineSep: String = "\n") -> String {
         text(target(s), standard: standard, signs: signs, wordSep: wordSep, lineSep: lineSep)
     }
+    /// The words of the page that match `query`, at most `limit` of them (0 = all).
     public func search(_ query: String, mode: SearchMode = .includes, normalize: Bool = true, looseMatch: Bool = true, limit: Int = 0) -> [QvpMatch] {
         let v: [QvpFFI.QvpMatch] = withBytes(query) { qp, qn in collect(256) { o, c in qvp_search(p, qp, qn, UInt8(truncatingIfNeeded: mode.rawValue), normalize ? 1 : 0, looseMatch ? 1 : 0, UInt32(truncatingIfNeeded: limit), o, c) } }
         return v.map { m in let w = Int(m.word); return QvpMatch(word: w, index: Int(m.index), isLooseMatch: m.is_loose_match != 0, wordKey: wordKey(w), text: words[w].text) }

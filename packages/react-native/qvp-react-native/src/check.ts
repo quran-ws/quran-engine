@@ -26,10 +26,15 @@ export function oneOf(what: string, v: unknown, list: readonly string[]): void {
   if (v != null && !(typeof v === 'string' && list.includes(v))) throw new TypeError(`${what}: '${v}' is not one of ${list.join(', ')}`);
 }
 
+/** The divisions a call takes by name; `rubu_al_hizb` is the engine's spelling of `rubuAlHizb`. */
 export const DIVISIONS = ['juz', 'hizb', 'nisf', 'rubuAlHizb', 'rubu_al_hizb'] as const;
+/** How a search query matches. */
 export const SEARCH_MODES = ['includes', 'exact', 'prefix'] as const;
+/** What a mask does to the ink it covers. */
 export const MASK_MODES = ['hide', 'block', 'blur'] as const;
+/** What a highlight paints. */
 export const HIGHLIGHT_MODES = ['ink', 'band', 'both'] as const;
+/** How tall a highlight band is. */
 export const BAND_HEIGHTS = ['lineSpacing', 'ink'] as const;
 
 /** A target string: page, 2:255, 2:255:3, 2:255-257, line:7 or surah:2, each number one its

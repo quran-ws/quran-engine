@@ -242,7 +242,7 @@ impl Page {
         {
             ink.union(&deco.bbox);
         }
-        (!ink.is_empty()).then(|| [ink.x0 as f32 / q, ink.y0 as f32 / q, ink.x1 as f32 / q, ink.y1 as f32 / q])
+        (!ink.is_empty()).then_some([ink.x0 as f32 / q, ink.y0 as f32 / q, ink.x1 as f32 / q, ink.y1 as f32 / q])
     }
 
     /// The scale a framed opening page's text has on the printed layout, in its decorated frame

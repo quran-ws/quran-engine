@@ -228,8 +228,10 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
      */
     fun text(t: Target, standard: Boolean = true, signs: Boolean = true, wordSep: String = " ", lineSep: String = "\n"): String =
         QvpNative.text(h, t.arr, standard, signs, wordSep, lineSep)
+    /** [text] of a target string such as `2:255`. */
     fun text(s: String, standard: Boolean = true, signs: Boolean = true, wordSep: String = " ", lineSep: String = "\n") =
         text(target(s), standard, signs, wordSep, lineSep)
+    /** The words of the page that match [query], at most [limit] of them (0 = all). */
     fun search(query: String, mode: SearchMode = SearchMode.INCLUDES, normalize: Boolean = true, looseMatch: Boolean = true, limit: Int = 0): List<QvpMatch> {
         val v = QvpNative.search(h, query, mode.id, normalize, looseMatch, limit)
         return List(v.size / 3) { k -> val w = v[k * 3]; QvpMatch(w, v[k * 3 + 1], v[k * 3 + 2] != 0, wordKey(w), words[w].text) }
@@ -531,6 +533,7 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun decorationPlacement(index: Int): QvpPlacement? =
         QvpNative.decorationPlacement(h, index)?.let { QvpPlacement(it[0], it[1], it[2], it[3]) }
     fun selection(): IntArray = QvpNative.selection(h)
+    /** The text of the selection, as [text] gives it; [citation] adds the ayahs it comes from. */
     fun selectionText(standard: Boolean = true, signs: Boolean = true, citation: Boolean = false) =
         QvpNative.selectionText(h, standard, signs, citation)
 
