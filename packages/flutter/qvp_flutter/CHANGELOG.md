@@ -3,6 +3,29 @@
 The first 1.x version on pub.dev: 1.0.0 was not published there. The engine and its calls are
 those of 1.0.0, so read the 1.0.0 section below before you move from 0.15.
 
+## Unreleased
+
+### Changed
+
+- **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
+  1, the border, the running heads, the side marks and the page number go, and the text takes the
+  whole width. To get the 1.0 look back, set `keepSurround: true`. An app built with 1.0 gets the
+  new look too.
+- The page view fades the surround out as the text grows, and back in as it returns. With reduced
+  motion the change is at once.
+
+### Added
+
+- `keepSurround` in the layout spec and on the page view.
+- The round and the rounded windows of the side marks of the Hafs mushaf of 1405 AH, and its
+  saktah marks in a plain box. They come with ornament sets built by the 1.1 converter.
+
+### Fixed
+
+- The digits of a page number stand on one baseline when their boxes differ in height.
+- Flutter web: a file that the server refuses is an error that names it and its status, and the
+  next address is tried.
+
 ## 1.0.0
 
 **Breaking changes.** 1.0 has new names, gives an error where 0.x took a default, and

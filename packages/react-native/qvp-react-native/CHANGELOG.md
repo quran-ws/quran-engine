@@ -4,6 +4,27 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+### Changed
+
+- **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
+  1, the border, the running heads, the side marks and the page number go, and the text takes the
+  whole width. To get the 1.0 look back, set `keepSurround: true`. An app built with 1.0 gets the
+  new look too.
+- The page view fades the surround out as the text grows, and back in as it returns. With reduced
+  motion the change is at once.
+
+### Added
+
+- `keepSurround` in the layout spec and on the page view.
+- The round and the rounded windows of the side marks of the Hafs mushaf of 1405 AH, and its
+  saktah marks in a plain box. They come with ornament sets built by the 1.1 converter.
+
+### Fixed
+
+- The digits of a page number stand on one baseline when their boxes differ in height.
+- A page or passage that did not load is no longer remembered as loaded, so a file that fails once
+  does not leave the view empty. `retryLoad` on a page view reads it again.
+
 ## [1.0.1] - 2026-12-31
 
 - No change in this package. The version follows the engine.
