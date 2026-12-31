@@ -78,13 +78,16 @@ enum { QVP_FAMILY_NONE = 0, QVP_FAMILY_DIACRITIC, QVP_FAMILY_TANWIN, QVP_FAMILY_
 enum { QVP_CATEGORY_NONE = 0, QVP_CATEGORY_HARAKAH, QVP_CATEGORY_TANWIN, QVP_CATEGORY_LETTER_DOT, QVP_CATEGORY_ORTHOGRAPHIC, QVP_CATEGORY_DABT, QVP_CATEGORY_WAQF, QVP_CATEGORY_READING_SIGN, QVP_CATEGORY_STANDALONE };
 enum { QVP_DECORATION_AYAH_MARK = 0, QVP_DECORATION_SURAH_NAME, QVP_DECORATION_BASMALAH, QVP_DECORATION_DIVISION_MARK, QVP_DECORATION_SAJDAH_MARK,
        QVP_DECORATION_PAGE_NUMBER, QVP_DECORATION_RUNNING_HEAD, QVP_DECORATION_OTHER = 255 };
-enum { QVP_FORM_RASM_UTHMANI = 0, QVP_FORM_RASM_IMLAI, QVP_FORM_QPC, QVP_FORM_RASM, QVP_FORM_SEARCH };
+/* the signs beside a word (qvp_word_signs): what a sign is, and on which side of the word it is written */
+enum { QVP_SIGN_DIVISION = 0, QVP_SIGN_WAQF, QVP_SIGN_SAJDAH, QVP_SIGN_SAJDAH_LINE };
+enum { QVP_SIGN_BEFORE = 0, QVP_SIGN_AFTER };
 enum { QVP_SEARCH_INCLUDES = 0, QVP_SEARCH_EXACT, QVP_SEARCH_PREFIX };
 enum { QVP_ARABIC_STRIP = 0, QVP_ARABIC_FOLD, QVP_ARABIC_NORMALIZE, QVP_ARABIC_LOOSE, QVP_ARABIC_SEARCH_KEY };
 enum { QVP_TARGET_PAGE = 0, QVP_TARGET_WORD, QVP_TARGET_WORDS, QVP_TARGET_AYAH, QVP_TARGET_AYAH_RANGE, QVP_TARGET_LINE, QVP_TARGET_SURAH, QVP_TARGET_RANGE };
 enum { QVP_SELECTOR_PAGE = 0, QVP_SELECTOR_PATH, QVP_SELECTOR_WORD_PATH, QVP_SELECTOR_WORD_MARK, QVP_SELECTOR_WORD_MARK_NAMED, QVP_SELECTOR_WORD_BODY, QVP_SELECTOR_WORD_MARKS,
        QVP_SELECTOR_WORD, QVP_SELECTOR_AYAH, QVP_SELECTOR_LINE, QVP_SELECTOR_MARK, QVP_SELECTOR_CATEGORY, QVP_SELECTOR_FAMILY, QVP_SELECTOR_KIND, QVP_SELECTOR_DECORATION, QVP_SELECTOR_DECORATION_INDEX,
-       QVP_SELECTOR_LETTER, QVP_SELECTOR_LETTER_MARK, QVP_SELECTOR_LETTER_MARK_NAMED, QVP_SELECTOR_WORD_CHARS };
+       QVP_SELECTOR_LETTER, QVP_SELECTOR_LETTER_MARK, QVP_SELECTOR_LETTER_MARK_NAMED, QVP_SELECTOR_WORD_CHARS,
+       QVP_SELECTOR_WORD_SIGN /* a = word, b = index among its signs: the paths that draw that sign */ };
 /* The letter selectors read a letter layer (qvp_attach_letters). With no layer they select nothing, and a rule
    added before the layer takes it when it comes. A cut path is taken only when every one of its pieces is.
    LETTER: a word, b the letter's index in the word, c a part (QVP_LETTER_PART_*; c > 2 is a bad selector).
@@ -93,7 +96,7 @@ enum { QVP_SELECTOR_PAGE = 0, QVP_SELECTOR_PATH, QVP_SELECTOR_WORD_PATH, QVP_SEL
      as a mark included. 0, or an id above 255, selects nothing. An id with no name (37 to 254 today) counts as 255,
      unknown, as it does in QVP_SELECTOR_MARK and QVP_SELECTOR_WORD_MARK_NAMED: it takes the members whose mark the
      converter did not recognise.
-   WORD_CHARS: a word, b and c the first and last qpc code-point offset, both included (b > c is a bad selector; an
+   WORD_CHARS: a word, b and c the first and last code-point offset in its text, both included (b > c is a bad selector; an
      offset above 0xFFFE counts as 0xFFFE): every path that draws one of those characters, a word-level mark included.
    A word or a letter past the page selects nothing, as QVP_SELECTOR_WORD does. */
 /* what part of a letter a selector or a query takes. BODY_AND_DOTS: every member at the letter's own offset (the
@@ -149,7 +152,9 @@ typedef struct { uint8_t decoration /* QVP_DECORATION_* */, _pad; uint16_t surah
    decoration's first path. is_exact is 1 only when the point is inside an outline. A hit on
    a word's or a decoration's box, outside its ink, has is_exact 0. The exact variants report
    distance 0. */
-typedef struct { uint32_t word, path, decoration, line; float distance; uint8_t is_exact; } QvpHit;
+/* sign: the index among word's signs that path draws, QVP_NONE when it draws none. A sign drawn outside its word, such as
+   a rosette or a sajdah mark, gives that word too. */
+typedef struct { uint32_t word, path, decoration, line, sign; float distance; uint8_t is_exact; } QvpHit;
 /* max_distance <= 0 means unlimited; gap_bias < 0 means the engine default, QVP_DEFAULT_GAP_BIAS */
 typedef struct { uint32_t struct_size; float max_distance /* <=0: unlimited */, gap_bias /* <0: default, 0.6 */; uint8_t prefer_exact, _pad[3]; } QvpHitOptions;
 typedef struct { uint32_t id, line; float x0, y0, x1, y1; uint32_t color; float radius; } QvpBox;
@@ -181,7 +186,7 @@ typedef struct { uint32_t n_lines; float line_spacing; } QvpGrid;
 typedef struct { float scale, offset_x, offset_y, content_w, content_h, line_spacing; uint32_t n_lines; const float* lines; /* n_lines × {dy, slot_top, slot_bottom}; the rows when reflowed */ float fit_scale, fit_x, fit_y; uint32_t reflowed, n_rows; } QvpLayout;
 typedef struct { uint8_t target /* QVP_TARGET_* */; uint32_t a, b, c; const uint32_t* words; uint32_t n_words; } QvpTarget;
 typedef struct { uint8_t selector /* QVP_SELECTOR_* */; uint32_t a, b, c; } QvpSelector;
-/* one letter of a word (qvp_letter_info). index: the letter's index in its word. at: the letter's qpc code-point
+/* one letter of a word (qvp_letter_info). index: the letter's index in its word. at: the letter's code-point offset in the word's text
    offset. more_at: the first other offset its body draws (the tatweel of 2:97:5), QVP_NONE when none; n_more_at counts
    them and can be more than 1 (the Hafs data has at most 1). qvp_letter_at_offset gives the letter of any of them, so
    a host never needs the others from here. n_marks: the members that are not body, dots included. The box is in page units: the union of the members'
@@ -208,7 +213,7 @@ typedef struct { uint32_t path, at; uint8_t mark, is_body, is_cut, _pad; } QvpLe
    at: the offset of the path hit, or of the letter; QVP_NONE when none. mark: the mark id of the path hit. Body ink has
    0, but a body the page stores as a mark (omitted_alif, 12) has that mark's id. is_body: 1 when path is a body member
    of its letter, 0 for a mark member, a word-level mark and a near hit. */
-typedef struct { uint32_t word, letter, path, at, line; float distance; uint8_t mark, is_exact, is_body, _pad; } QvpLetterHit;
+typedef struct { uint32_t word, letter, path, at, line, sign; float distance; uint8_t mark, is_exact, is_body, _pad; } QvpLetterHit;
 /* letters by what they are (qvp_find_letters, qvp_style_add_letters). scope: the words to look in. text: a code
    point, 0 = any letter. mark: a mark id that one of the letter's members must carry, 0 = any; an id with no name
    counts as 255, unknown, as in QVP_SELECTOR_LETTER_MARK_NAMED. part:
@@ -296,7 +301,13 @@ void     qvp_page_info(const QvpPage*, QvpPageInfo* out);
 uint8_t  qvp_page_label(const QvpPage*, uint8_t language, QvpStr* out);
 void     qvp_geometry(const QvpPage*, QvpGeometry* out);               /* pointers live as long as the page, or until qvp_attach_letters returns 0 */
 int      qvp_word_info(const QvpPage*, uint32_t index, QvpWordInfo* out);
-int      qvp_word_form(const QvpPage*, uint32_t index, uint8_t form, QvpStr* out);
+/* QvpWordInfo.text is the word alone as quran-text writes it, in the encoding of the KFGQPC font: the offsets of letters
+   and tajweed count in it. It draws right only with that font. text_standard is the same word in standard Unicode,
+   without signs, for labels and copying. */
+int      qvp_word_text_standard(const QvpPage*, uint32_t index, QvpStr* out);
+typedef struct { uint8_t kind /* QVP_SIGN_* */, side /* QVP_SIGN_BEFORE or _AFTER */; uint16_t sign /* code point */; } QvpSign;
+uint32_t qvp_word_signs(const QvpPage*, uint32_t index, QvpSign* out, uint32_t cap);   /* in printed order; returns the number */
+int      qvp_path_sign(const QvpPage*, uint32_t path, uint32_t* out_word, uint32_t* out_index);   /* 0: the path draws no sign */
 int      qvp_ayah_info(const QvpPage*, uint32_t index, QvpAyahInfo* out);
 int      qvp_line_info(const QvpPage*, uint32_t index, QvpLineInfo* out);
 int      qvp_decoration_info(const QvpPage*, uint32_t index, QvpDecorationInfo* out);
@@ -322,20 +333,20 @@ void     qvp_word_label(const QvpPage*, uint32_t word_index, QvpStr* out);      
 void     qvp_ayah_label(const QvpPage*, uint32_t ayah_index, QvpStr* out);
 
 /* text & search ------------------------------------------------------------------------- */
-void     qvp_text(const QvpPage*, const QvpTarget* /* NULL = page */, uint8_t form, const uint8_t* word_sep, uint32_t word_sep_len, const uint8_t* line_sep, uint32_t line_sep_len, QvpStr* out);
-uint32_t qvp_search(const QvpPage*, const uint8_t* query, uint32_t query_len, uint8_t form, uint8_t mode, uint8_t normalize, uint8_t loose_match, uint32_t limit /* 0 = all */, QvpMatch* out, uint32_t cap);
+/* standard != 0: text_standard, else text. signs != 0: with standard, the waqf and sajdah signs follow their word (not
+   U+06DE and not the sajdah line U+06E4); without it, every sign, in printed order, with a space after U+06DE. */
+void     qvp_text(const QvpPage*, const QvpTarget* /* NULL = page */, uint8_t standard, uint8_t signs, const uint8_t* word_sep, uint32_t word_sep_len, const uint8_t* line_sep, uint32_t line_sep_len, QvpStr* out);
+uint32_t qvp_search(const QvpPage*, const uint8_t* query, uint32_t query_len, uint8_t mode, uint8_t normalize, uint8_t loose_match, uint32_t limit /* 0 = all */, QvpMatch* out, uint32_t cap);
 void     qvp_arabic(uint8_t op /* QVP_ARABIC_* */, const uint8_t* s, uint32_t len, QvpStr* out);
 void     qvp_citation(const QvpPage*, const uint32_t* words, uint32_t n, QvpStr* out);   /* "2:255-257, 3:1" */
-int32_t  qvp_attach_words(QvpPage*, const uint8_t* json, uint32_t len);   /* sidecar {"s:a:w": {"rasm_uthmani","rasm_imlai","qpc","rasm","search"}} → words updated, -1 = bad JSON */
-uint8_t  qvp_has_form(const QvpPage*, uint8_t form);
 
 /* letters: the optional letter layer of a page (NNN.qvl, docs/FORMAT.md "QVL1") ------------- */
 /* A layer names the letters of each word, the paths that draw each letter, and the pieces cut from an outline that
    joins letters. Attaching appends the P pieces to the path table after the page's own N paths, as paths N to
    N + P - 1: no page path changes its index, and no word range (QvpWordInfo.first_path, n_paths) holds a piece. A cut
    path draws as its pieces only while one of them differs from it in colour (qvp_layout_draw_list).
-   Offsets (at, more_at) are code-point offsets in the word's qpc text. With a words sidecar that gives the word's qpc,
-   an offset at or past its length counts as none (QVP_NONE). With no sidecar, offsets are used as stored.
+   Offsets (at, more_at) are code-point offsets in the word's text (QvpWordInfo.text); an offset at or past its length
+   counts as none (QVP_NONE). A path that draws a sign has no offset.
    With no layer, or a NULL page, every call below answers 0 and writes nothing; so does an index out of range. The
    array calls return the count with a NULL out or cap 0 and write nothing. Every other out-pointer may be NULL. */
 int32_t  qvp_attach_letters(QvpPage*, const uint8_t* bytes, uint32_t len);   /* 0: attached; the bytes are copied */
@@ -353,9 +364,9 @@ int      qvp_letter_info(const QvpPage*, uint32_t word, uint32_t letter /* index
 uint32_t qvp_letter_members(const QvpPage*, uint32_t word, uint32_t letter, QvpLetterMember* out, uint32_t cap);
 /* the bodies first, then the marks in text order: by offset, and a mark with no offset last. So the nth mark here is
    the one QVP_SELECTOR_LETTER_MARK n takes. */
-int      qvp_path_letter(const QvpPage*, uint32_t path, uint32_t* out_letter, uint32_t* out_at);
+int      qvp_path_letter(const QvpPage*, uint32_t path, uint32_t* out_letter, uint32_t* out_at, uint32_t* out_sign);
 /* 1: path is a member of a letter (a page path or a piece), or a word-level mark (letter QVP_NONE); the word is the
-   path's word in the geometry table. at: its offset, QVP_NONE when none. 0: a cut path, a path with no letter role (a
+   path's word in the geometry table. at: its offset, QVP_NONE when none. sign: the sign it draws, or QVP_NONE. 0: a cut path, a path with no letter role (a
    decoration), a path past the table. */
 int      qvp_letter_at_offset(const QvpPage*, uint32_t word, uint32_t at, uint32_t* out_letter);
 /* the letter that draws the character at that offset (its own or a more_at) or holds a mark at it. 0: no letter has it,
@@ -501,7 +512,7 @@ void     qvp_select(QvpPage*, uint32_t anchor, uint32_t focus);             /* Q
    NULL takes the band off. 0 for a style with no size, and nothing changes. */
 uint8_t  qvp_selection_band(QvpPage*, const QvpHighlightStyle* style);
 uint32_t qvp_selection(const QvpPage*, uint32_t* out, uint32_t cap);
-void     qvp_selection_text(const QvpPage*, uint8_t form, uint8_t include_citation, QvpStr* out);
+void     qvp_selection_text(const QvpPage*, uint8_t standard, uint8_t signs, uint8_t include_citation, QvpStr* out);   /* standard and signs as qvp_text */
 
 /* memorisation -------------------------------------------------------------------------- */
 void     qvp_mask(QvpPage*, const QvpTarget*, uint8_t mode);
@@ -570,7 +581,7 @@ uint32_t qvp_tajweed_legend_classes(const QvpTajweed*, uint32_t entry, uint32_t*
 /* The texts of a scheme by language; of = QVP_TAJWEED_*. Returns how many languages the text has, and writes
    language k and its text when k is below that. */
 uint32_t qvp_tajweed_text(const QvpTajweed*, uint8_t of, uint32_t index, uint32_t k, QvpStr* out_language, QvpStr* out_text);
-uint32_t  qvp_tajweed_class_at(const QvpPage*, const QvpTajweed*, uint32_t word, uint32_t at);   /* the class that colours qpc character `at` of a word, or QVP_NONE */
+uint32_t  qvp_tajweed_class_at(const QvpPage*, const QvpTajweed*, uint32_t word, uint32_t at);   /* the class that colours character `at` of a word's text, or QVP_NONE */
 uint32_t  qvp_style_add_tajweed(QvpPage*, int32_t layer, const QvpTajweed*, uint32_t class_index /* QVP_NONE = every class */,
                                 uint32_t rgba /* 0 = each class's own colour */, uint32_t transition_ms);
 /* → one handle for the scheme's colours on this page; 0 for a class the scheme lacks. qvp_style_remove takes it back,

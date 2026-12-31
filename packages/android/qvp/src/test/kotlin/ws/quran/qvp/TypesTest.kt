@@ -165,10 +165,10 @@ class TypesTest {
         assertEquals(0x628, letter.codePoint)
         assertEquals(listOf(1, 2, 7), letter.marks.map { it.path })
         assertEquals(false, QvpLetter.of(intArrayOf(0, 0, -1, 0x648, 0, 0, -1, 0, 0, 0, 0, 0, 0), emptyList()).hasInk)
-        val hit = QvpLetterHit.of(intArrayOf(2, -1, 5, 3, 1, bits(0.25f), 12, 0, 1), name)
-        assertEquals(QvpLetterHit(2, -1, 5, 3, 1, 0.25f, 12, "omitted_alif", isExact = false, isBody = true), hit)
-        assertEquals(QvpLetterHit(0, 0, 8, 0, 0, 0f, 0, "", isExact = true, isBody = false),
-                     QvpLetterHit.of(intArrayOf(0, 0, 8, 0, 0, 0, 0, 1, 0), name))
+        val hit = QvpLetterHit.of(intArrayOf(2, -1, 5, 3, 1, 0, bits(0.25f), 12, 0, 1), name)
+        assertEquals(QvpLetterHit(2, -1, 5, 3, 1, 0, 0.25f, 12, "omitted_alif", isExact = false, isBody = true), hit)
+        assertEquals(QvpLetterHit(0, 0, 8, 0, 0, -1, 0f, 0, "", isExact = true, isBody = false),
+                     QvpLetterHit.of(intArrayOf(0, 0, 8, 0, 0, -1, 0, 0, 1, 0), name))
     }
 
     /** The record the JNI bridge reads a passage spec from, in the order qvp_jni.c states. */

@@ -939,7 +939,6 @@ class MainActivity : AppCompatActivity() {
             val t0 = System.nanoTime()
             val p = runCatching { QvpPage(bytes) }.getOrNull() ?: return@Thread
             val ms = (System.nanoTime() - t0) / 1e6
-            runCatching { p.attachWords(assets.open("pages/$name.words.json").readBytes()) }
             attachLetters(p, name)
             runOnUiThread {
                 // another turn may have overtaken this one while it loaded, or the screen itself
@@ -970,7 +969,6 @@ class MainActivity : AppCompatActivity() {
             val name = "%03d".format(n)
             Thread {
                 val p = runCatching { QvpPage(assets.open("pages/$name.qvp").readBytes()) }.getOrNull()
-                runCatching { p?.attachWords(assets.open("pages/$name.words.json").readBytes()) }
                 p?.let { attachLetters(it, name) }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) { p?.close(); return@runOnUiThread }
@@ -1045,10 +1043,11 @@ class MainActivity : AppCompatActivity() {
             selAyah?.let { (s, a) -> val (count, complete) = p.ayahWordCount(s, a); selWord.text = p.text(Target.ayah(s, a)); selInfo.text = "ayah $s:$a · $count words${if (complete) "" else " (continues on another page)"}"; return }
             selWord.text = "—"; selInfo.text = ""; return
         }
-        selWord.text = w.text
+        selWord.text = p.wordTextStandard(w.index)
         selInfo.text = buildString {
             append("wordKey ${w.wordKey} · line ${w.line} · ${w.nPaths} paths\n")
-            if (p.hasForm(Form.RASM_IMLAI)) append("rasmImlai ${p.wordForm(w.index, Form.RASM_IMLAI)} · search ${p.wordForm(w.index, Form.SEARCH)}\n")
+            val signs = p.wordSigns(w.index)
+            if (signs.isNotEmpty()) append("signs ${signs.joinToString(" ") { it.sign }}\n")
             append(p.wordLabel(w.index))
         }
         for (i in w.firstPath until w.firstPath + w.nPaths) {
@@ -1061,7 +1060,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun copySelection() {
         val p = page ?: return
-        val text = when { p.selection().isNotEmpty() -> p.selectionText(Form.RASM_UTHMANI, true); selAyah != null -> "${p.text(Target.ayah(selAyah!!.first, selAyah!!.second))} (${selAyah!!.first}:${selAyah!!.second})"; selWordIdx >= 0 -> "${p.words[selWordIdx].text} (${p.citation(intArrayOf(selWordIdx))})"; else -> return }
+        val text = when { p.selection().isNotEmpty() -> p.selectionText(citation = true); selAyah != null -> "${p.text(Target.ayah(selAyah!!.first, selAyah!!.second))} (${selAyah!!.first}:${selAyah!!.second})"; selWordIdx >= 0 -> "${p.text(Target.word(selWordIdx))} (${p.citation(intArrayOf(selWordIdx))})"; else -> return }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("quran", text))
         say(text)
     }
@@ -1080,7 +1079,7 @@ class MainActivity : AppCompatActivity() {
         if (q.isEmpty()) { view.invalidate(); return }
         val m = p.search(q)
         if (m.isNotEmpty()) hlSearch = p.highlight(Target.words(m.map { it.word }), QvpHighlightStyle(mode = HighlightMode.BOTH, ink = 0xc62828ff.toInt(), band = QvpColor.withAlpha(0xc62828ff.toInt(), 0.12f), height = BandHeight.INK, padY = 1f, radius = 1f, transitionMs = hlMs))
-        for (x in m.take(8)) results.addView(TextView(this).apply { text = "${x.text}  ${x.wordKey}${if (x.isLooseMatch) " ~" else ""}"; textDirection = View.TEXT_DIRECTION_RTL; textSize = 14f; setPadding(4, 2, 4, 2); setOnClickListener { selectWord(x.word) } })
+        for (x in m.take(8)) results.addView(TextView(this).apply { text = "${p.wordTextStandard(x.word)}  ${x.wordKey}${if (x.isLooseMatch) " ~" else ""}"; textDirection = View.TEXT_DIRECTION_RTL; textSize = 14f; setPadding(4, 2, 4, 2); setOnClickListener { selectWord(x.word) } })
         if (m.isEmpty()) results.addView(TextView(this).apply { text = "no match on this page"; textSize = 11f; alpha = 0.6f })
         view.invalidate()
     }

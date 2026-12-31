@@ -16,7 +16,9 @@ internal object QvpNative {
     @JvmStatic external fun geomTable(h: Long): IntArray
     @JvmStatic external fun wordInfo(h: Long, i: Int): FloatArray?
     @JvmStatic external fun wordText(h: Long, i: Int): String?
-    @JvmStatic external fun wordForm(h: Long, i: Int, form: Int): String?
+    @JvmStatic external fun wordTextStandard(h: Long, i: Int): String?
+    @JvmStatic external fun wordSigns(h: Long, i: Int): IntArray
+    @JvmStatic external fun pathSign(h: Long, path: Int): IntArray?
     @JvmStatic external fun ayahInfo(h: Long, i: Int): FloatArray?
     @JvmStatic external fun lineInfo(h: Long, i: Int): FloatArray?
     @JvmStatic external fun decorationInfo(h: Long, i: Int): FloatArray?
@@ -42,12 +44,10 @@ internal object QvpNative {
     @JvmStatic external fun wordLabel(h: Long, i: Int): String
     @JvmStatic external fun ayahLabel(h: Long, i: Int): String
     // text & search
-    @JvmStatic external fun text(h: Long, target: IntArray, form: Int, wordSep: String, lineSep: String): String
-    @JvmStatic external fun search(h: Long, query: String, form: Int, mode: Int, normalize: Boolean, looseMatch: Boolean, limit: Int): IntArray
+    @JvmStatic external fun text(h: Long, target: IntArray, standard: Boolean, signs: Boolean, wordSep: String, lineSep: String): String
+    @JvmStatic external fun search(h: Long, query: String, mode: Int, normalize: Boolean, looseMatch: Boolean, limit: Int): IntArray
     @JvmStatic external fun arabic(op: Int, s: String): String
     @JvmStatic external fun citation(h: Long, words: IntArray): String
-    @JvmStatic external fun attachWords(h: Long, json: ByteArray): Int
-    @JvmStatic external fun hasForm(h: Long, form: Int): Boolean
     // letters: the optional letter layer. A letter answers 13 ints {word, index, at, text, nMembers,
     // nMarks, moreAt, nMoreAt, x0, y0, x1, y1 (float bits), hasInk}, a member 5 {path, at, mark,
     // isBody, isCut}, a letter hit 9 {word, letter, path, at, line, distance (float bits), mark,
@@ -155,7 +155,7 @@ internal object QvpNative {
     @JvmStatic external fun tajweedLegend(h: Long, i: Int): IntArray?
     @JvmStatic external fun tajweedTexts(h: Long, of: Int, index: Int): Array<String>
     @JvmStatic external fun selection(h: Long): IntArray
-    @JvmStatic external fun selectionText(h: Long, form: Int, includeCitation: Boolean): String
+    @JvmStatic external fun selectionText(h: Long, standard: Boolean, signs: Boolean, citation: Boolean): String
     // memorisation
     @JvmStatic external fun mask(h: Long, target: IntArray, mode: Int)
     @JvmStatic external fun maskFrom(h: Long, wordIndex: Int, mode: Int)

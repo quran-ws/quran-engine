@@ -76,7 +76,6 @@ internal class LettersReplay(private val read: (String) -> ByteArray) {
     val red = json.getLong("red").toInt()
     private val fixtures = json.getJSONObject("fixtures")
     private val layouts = json.getJSONObject("layouts")
-    private val words = json.getString("words")
 
     /** A hex fixture as bytes, whitespace ignored. */
     fun hex(name: String): ByteArray = hexOf(read(name).toString(Charsets.UTF_8))
@@ -133,11 +132,10 @@ internal class LettersReplay(private val read: (String) -> ByteArray) {
         if (o == null) QvpHitOptions()   // the defaults are what a NULL QvpHitOptions gives
         else QvpHitOptions(o.getDouble("maxDistance").toFloat(), o.getDouble("gapBias").toFloat(), o.getBoolean("preferExact"))
 
-    /** A fresh page of a case: its fixture with the layer, the sidecar when asked, a layout, tick 0. */
+    /** A fresh page of a case: its fixture with the layer, a layout, tick 0. */
     private fun start(c: JSONObject, layout: String?): QvpPage {
         val p = pageOf(c.getString("fixture"))
         assertTrue("${c.getString("name")}: attach", p.attachLetters(layerOf(c.getString("fixture"))))
-        if (c.optBoolean("words", false)) p.attachWords(words)
         if (layout != null) p.layout(spec(layout))
         p.tick(0.0)
         return p
@@ -166,7 +164,7 @@ internal class LettersReplay(private val read: (String) -> ByteArray) {
 
     private fun samePathLetter(got: QvpPathLetter?, want: JSONObject?, what: String) {
         if (want == null) return assertNull(what, got)
-        assertEquals(what, QvpPathLetter(want.getInt("letter"), want.getInt("at")), got)
+        assertEquals(what, QvpPathLetter(want.getInt("letter"), want.getInt("at"), want.getInt("sign")), got)
     }
 
     private fun sameHit(got: QvpLetterHit?, want: JSONObject?, what: String) {
@@ -174,8 +172,8 @@ internal class LettersReplay(private val read: (String) -> ByteArray) {
         assertNotNull("$what: got no hit", got)
         got!!
         assertEquals(what, listOf(want.getInt("word"), want.getInt("letter"), want.getInt("path"), want.getInt("at"), want.getInt("line"),
-                                  want.getString("mark"), want.getBoolean("isExact"), want.getBoolean("isBody")),
-                     listOf(got.word, got.letter, got.path, got.at, got.line, got.markName, got.isExact, got.isBody))
+                                  want.getInt("sign"), want.getString("mark"), want.getBoolean("isExact"), want.getBoolean("isBody")),
+                     listOf(got.word, got.letter, got.path, got.at, got.line, got.sign, got.markName, got.isExact, got.isBody))
         close(got.distance, want.getDouble("distance"), "$what distance")
     }
 
@@ -290,7 +288,6 @@ internal class LettersReplay(private val read: (String) -> ByteArray) {
             "tick" -> assertEquals(what, s.getBoolean("animating"), p.tick(s.getDouble("ms")))
             "attach" -> assertEquals(what, int("result"), if (p.attachLetters(layerOf(s.getString("letters")))) 0 else -1)
             "attachBytes" -> assertEquals(what, int("result"), if (p.attachLetters(hexOf(s.getString("hex")))) 0 else -1)
-            "attachWords" -> assertEquals(what, int("result"), p.attachWords(words))
             "layout" -> p.layout(spec(s.getString("spec")))
             "style" -> p.style(selector(s.getJSONObject("selector")), int("rgba"), int("ms"), 0).let {
                 assertEquals(what, s.getBoolean("handle"), it != 0); handles[s.getString("as")] = it

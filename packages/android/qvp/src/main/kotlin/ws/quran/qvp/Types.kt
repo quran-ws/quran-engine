@@ -13,8 +13,17 @@ object QvpCategory { const val NONE = 0; const val HARAKAH = 1; const val TANWIN
 object QvpDecorationKind { const val AYAH_MARK = 0; const val SURAH_NAME = 1; const val BASMALAH = 2; const val DIVISION_MARK = 3; const val SAJDAH_MARK = 4; const val PAGE_NUMBER = 5; const val RUNNING_HEAD = 6; const val OTHER = 255 }
 /** The style layers (QVP_LAYER_*). A rule on a higher layer wins over one below it. */
 object QvpLayer { const val BASE = 0; const val THEME = 10; const val HIGHLIGHT = 50; const val SELECTION = 60; const val TOP = 100 }
-/** The text forms (QVP_FORM_*). Every form but [RASM_UTHMANI] needs the words sidecar. */
-enum class Form(val id: Int) { RASM_UTHMANI(0), RASM_IMLAI(1), QPC(2), RASM(3), SEARCH(4) }
+/** What a sign written beside a word is (QVP_SIGN_*), in the order of the codes. */
+enum class QvpSignKind { DIVISION, WAQF, SAJDAH, SAJDAH_LINE }
+
+/** On which side of its word a sign is written. */
+enum class QvpSignSide { BEFORE, AFTER }
+
+/** A sign written beside a word ([QvpPage.wordSigns]); [sign] is its character. */
+data class QvpSign(val kind: QvpSignKind, val side: QvpSignSide, val sign: String)
+
+/** The sign a path draws ([QvpPage.pathSign]): [index] as [QvpPage.wordSigns] counts them. */
+data class QvpPathSign(val word: Int, val index: Int)
 /** How a search matches a word: it contains the query, equals it, or starts with it. */
 enum class SearchMode(val id: Int) { INCLUDES(0), EXACT(1), PREFIX(2) }
 /** What a highlight paints: the words' ink, a band behind them, or both. */
@@ -142,7 +151,9 @@ class Selector private constructor(internal val arr: IntArray) {
         fun letterMarkNamed(w: Int, letter: Int, mark: String) = letterMarkNamed(w, letter, markId(mark))
         /** The same, by the mark's id. 0 selects nothing. */
         fun letterMarkNamed(w: Int, letter: Int, markId: Int) = Selector(intArrayOf(18, w, letter, markId))
-        /** The ink of the `qpc` characters [from] to [to] of word [w], both included, by
+        /** The paths that draw sign [index] of a word, as [QvpPage.wordSigns] counts them. */
+        fun wordSign(word: Int, index: Int) = Selector(intArrayOf(20, word, index, 0))
+        /** The ink of the characters of its `text` [from] to [to] of word [w], both included, by
          * code-point offset. A word-level mark counts. [from] after [to] is a bad selector. */
         fun wordChars(w: Int, from: Int, to: Int) = Selector(intArrayOf(19, w, from, to))
     }
@@ -154,7 +165,7 @@ class Selector private constructor(internal val arr: IntArray) {
 object QvpLetterPart { const val ALL = 0; const val BODY_AND_DOTS = 1; const val MARKS = 2 }
 
 /** One path of a letter: a page path, or a piece cut from a joined outline ([isCut]), at an
- * index past the page's own paths. [at] is its code-point offset in the word's `qpc` text, -1
+ * index past the page's own paths. [at] is its code-point offset in the word's `text`, -1
  * when it has none. [mark] is the mark id of the path and [markName] its name; body ink has 0
  * and the name "". */
 data class QvpLetterMember(val path: Int, val at: Int, val mark: Int, val markName: String, val isBody: Boolean, val isCut: Boolean) {
@@ -169,7 +180,7 @@ data class QvpLetterMember(val path: Int, val at: Int, val mark: Int, val markNa
 
 /**
  * One letter of a word, from the letter layer. [index] is the letter's index in its word, [at]
- * its code-point offset in the word's `qpc` text, [text] its character and [codePoint] the
+ * its code-point offset in the word's `text`, [text] its character and [codePoint] the
  * same as a number. [moreAt] is the first other offset its body draws (a tatweel), -1 when
  * none, and [nMoreAt] counts them. The box is in page units: the union of its members' boxes.
  * [hasInk] is false when no member has an outline. [members] holds the bodies first, then the
@@ -192,8 +203,9 @@ data class QvpLetter(val word: Int, val index: Int, val at: Int, val codePoint: 
 }
 
 /** What role a path has in the letter layer ([QvpPage.pathLetter]): the letter's index in the
- * path's word, -1 for a word-level mark, and the path's offset, -1 when none. */
-data class QvpPathLetter(val letter: Int, val at: Int)
+ * path's word, -1 for a word-level mark, the path's offset, -1 when none, and the index among
+ * the word's signs that it draws, -1 when none. */
+data class QvpPathLetter(val letter: Int, val at: Int, val sign: Int)
 
 /**
  * The letter under a point ([QvpPage.hitTestLetter]). [letter] is its index in [word], -1 for a
@@ -203,13 +215,13 @@ data class QvpPathLetter(val letter: Int, val at: Int)
  * [mark] is the mark id of the path hit and [markName] its name. [isBody] is true when the path
  * is a body member of its letter.
  */
-data class QvpLetterHit(val word: Int, val letter: Int, val path: Int, val at: Int, val line: Int, val distance: Float,
+data class QvpLetterHit(val word: Int, val letter: Int, val path: Int, val at: Int, val line: Int, val sign: Int, val distance: Float,
                         val mark: Int, val markName: String, val isExact: Boolean, val isBody: Boolean) {
     internal companion object {
         /** The hit from the bridge's record, 9 ints: word, letter, path, at, line, distance (float
          * bits), mark, isExact, isBody. */
         fun of(v: IntArray, name: (Int) -> String): QvpLetterHit =
-            QvpLetterHit(v[0], v[1], v[2], v[3], v[4], Float.fromBits(v[5]), v[6], name(v[6]), v[7] != 0, v[8] != 0)
+            QvpLetterHit(v[0], v[1], v[2], v[3], v[4], v[5], Float.fromBits(v[6]), v[7], name(v[7]), v[8] != 0, v[9] != 0)
     }
 }
 
@@ -299,7 +311,7 @@ data class QvpLine(val index: Int, val lineNumber: Int, val isHeader: Boolean, v
 data class QvpDecoration(val index: Int, val decoration: Int, val surah: Int, val ayah: Int, val line: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float,
                          val text: String, val firstPath: Int, val nPaths: Int)
 /** The one hit shape for every hit test; the exact variants report distance 0. `isExact` is true only when the point is inside an outline. Indices are -1 when absent. */
-data class QvpHit(val word: Int, val path: Int, val decoration: Int, val line: Int, val distance: Float, val isExact: Boolean)
+data class QvpHit(val word: Int, val path: Int, val decoration: Int, val line: Int, val sign: Int, val distance: Float, val isExact: Boolean)
 /** How a gap-aware hit test resolves a point: the farthest distance (0 for no bound), the gap bias, and whether an exact hit wins. */
 data class QvpHitOptions(val maxDistance: Float = 0f, val gapBias: Float = QvpDefaults.GAP_BIAS, val preferExact: Boolean = true)
 /** One rectangle to draw: its line and corner radius, and for a highlight or mask box the id it belongs to and its colour (0xRRGGBBAA). A word band from [QvpPage.wordBands] or `wordBandsView` has id 0 and colour 0. [QvpPage.wordBands] gives it in page units, and the calls that end in `View` give it in viewport px. */

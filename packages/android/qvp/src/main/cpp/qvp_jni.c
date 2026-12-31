@@ -115,7 +115,20 @@ jfloatArray FN(wordInfo)(JNIEnv* env, jclass c, jlong h, jint i) {
     return floats(env, v, 12);
 }
 jstring FN(wordText)(JNIEnv* env, jclass c, jlong h, jint i) { QvpWordInfo w; if (!qvp_word_info(PG(h), i, &w)) return NULL; return qstr(env, w.text); }
-jstring FN(wordForm)(JNIEnv* env, jclass c, jlong h, jint i, jint form) { QvpStr s; if (!qvp_word_form(PG(h), i, (uint8_t)form, &s)) return NULL; return qstr(env, s); }
+jstring FN(wordTextStandard)(JNIEnv* env, jclass c, jlong h, jint i) { QvpStr s; if (!qvp_word_text_standard(PG(h), i, &s)) return NULL; return qstr(env, s); }
+/* 3 per: kind, side, sign (a code point) */
+jintArray FN(wordSigns)(JNIEnv* env, jclass c, jlong h, jint i) {
+    COLLECT(QvpSign, 8, g, n, qvp_word_signs(PG(h), (uint32_t)i, g, cap));
+    jint* v = (jint*)malloc((n ? n : 1) * 3 * sizeof(jint));
+    for (uint32_t k = 0; k < n; k++) { v[k*3] = (jint)g[k].kind; v[k*3+1] = (jint)g[k].side; v[k*3+2] = (jint)g[k].sign; }
+    jintArray a = ints(env, v, n * 3); free(v); COLLECT_END(g); return a;
+}
+/* {word, index}; null when the path draws no sign */
+jintArray FN(pathSign)(JNIEnv* env, jclass c, jlong h, jint path) {
+    uint32_t word = 0, index = 0;
+    if (!qvp_path_sign(PG(h), (uint32_t)path, &word, &index)) return NULL;
+    jint v[2] = { (jint)word, (jint)index }; return ints(env, v, 2);
+}
 /* {surah, ayah, fragment, fragments, flags, rubuAlHizb, firstWord, nWords, ayahMarkDecoration(-1), x0, y0, x1, y1} */
 jfloatArray FN(ayahInfo)(JNIEnv* env, jclass c, jlong h, jint i) {
     QvpAyahInfo a; if (!qvp_ayah_info(PG(h), i, &a)) return NULL;
@@ -217,15 +230,15 @@ jstring FN(wordLabel)(JNIEnv* env, jclass c, jlong h, jint i) { QvpStr s; qvp_wo
 jstring FN(ayahLabel)(JNIEnv* env, jclass c, jlong h, jint i) { QvpStr s; qvp_ayah_label(PG(h), i, &s); return qstr(env, s); }
 
 /* ───────── text & search ───────── */
-jstring FN(text)(JNIEnv* env, jclass c, jlong h, jintArray t, jint form, jstring wsep, jstring lsep) {
+jstring FN(text)(JNIEnv* env, jclass c, jlong h, jintArray t, jboolean standard, jboolean signs, jstring wsep, jstring lsep) {
     TargetIn ti = target_in(env, t); uint32_t wn, ln; uint8_t* w = jbytes(env, wsep, &wn); uint8_t* l = jbytes(env, lsep, &ln);
-    QvpStr s; qvp_text(PG(h), &ti.t, (uint8_t)form, w, wn, l, ln, &s);
+    QvpStr s; qvp_text(PG(h), &ti.t, standard ? 1 : 0, signs ? 1 : 0, w, wn, l, ln, &s);
     jstring r = qstr(env, s); free(w); free(l); target_done(env, &ti); return r;
 }
 /* 3 per: word, index, isLooseMatch */
-jintArray FN(search)(JNIEnv* env, jclass c, jlong h, jstring q, jint form, jint mode, jboolean normalize, jboolean looseMatch, jint limit) {
+jintArray FN(search)(JNIEnv* env, jclass c, jlong h, jstring q, jint mode, jboolean normalize, jboolean looseMatch, jint limit) {
     uint32_t qn; uint8_t* qb = jbytes(env, q, &qn);
-    COLLECT(QvpMatch, 1024, m, n, qvp_search(PG(h), qb, qn, (uint8_t)form, (uint8_t)mode, normalize ? 1 : 0, looseMatch ? 1 : 0, (uint32_t)limit, m, cap)); free(qb);
+    COLLECT(QvpMatch, 1024, m, n, qvp_search(PG(h), qb, qn, (uint8_t)mode, normalize ? 1 : 0, looseMatch ? 1 : 0, (uint32_t)limit, m, cap)); free(qb);
     jint* v = (jint*)malloc((n ? n : 1) * 3 * sizeof(jint)); for (uint32_t i = 0; i < n; i++) { v[i*3] = (jint)m[i].word; v[i*3+1] = (jint)m[i].index; v[i*3+2] = (jint)m[i].is_loose_match; }
     jintArray a = ints(env, v, n * 3); free(v); COLLECT_END(m); return a;
 }
@@ -234,12 +247,6 @@ jstring FN(citation)(JNIEnv* env, jclass c, jlong h, jintArray words) {
     jsize n = (*env)->GetArrayLength(env, words); jint* w = (*env)->GetIntArrayElements(env, words, NULL);
     QvpStr s; qvp_citation(PG(h), (const uint32_t*)w, (uint32_t)n, &s); (*env)->ReleaseIntArrayElements(env, words, w, JNI_ABORT); return qstr(env, s);
 }
-jint FN(attachWords)(JNIEnv* env, jclass c, jlong h, jbyteArray json) {
-    jsize n = (*env)->GetArrayLength(env, json); jbyte* p = (*env)->GetByteArrayElements(env, json, NULL);
-    jint r = qvp_attach_words(PG(h), (const uint8_t*)p, (uint32_t)n); (*env)->ReleaseByteArrayElements(env, json, p, JNI_ABORT); return r;
-}
-jboolean FN(hasForm)(JNIEnv* env, jclass c, jlong h, jint form) { return qvp_has_form(PG(h), (uint8_t)form) ? JNI_TRUE : JNI_FALSE; }
-
 /* ───────── letters ───────── */
 /* Each struct is read field by field, so the 32-bit and the 64-bit ABIs are right as the header lays them out.
    QVP_NONE reaches the JVM as -1. */
@@ -263,11 +270,11 @@ jintArray FN(letterMembers)(JNIEnv* env, jclass c, jlong h, jint w, jint l) {
     for (uint32_t i = 0; i < n; i++) { jint* o = v + i * 5; o[0] = (jint)m[i].path; o[1] = (jint)m[i].at; o[2] = (jint)m[i].mark; o[3] = (jint)m[i].is_body; o[4] = (jint)m[i].is_cut; }
     jintArray a = ints(env, v, n * 5); free(v); COLLECT_END(m); return a;
 }
-/* {letter, at}; null when the path has no letter role */
+/* {letter, at, sign}; null when the path has no letter role */
 jintArray FN(pathLetter)(JNIEnv* env, jclass c, jlong h, jint path) {
-    uint32_t letter = QVP_NONE, at = QVP_NONE;
-    if (!qvp_path_letter(PG(h), (uint32_t)path, &letter, &at)) return NULL;
-    jint v[2] = { (jint)letter, (jint)at }; return ints(env, v, 2);
+    uint32_t letter = QVP_NONE, at = QVP_NONE, sign = QVP_NONE;
+    if (!qvp_path_letter(PG(h), (uint32_t)path, &letter, &at, &sign)) return NULL;
+    jint v[3] = { (jint)letter, (jint)at, (jint)sign }; return ints(env, v, 3);
 }
 /* the letter's index, -1 when no letter has that offset */
 jint FN(letterAtOffset)(JNIEnv* env, jclass c, jlong h, jint w, jint at) {
@@ -283,9 +290,9 @@ jintArray FN(findLetters)(JNIEnv* env, jclass c, jlong h, jintArray query) {
 }
 
 /* ───────── hit testing ───────── */
-/* {word(-1), path(-1), decoration(-1), line, distance, is_exact}: the one hit shape for every hit test */
+/* {word(-1), path(-1), decoration(-1), line, sign(-1), distance, is_exact}: the one hit shape for every hit test */
 static jfloatArray hit_out(JNIEnv* env, int ok, QvpHit* h) {
-    if (!ok) return NULL; float v[6] = { h->word == QVP_NONE ? -1.f : (float)h->word, h->path == QVP_NONE ? -1.f : (float)h->path, h->decoration == QVP_NONE ? -1.f : (float)h->decoration, (float)h->line, h->distance, (float)h->is_exact }; return floats(env, v, 6);
+    if (!ok) return NULL; float v[7] = { h->word == QVP_NONE ? -1.f : (float)h->word, h->path == QVP_NONE ? -1.f : (float)h->path, h->decoration == QVP_NONE ? -1.f : (float)h->decoration, (float)h->line, h->sign == QVP_NONE ? -1.f : (float)h->sign, h->distance, (float)h->is_exact }; return floats(env, v, 7);
 }
 jfloatArray FN(hitTestExact)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y) { QvpHit r; return hit_out(env, qvp_hit_test_exact(PG(h), x, y, &r), &r); }
 jfloatArray FN(hitTestExactView)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y) { QvpHit r; return hit_out(env, qvp_hit_test_exact_view(PG(h), x, y, &r), &r); }
@@ -307,11 +314,11 @@ static jfloatArray hit_areas(JNIEnv* env, jlong h, jfloat gapBias, int view) {
 }
 jfloatArray FN(hitAreas)(JNIEnv* env, jclass c, jlong h, jfloat gapBias) { return hit_areas(env, h, gapBias, 0); }
 jfloatArray FN(hitAreasView)(JNIEnv* env, jclass c, jlong h, jfloat gapBias) { return hit_areas(env, h, gapBias, 1); }
-/* {word, letter(-1), path, at(-1), line, distance (float bits), mark, isExact, isBody}; null when there is no hit */
+/* {word, letter(-1), path, at(-1), line, sign(-1), distance (float bits), mark, isExact, isBody}; null when there is no hit */
 static jintArray letter_hit_out(JNIEnv* env, int ok, const QvpLetterHit* r) {
     if (!ok) return NULL;
-    jint v[9] = { (jint)r->word, (jint)r->letter, (jint)r->path, (jint)r->at, (jint)r->line, ibits(r->distance), (jint)r->mark, (jint)r->is_exact, (jint)r->is_body };
-    return ints(env, v, 9);
+    jint v[10] = { (jint)r->word, (jint)r->letter, (jint)r->path, (jint)r->at, (jint)r->line, (jint)r->sign, ibits(r->distance), (jint)r->mark, (jint)r->is_exact, (jint)r->is_body };
+    return ints(env, v, 10);
 }
 jintArray FN(hitTestLetter)(JNIEnv* env, jclass c, jlong h, jfloat x, jfloat y, jfloat maxDist, jfloat gapBias, jboolean preferExact) {
     QvpHitOptions o = { sizeof o, maxDist, gapBias, preferExact ? 1u : 0u, { 0 } }; QvpLetterHit r; return letter_hit_out(env, qvp_hit_test_letter(PG(h), x, y, &o, &r), &r);
@@ -590,7 +597,7 @@ jintArray FN(wordBandsView)(JNIEnv* env, jclass c, jlong h, jintArray words, jin
 /* ───────── selection ───────── */
 void FN(select)(JNIEnv* env, jclass c, jlong h, jint anchor, jint focus) { qvp_select(PG(h), anchor < 0 ? QVP_NONE : (uint32_t)anchor, focus < 0 ? QVP_NONE : (uint32_t)focus); }
 jintArray FN(selection)(JNIEnv* env, jclass c, jlong h) { uint32_t n = qvp_selection(PG(h), NULL, 0); uint32_t* b = (uint32_t*)malloc((n ? n : 1) * 4); qvp_selection(PG(h), b, n); jintArray a = ints(env, (const jint*)b, n); free(b); return a; }
-jstring FN(selectionText)(JNIEnv* env, jclass c, jlong h, jint form, jboolean includeCitation) { QvpStr s; qvp_selection_text(PG(h), (uint8_t)form, includeCitation ? 1 : 0, &s); return qstr(env, s); }
+jstring FN(selectionText)(JNIEnv* env, jclass c, jlong h, jboolean standard, jboolean signs, jboolean citation) { QvpStr s; qvp_selection_text(PG(h), standard ? 1 : 0, signs ? 1 : 0, citation ? 1 : 0, &s); return qstr(env, s); }
 
 /* ───────── memorisation ───────── */
 void FN(mask)(JNIEnv* env, jclass c, jlong h, jintArray t, jint mode) { TargetIn ti = target_in(env, t); qvp_mask(PG(h), &ti.t, (uint8_t)mode); target_done(env, &ti); }
