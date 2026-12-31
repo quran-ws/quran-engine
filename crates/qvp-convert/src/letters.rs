@@ -7,10 +7,11 @@
 //! word: the geometry decides which. The pieces are new geometry, quantised as the page
 //! is. Nothing is repaired: a path that does not fit is an error that names its word.
 
+use crate::words_index::SIGN_ATTR;
 use crate::affine::Affine;
 use crate::svg2qvp::parse_d;
 use qvp_format::letters::{LetterData, LetterRec, MemberPath, MemberRec, PieceRec, WordMarkRec, NO_AT};
-use qvp_format::{Cmd, PageData, PathKind, PF_EVENODD};
+use qvp_format::{Cmd, PageData, PathKind, SignKind, PF_EVENODD};
 use roxmltree::{Document, Node};
 use std::collections::HashMap;
 
@@ -20,9 +21,6 @@ pub struct LettersConverted {
     pub warnings: Vec<String>,
 }
 
-/// The text the letters index puts before a word that a hizb rosette stands before:
-/// U+06DE and a no-break space (§9.6).
-const ROSETTE_PREFIX: &str = "\u{06DE}\u{00A0}";
 /// How far, in page units, a point of a piece can be from its body's outline and still
 /// belong to it. Upstream proves every piece within 1/8 unit of its contour (§6.9).
 const MARGIN: f64 = 0.125;
@@ -33,15 +31,12 @@ const FLATTEN_TOLERANCE: f64 = 0.001;
 const CLEAR_FACTOR: f64 = 4.0;
 
 /// `letters_svg`: the page from the letters archive. `words_svg`: the same page from the words
-/// archive. `page`: the `PageData` built from `words_svg`. `words_qpc`: the `qpc` text of each
-/// page word, in page order, from the words archive. `letters_qpc`: the same from the letters
-/// archive's index, used only to check the rosette prefix.
+/// archive. `page`: the `PageData` built from `words_svg`, with the texts and signs of the
+/// words index (`attach_index`).
 pub fn convert_letters(
     letters_svg: &str,
     words_svg: &str,
     page: &PageData,
-    words_qpc: &[String],
-    letters_qpc: &[String],
 ) -> Result<LettersConverted, String> {
     let pg = page.header.page;
     let ldoc = Document::parse(letters_svg).map_err(|e| format!("page {pg}: letters page: xml: {e}"))?;
@@ -58,19 +53,10 @@ pub fn convert_letters(
     let wwords = word_nodes(&wdoc)?;
     check_words(pg, page, &lwords, &wwords)?;
     check_frames(pg, page, &lwords, &wwords)?;
-    if words_qpc.len() != page.words.len() || letters_qpc.len() != page.words.len() {
-        return Err(format!(
-            "page {pg}: {} words, but {} words qpc and {} letters qpc texts",
-            page.words.len(),
-            words_qpc.len(),
-            letters_qpc.len()
-        ));
-    }
-
     let mut b =
         Builder { quant: page.header.quant as f64, page, out: LetterData::default(), pieces: vec![], warnings: vec![] };
     for (w, ((lnode, ltf), (wnode, wtf))) in lwords.iter().zip(&wwords).enumerate() {
-        b.word(w, *lnode, *ltf, *wnode, *wtf, &words_qpc[w], &letters_qpc[w])?;
+        b.word(w, *lnode, *ltf, *wnode, *wtf)?;
     }
     let Builder { mut out, pieces, warnings, .. } = b;
 
@@ -224,12 +210,12 @@ impl Builder<'_> {
         ltf: Affine,
         wword: Node,
         wtf: Affine,
-        qpc: &str,
-        letters_qpc: &str,
     ) -> Result<(), String> {
         let (pg, wk) = (self.page.header.page, key(wword));
         let err = |s: String| format!("page {pg}: word {wk}: {s}");
         let rec = &self.page.words[w];
+        let text = self.page.strings.get(rec.text as usize).ok_or_else(|| err("the page has no text of it".into()))?;
+        let text = text.clone();
 
         // Rule 2: the i-th path of the word in the words page is page path first_path + i.
         let wpaths: Vec<Node> = wword.children().filter(|c| c.has_tag_name("path")).collect();
@@ -270,27 +256,17 @@ impl Builder<'_> {
                 return Err(err("a rosette group that does not hold exactly one hizb path".into()));
             }
         }
-        let prefixed = letters_qpc.strip_prefix(ROSETTE_PREFIX);
-        let shift: u16 = match (rosette, prefixed) {
-            (true, Some(rest)) if rest == qpc => 2,
-            (true, _) => {
-                return Err(err(format!(
-                    "a rosette, but the letters qpc {letters_qpc:?} is not U+06DE U+00A0 then {qpc:?}"
-                )))
-            }
-            (false, Some(_)) => return Err(err("the letters qpc starts with U+06DE U+00A0, but no rosette".into())),
-            (false, None) if letters_qpc != qpc => {
-                return Err(err(format!("the letters qpc {letters_qpc:?} differs from the words qpc {qpc:?}")))
-            }
-            (false, None) => 0,
-        };
-        let n_chars = qpc.chars().count();
+        let signs = &self.page.signs[rec.first_sign as usize..][..rec.n_signs as usize];
+        if rosette != signs.iter().any(|s| s.kind == SignKind::Division) {
+            return Err(err("a rosette and no division sign, or a division sign and no rosette".into()));
+        }
+        let n_chars = text.chars().count();
         let at_of = |s: &str, what: &str| -> Result<u16, String> {
             let v: u16 = s.parse().map_err(|_| err(format!("{what}: data-at {s:?} is not a number")))?;
             if v == NO_AT {
                 return Err(err(format!("{what}: data-at {v} is out of range")));
             }
-            v.checked_sub(shift).ok_or_else(|| err(format!("{what}: data-at {v} points into the rosette prefix")))
+            Ok(v)
         };
 
         let mut cuts: Vec<Cut> = Vec::new();
@@ -302,18 +278,18 @@ impl Builder<'_> {
                     if c.has_attribute("data-unsplit") {
                         return Err(err(lw("data-unsplit is set".into())));
                     }
-                    let text = c.attribute("data-text").and_then(|t| t.chars().next());
-                    let text = text.ok_or_else(|| err(lw("no data-text".into())))?;
+                    let letter = c.attribute("data-text").and_then(|t| t.chars().next());
+                    let letter = letter.ok_or_else(|| err(lw("no data-text".into())))?;
                     let ats = c.attribute("data-at").ok_or_else(|| err(lw("no data-at".into())))?;
                     let ats: Vec<u16> =
                         ats.split_whitespace().map(|a| at_of(a, &format!("letter {idx}"))).collect::<Result<_, _>>()?;
                     let (&at, more_at) = ats.split_first().ok_or_else(|| err(lw("an empty data-at".into())))?;
                     // Rule 6: the letter's character is at its offset in the words qpc.
-                    if qpc.chars().nth(at as usize) != Some(text) {
-                        return Err(err(lw(format!("{text:?} is not at offset {at} of {qpc:?}"))));
+                    if text.chars().nth(at as usize) != Some(letter) {
+                        return Err(err(lw(format!("{letter:?} is not at offset {at} of {text:?}"))));
                     }
                     if let Some(a) = more_at.iter().find(|a| **a as usize >= n_chars) {
-                        return Err(err(lw(format!("offset {a} is past the end of {qpc:?}"))));
+                        return Err(err(lw(format!("offset {a} is past the end of {text:?}"))));
                     }
                     let first_member = self.out.members.len() as u32;
                     let mut n_body = 0;
@@ -325,6 +301,9 @@ impl Builder<'_> {
                         let d = p.attribute("d").ok_or_else(|| err(format!("{what}: no d")))?;
                         let cut = cut_flag(p).map_err(|s| err(format!("{what}: {s}")))?;
                         // Rule 7: the letters page's kind decides body or mark.
+                        if p.has_attribute(SIGN_ATTR) && p.has_attribute("data-at") {
+                            return Err(err(format!("{what}: a drawn sign with a data-at")));
+                        }
                         let (is_body, m_at) = match p.attribute("data-kind") {
                             Some("body") => (true, at),
                             Some("mark") => match p.attribute("data-at") {
@@ -334,7 +313,7 @@ impl Builder<'_> {
                             k => return Err(err(format!("{what}: data-kind {k:?} inside a letter"))),
                         };
                         if m_at != NO_AT && m_at as usize >= n_chars {
-                            return Err(err(format!("{what}: data-at {m_at} is past the end of {qpc:?}")));
+                            return Err(err(format!("{what}: data-at {m_at} is past the end of {text:?}")));
                         }
                         n_body += is_body as u32;
                         let member = self.out.members.len();
@@ -359,7 +338,7 @@ impl Builder<'_> {
                     self.out.letters.push(LetterRec {
                         word: w as u16,
                         at,
-                        text,
+                        text: letter,
                         more_at: more_at.to_vec(),
                         first_member,
                         n_members,
@@ -374,6 +353,9 @@ impl Builder<'_> {
                     if cut_flag(*c).map_err(|s| err(format!("{what}: {s}")))? {
                         return Err(err(format!("{what}: a cut path outside a letter")));
                     }
+                    if c.has_attribute(SIGN_ATTR) && c.has_attribute("data-at") {
+                        return Err(err(format!("{what}: a drawn sign with a data-at")));
+                    }
                     let d = c.attribute("d").ok_or_else(|| err(format!("{what}: no d")))?;
                     let path = take(d, &what)?;
                     let at = match c.attribute("data-at") {
@@ -381,7 +363,7 @@ impl Builder<'_> {
                         None => NO_AT,
                     };
                     if at != NO_AT && at as usize >= n_chars {
-                        return Err(err(format!("{what}: data-at {at} is past the end of {qpc:?}")));
+                        return Err(err(format!("{what}: data-at {at} is past the end of {text:?}")));
                     }
                     self.out.word_marks.push(WordMarkRec { word: w as u16, path, at });
                 }

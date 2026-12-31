@@ -367,7 +367,7 @@ impl Page {
     /// Accessible label for a word: "text (s:a:w)".
     pub fn word_label(&self, wi: u32) -> String {
         let w = &self.data().words[wi as usize];
-        format!("{} ({}:{}:{})", self.word_text(wi), w.surah, w.ayah, w.word)
+        format!("{} ({}:{}:{})", self.word_text_standard(wi), w.surah, w.ayah, w.word)
     }
     /// Accessible label for an ayah fragment.
     pub fn ayah_label(&self, ai: u32) -> String {

@@ -258,6 +258,7 @@ fn title_qvp(title: &TitleAsset) -> PageData {
         lines: vec![LineRec { line_number: 1, first_word: 0, n_words: 0, bbox: IBox::EMPTY }],
         ayahs: vec![],
         words: vec![],
+        signs: vec![],
         paths,
         decorations: vec![DecoRec {
             kind: DecoKind::SurahName,
@@ -353,6 +354,7 @@ fn sheet_qvp(titles: &[&TitleAsset], sheet: &Sheet) -> Result<PageData, String> 
         lines,
         ayahs: vec![],
         words: vec![],
+        signs: vec![],
         paths,
         decorations,
         glyphs: vec![],

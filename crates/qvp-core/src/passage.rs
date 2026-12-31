@@ -540,7 +540,7 @@ impl Passage {
                     atom: prepared[pi].atoms[wi as usize].clone(),
                     size: 1.0,
                 });
-                text.push(pages[pi].word_text(wi));
+                text.push(pages[pi].word_text_standard(wi));
             }
             ayahs.push((surah, ayah, text.join(" ")));
         }
@@ -1953,10 +1953,10 @@ mod tests {
             line_index: 0,
             ayah_index: 0,
             text: i as u16,
-            rasm_imlai: i as u16,
-            qpc: i as u16,
-            rasm: i as u16,
+            text_standard: i as u16,
             search: i as u16,
+            first_sign: 0,
+            n_signs: 0,
             first_path: i as u32,
             n_paths: 1,
             bbox: bbox(i),

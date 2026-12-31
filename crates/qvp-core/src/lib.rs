@@ -24,7 +24,6 @@ pub mod ornaments;
 pub mod passage;
 pub mod reflow;
 pub mod selection;
-mod sidecar;
 pub mod style;
 mod surround;
 pub mod tajweed;
@@ -72,8 +71,7 @@ pub use style::{
 pub use tajweed::{Tajweed, TajweedClass, TajweedInfo, TajweedLegendEntry};
 pub use target::Target;
 pub use text::{
-    fold, is_mark, loose_key, normalize_query, parse_words_sidecar, search_key, search_variants, strip_marks, Form,
-    Match, SearchMode, SearchOptions, WordForms,
+    fold, is_mark, loose_key, normalize_query, search_key, search_variants, strip_marks, Match, SearchMode, SearchOptions,
 };
 pub use view::{swipe_direction, swipe_pages, InkBand, View};
 pub use zoom::{Sideways, Zoom, ZoomChange, ZoomMode};
@@ -271,17 +269,6 @@ impl Page {
     /// The selection, to change.
     pub fn selection_mut(&mut self) -> &mut Selection {
         &mut self.selection
-    }
-    pub(crate) fn data_mut(&mut self) -> &mut PageData {
-        &mut self.data
-    }
-    /// Intern a string into the page's string table.
-    pub(crate) fn intern(&mut self, s: &str) -> u16 {
-        if let Some(i) = self.data.strings.iter().position(|x| x == s) {
-            return i as u16;
-        }
-        self.data.strings.push(s.to_owned());
-        (self.data.strings.len() - 1) as u16
     }
     pub fn geometry(&self) -> &Geometry {
         &self.geom
@@ -517,9 +504,6 @@ impl Page {
         }
         let overlap = -self.words_clearance(a, b, 0.0)?;
         (overlap >= self.line_spacing * defaults::INTERLOCK_DEPTH).then_some(overlap)
-    }
-    pub fn word_text(&self, wi: u32) -> &str {
-        self.word_form(wi, Form::RasmUthmani)
     }
     pub fn deco_text(&self, di: u32) -> &str {
         let d = &self.data.decorations[di as usize];

@@ -7,6 +7,7 @@
 //! Names follow the bundle's `schema/FORMAT.md` and `schema/mark-taxonomy.json`.
 
 use crate::affine::Affine;
+use crate::words_index;
 use qvp_format::*;
 use roxmltree::Node;
 use std::collections::HashMap;
@@ -16,30 +17,32 @@ pub struct Report {
     pub warnings: Vec<String>,
 }
 
-/// Side text index: word_key → other text forms.
-#[derive(Debug, Default)]
-pub struct WordText {
-    pub word_key: String,
-    pub rasm_uthmani: String,
-    pub rasm_imlai: String,
-    pub qpc: String,
-    pub rasm: String,
-    pub search: String,
-    /// The word's number in the quran-text release (`data-w`). Not a key: its numbering has gaps.
-    pub w: Option<u32>,
-}
-
 pub struct Converted {
     pub page: PageData,
-    pub words_text: Vec<WordText>,
+    /// The key of each word of `page`, in its order.
+    pub word_keys: Vec<String>,
+    /// The paths that draw a sign, as the page says.
+    pub drawn: Vec<Drawn>,
     pub report: Report,
+}
+
+/// A path that draws a sign: the word it belongs to, the sign's index among that word's signs
+/// and the path's index in the page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drawn {
+    pub word_key: String,
+    pub index: u8,
+    pub path: u32,
 }
 
 struct Ctx<'a> {
     quant: f64,
     page_tf: Affine, // maps SVG user space → page space (origin at viewBox min)
     page: PageData,
-    words_text: Vec<WordText>,
+    word_keys: Vec<String>,
+    drawn: Vec<Drawn>,
+    /// The key of the word element that is open.
+    word_key: Option<String>,
     report: Report,
     ayah_mark_ids: HashMap<String, u16>,
     strings: HashMap<String, u16>,
@@ -56,6 +59,8 @@ struct RawPath {
     flags: u8,
     /// Inline geometry in page space, or a glyph instance.
     geom: Geom,
+    /// For a path that draws a sign: the words it belongs to and the sign's index.
+    sign: Option<(Vec<String>, u8)>,
 }
 
 enum Geom {
@@ -104,9 +109,12 @@ pub fn convert(svg: &str) -> Result<Converted, String> {
             glyphs: vec![],
             insts: vec![],
             ops: vec![],
+            signs: vec![],
             strings: vec![],
         },
-        words_text: vec![],
+        word_keys: vec![],
+        drawn: vec![],
+        word_key: None,
         report: Report::default(),
         ayah_mark_ids: HashMap::new(),
         strings: HashMap::new(),
@@ -117,7 +125,7 @@ pub fn convert(svg: &str) -> Result<Converted, String> {
     cx.walk(root, tf)?;
     cx.link_markers();
     cx.page.canonicalize_ops();
-    Ok(Converted { page: cx.page, words_text: cx.words_text, report: cx.report })
+    Ok(Converted { page: cx.page, word_keys: cx.word_keys, drawn: cx.drawn, report: cx.report })
 }
 
 /// Parse a path's `d` into page-space commands: apply `tf` to every point, then quantise
@@ -327,36 +335,8 @@ impl<'a> Ctx<'a> {
         let word_key = n.attribute("data-word-key").unwrap_or("");
         let mut it = word_key.split(':').map(|s| s.parse::<u16>().unwrap_or(0));
         let (surah, ayah, word) = (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0));
-        let rasm_uthmani = n.attribute("data-rasm-uthmani").unwrap_or("");
-        let w = n.attribute("data-w").and_then(|s| {
-            let parsed = s.parse().ok();
-            if parsed.is_none() {
-                self.warn(format!("word {word_key}: data-w {s:?} is not a number"));
-            }
-            parsed
-        });
-        self.words_text.push(WordText {
-            word_key: word_key.to_owned(),
-            rasm_uthmani: rasm_uthmani.to_owned(),
-            rasm_imlai: n.attribute("data-rasm-imlai").unwrap_or("").to_owned(),
-            qpc: n.attribute("data-qpc").unwrap_or("").to_owned(),
-            rasm: n.attribute("data-rasm").unwrap_or("").to_owned(),
-            search: n.attribute("data-search").unwrap_or("").to_owned(),
-            w,
-        });
-        let text = if rasm_uthmani.is_empty() { NONE_U16 } else { self.intern(rasm_uthmani) };
-        // Dev-profile pages carry the derived forms inline; production pages do not,
-        // and `attach_words` fills them from `index/by-page/NNN.json` instead.
-        let form = |cx: &mut Self, a: &str| -> u16 {
-            match n.attribute(a) {
-                Some(v) if !v.is_empty() => cx.intern(v),
-                _ => NONE_U16,
-            }
-        };
-        let rasm_imlai = form(self, "data-rasm-imlai");
-        let qpc = form(self, "data-qpc");
-        let rasm = form(self, "data-rasm");
-        let search = form(self, "data-search");
+        self.word_keys.push(word_key.to_owned());
+        self.word_key = Some(word_key.to_owned());
         let mut raws = Vec::new();
         for c in n.children().filter(|c| c.is_element()) {
             let ctf = self.node_tf(c, tf)?;
@@ -366,17 +346,18 @@ impl<'a> Ctx<'a> {
             }
         }
         let (first_path, n_paths, bbox) = self.push_paths(raws);
+        self.word_key = None;
         self.page.words.push(WordRec {
             surah,
             ayah,
             word,
             line_index,
             ayah_index,
-            text,
-            rasm_imlai,
-            qpc,
-            rasm,
-            search,
+            text: NONE_U16,
+            text_standard: NONE_U16,
+            search: NONE_U16,
+            first_sign: 0,
+            n_signs: 0,
             first_path,
             n_paths,
             bbox,
@@ -462,6 +443,12 @@ impl<'a> Ctx<'a> {
         let (ox, oy) = if group.is_empty() { (0, 0) } else { (group.x0, group.y0) };
         let first_path = self.page.paths.len() as u32;
         for r in raws {
+            if let Some((keys, index)) = r.sign {
+                let path = self.page.paths.len() as u32;
+                for word_key in keys {
+                    self.drawn.push(Drawn { word_key, index, path });
+                }
+            }
             match r.geom {
                 Geom::Inline(cmds) => {
                     let op_off = self.page.ops.len() as u32;
@@ -531,6 +518,17 @@ impl<'a> Ctx<'a> {
         if n.has_attribute("data-duplicate") {
             flags |= PF_DUPLICATE;
         }
+        let sign = match n.attribute(words_index::SIGN_ATTR) {
+            Some(v) => {
+                let index = v.parse().map_err(|_| format!("{} {v:?} is not a number", words_index::SIGN_ATTR))?;
+                let keys = match n.attribute(words_index::SIGN_WORD_ATTR) {
+                    Some(keys) => keys.split_whitespace().map(str::to_owned).collect(),
+                    None => vec![self.word_key.clone().ok_or("a sign outside a word names no word")?],
+                };
+                Some((keys, index))
+            }
+            None => None,
+        };
         let d = n.attribute("d").ok_or("path without d")?;
         let quant = self.quant;
         let parse = |tf: &Affine| parse_d(d, tf, quant);
@@ -563,7 +561,7 @@ impl<'a> Ctx<'a> {
             }
             None => Geom::Inline(parse(&tf)?),
         };
-        Ok(RawPath { kind, mark, family, flags, geom })
+        Ok(RawPath { kind, mark, family, flags, geom, sign })
     }
 
     fn link_markers(&mut self) {

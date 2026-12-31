@@ -60,7 +60,7 @@ pub fn to_svg(p: &PageData) -> Result<String, Error> {
             let text = if w.text == NONE_U16 { "" } else { &p.strings[w.text as usize] };
             write!(
                 s,
-                "<g class=\"word\" data-word-key=\"{}:{}:{}\" data-rasm-uthmani=\"{}\">",
+                "<g class=\"word\" data-word-key=\"{}:{}:{}\" data-text=\"{}\">",
                 w.surah, w.ayah, w.word, text
             )
             .unwrap();

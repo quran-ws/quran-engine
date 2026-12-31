@@ -260,7 +260,7 @@ pub(crate) struct Letters {
     pub slot_of: Vec<u32>,
     /// Per page word: the `qpc` length in code points. `None` when the page has no `qpc`
     /// text for it.
-    pub qpc_len: Vec<Option<u16>>,
+    pub text_len: Vec<Option<u16>>,
     /// The lengths of the geometry buffers before the pieces, to drop them on a second
     /// attach.
     pub page_ops: usize,
@@ -273,7 +273,7 @@ impl Letters {
         if at == NO_AT {
             return NO_AT;
         }
-        match self.qpc_len.get(word as usize) {
+        match self.text_len.get(word as usize) {
             Some(Some(n)) if at >= *n => NO_AT,
             _ => at,
         }
@@ -1035,16 +1035,14 @@ impl Page {
     /// words sidecar.
     pub(crate) fn check_letter_offsets(&mut self) {
         let Some(lt) = self.letters.as_deref_mut() else { return };
-        // only an inline or attached `qpc` counts: the other forms are not the text the
-        // offsets count in
         let (words, strings) = (&self.data.words, &self.data.strings);
-        lt.qpc_len = words
+        lt.text_len = words
             .iter()
             .map(|w| {
-                if w.qpc == NONE_U16 {
+                if w.text == NONE_U16 {
                     return None;
                 }
-                let n = strings.get(w.qpc as usize)?.chars().count();
+                let n = strings.get(w.text as usize)?.chars().count();
                 Some(u16::try_from(n).unwrap_or(u16::MAX))
             })
             .collect();
@@ -1240,7 +1238,7 @@ impl Page {
             sources,
             swapped,
             slot_of,
-            qpc_len: Vec::new(),
+            text_len: Vec::new(),
             page_ops,
             page_pts,
         }));

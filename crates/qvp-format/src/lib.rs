@@ -18,7 +18,7 @@ mod validate;
 use std::fmt;
 
 pub const MAGIC: &[u8; 4] = b"QVP1";
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 pub const DEFAULT_QUANT: u16 = 100;
 pub const NONE_U16: u16 = 0xFFFF;
 /// The envelope of a quantised coordinate: every point and every stored box corner has
@@ -346,16 +346,59 @@ pub struct WordRec {
     pub word: u16,
     pub line_index: u16,
     pub ayah_index: u16,
-    /// Index into strings (rasm_uthmani text) or NONE_U16.
+    /// Index into strings, or NONE_U16: the word alone as quran-text writes it, in the encoding
+    /// of the KFGQPC font. Offsets of letters and tajweed count in it.
     pub text: u16,
-    /// Other text forms (rasm_imlai, qpc, rasm, search): string index or NONE_U16.
-    pub rasm_imlai: u16,
-    pub qpc: u16,
-    pub rasm: u16,
+    /// The same word in standard Unicode, without signs.
+    pub text_standard: u16,
+    /// The key that search matches.
     pub search: u16,
+    /// The word's signs: `signs[first_sign..first_sign + n_signs]`, in printed order.
+    pub first_sign: u16,
+    pub n_signs: u8,
     pub first_path: u32,
     pub n_paths: u16,
     pub bbox: IBox,
+}
+
+/// What a sign beside a word says. The numbers are those of the C ABI (`QVP_SIGN_*`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SignKind {
+    Division = 0,
+    #[default]
+    Waqf = 1,
+    Sajdah = 2,
+    SajdahLine = 3,
+}
+
+impl SignKind {
+    pub fn from_u8(v: u8) -> Option<SignKind> {
+        [Self::Division, Self::Waqf, Self::Sajdah, Self::SajdahLine].get(v as usize).copied()
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Division => "division",
+            Self::Waqf => "waqf",
+            Self::Sajdah => "sajdah",
+            Self::SajdahLine => "sajdah_line",
+        }
+    }
+}
+
+/// A sign of a word: the character quran-text writes before or after the word, and the paths
+/// of the page that draw it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SignRec {
+    pub kind: SignKind,
+    /// True when the sign is written before the word.
+    pub before: bool,
+    /// The sign's code point.
+    pub sign: u16,
+    /// The paths that draw it, `n_paths` of them from `first_path`; none when the page does
+    /// not draw it. One drawn sajdah line can serve the entries of several words.
+    pub first_path: u32,
+    pub n_paths: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -415,6 +458,7 @@ pub struct PageData {
     pub lines: Vec<LineRec>,
     pub ayahs: Vec<AyahRec>,
     pub words: Vec<WordRec>,
+    pub signs: Vec<SignRec>,
     pub paths: Vec<PathRec>,
     pub decorations: Vec<DecoRec>,
     pub glyphs: Vec<GlyphRec>,
@@ -583,6 +627,10 @@ impl fmt::Display for Error {
         match self {
             Error::BadMagic => write!(f, "not this kind of file"),
             Error::Bounds(w) => write!(f, "index out of range at {w}"),
+            Error::BadVersion(1) => write!(
+                f,
+                "page format 1 is the data of an engine before 1.0; this engine reads format {VERSION}: fetch or rebuild the page data of 1.0"
+            ),
             Error::BadVersion(v) => write!(f, "unsupported QVP version {v}"),
             Error::Truncated(w) => write!(f, "truncated at {w}"),
             Error::Corrupt(w) => write!(f, "corrupt: {w}"),
@@ -919,6 +967,7 @@ mod tests {
                 rubu_al_hizb: 5,
                 bbox: bb,
             }],
+            signs: vec![SignRec { kind: SignKind::Waqf, before: false, sign: 0x6D6, first_path: 0, n_paths: 1 }],
             words: vec![WordRec {
                 surah: 2,
                 ayah: 3,
@@ -926,10 +975,10 @@ mod tests {
                 line_index: 0,
                 ayah_index: 0,
                 text: 0,
-                rasm_imlai: NONE_U16,
-                qpc: NONE_U16,
-                rasm: NONE_U16,
+                text_standard: 0,
                 search: 0,
+                first_sign: 0,
+                n_signs: 1,
                 first_path: 0,
                 n_paths: 1,
                 bbox: bb,

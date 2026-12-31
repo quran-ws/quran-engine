@@ -250,8 +250,17 @@ pub fn encode(p: &PageData) -> Vec<u8> {
         ww = x.word as i32;
         wl = x.line_index as i32;
         wai = x.ayah_index as i32;
-        for v in [x.text, x.rasm_imlai, x.qpc, x.rasm, x.search] {
+        for v in [x.text, x.text_standard, x.search] {
             vi(&mut t, opt(v));
+        }
+        let signs = &p.signs[x.first_sign as usize..x.first_sign as usize + x.n_signs as usize];
+        t.push(x.n_signs);
+        for s in signs {
+            t.push(s.kind as u8);
+            t.push(s.before as u8);
+            vi(&mut t, s.sign as u32);
+            vi(&mut t, s.first_path);
+            vi(&mut t, s.n_paths as u32);
         }
         vi(&mut t, x.n_paths as u32);
     }
@@ -356,7 +365,7 @@ pub fn encode(p: &PageData) -> Vec<u8> {
 /// words, paths (four column bytes and one varint), decorations, glyph outlines, glyph
 /// instances. A count whose records cannot fit in the tables section is rejected before
 /// anything is allocated for it.
-const MIN_RECORD_BYTES: [u64; 7] = [2, 8, 12, 5, 7, 5, 26];
+const MIN_RECORD_BYTES: [u64; 7] = [2, 8, 11, 5, 7, 5, 26];
 
 /// Decode a page from its bytes. A file that fails any check in `docs/FORMAT.md`'s
 /// "What a reader rejects" is an error: `Bounds` for a cross reference, `Truncated` for
@@ -452,6 +461,7 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
         afw += n_words as u32;
     }
     let mut words = Vec::with_capacity(n_words);
+    let mut signs = Vec::new();
     let (mut ws, mut wa, mut ww, mut wl, mut wai) = (0i32, 0i32, 0i32, 0i32, 0i32);
     let mut wend = 0i64;
     for _ in 0..n_words {
@@ -462,10 +472,22 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
         let line_index = step_u16(&mut wl, t.zv("word")?, "word")?;
         let ayah_index = step_u16(&mut wai, t.zv("word")?, "word")?;
         let text = t.opt("word")?;
-        let rasm_imlai = t.opt("word")?;
-        let qpc = t.opt("word")?;
-        let rasm = t.opt("word")?;
+        let text_standard = t.opt("word")?;
         let search = t.opt("word")?;
+        let n_signs = t.u8("sign")?;
+        let first_sign = u16::try_from(signs.len()).map_err(|_| Error::Bounds("signs"))?;
+        for _ in 0..n_signs {
+            let kind = SignKind::from_u8(t.u8("sign")?).ok_or(Error::Corrupt("sign kind"))?;
+            let before = match t.u8("sign")? {
+                0 => false,
+                1 => true,
+                _ => return Err(Error::Corrupt("sign side")),
+            };
+            let sign = t.u16("sign")?;
+            let first_path = t.vi("sign")?;
+            let n_paths = t.u16("sign")?;
+            signs.push(SignRec { kind, before, sign, first_path, n_paths });
+        }
         let n_paths = t.u16("word")?;
         wend = first_path as i64 + n_paths as i64;
         words.push(WordRec {
@@ -475,10 +497,10 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
             line_index,
             ayah_index,
             text,
-            rasm_imlai,
-            qpc,
-            rasm,
+            text_standard,
             search,
+            first_sign,
+            n_signs,
             first_path,
             n_paths,
             bbox: IBox::EMPTY,
@@ -569,6 +591,7 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
         lines: &lines,
         ayahs: &ayahs,
         words: &words,
+        signs: &signs,
         paths: &paths,
         decorations: &decorations,
         insts: &insts,
@@ -756,5 +779,5 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
         strings.push(String::from_utf8_lossy(s).into_owned());
     }
 
-    Ok(PageData { header, lines, ayahs, words, paths, decorations, glyphs, insts, ops, strings })
+    Ok(PageData { header, lines, ayahs, words, signs, paths, decorations, glyphs, insts, ops, strings })
 }

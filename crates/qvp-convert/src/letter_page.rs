@@ -4,6 +4,7 @@
 
 use crate::convert;
 use crate::json::Json;
+use crate::attach_index;
 use crate::letters::convert_letters;
 use qvp_format::letters::{decode_letters, encode_letters, LetterData};
 use qvp_format::PageData;
@@ -37,11 +38,11 @@ fn read_index(path: &Path) -> Result<(HashMap<String, String>, Option<u64>), Str
     let Some(Json::Arr(words)) = ix.get("words") else {
         return Err(format!("{at}: no `words` list"));
     };
-    let mut qpc = HashMap::with_capacity(words.len());
+    let mut texts = HashMap::with_capacity(words.len());
     for w in words {
         let key = w.get("word_key").and_then(Json::str).ok_or_else(|| format!("{at}: a word_key is not a string"))?;
-        let text = w.get("qpc").and_then(Json::str).ok_or_else(|| format!("{at}: word {key}: qpc is not a string"))?;
-        if qpc.insert(key.to_owned(), text.to_owned()).is_some() {
+        let text = w.get("text").and_then(Json::str).ok_or_else(|| format!("{at}: word {key}: text is not a string"))?;
+        if texts.insert(key.to_owned(), text.to_owned()).is_some() {
             return Err(format!("{at}: word {key} is in the index twice"));
         }
     }
@@ -50,32 +51,12 @@ fn read_index(path: &Path) -> Result<(HashMap<String, String>, Option<u64>), Str
         Some(Json::Num(n)) if *n >= 0.0 && n.fract() == 0.0 && *n <= u32::MAX as f64 => Some(*n as u64),
         Some(v) => return Err(format!("{at}: letters is {v:?}, not a whole number of zero or more")),
     };
-    Ok((qpc, letters))
-}
-
-/// The `qpc` text of each page word, in page word order. A word that the index does not
-/// have, or has with empty text, is an error.
-fn qpc_in_page_order<'a>(
-    keys: impl Iterator<Item = (&'a str, &'a str)>,
-    index: &HashMap<String, String>,
-    path: &Path,
-) -> Result<Vec<String>, String> {
-    keys.map(|(key, from_svg)| {
-        let q = index.get(key).ok_or_else(|| format!("word {key}: not in {}", path.display()))?;
-        // As `batch` publishes it: the page's own text when it has one, else the index's.
-        let q = if from_svg.is_empty() { q.as_str() } else { from_svg };
-        if q.is_empty() {
-            return Err(format!("word {key}: empty qpc text in {}", path.display()));
-        }
-        Ok(q.to_owned())
-    })
-    .collect()
+    Ok((texts, letters))
 }
 
 /// Build the letter layer of one page. `words_svg` and `words_index` come from the words
-/// archive, `letters_svg` and `letters_index` from the letters archive. The `qpc` texts go
-/// to `convert_letters` in page word order. `words_qpc` is the text that `batch` publishes.
-/// The layer must decode to the same data that it encodes from. An error does not name
+/// archive, `letters_svg` and `letters_index` from the letters archive. The two indexes must
+/// write the same text for every word. The layer must decode to the same data that it encodes from. An error does not name
 /// the page: the caller does.
 pub fn letter_page(
     letters_svg: &Path,
@@ -85,18 +66,25 @@ pub fn letter_page(
 ) -> Result<LetterPage, String> {
     let lsvg = String::from_utf8(read(letters_svg)?).map_err(|e| format!("{}: {e}", letters_svg.display()))?;
     let wsvg = String::from_utf8(read(words_svg)?).map_err(|e| format!("{}: {e}", words_svg.display()))?;
-    let c = convert(&wsvg).map_err(|e| format!("{}: {e}", words_svg.display()))?;
+    let mut c = convert(&wsvg).map_err(|e| format!("{}: {e}", words_svg.display()))?;
     let pg = c.page.header.page;
+    attach_index(&mut c, &read(words_index)?).map_err(|e| format!("{}: {e}", words_index.display()))?;
 
-    let (wix, _) = read_index(words_index)?;
-    let words_qpc =
-        qpc_in_page_order(c.words_text.iter().map(|w| (w.word_key.as_str(), w.qpc.as_str())), &wix, words_index)?;
+    // the letters index says the same of every word: its text is checked, and it gives the
+    // page's letter count
     let (lix, index_letters) = read_index(letters_index)?;
-    let letters_qpc = qpc_in_page_order(c.words_text.iter().map(|w| (w.word_key.as_str(), "")), &lix, letters_index)?;
+    for (w, key) in c.word_keys.iter().enumerate() {
+        let want = &c.page.strings[c.page.words[w].text as usize];
+        match lix.get(key) {
+            Some(text) if text == want => {}
+            Some(text) => return Err(format!("word {key}: the letters index writes {text:?}, the words index {want:?}")),
+            None => return Err(format!("word {key}: not in {}", letters_index.display())),
+        }
+    }
 
     // `convert_letters` starts most errors with the page; the caller names it once.
     let prefix = format!("page {pg}: ");
-    let lc = convert_letters(&lsvg, &wsvg, &c.page, &words_qpc, &letters_qpc)
+    let lc = convert_letters(&lsvg, &wsvg, &c.page)
         .map_err(|e| e.strip_prefix(&prefix).map(str::to_owned).unwrap_or(e))?;
     let mut warnings = c.report.warnings;
     warnings.extend(lc.warnings);
@@ -240,31 +228,20 @@ mod tests {
     #[test]
     fn read_index_takes_each_word_once() {
         let d = temp("index");
-        let p = write_index(&d, r#"{"letters": 3, "words": [{"word_key": "1:1:1", "qpc": "بِسۡمِ"}]}"#);
+        let p = write_index(&d, r#"{"letters": 3, "words": [{"word_key": "1:1:1", "text": "بِسۡمِ"}]}"#);
         let (q, n) = read_index(&p).unwrap();
         assert_eq!(n, Some(3));
         assert_eq!(q["1:1:1"], "بِسۡمِ");
         let refused = |body: &str| read_index(&write_index(&d, body)).unwrap_err();
-        assert!(refused(r#"{"words": [{"word_key": "1:1:1", "qpc": "a"}, {"word_key": "1:1:1", "qpc": "b"}]}"#)
+        assert!(refused(r#"{"words": [{"word_key": "1:1:1", "text": "a"}, {"word_key": "1:1:1", "text": "b"}]}"#)
             .contains("1:1:1 is in the index twice"));
-        assert!(refused(r#"{"words": [{"word_key": 7, "qpc": "a"}]}"#).contains("word_key is not a string"));
-        assert!(refused(r#"{"words": [{"word_key": "1:1:1", "qpc": null}]}"#).contains("qpc is not a string"));
+        assert!(refused(r#"{"words": [{"word_key": 7, "text": "a"}]}"#).contains("word_key is not a string"));
+        assert!(refused(r#"{"words": [{"word_key": "1:1:1", "text": null}]}"#).contains("text is not a string"));
         assert!(refused(r#"{"letters": -1, "words": []}"#).contains("not a whole number"));
         assert!(refused(r#"{"letters": 2.5, "words": []}"#).contains("not a whole number"));
         assert!(refused(r#"{"letters": "2", "words": []}"#).contains("not a whole number"));
         assert!(refused(r#"{"count": 0}"#).contains("no `words` list"));
         fs::remove_dir_all(&d).ok();
-    }
-
-    #[test]
-    fn a_word_missing_from_an_index_is_an_error() {
-        let ix: HashMap<String, String> = [("1:1:1".to_owned(), "a".to_owned())].into();
-        let p = Path::new("ix.json");
-        let got = qpc_in_page_order([("1:1:1", ""), ("1:1:2", "")].into_iter(), &ix, p);
-        assert_eq!(got, Err("word 1:1:2: not in ix.json".to_owned()));
-        // The page's own text wins over the index, as in `batch`, but the index must have the word.
-        assert_eq!(qpc_in_page_order([("1:1:1", "b")].into_iter(), &ix, p), Ok(vec!["b".to_owned()]));
-        assert!(qpc_in_page_order([("1:1:2", "b")].into_iter(), &ix, p).is_err());
     }
 
     /// A run removes the file of a page that fails and the file of a page that is not in

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [out.words.json] [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--opening] [--style NAME]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
+        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--opening] [--style NAME]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
     );
     std::process::exit(2)
 }
@@ -17,22 +17,15 @@ struct Done {
     page: qvp_format::PageData,
 }
 
-fn one(svg_path: &Path, out: &Path, json: Option<&Path>, words_index: Option<&Path>) -> Result<Done, String> {
+fn one(svg_path: &Path, out: &Path, words_index: Option<&Path>) -> Result<Done, String> {
     let svg = fs::read_to_string(svg_path).map_err(|e| format!("{}: {e}", svg_path.display()))?;
     let mut c = convert(&svg).map_err(|e| format!("{}: {e}", svg_path.display()))?;
+    if let Some(ix) = words_index {
+        let b = fs::read(ix).map_err(|e| format!("words index {}: {e}", ix.display()))?;
+        attach_index(&mut c, &b).map_err(|e| format!("words index {}: {e}", ix.display()))?;
+    }
     let bytes = qvp_format::encode(&c.page);
     fs::write(out, &bytes).map_err(|e| e.to_string())?;
-    if let Some(j) = json {
-        if let Some(ix) = words_index {
-            match fs::read(ix) {
-                Ok(b) => {
-                    merge_words_index(&mut c.words_text, &b, &mut c.report.warnings);
-                }
-                Err(e) => c.report.warnings.push(format!("words index {}: {e}", ix.display())),
-            }
-        }
-        fs::write(j, words_json(&c.words_text)).map_err(|e| e.to_string())?;
-    }
     Ok(Done { svg_len: svg.len(), qvp_len: bytes.len(), warnings: c.report.warnings, page: c.page })
 }
 
@@ -52,10 +45,9 @@ fn main() {
     }
     match args[1].as_str() {
         "svg2qvp" => {
-            expect_args(&args, 2, 4);
-            let json = args.get(4).map(PathBuf::from);
-            let words_index = args.get(5).map(PathBuf::from);
-            match one(Path::new(&args[2]), Path::new(&args[3]), json.as_deref(), words_index.as_deref()) {
+            expect_args(&args, 2, 3);
+            let words_index = args.get(4).map(PathBuf::from);
+            match one(Path::new(&args[2]), Path::new(&args[3]), words_index.as_deref()) {
                 Ok(d) => {
                     for x in d.warnings {
                         eprintln!("warn: {x}");
@@ -162,13 +154,11 @@ fn main() {
             let out_dir = PathBuf::from(&args[3]);
             fs::create_dir_all(&out_dir).expect("mkdir");
             let words_index_dir = args.get(4).map(PathBuf::from).or_else(|| default_words_index(&svg_dir));
-            match &words_index_dir {
-                Some(d) => println!("words index: {}", d.display()),
-                None => eprintln!(
-                    "warn: no words index found next to {}; NNN.words.json will carry rasm_uthmani only",
-                    svg_dir.display()
-                ),
-            }
+            let Some(words_index_dir) = words_index_dir else {
+                eprintln!("error: no words index found next to {}", svg_dir.display());
+                std::process::exit(1)
+            };
+            println!("words index: {}", words_index_dir.display());
             let mut files: Vec<PathBuf> = fs::read_dir(&args[2])
                 .expect("read dir")
                 .filter_map(|e| e.ok().map(|e| e.path()))
@@ -183,9 +173,8 @@ fn main() {
                 .map(|f| {
                     let stem = f.file_stem().unwrap().to_string_lossy().to_string();
                     let out = out_dir.join(format!("{stem}.qvp"));
-                    let json = out_dir.join(format!("{stem}.words.json"));
-                    let ix = words_index_dir.as_ref().map(|d| d.join(format!("{stem}.json")));
-                    (stem.clone(), one(f, &out, Some(&json), ix.as_deref()))
+                    let ix = words_index_dir.join(format!("{stem}.json"));
+                    (stem.clone(), one(f, &out, Some(&ix)))
                 })
                 .collect();
             let (mut svg_total, mut qvp_total, mut n, mut errs, mut warns) = (0usize, 0usize, 0usize, 0usize, 0usize);

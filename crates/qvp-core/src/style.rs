@@ -44,18 +44,21 @@ pub enum Selector {
     /// Every member of a letter whose path has that mark: (word, letter, mark). A body that
     /// the page stores as a mark counts. No part limits it. `Mark::None` selects nothing.
     LetterMarkNamed(u32, u16, Mark),
-    /// The ink of a word's `qpc` characters, by code-point offset: (word, from, to), both
+    /// The ink of a word's `text` characters, by code-point offset: (word, from, to), both
     /// ends in. An offset takes every member at that offset, and an extra offset the body
     /// draws takes the body. A word-level mark is taken by its own offset. A character with
     /// no ink, or a mark with no offset, is never taken.
     WordChars(u32, u16, u16),
-    /// The marks of a word's `qpc` characters, by code-point offset: (word, from, to),
+    /// The marks of a word's `text` characters, by code-point offset: (word, from, to),
     /// both ends in. A path whose own offset is in the range is taken, as `WordChars` takes
     /// it. Unlike `WordChars`, a body is never taken for another character it draws, and a
     /// cut path and its pieces are never taken: they draw a letter and its marks as one
     /// outline. So a range of marks leaves the letter that carries them as it is. What a tajweed scheme adds for a mark coloured apart from its letter,
     /// such as the dagger alif of ذَٰلِكَ. Not in the C ABI.
     WordCharMarks(u32, u16, u16),
+    /// A run of the page's paths: (first, count). [`crate::Page::word_sign`] makes the one
+    /// that draws a sign of a word.
+    PathRun(u32, u16),
     /// Letters by what they are: the rule [`Page::style_letters`] adds.
     Letters(Box<LetterSelection>),
 }
@@ -79,7 +82,8 @@ impl Selector {
             | Selector::LetterMark(..)
             | Selector::LetterMarkNamed(..)
             | Selector::WordChars(..)
-            | Selector::WordCharMarks(..) => 10,
+            | Selector::WordCharMarks(..)
+            | Selector::PathRun(..) => 10,
             Selector::Path(_) => 11,
         }
     }
@@ -296,6 +300,7 @@ impl Rule {
             Selector::Page => true,
             // a piece follows the path it is cut from: hiding a body hides its pieces
             Selector::Path(p) => *p == pi || (LAYER && lx.letters.is_some_and(|lt| lt.source_of(pi) == *p)),
+            Selector::PathRun(first, n) => pi >= *first && pi - *first < *n as u32,
             Selector::WordPath(w, n) => c.word == *w && c.nth_in_word == *n,
             Selector::WordMark(w, n) => c.word == *w && c.kind == PathKind::Mark && c.nth_mark == *n,
             Selector::WordMarkNamed(w, m, n) => c.word == *w && c.mark == *m && c.nth_mark_named == *n,
