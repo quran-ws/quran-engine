@@ -307,7 +307,9 @@ struct Set {
     ink: [f32; 2],
     up: f32,
     down: f32,
-    glyphs: Vec<(Outlines, f32, f32)>,
+    /// Each glyph: its outlines, its place from the left, its scale, and how far its own
+    /// baseline is under the top of its box.
+    glyphs: Vec<(Outlines, f32, f32, f32)>,
 }
 
 /// Labels set in a line, from right to left as they are read.
@@ -413,7 +415,7 @@ impl Labelled<'_> {
                 set.ink[0] = d.ink[0] * l.digit_scale;
             }
             set.ink[1] = set.width + d.ink[1] * l.digit_scale;
-            set.glyphs.push((d.outlines, set.width, l.digit_scale));
+            set.glyphs.push((d.outlines, set.width, l.digit_scale, d.baseline * l.digit_scale));
             set.width += d.width * l.digit_scale;
             set.up = set.up.max(d.baseline * l.digit_scale);
             set.down = set.down.max((d.height - d.baseline) * l.digit_scale);
@@ -430,7 +432,7 @@ impl Labelled<'_> {
                 ink: l.ink,
                 up: l.baseline,
                 down: l.height - l.baseline,
-                glyphs: vec![(l.outlines, 0.0, 1.0)],
+                glyphs: vec![(l.outlines, 0.0, 1.0, l.baseline)],
                 ..base
             },
             None => base,
@@ -701,10 +703,9 @@ impl Labelled<'_> {
         };
         for set in &line.sets {
             let x = left + set.x * at.unit;
-            for &(outlines, dx, scale) in &set.glyphs {
-                // every label's box has its baseline `up` under its top
+            for &(outlines, dx, scale, up) in &set.glyphs {
+                // every glyph stands on the one baseline, whatever the height of its box
                 let k = at.unit * scale;
-                let up = set.up;
                 let tf = Tf { a: k, b: 0.0, c: 0.0, d: k, e: x + dx * at.unit, f: at.baseline - up * at.unit };
                 b.label(outlines, INK, self.quant, &tf);
             }
@@ -1235,6 +1236,28 @@ mod tests {
         assert_eq!(most([3, 5, 5, 3].into_iter()), Some(3));
         assert_eq!(most([3, 5, 5].into_iter()), Some(5));
         assert_eq!(most(std::iter::empty::<u8>()), None);
+    }
+
+    #[test]
+    fn the_digits_of_a_number_stand_on_one_baseline_whatever_their_boxes() {
+        // where the glyphs of page number 10 land, top of each box down the page
+        let tops = |zero: f32| {
+            let mut set = ornament_set();
+            let lettering = &mut set.ornaments[LETTERING as usize].extra;
+            let qvp_format::ornaments::Extra::Lettering(l) = lettering else { panic!() };
+            for d in l.labels.iter_mut().filter(|d| d.kind == LabelKind::Digit && d.number == 0) {
+                d.baseline = zero;
+            }
+            let mut p = Page::from_data(mushaf_page(10, 0)).unwrap();
+            p.dress(&Arc::new(set.into()), &labelled(NONE, LABELS_PAGE_NUMBER)).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            let unit = p.dress_of().unwrap().draws.iter().map(|d| d.transform[3]).fold(0.0f32, f32::max);
+            (p.dress_of().unwrap().draws.iter().map(|d| d.transform[5]).collect::<Vec<_>>(), unit)
+        };
+        let ((level, unit), (raised, _)) = (tops(8.0), tops(4.0));
+        let moved: Vec<f32> = level.iter().zip(&raised).map(|(a, b)| b - a).filter(|d| d.abs() > 1e-3).collect();
+        // the zero's baseline is 4 units higher in its box, so its box stands 4 units lower
+        assert!(!moved.is_empty() && moved.iter().all(|&d| d > 0.0 && unit > 0.0), "{moved:?}");
     }
 
     #[test]
