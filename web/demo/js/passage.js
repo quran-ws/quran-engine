@@ -86,7 +86,7 @@
     const frame = el('div', 'passage'), canvas = el('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', t('psAria', r.surah, r.from, r.to)); frame.append(canvas);
     box.append(bar, field(t('psSize'), slider), frame);
     let got;
-    try { got = await load(M, r); } catch (e) { console.error(e); box.append(note('psFail')); return; }
+    try { got = await load(M, r); } catch (e) { console.error(e); box.append(window.SITE.failLine(window.SITE.t('psFail'), () => window.TOOLS.redraw())); return; }
     if (mine !== turn) { got.passage.free(); for (const p of got.pages) p.free(); return; }
     drop(); held = got;
     const redraw = () => { if (held === got) paint(M, canvas, Math.max(240, frame.clientWidth), Math.min(3, devicePixelRatio || 1)); };

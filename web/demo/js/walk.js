@@ -37,8 +37,9 @@
   let shownLegend = '';
   async function legend(box, name) {
     const list = el('ul', 'rules'); box.append(list);
-    const s = await M.scheme(state.mushaf, name).catch(() => null);
-    if (!s) return;
+    let s;
+    try { s = await M.scheme(state.mushaf, name); }
+    catch (e) { console.error(e); list.replaceWith(window.SITE.failLine(t('noScheme'), () => controls(at))); return; }
     const fresh = shownLegend !== name && !still; shownLegend = name;
     s.header.legend.forEach((entry, i) => {
       const label = ((state.lang === 'en' && entry.label.en) || entry.label.ar).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
@@ -49,14 +50,11 @@
   const frames = new Map();
   async function loadFrames() {
     const m = state.mushaf;
-    if (frames.has(m)) return;
-    frames.set(m, undefined);
-    try {
-      const [set, have] = await Promise.all([M.ornaments(m, null, ['page-frames']), M.ornamentFiles()]);
-      frames.set(m, set.styles().filter(s => s.pageFrame != null).map(s => ({ style: s.style, surahHeader: have.has(s.style + '/surah-headers'), ayahMark: have.has(s.style + '/ayah-markers') })));
-    }
-    catch (e) { console.error(e); frames.delete(m); return; }
-    if (KEYS[at] === 'orn') controls(at);
+    if (frames.has(m)) return frames.get(m);
+    const [set, have] = await Promise.all([M.ornaments(m, null, ['page-frames']), M.ornamentFiles()]);
+    const list = set.styles().filter(s => s.pageFrame != null).map(s => ({ style: s.style, surahHeader: have.has(s.style + '/surah-headers'), ayahMark: have.has(s.style + '/ayah-markers') }));
+    frames.set(m, list);
+    return list;
   }
   // to the parts list of Customise, with the page left as it is
   function customise() {
@@ -69,26 +67,28 @@
     // every frame of the set: the print's own first, then by name; the coloured variants of a
     // frame are chosen in Customise
     orn: box => {
-      const row = el('div', 'picks frames'), own = M.id(state.mushaf), styles = frames.get(state.mushaf);
+      const row = el('div', 'picks frames'), own = M.id(state.mushaf);
       row.setAttribute('role', 'group'); row.setAttribute('aria-label', t('frame'));
       const more = el('button', 'linkish', t('eachPart')); more.type = 'button'; more.onclick = customise;
       box.append(row, more);
-      if (!styles) { loadFrames(); return; }
-      const name = window.CUSTOM.name;
-      const list = [['own', styles.find(s => s.style === own), t('ownOf')],
-        ...styles.filter(s => s.style !== own && !/^hafs-kfgqpc-1405-/.test(s.style)).map(s => [s.style, s, name(s.style)]).sort((a, b) => a[2].localeCompare(b[2], state.lang))];
-      for (const [value, s, text] of list) {
-        // the frame's own surah heading and ayah mark come with it, where it has them
-        const b = press('', M.view.frame === value, { frame: value, header: value === 'own' || s.surahHeader ? value : 'own', marker: value === 'own' || s.ayahMark ? value : 'own' });
-        b.className = 'pick'; b.dataset.value = value; b.append(window.THUMB('page_frame', value === 'own' ? own : value), el('span', '', text)); row.append(b);
-      }
-      // on a phone the row swipes: the chosen frame stays in sight when the row is made again
-      requestAnimationFrame(() => {
-        const on = row.querySelector('[aria-pressed=true]');
-        if (!on || row.scrollWidth <= row.clientWidth) return;
-        const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
-        if (b.left < r.left) row.scrollLeft += b.left - r.left - 40; else if (b.right > r.right) row.scrollLeft += b.right - r.right + 40;
-      });
+      window.SITE.lazy(row, loadFrames, (styles, at) => {
+        at.style.display = 'contents';
+        const name = window.CUSTOM.name;
+        const list = [['own', styles.find(s => s.style === own), t('ownOf')],
+          ...styles.filter(s => s.style !== own && !/^hafs-kfgqpc-1405-/.test(s.style)).map(s => [s.style, s, name(s.style)]).sort((a, b) => a[2].localeCompare(b[2], state.lang))];
+        for (const [value, s, text] of list) {
+          // the frame's own surah heading and ayah mark come with it, where it has them
+          const b = press('', M.view.frame === value, { frame: value, header: value === 'own' || s.surahHeader ? value : 'own', marker: value === 'own' || s.ayahMark ? value : 'own' });
+          b.className = 'pick'; b.dataset.value = value; b.append(window.THUMB('page_frame', value === 'own' ? own : value), el('span', '', text)); row.append(b);
+        }
+        // on a phone the row swipes: the chosen frame stays in sight when the row is made again
+        requestAnimationFrame(() => {
+          const on = row.querySelector('[aria-pressed=true]');
+          if (!on || row.scrollWidth <= row.clientWidth) return;
+          const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+          if (b.left < r.left) row.scrollLeft += b.left - r.left - 40; else if (b.right > r.right) row.scrollLeft += b.right - r.right + 40;
+        });
+      }, () => frames.get(state.mushaf));
     },
     col: box => {
       const row = el('div', 'row');
@@ -217,7 +217,7 @@
   // the same way as scrolling: the step's top goes to where it is taken in hand
   function go(i, focus) {
     const to = i < 0 ? 0 : i >= YOURS ? $('yours') : steps[i];
-    const top = to === 0 ? 0 : scrollY + to.getBoundingClientRect().top - (KEYS[i] === 'pen' ? line() - 4 : phone() ? innerHeight * 0.56 : 0);
+    const top = to === 0 ? 0 : scrollY + to.getBoundingClientRect().top - (KEYS[i] === 'pen' ? line() - 4 : phone() && i < YOURS ? innerHeight * 0.56 : 0);
     scrollTo({ top, behavior: still ? 'instant' : 'smooth' });
     if (focus && steps[i]) steps[i].querySelector('[data-go="1"]').focus({ preventScroll: true });
   }
@@ -272,7 +272,7 @@
     $('startTour').onclick = e => { e.preventDefault(); go(0, true); };
     on('platform', () => { if (at >= 0 && at < N) code(at); });
     // what the step's controls show follows the state, wherever it was changed
-    new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); loadFrames(); } }, { rootMargin: '100% 0px' }).observe($('step-orn'));
+    new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); loadFrames().catch(e => console.error(e)); } }, { rootMargin: '100% 0px' }).observe($('step-orn'));
     M.on(keys => { if (at >= 0 && at < N && !keys.includes('page')) controls(at); if (KEYS[at] === 'pen') pen?.show(); });
     M.book.pickers.push(() => { if (KEYS[at] === 'pen') pen?.show(); });
     if (still) { pictures(); $('yours').querySelector('h2'); }

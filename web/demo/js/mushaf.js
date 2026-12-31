@@ -17,13 +17,13 @@
     lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
     paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
     wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null, passage: null,
-    zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false, padTop: 0, padBottom: 0,
+    zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false, padTop: 0, padBottom: 0, opening: null,
   };
   const PARAMS = {
     frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
     frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
     dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel', passage: 'pa',
-    zmode: 'zm', fill: 'zf', gaps: 'zg', breaks: 'zb', wgap: 'wg', relax: 'zr', stretch: 'zs', lead: 'ld', fillH: 'fh', padTop: 'pt', padBottom: 'pb',
+    zmode: 'zm', fill: 'zf', gaps: 'zg', breaks: 'zb', wgap: 'wg', relax: 'zr', stretch: 'zs', lead: 'ld', fillH: 'fh', padTop: 'pt', padBottom: 'pb', opening: 'op',
   };
   const KINDS = { frame: 'page_frame', header: 'surah_header', marker: 'ayah_mark', margin: 'margin_frame' };
   const flag = v => v !== '0', part = v => (v === 'hide' ? v : hex(v));
@@ -36,6 +36,7 @@
     wordFx: v => `${v.key}.${v.value.replace('#', '')}`, letterFx: v => `${v.key}.${v.index}.${v.value.replace('#', '')}`,
   };
   const read = {
+    opening: v => (v === 'coloured' ? v : null),
     passage: v => (/^\d+:\d+-\d+$/.test(v) ? v : null),
     q: v => v.slice(0, 60), sel: v => { const k = v.split('~'); return k.length === 2 && k.every(x => /^\d+:\d+:\d+$/.test(x)) ? k : null; },
     frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag,
@@ -79,7 +80,7 @@
   let listed = null;
   // what the release holds: a Map of '<mushaf>/<kind>' to its size in bytes
   const ornamentFiles = () => listed || (listed = bytes(window.QVP_ORN + 'manifest.json')
-    .then(b => new Map(JSON.parse(new TextDecoder().decode(b)).files.map(f => [f.file.replace(/\.qvo$/, ''), f.bytes])))
+    .then(b => (have = new Map(JSON.parse(new TextDecoder().decode(b)).files.map(f => [f.file.replace(/\.qvo$/, ''), f.bytes]))))
     .catch(e => { listed = null; throw e; }));
   // the files a spec wears; all of one mushaf's as its one file
   function wornFiles(m, spec) {
@@ -89,10 +90,13 @@
     if (spec.labels?.length) want(spec.pageFrame || id(m), 'labels');
     return [...of].flatMap(([style, kinds]) => (kinds.length === 5 ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
   }
-  function hold(m, names) {
-    const s = sets.get(m) || sets.set(m, { set: null, has: new Set(), turn: Promise.resolve() }).get(m);
-    const held = n => s.has.has(n) || (!n.endsWith('/opening-frames') && s.has.has(n.replace(/[^/]+$/, 'all')));
+  const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && s.has.has(n.replace(/[^/]+$/, 'all')));
+  function hold(m, names, key = m) {
+    const s = sets.get(key) || sets.set(key, { set: null, has: new Set(), turn: Promise.resolve() }).get(m);
+    const held = n => holds(s, n);
     const coming = names.filter(n => !held(n)).map(n => [n, sheet(n)]);
+    // each is awaited in its turn below; one that fails before then is not left unheard
+    for (const [, b] of coming) b.catch(() => {});
     const run = s.turn.then(async () => {
       for (const [n, b] of coming) {
         if (held(n)) continue;
@@ -106,20 +110,27 @@
   }
   // The set of mushaf m with all that `spec` wears; with `kinds`, the files of those kinds of
   // every mushaf too, for a list of designs. With neither, all of the mushaf's own.
-  async function ornaments(m, spec, kinds) {
+  let have = null;
+  function needed(m, spec, kinds) {
     let names = spec ? wornFiles(m, spec) : [];
-    if (kinds) {
-      const have = await ornamentFiles();
-      names = names.concat(`${id(m)}/all`, [...have.keys()].filter(n => kinds.includes(n.split('/')[1]) && !n.startsWith(id(m) + '/')));
-    }
-    return hold(m, names.length ? names : [`${id(m)}/all`]);
+    if (kinds) names = names.concat(`${id(m)}/all`, [...have.keys()].filter(n => kinds.includes(n.split('/')[1]) && !n.startsWith(id(m) + '/')));
+    return names.length ? names : [`${id(m)}/all`];
+  }
+  async function ornaments(m, spec, kinds) {
+    if (kinds) have = await ornamentFiles();
+    return hold(m, needed(m, spec, kinds));
+  }
+  // the same set, when it holds all of that already
+  function ready(m, spec, kinds) {
+    const s = sets.get(m);
+    return s?.set && (!kinds || have) && needed(m, spec, kinds).every(n => holds(s, n)) ? s.set : null;
   }
   const atlas = m => once(atlases, m, async () => (await engine()).loadAtlas(await file(base(m) + 'atlas.qva')));
   const scheme = (m, s) => once(schemes, m + '/' + s, async () => (await engine()).loadTajweed(await file(`${window.QVP_CDN || ''}tajweed/v0.6.0/${id(m)}/${s}.qtd`)));
   // The decorated frames of pages 1 and 2 are one more file of the prints that have them,
   // read when such a frame is first worn there. A mushaf's `all` file does not hold them.
   const OPENINGS = ['hafs-kfgqpc-1405', 'hafs-kfgqpc-1414', 'hafs-kfgqpc-1441'];
-  const opening = async (m, style) => { if (OPENINGS.includes(style)) await hold(m, [`${style}/opening-frames`]).catch(() => {}); };
+  const opening = async (m, style) => { if (OPENINGS.includes(style)) await hold(m, [`${style}/opening-frames`]); };
   // the names the engine takes for each kind: 'own' is the mushaf's own, '' is the printed one
   const worn = k => { const v = view[k]; return v === 'own' ? id(site.mushaf) : v; };
   // The head of a page and its margin words are published for the mushaf of 1441 only.
@@ -187,11 +198,19 @@
     async assets(m, n) {
       const spec = dressSpec(this.book.spread), refused = [];
       let set = null, tj = null;
+      const done = this.book.loading(this);
+      let lost = false;
       if (spec) {
-        try { set = await ornaments(m, spec); if (n <= 2) await opening(m, spec.pageFrame); }
-        catch (e) { console.error(e); window.FAILED?.(e); refused.push('ornaments'); }
+        try {
+          // the coloured frames of the first two pages of 1405 take the place of the print's
+          // own in a set of their own: the engine knows both by the same name
+          if (n <= 2 && m === '1405' && view.opening && spec.pageFrame === id(m)) set = await hold(m, [...wornFiles(m, spec), `${id(m)}-coloured/opening-frames`], m + '/coloured');
+          else { set = await ornaments(m, spec); if (n <= 2) await opening(m, spec.pageFrame); }
+        }
+        catch (e) { console.error(e); window.FAILED?.(e); refused.push('ornaments'); lost = true; }
       }
-      if (view.tajweed) { try { tj = await scheme(m, view.tajweed); } catch (e) { console.error(e); refused.push('tajweed'); } }
+      if (view.tajweed) { try { tj = await scheme(m, view.tajweed); } catch (e) { console.error(e); refused.push('tajweed'); lost = true; } }
+      done(lost);
       return { spec, set, tj, refused };
     }
     // Page n and all it wears, read while the old page stays. `wait` is how long the ornaments
@@ -428,6 +447,8 @@
   class Book {
     constructor(host) {
       this.host = host; this.turn = 0; this.pickers = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
+      this.busy = new Set(); this.broken = new Set();
+      this.note = host.parentElement.appendChild(el('div', 'stagenote')); this.note.hidden = true;
       const held = host.querySelectorAll('.leaf');
       this.leaves = [new Leaf(host, this, held[0]), new Leaf(host, this, held[1])];
       this.measure();
@@ -441,6 +462,20 @@
       addEventListener('resize', again); on('lang', () => this.leaves.forEach(l => l.name()));
       on('theme', () => this.redress());
       this.show(view.page);
+    }
+    // What a page wears is still being read, or did not come: the stage says so, over the page.
+    // A wait shorter than 400 ms says nothing.
+    loading(leaf) {
+      this.broken.delete(leaf);
+      const timer = setTimeout(() => { this.busy.add(leaf); this.tell(); }, 400);
+      return lost => { clearTimeout(timer); this.busy.delete(leaf); if (lost) this.broken.add(leaf); this.tell(); };
+    }
+    tell() {
+      const { waitLine, failLine, t } = window.SITE;
+      this.note.hidden = !this.broken.size && !this.busy.size;
+      if (this.broken.size) this.note.replaceChildren(failLine(t('loadFail'), () => { const lost = [...this.broken]; this.broken.clear(); this.tell(); for (const l of lost) l.dress(); }));
+      else if (this.busy.size) this.note.replaceChildren(waitLine());
+      else this.note.textContent = '';
     }
     // two facing pages where there is room for both at the printed size
     measure() {
@@ -460,7 +495,7 @@
       // both pages are read while the old ones stay, and they change together
       const turn = ++this.turn, first = !this.host.dataset.shown;
       const todo = [...want.keys()].filter(i => again || this.leaves[i].n !== want[i] || !this.leaves[i].page || this.leaves[i].m !== site.mushaf);
-      const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first ? 3000 : 0)));
+      const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first && want[i] > 2 ? 3000 : 0)));
       if (turn !== this.turn) { for (const x of ready) x.page?.free(); return this.showing; }
       // another mushaf fades in over the one it replaces
       const faded = !first && todo.some(i => this.leaves[i].page && this.leaves[i].m !== site.mushaf) ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
@@ -560,7 +595,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, ornamentFiles, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
+    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),

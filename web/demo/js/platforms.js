@@ -80,7 +80,7 @@
   function ornamentList(data) {
     const box = el('div', 'ornfiles');
     data.append(box);
-    window.MUSHAF.ornamentFiles().then(have => {
+    window.SITE.lazy(box, window.MUSHAF.ornamentFiles, (have, box) => {
       box.append(el('h4', '', t('ornFiles')));
       for (const [y] of DATA) {
         const p = el('p', 'links');
@@ -92,7 +92,7 @@
         box.append(p);
       }
       const all = el('p', 'links'); all.append(link(window.QVP_ORN + 'manifest.json', t('ornList'))); box.append(all);
-    }).catch(e => console.error(e));
+    }, window.MUSHAF.have);
   }
   function table() {
     const rows = window.ABILITIES || [], box = $('abTable');

@@ -115,6 +115,8 @@
     breaks: ['توزيع الكلمات على السطور', 'How words fill the lines'], breaksFitted: ['متوازن', 'Fitted'], breaksEven: ['سطور متقاربة', 'Even lines'], breaksGreedy: ['ملء كل سطر', 'Fill each line'],
     wordGap: ['اتساع المسافة', 'Width of the gap'], relax: ['توسيع السطر القصير', 'Opening short lines'], stretch: ['أقصى اتساع للمسافة', 'Widest gap'], lead: ['تباعد السطور', 'Line spacing'], markSize: ['حجم علامة الآية', 'Size of the ayah mark'],
     fillHeight: ['توزيع السطور على ارتفاع الصفحة', 'Spread the lines over the height'], padding: ['هوامش الصفحة', 'Page padding'], padTop: ['أعلى الصفحة', 'Top'], padBottom: ['أسفل الصفحة', 'Bottom'],
+    loading: ['جارٍ التحميل…', 'Loading…'], loadFail: ['تعذّر التحميل.', 'It did not load.'], retry: ['إعادة المحاولة', 'Try again'],
+    openingPages: ['إطارا الصفحتين 1 و2', 'Frames of pages 1 and 2'], openingPlain: ['إطار الطبعة', 'The print’s own'], openingColoured: ['الملوّن', 'Coloured'],
     ornFiles: ['ملفات الزخارف', 'Ornament files'], ornOf: ['طبعة {} هـ:', 'Print of {} AH:'], ornList: ['فهرس ملفات زخارف كل المصاحف', 'The list of ornament files of every mushaf'], orn_all: ['الكل', 'All'], 'orn_page-frames': ['الإطارات', 'Page frames'], 'orn_surah-headers': ['رؤوس السور', 'Surah headers'], 'orn_ayah-markers': ['علامات الآيات', 'Ayah marks'], 'orn_margin-frames': ['إطارات الهامش', 'Margin frames'], 'orn_opening-frames': ['إطارا الصفحتين الأوليين', 'Frames of the first two pages'], orn_labels: ['كتابة أسماء السور والأجزاء', 'Lettering of the labels'], zoomReset: ['إعادة الضبط', 'Reset'],
     install: ['التثبيت', 'Install'], platform: ['المنصة', 'Platform'], copy: ['نسخ', 'Copy'], copied: ['تم النسخ', 'Copied'], copyCode: ['نسخ الكود', 'Copy the code'],
     full: ['المثال الكامل', 'Complete example'], tapCode: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], letterCode: ['طبقة الحروف', 'The letter layer'],
@@ -160,6 +162,24 @@
   }
   let engineReady = null;
   const engine = () => engineReady || (engineReady = bytes('qvp_ffi.wasm').then(b => QvpEngine.init(b)).catch(e => { window.FAILED?.(e, true); throw e; }));
+  // What is read on demand: a plain line while it comes, and when it does not come, a line that
+  // says so with a button that asks again. `ready` gives what is already here, with no wait.
+  const waitLine = () => { const p = el('p', 'note loading', t('loading')); p.setAttribute('role', 'status'); return p; };
+  function failLine(text, again) {
+    const p = el('p', 'note loadfail'), b = el('button', 'btn', t('retry')); p.setAttribute('role', 'alert'); b.type = 'button'; b.onclick = again;
+    p.append(el('span', '', text), b); return p;
+  }
+  function lazy(host, load, render, ready) {
+    const box = host.appendChild(el('div', 'lazy'));
+    const ask = () => {
+      const now = ready?.();
+      box.textContent = '';
+      if (now != null) { render(now, box); return; }
+      box.append(waitLine());
+      load().then(v => { box.textContent = ''; render(v, box); }, e => { console.error(e); box.replaceChildren(failLine(t('loadFail'), ask)); });
+    };
+    ask();
+  }
   // the page files of the last screens, so that going back reads nothing again
   const files = new Map();
   function file(url) {
@@ -184,7 +204,7 @@
   window.SITE = {
     // a module adds its own words
     words: more => Object.assign(S, more),
-    state, set, on, t, apply, el, pad, bytes, file, base, engine, info, loadPage, pagesOf, theme: THEME, query,
+    state, set, on, t, apply, el, pad, lazy, waitLine, failLine, bytes, file, base, engine, info, loadPage, pagesOf, theme: THEME, query,
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   };
 })();

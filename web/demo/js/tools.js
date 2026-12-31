@@ -33,7 +33,7 @@
       box.append(field(t('scheme'), select([['', t('noTajweed')], ...M.SCHEMES.map(s => [s, names[s][state.lang === 'en' ? 1 : 0]])], M.view.tajweed || '', v => M.set({ tajweed: v || null, off: [] }))));
       if (!M.view.tajweed) return;
       let s;
-      try { s = await M.scheme(state.mushaf, M.view.tajweed); } catch { box.append(note('noScheme')); return; }
+      try { s = await M.scheme(state.mushaf, M.view.tajweed); } catch { box.append(window.SITE.failLine(t('noScheme'), draw)); return; }
       const list = el('div', 'legend');
       s.header.legend.forEach((entry, i) => {
         const on = !M.view.off.includes(i), label = ((state.lang === 'en' && entry.label.en) || entry.label.ar).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
@@ -195,24 +195,41 @@
     if (tool !== 'recite') window.RECITE.stop();
     if (tool !== 'hide') window.VOICE.stop();
     for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.setAttribute('aria-expanded', String(b.dataset.tool === tool));
-    await draw();
-    if (focus) (tool ? $('panel').querySelector('h2') : null)?.focus({ preventScroll: true });
+    // the panel stands at once, with its name; what it waits for comes into it
+    const drawn = draw();
+    if (focus && tool) { reveal(); $('panel').querySelector('h2')?.focus({ preventScroll: true }); }
+    await drawn;
+  }
+  // A panel opened by hand is brought into sight, under the page where the page stays on the
+  // screen (a phone). One already in sight is left where it is.
+  function reveal() {
+    const stage = document.querySelector('.stagecol'), under = getComputedStyle(stage).position === 'sticky' && innerWidth < 700 ? stage.offsetHeight : 8;
+    const top = $('panel').getBoundingClientRect().top;
+    if (top >= under - 4 && top <= innerHeight - 180) return;
+    scrollBy({ top: top - under - 8, behavior: window.MOTION.still ? 'instant' : 'smooth' });
   }
   let turn = 0;
   async function draw() {
     const mine = ++turn, panel = $('panel');
     $('main1').classList.toggle('open', !!tool);
-    if (!tool) { panel.hidden = true; panel.textContent = ''; return; }
+    if (!tool) { panel.hidden = true; panel.textContent = ''; delete panel.dataset.tool; return; }
     // a slider in hand stays where it is
     if (tool === 'zoom' && panel.querySelector('.zoom-controls') === window.ZOOM.control('tool')) return;
     const all = 'button,select,input,pre,summary';
     const had = panel.contains(document.activeElement) ? [...panel.querySelectorAll(all)].indexOf(document.activeElement) : -1;
-    const box = el('div', 'body');
-    await panels[tool](box);
+    let head = panel.dataset.tool === tool ? panel.querySelector(':scope > .phead') : null;
+    if (!head) {
+      head = el('div', 'phead'); const h = el('h2'); h.tabIndex = -1;
+      head.append(h, button('', null, () => { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus(); }));
+      panel.replaceChildren(head, window.SITE.waitLine()); panel.dataset.tool = tool; panel.hidden = false;
+    }
+    head.firstChild.textContent = t('tool_' + tool); head.lastChild.textContent = t('close');
+    let box = el('div', 'body');
+    try { await panels[tool](box); }
+    catch (e) { console.error(e); box = window.SITE.failLine(t('loadFail'), () => { delete panel.dataset.tool; draw(); }); }
     if (mine !== turn) return;
-    const head = el('div', 'phead'), h = el('h2', '', t('tool_' + tool)); h.tabIndex = -1;
-    head.append(h, button(t('close'), null, () => { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus(); }));
-    panel.textContent = ''; panel.append(head, box); panel.hidden = false;
+    while (head.nextSibling) head.nextSibling.remove();
+    panel.append(box);
     if (had >= 0) panel.querySelectorAll(all)[had]?.focus({ preventScroll: true });
   }
 

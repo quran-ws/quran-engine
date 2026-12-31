@@ -9,7 +9,7 @@
   const PARTS = ['frame', 'header', 'marker', 'head', 'number', 'margin', 'paper', 'ink', 'highlight', 'word', 'letter', 'dots', 'marks', 'waqf'];
   // the settings of each part, for its reset
   const OWN = {
-    frame: ['frame', 'frameScale', 'frameGap'], header: ['header', 'bandGap'], marker: ['marker', 'markScale'], head: ['head', 'labelScale'], number: ['number'], margin: ['margin'],
+    frame: ['frame', 'frameScale', 'frameGap', 'opening'], header: ['header', 'bandGap'], marker: ['marker', 'markScale'], head: ['head', 'labelScale'], number: ['number'], margin: ['margin'],
     paper: ['paper'], ink: ['ink'], highlight: ['band', 'bandMode'], word: ['wordFx'], letter: ['letterFx'], dots: ['dots'], marks: ['marks'], waqf: ['waqf'],
   };
   const LOOKS = {
@@ -89,20 +89,29 @@
     if (value !== 'hide') out.push(colour(t('colour'), value || M.inkOf(), set));
     return out;
   }
-  async function ornament(box, k) {
+  function ornament(box, k) {
     const kind = M.KINDS[k], own = M.id(state.mushaf), file = kind.replace('_', '-').replace('mark', 'marker') + 's';
-    const set = await M.ornaments(state.mushaf, null, [file]);
     const worn = k === 'margin' ? own : M.worn(k);
+    let group = null;
+    const pick = (value, style, text) => {
+      const b = UI().button('', M.view[k] === value, () => M.set({ [k]: value, tint: Object.fromEntries(Object.entries(M.view.tint).filter(([x]) => x !== k)) }), 'pick');
+      b.dataset.key = k; b.dataset.value = value; b.append(window.THUMB(kind, style), el('span', '', text)); group.append(b);
+    };
+    // the print's own and the printed one are offered at once, the other designs when their
+    // files are here
     if (k !== 'margin') {
-      const options = [['own', own, t('ownOf')], ['', '', t('printed')], ...set.ofKind(kind).filter(o => o.style !== own).map(o => [o.style, o.style, name(o.style)])];
-      const group = el('fieldset', 'picks ' + kind), legend = el('legend', '', t('design'));
-      group.append(legend);
-      for (const [value, style, text] of options) {
-        const b = UI().button('', M.view[k] === value, () => M.set({ [k]: value, tint: Object.fromEntries(Object.entries(M.view.tint).filter(([x]) => x !== k)) }), 'pick');
-        b.dataset.key = k; b.dataset.value = value; b.append(window.THUMB(kind, style), el('span', '', text)); group.append(b);
-      }
+      group = el('fieldset', 'picks ' + kind); group.append(el('legend', '', t('design')));
+      pick('own', own, t('ownOf')); pick('', '', t('printed'));
       box.append(group);
     }
+    const under = box.appendChild(el('div', 'lazy'));
+    window.SITE.lazy(group || under, () => M.ornaments(state.mushaf, null, [file]), (set, at) => {
+      at.remove();
+      if (group) for (const o of set.ofKind(kind)) if (o.style !== own) pick(o.style, o.style, name(o.style));
+      tints(under, k, kind, worn, set);
+    }, () => M.ready(state.mushaf, null, [file]));
+  }
+  function tints(box, k, kind, worn, set) {
     const o = worn && set.find(kind, worn);
     if (!o) return;
     const lined = M.view.lines.includes(k);
@@ -121,9 +130,19 @@
     });
     box.append(d);
   }
+  // the first two pages of 1405 are published with a second, coloured frame
+  function openingPick(box) {
+    const row = el('div', 'row'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', t('openingPages'));
+    for (const [v, k] of [[null, 'openingPlain'], ['coloured', 'openingColoured']]) {
+      const b = UI().button(t(k), M.view.opening === v, () => { M.set({ opening: v }); if (M.view.page > 2) M.book.show(1); });
+      b.dataset.opening = v || 'own'; row.append(b);
+    }
+    box.append(el('p', 'fine', t('openingPages')), row);
+  }
   const SETTINGS = {
     async frame(box) {
-      await ornament(box, 'frame');
+      ornament(box, 'frame');
+      if (state.mushaf === '1405' && M.worn('frame') === M.id('1405')) openingPick(box);
       if (M.worn('frame')) box.append(steps(t('thickness'), 'frameScale', [0.75, 0, 1.25], ['thinner', 'usual', 'thicker']), steps(t('spacing'), 'frameGap', [0, 24, 36], ['usual', 'wider', 'widest']));
     },
     async header(box) {
