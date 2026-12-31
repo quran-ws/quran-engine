@@ -6,6 +6,8 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
 ### Moving from 0.15 to 1.0
 
 **Changes with no compile error. Read these first: an app looks or answers differently.**
@@ -181,8 +183,9 @@ The other breaking changes, the names among them, are under "Changed".
   takes the mushaf's own: 1 page unit on a page that states its blank. `gap` is the air beside the text. On a
   page released before 1.0 a border stands where the engine of 0.15.0 put it.
 - On enlarged text in a border, the air above and below grows from the printed page's to the air
-  beside the text, measured from the ink, unless `gapY` is set. It is full at zoom 1.3, under the
-  first zoom step. The padding of a layout is outside the border and is not changed by this.
+  beside the text, measured from the ink, unless `gapY` is set. It is full at zoom 1.1, under the
+  first zoom step. The text is centred between the sides by its ink, and the rows take what the
+  border's whole repeats leave over. The padding of a layout is outside the border and is not changed by this.
 - The page file states the blank that its mushaf leaves above and below its writing (`blank_top`,
   `blank_bottom`). `qvp-convert batch` writes the two values. An older engine ignores them.
 - The mark `waqf_mamnu` (id 36, category waqf): the pause sign that forbids a stop. An engine before
@@ -192,9 +195,6 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Fixed
 
-- **Enlarged text in a page border stood nearer to some sides than to others.** The text is now
-  centred by its ink, and the air above and below it is the air beside it from zoom 1.1 on, not 1.3.
-  The rows take what the border's whole repeats leave over.
 - **A set that a page had worn refused to take more ornaments**, so a decorated opening frame
   added after page 42 wore its border was refused and pages 1 and 2 kept the ordinary one.
   `add` now works at any time, in every wrapper. An ornament the set has already is left as it
@@ -1902,7 +1902,8 @@ gate, the engine and its 110-function C ABI, the web reference wrapper, and the 
 Flutter, React Native and iOS packages with demos. Page data published as the `v0.1.0`
 data release.
 
-[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/quran-ws/quran-engine/compare/v0.15.0...v1.0.0
 [0.11.0]: https://github.com/quran-ws/quran-engine/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/quran-ws/quran-engine/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/quran-ws/quran-engine/compare/v0.9.0...v0.9.1

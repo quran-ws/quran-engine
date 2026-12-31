@@ -4,6 +4,21 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+**Breaking changes.** 1.0 has new names, gives an error where 0.x took a default, and
+`word.text` has a new content. Read "Moving from 0.15 to 1.0" in the
+[root changelog](https://github.com/quran-ws/quran-engine/blob/v1.0.0/CHANGELOG.md) first.
+
+- Ornaments can be added to a set that a page has worn, and a data release has one small file
+  for each kind of each style.
+- Decorated frames for pages 1 and 2.
+- Enlarged text in a page border has the same air on all four sides.
+- `labelLanguage` on the page view, `maskTransition` for a hide that fades, and `gapY` in a dress.
+- `QvpPageCache.reconfigure` fits a page that its dress moved.
+- A swipe in UIKit turns the page by the same rules as the other views.
+- `QvpPassageLayout.draw` now `throws`, and `lineTransform` returns an optional.
+
 ## [0.15.0] - 2026-12-26
 
 ### Added
