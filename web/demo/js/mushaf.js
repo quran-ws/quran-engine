@@ -70,15 +70,50 @@
   // ── what the data of a mushaf holds ──
   const sets = new Map(), atlases = new Map(), schemes = new Map();
   const once = (map, key, make) => map.get(key) || map.set(key, make().catch(e => { map.delete(key); throw e; })).get(key);
-  // A page that wears the print's own ornaments reads a set that holds only those (orn/, made by
-  // build.py, a quarter of the size). Any other choice reads the whole published set.
-  const PARTS = ['pageFrame', 'surahHeader', 'ayahMark', 'marginFrame'];
-  const load = async url => (await engine()).loadOrnaments(await bytes(url));
-  const whole = m => once(sets, m, () => load(base(m) + 'ornaments.qvo'));
-  const ornaments = (m, spec) => {
-    if (!spec || !PARTS.every(k => !spec[k] || spec[k] === id(m))) return whole(m);
-    return once(sets, m + '/own', () => load(`orn/${id(m)}.qvo`).catch(() => whole(m)));
-  };
+  // The ornaments are published a file a kind for each mushaf (window.QVP_ORN names the
+  // release). A mushaf's set starts with what the first screen wears of its own and grows, one
+  // file at a time, by what is worn or pictured later. ornaments() is the one place that reads them.
+  const KIND = { pageFrame: 'page-frames', surahHeader: 'surah-headers', ayahMark: 'ayah-markers', marginFrame: 'margin-frames' };
+  const sheets = new Map();
+  const sheet = name => once(sheets, name, () => bytes(`${window.QVP_ORN}${name}.qvo`));
+  let listed = null;
+  // what the release holds: a Map of '<mushaf>/<kind>' to its size in bytes
+  const ornamentFiles = () => listed || (listed = bytes(window.QVP_ORN + 'manifest.json')
+    .then(b => new Map(JSON.parse(new TextDecoder().decode(b)).files.map(f => [f.file.replace(/\.qvo$/, ''), f.bytes])))
+    .catch(e => { listed = null; throw e; }));
+  // the files a spec wears; all of one mushaf's as its one file
+  function wornFiles(m, spec) {
+    const of = new Map(), want = (style, kind) => (of.get(style) || of.set(style, []).get(style)).push(kind);
+    for (const [part, kind] of Object.entries(KIND)) if (spec[part]) want(spec[part], kind);
+    // the labels are lettered in the hand of the border
+    if (spec.labels?.length) want(spec.pageFrame || id(m), 'labels');
+    return [...of].flatMap(([style, kinds]) => (kinds.length === 5 ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
+  }
+  function hold(m, names) {
+    const s = sets.get(m) || sets.set(m, { set: null, has: new Set(), turn: Promise.resolve() }).get(m);
+    const held = n => s.has.has(n) || s.has.has(n.replace(/[^/]+$/, 'all'));
+    const coming = names.filter(n => !held(n)).map(n => [n, sheet(n)]);
+    const run = s.turn.then(async () => {
+      for (const [n, b] of coming) {
+        if (held(n)) continue;
+        if (s.set) s.set.add(await b); else s.set = (await engine()).loadOrnaments(await b);
+        s.has.add(n);
+      }
+      return s.set;
+    });
+    s.turn = run.catch(() => {});
+    return run;
+  }
+  // The set of mushaf m with all that `spec` wears; with `kinds`, the files of those kinds of
+  // every mushaf too, for a list of designs. With neither, all of the mushaf's own.
+  async function ornaments(m, spec, kinds) {
+    let names = spec ? wornFiles(m, spec) : [];
+    if (kinds) {
+      const have = await ornamentFiles();
+      names = names.concat(`${id(m)}/all`, [...have.keys()].filter(n => kinds.includes(n.split('/')[1]) && !n.startsWith(id(m) + '/')));
+    }
+    return hold(m, names.length ? names : [`${id(m)}/all`]);
+  }
   const atlas = m => once(atlases, m, async () => (await engine()).loadAtlas(await file(base(m) + 'atlas.qva')));
   const scheme = (m, s) => once(schemes, m + '/' + s, async () => (await engine()).loadTajweed(await file(`${window.QVP_CDN || ''}tajweed/v0.6.0/${id(m)}/${s}.qtd`)));
   // the decorated frame of pages 1 and 2 is a file of its own, read when it is first worn
@@ -528,7 +563,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, atlas, scheme, paperOf, inkOf, contrast,
+    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, labelsFor, dressSpec, ornaments, ornamentFiles, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),

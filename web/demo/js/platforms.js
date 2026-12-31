@@ -74,6 +74,25 @@
       p.append(link(`https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-${y}/manifest.json`, t('dataManifest', y)), el('span', '', t('dataSize', ltr(bundle + ' MB'))));
       data.append(p);
     }
+    ornamentList(data);
+  }
+  // the ornament files of the two mushafs of this page, with their sizes from the release's list
+  function ornamentList(data) {
+    const box = el('div', 'ornfiles');
+    data.append(box);
+    window.MUSHAF.ornamentFiles().then(have => {
+      box.append(el('h4', '', t('ornFiles')));
+      for (const [y] of DATA) {
+        const p = el('p', 'links');
+        p.append(el('span', '', t('ornOf', y)));
+        for (const kind of ['all', 'page-frames', 'surah-headers', 'ayah-markers', 'margin-frames', 'labels']) {
+          const bytes = have.get(`hafs-kfgqpc-${y}/${kind}`);
+          if (bytes) p.append(link(`${window.QVP_ORN}hafs-kfgqpc-${y}/${kind}.qvo`, `${t('orn_' + kind)} ${ltr(Math.max(1, Math.round(bytes / 1000)) + ' KB')}`));
+        }
+        box.append(p);
+      }
+      const all = el('p', 'links'); all.append(link(window.QVP_ORN + 'manifest.json', t('ornList'))); box.append(all);
+    }).catch(e => console.error(e));
   }
   function table() {
     const rows = window.ABILITIES || [], box = $('abTable');

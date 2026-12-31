@@ -51,7 +51,10 @@
     const m = state.mushaf;
     if (frames.has(m)) return;
     frames.set(m, undefined);
-    try { frames.set(m, (await M.ornaments(m)).styles().filter(s => s.pageFrame)); }
+    try {
+      const [set, have] = await Promise.all([M.ornaments(m, null, ['page-frames']), M.ornamentFiles()]);
+      frames.set(m, set.styles().filter(s => s.pageFrame != null).map(s => ({ style: s.style, surahHeader: have.has(s.style + '/surah-headers'), ayahMark: have.has(s.style + '/ayah-markers') })));
+    }
     catch (e) { console.error(e); frames.delete(m); return; }
     if (KEYS[at] === 'orn') controls(at);
   }

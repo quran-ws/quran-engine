@@ -12,7 +12,7 @@
   async function picture({ canvas, kind, style }) {
     const m = state.mushaf, id = `${m}/${kind}/${style}/${M.paperOf()}${M.inkOf()}`, ctx = canvas.getContext('2d');
     if (!done.has(id)) {
-      const set = await M.ornaments(m), have = await pagesOf(m);
+      const set = await M.ornaments(m, style ? { [KEY[kind]]: style } : null), have = await pagesOf(m);
       const n = have.includes(PAGE[kind]) ? PAGE[kind] : have[0];
       if (!pages.has(m + n)) pages.set(m + n, loadPage(m, n));
       const p = await pages.get(m + n);

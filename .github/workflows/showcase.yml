@@ -3,7 +3,6 @@
 # The flow is the one the other quran.ws sites deploy with, with one stage before it:
 #
 #   by hand   -> fetch the page data of the data release, as inputs of the build
-#             -> cut the ornament sets of the first screen from quran-assets
 #             -> fetch the tajweed schemes, and check that the CDN has what the page reads
 #             -> build the wasm engine and the page (web/demo/build.py)
 #             -> build the image -> push to GHCR
@@ -92,18 +91,6 @@ jobs:
             tar -xzf "dist/$asset" -C dist/site-$m --strip-components=1
           done
 
-      # The first screen reads only the ornaments of the print on it: a set cut by the
-      # converter from the commit of quran-assets that the data release was built from.
-      - name: Cut the ornament sets of the first screen
-        env:
-          ASSETS_COMMIT: ee8934ad8b082bdfcff5fae385ee2c2bc4564f09
-        run: |
-          mkdir -p "$RUNNER_TEMP/assets" dist/site-orn
-          curl --fail --location --retry 3 --silent --show-error "https://github.com/quran-ws/quran-assets/archive/$ASSETS_COMMIT.tar.gz" | tar -xz -C "$RUNNER_TEMP/assets" --strip-components=1
-          for m in 1441 1405; do
-            cargo run -p qvp-convert --release -- ornaments "$RUNNER_TEMP/assets" "dist/site-orn/hafs-kfgqpc-$m.qvo" --redistributable --style "hafs-kfgqpc-$m"
-          done
-
       # The tajweed scene's schemes: the latest @quran.ws/tajweed-schemes, so the page has every
       # fix of quran-ws/quran-tajweed.
       - name: Fetch the tajweed schemes
@@ -114,7 +101,7 @@ jobs:
       # The page names this release of the schemes on the CDN, so it is published first.
       - name: Check that the CDN has what the page reads
         run: |
-          for url in qvp/v1.0.0/hafs-kfgqpc-1441/604.qvp qvp/v1.0.0/hafs-kfgqpc-1405/604.qvl qvp/v1.0.0/hafs-kfgqpc-1441/ornaments.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
+          for url in qvp/v1.0.0/hafs-kfgqpc-1441/604.qvp qvp/v1.0.0/hafs-kfgqpc-1405/604.qvl qvp/v1.1.0/ornaments/manifest.json qvp/v1.1.0/ornaments/hafs-kfgqpc-1441/all.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
             curl --fail --silent --show-error --head "https://cdn.quran.ws/$url" >/dev/null || { echo "not on the CDN: $url" >&2; exit 1; }
           done
 
@@ -146,13 +133,12 @@ jobs:
           # Reciting by voice is off: QVP_VOICE is not set, so no part of it and no key is in
           # the page. It is turned on only when the privacy text is approved.
           QVP_PAGES_DIR=dist/site-1441 QVP_LETTERS_DIR=dist/site-1441 \
-          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_DIR=dist/site-1405 QVP_ORNAMENTS_OWN_DIR=dist/site-orn \
+          QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_DIR=dist/site-1405 \
           QVP_SVG_DIR=dist/site-svg QVP_FONT_QPC=dist/site-qpc QVP_DATA_ROOT=https://cdn.quran.ws/ \
           QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
             "$RUNNER_TEMP/fonttools/bin/python" web/demo/build.py
           cp -r dist/site web/demo/site/public
           public=web/demo/site/public
-          for m in 1441 1405; do test -f "$public/orn/hafs-kfgqpc-$m.qvo"; done
           grep -q "window.QVP_CDN='https://cdn.quran.ws/'" "$public/index.html"
           # nothing of reciting by voice, no key and no model file is published
           ! grep -rqiE 'quranlab|tajweedformer' "$public/app.js" "$public/index.html"

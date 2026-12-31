@@ -90,7 +90,8 @@
     return out;
   }
   async function ornament(box, k) {
-    const kind = M.KINDS[k], own = M.id(state.mushaf), set = await M.ornaments(state.mushaf);
+    const kind = M.KINDS[k], own = M.id(state.mushaf), file = kind.replace('_', '-').replace('mark', 'marker') + 's';
+    const set = await M.ornaments(state.mushaf, null, [file]);
     const worn = k === 'margin' ? own : M.worn(k);
     if (k !== 'margin') {
       const options = [['own', own, t('ownOf')], ['', '', t('printed')], ...set.ofKind(kind).filter(o => o.style !== own).map(o => [o.style, o.style, name(o.style)])];

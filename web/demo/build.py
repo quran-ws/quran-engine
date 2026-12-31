@@ -89,15 +89,15 @@ for mushaf, (pages, letters) in SOURCES.items():
     size = sum(os.path.getsize(f) for f in files(pages, '.qvp'))
     manifest['mushafs'][mushaf] = {'pages': 604 if len(held) == 604 else held, 'bytes': size}
 
-# The ornaments of one print only, for its first pages: `qvp-convert ornaments <quran-assets>
-# <file> --redistributable --style hafs-kfgqpc-<year>`. Without them the page reads the whole set.
-own_dir = os.environ.get('QVP_ORNAMENTS_OWN_DIR')
-for mushaf in manifest['mushafs']:
-    small = os.path.join(own_dir or '', mushaf + '.qvo')
-    if own_dir and os.path.exists(small):
-        put(os.path.abspath(small), os.path.join(out, 'orn'))
-    else:
-        print(f'skipped  the small ornament set of {mushaf}')
+# The ornament release, a file a kind for each mushaf: the folder dist/ornaments that
+# scripts/build-release.sh writes. The published site reads it from the CDN.
+split = os.environ.get('QVP_ORNAMENTS_SPLIT_DIR')
+if split:
+    for folder, _, names in os.walk(split):
+        for name in names:
+            put(os.path.abspath(os.path.join(folder, name)), os.path.join(out, 'qvp', 'v1.1.0', 'ornaments', os.path.relpath(folder, split)))
+else:
+    print('skipped  the ornament files (QVP_ORNAMENTS_SPLIT_DIR)')
 
 # the pages whose lines hold the same words in both prints (twin.mjs reads the page files)
 if len(manifest['mushafs']) == 2:
@@ -227,7 +227,7 @@ if CDN:
 # brotli copies of what the first screen reads, for a server that hands them out as they are
 try:
     import brotli
-    for name in ['app.js', 'qvp.js', 'qvp_ffi.wasm'] + [f'orn/{m}.qvo' for m in manifest['mushafs']]:
+    for name in ['app.js', 'qvp.js', 'qvp_ffi.wasm']:
         at = os.path.join(out, name)
         if os.path.exists(at):
             with open(at, 'rb') as f, open(at + '.br', 'wb') as g:

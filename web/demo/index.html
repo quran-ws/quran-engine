@@ -20,13 +20,17 @@
 // The files of the first pages are asked for at once and side by side, before the scripts.
 window.QVP_CDN='';
 window.QVP_DATA=QVP_CDN+'qvp/v1.0.0/';
+window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
 (function(){
   var q=new URLSearchParams(location.search),k=null;try{k=localStorage.getItem('qvp.site.mushaf')}catch(e){}
   var m=[q.get('m'),k].filter(function(v){return v==='1405'||v==='1441'})[0]||'1441',n=+q.get('page')||42;
   if(!(n>=1&&n<=604))n=42;
   var pair=innerWidth>=1200?[n%2?n:n-1,n%2?n+1:n]:[n],at=QVP_DATA+'hafs-kfgqpc-'+m+'/',files=['qvp_ffi.wasm'];
   pair.forEach(function(p){var f=at+('00'+p).slice(-3);files.push(f+'.qvp',f+'.qvl')});
-  if(!q.get('frame')&&!q.get('head')&&!q.get('mark'))files.push('orn/hafs-kfgqpc-'+m+'.qvo');
+  if(!q.get('frame')&&!q.get('head')&&!q.get('mark')){
+    var orn=QVP_ORN+'hafs-kfgqpc-'+m+'/';
+    (m==='1441'?['all']:['page-frames','surah-headers','ayah-markers','margin-frames']).forEach(function(k){files.push(orn+k+'.qvo')});
+  }
   if(pair[0]<=2)files.push(at+'opening/opening-hafs-kfgqpc-'+m+'.qvo');
   files.push('site.json');
   files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;document.head.appendChild(l)});
