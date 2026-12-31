@@ -116,7 +116,7 @@
       label();
       sheet.scrollTop = 0;
       const now = i < 0 ? opening : i === YOURS ? yours : steps[i];
-      if (from !== i && !window.MOTION.still) now.animate([{ opacity: 0, transform: `translateX(${(i > from ? -1 : 1) * (document.dir === 'rtl' ? 1 : -1) * 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' });
+      if (from !== i && !window.MOTION.still) now.animate([{ opacity: 0, transform: `translateX(${(i > from ? -1 : 1) * (document.dir === 'rtl' ? 1 : -1) * 16}px)` }, { opacity: 1, transform: 'none' }], { duration: window.MOTION.ms('base'), easing: 'cubic-bezier(.2,.7,.2,1)' });
     }
     function label() {
       back.textContent = t('back'); back.hidden = at < 0;

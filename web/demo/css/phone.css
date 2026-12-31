@@ -66,7 +66,7 @@ html.app{scroll-behavior:auto}
 .app #app[data-at=opening] .acount{display:none}
 .app #app[data-at=opening] .anav .primary{min-width:min(280px,80%)}
 .app .acount{font-size:16px;color:var(--soft);margin-inline:auto}
-.app .aline{position:absolute;inset:0 0 auto;height:3px;background:var(--accent);transform-origin:right;transition:transform .25s}
+.app .aline{position:absolute;inset:0 0 auto;height:3px;background:var(--accent);transform-origin:right;transition:transform var(--m-base) var(--m-ease)}
 .app [dir=ltr] .aline,.app[dir=ltr] .aline{transform-origin:left}
 .app #app[data-at=opening] .aline{display:none}
 

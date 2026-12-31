@@ -88,6 +88,7 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
 function again(link) { if (link.dataset.again) return; const next = link.cloneNode(); next.dataset.again = '1'; next.href = link.href + '&again'; next.onerror = null; link.replaceWith(next); }
 </script>
 <link rel="stylesheet" href="css/theme.css?v=BUILD" onerror="again(this)">
+<link rel="stylesheet" href="css/motion.css?v=BUILD" onerror="again(this)">
 <link rel="stylesheet" href="css/site.css?v=BUILD" onerror="again(this)">
 <link rel="stylesheet" href="css/phone.css?v=BUILD" onerror="again(this)">
 <noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>

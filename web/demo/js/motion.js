@@ -25,6 +25,51 @@
     canvas.animate([{ opacity: out ? 1 : 0 }, { opacity: out ? 0 : 1 }], { duration: ms, easing: 'ease-out', fill: 'forwards' }).onfinish = () => canvas.remove();
   }
 
+  // the durations and curves of css/motion.css, for the motions made here
+  const of = (name, or) => getComputedStyle(document.documentElement).getPropertyValue('--m-' + name).trim() || or;
+  const ms = name => { const v = of(name, '280ms'); return parseFloat(v) * (v.endsWith('ms') ? 1 : 1000); };
+
+  // A page turns as two whole drawings: the old one goes on the way the finger took it and the
+  // new one follows it in. `to` is 1 towards the right, the way of the next page in this book.
+  // The return value is called once the new page is drawn. A turn during a turn takes over.
+  function turn(leaves, to) {
+    if (still) return () => {};
+    const going = leaves.filter(l => l.page && !l.el.hidden && l.canvas.width && l.el.animate).map(l => {
+      l.el.querySelector(':scope>.ghost')?.remove();
+      const ghost = document.createElement('canvas'); ghost.width = l.canvas.width; ghost.height = l.canvas.height; ghost.className = 'ghost';
+      ghost.getContext('2d').drawImage(l.canvas, 0, 0);
+      const from = l.canvas.style.transform || 'none';
+      return { l, ghost, from };
+    });
+    return () => {
+      for (const { l, ghost, from } of going) {
+        const how = { duration: ms('base'), easing: of('ease', 'ease-out') };
+        l.canvas.style.transform = '';
+        l.el.append(ghost);
+        ghost.animate([{ transform: from, opacity: 1 }, { transform: `translateX(${to * 40}%)`, opacity: 0 }], { ...how, fill: 'forwards' }).onfinish = () => ghost.remove();
+        l.canvas.animate([{ transform: `translateX(${-to * 25}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], how);
+      }
+    };
+  }
+  // the page follows the finger, and goes back when it is let go too soon
+  function drag(leaf, dx) { if (!still) leaf.canvas.style.transform = `translateX(${dx * 0.6}px)`; }
+  function settle(leaf) {
+    const from = leaf.canvas.style.transform; if (!from) return;
+    leaf.canvas.style.transform = '';
+    leaf.canvas.animate([{ transform: from }, { transform: 'none' }], { duration: ms('fast'), easing: of('ease', 'ease-out') });
+  }
+
+  // parts of the page below the screen come once, as they are reached
+  function enter(parts) {
+    if (still) return;
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      io.unobserve(e.target); e.target.classList.add('m-in'); e.target.classList.remove('m-wait');
+      setTimeout(() => e.target.classList.remove('m-in'), ms('base') + 50);
+    }), { rootMargin: '0px 0px -40px' });
+    for (const p of parts) if (p.getBoundingClientRect().top > innerHeight) { p.classList.add('m-wait'); io.observe(p); }
+  }
+
   // where each word of the given leaves stands on the screen
   function places(leaves) {
     const out = new Map();
@@ -118,5 +163,5 @@
     });
   }
 
-  window.MOTION = { still, fade, veil, places, slide, write };
+  window.MOTION = { still, ms, turn, drag, settle, enter, fade, veil, places, slide, write };
 })();

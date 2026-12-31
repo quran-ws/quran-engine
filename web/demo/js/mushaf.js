@@ -556,6 +556,7 @@
         if (span && fingers.size === 2) { window.ZOOM.pinch(span.zoom, apart() / span.d); return; }
         if (!down) { if (e.pointerType === 'mouse') this.book.parts?.hover(this, x, y); return; }
         if (Math.hypot(x - down.at[0], y - down.at[1]) > 8) moved = true;
+        if (moved && !this.el.classList.contains('scrolls') && e.pointerType === 'touch' && Math.abs(x - down.at[0]) > Math.abs(y - down.at[1])) window.MOTION.drag(this, x - down.at[0]);
         if (moved && this.el.classList.contains('scrolls')) {
           // a finger that has reached the end of the page goes on to scroll the site
           const by = e.clientY - down.cy, touch = e.pointerType === 'touch', across = view.zmode === 'lens' ? x - down.x : 0;
@@ -568,9 +569,9 @@
         const [x, y] = local(e), dx = x - down.at[0], dy = y - down.at[1], was = moved; down = null;
         if (!was) { this.tap(x, y); return; }
         const turns = (await engine()).swipePages(dx, dy, 0, 0);
-        if (turns) this.book.turnBy(turns);
+        if (turns) this.book.turnBy(turns); else window.MOTION.settle(this);
       });
-      this.el.addEventListener('pointercancel', () => { down = null; });
+      this.el.addEventListener('pointercancel', () => { down = null; window.MOTION.settle(this); });
       this.el.addEventListener('pointerleave', () => this.book.parts?.hover(null));
       let wheel = null;
       this.el.addEventListener('wheel', e => {
@@ -672,7 +673,10 @@
       const have = await pagesOf(site.mushaf), step = this.spread ? 2 : 1;
       const from = this.spread ? (view.page % 2 ? view.page : view.page - 1) : view.page;
       const next = k > 0 ? have.find(x => x >= from + step * k) : [...have].reverse().find(x => x < from);
-      if (next) await this.show(next);
+      if (!next) { for (const l of this.leaves) window.MOTION.settle(l); return; }
+      const go = window.MOTION.turn(this.leaves, k > 0 ? 1 : -1);
+      await this.show(next);
+      go();
     }
     setFocus(on) {
       if (!!this.focus === on) return;
