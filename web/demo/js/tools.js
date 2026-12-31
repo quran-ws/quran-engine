@@ -151,6 +151,8 @@
       if (svg) { box.innerHTML = svg; const s = box.firstElementChild; s.removeAttribute('width'); s.removeAttribute('height'); s.setAttribute('aria-hidden', 'true'); }
       return box;
     };
+    // a letter that holds the focus keeps it when the word is drawn again
+    const held = [...$('lvletters').children].indexOf(document.activeElement);
     for (const x of ['lvline', 'lvword', 'lvletters']) $(x).textContent = '';
     // hidden words stay hidden in the panel too
     $('lvline').append(crop(`line:${w.line}`, { keepAyahMarks: true }));
@@ -163,6 +165,7 @@
       p.removeStyle(h);
       lights(c, leaf, p, word, i);
     }
+    $('lvletters').children[held]?.focus({ preventScroll: true });
   }
 
   // a letter under the pointer or the focus is lit on the word, on the page and beside it

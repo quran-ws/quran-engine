@@ -180,7 +180,11 @@
   // there: moved only then, so that no step changes its height while the reader scrolls to it
   function words(yours) {
     const w = document.querySelector('.words'), home = yours ? $('main1') : steps[0].querySelector('.act');
-    if (w.parentElement !== home) home.append(w);
+    if (w.parentElement === home) return;
+    // moving a part drops the focus inside it: a reader who tabbed there keeps it
+    const held = w.contains(document.activeElement) ? document.activeElement : null;
+    home.append(w);
+    held?.focus({ preventScroll: true });
   }
   function arrive(i, apply = true) {
     const from = at;

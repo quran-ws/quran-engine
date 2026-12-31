@@ -186,6 +186,7 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .body{display:flex;flex-direction:column;gap:10px}
 .field{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--soft)}
 .field select,.field input{color:var(--text);max-width:100%}
+.field input[type=search]{border:1px solid var(--line);background:var(--surface);border-radius:6px;min-height:36px;padding:3px 8px}
 .field input[type=color]{width:64px;height:38px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:3px}
 .legend{display:flex;flex-wrap:wrap;gap:6px}
 .legend button{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:4px 10px;font-size:12.5px;min-height:36px;text-align:start}
