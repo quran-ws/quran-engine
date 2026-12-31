@@ -42,3 +42,31 @@ engine.loadPage(hex(read('qvp1-letters.hex')));
 assert.equal(engine.lastError(), '', 'a load that works leaves no reason');
 
 console.log('core conformance: ok');
+
+// A freed object refuses every method and accessor by name, and an index past the end of a page
+// answers nothing: neither may trap the wasm engine.
+{
+  const fresh = engine.loadPage(hex(read('qvp1-letters.hex')));
+  assert.equal(fresh.colorOf(1e6), 0);
+  assert.equal(fresh.wordLabel(1e6), '');
+  assert.equal(fresh.ayahLabel(1e6), '');
+  const freed = [
+    [fresh, 'QvpPage'], [engine.loadOrnaments(hex(read('qvo2-dress.hex'))), 'QvpOrnaments'],
+    [engine.loadTajweed(hex(read('qtd1.hex'))), 'QvpTajweed'],
+  ];
+  for (const [object, name] of freed) {
+    object.free(); object.free();
+    let checked = 0;
+    for (const [member, d] of Object.entries(Object.getOwnPropertyDescriptors(Object.getPrototypeOf(object)))) {
+      if (member === 'constructor' || member === 'free') continue;
+      const use = typeof d.value === 'function' ? () => object[member](0, 0, 0, 0) : () => object[member];
+      assert.throws(use, { message: `${name} was freed` }, `${name}.${member}`);
+      checked++;
+    }
+    assert.ok(checked > 0, name);
+  }
+  const closed = await QVP.QvpEngine.init(readFileSync(new URL('qvp_ffi.wasm', import.meta.url)));
+  closed.free();
+  assert.throws(() => closed.loadPage(hex(read('qvp1-letters.hex'))), /QvpEngine was freed/);
+  console.log('ok  freed objects and indexes past the end');
+}

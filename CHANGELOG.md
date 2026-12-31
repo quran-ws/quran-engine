@@ -178,6 +178,12 @@ The other breaking changes, the names among them, are under "Changed".
   React Native: a hide can fade on every platform. Before, only iOS had it.
 
 ### Fixed
+- Web: a freed page, atlas, passage, ornament set or tajweed scheme refuses every method with
+  `<name> was freed`, also the methods that answered from JavaScript's copy.
+- An index past the end in `colorOf`, `wordLabel` or `ayahLabel` answers 0 or nothing, where it
+  stopped the wasm engine.
+- Lite passage (`@quran.ws/engine/lite/passage`): a medallion printed at the start of the next
+  line, as the mushaf of 1405 sets some, goes after its word again.
 - Flutter: the zoom goes with the reader to the next page, held to that page's own steps.
 - **Flutter, `QvpPageView`:** a style or highlight with a transition, set on a page before the
   view had it, never ran, so a page an app coloured as it loaded it (tajweed, for one) stayed

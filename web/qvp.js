@@ -1923,5 +1923,20 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     }
   }
 
+  // A freed object refuses every method and accessor by name, also the ones that would answer from
+  // what JavaScript still holds, so a use after `free()` shows where it happens. Plain fields stay.
+  for (const Class of [QvpPage, QvpAtlas, QvpPassage, QvpOrnaments, QvpTajweed]) {
+    const guard = fn => function (...args) {
+      if (!this._h) throw new Error(`${Class.name} was freed`);
+      return fn.apply(this, args);
+    };
+    for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(Class.prototype))) {
+      if (name === 'constructor' || name === 'free') continue;
+      if (typeof d.value === 'function') d.value = guard(d.value);
+      else { if (d.get) d.get = guard(d.get); if (d.set) d.set = guard(d.set); }
+      Object.defineProperty(Class.prototype, name, d);
+    }
+  }
+
   global.QVP = { QvpEngine, QvpPage, QvpAtlas, QvpOrnaments, QvpPassage, QvpTajweed, CanvasRenderer, Sel, T, KIND, LETTER_PART, FAMILY, CATEGORY, DECORATION, LAYER, LABELS, NAMES_TABLE, DEFAULTS, NONE, css, rgba, parseTarget };
 })(typeof window !== 'undefined' ? window : globalThis);

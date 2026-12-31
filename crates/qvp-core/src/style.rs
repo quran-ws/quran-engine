@@ -594,7 +594,7 @@ impl Page {
     /// Current (possibly mid-transition) colour of a path.
     pub fn color_of(&mut self, pi: u32) -> Rgba {
         self.refresh_targets();
-        self.colors[pi as usize]
+        self.colors.get(pi as usize).copied().unwrap_or_default()
     }
 
     /// Full display list: current colour per path. Kept up to date by the clock and read
