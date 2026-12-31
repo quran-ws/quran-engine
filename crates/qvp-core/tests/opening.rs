@@ -279,6 +279,9 @@ fn an_opening_page_wears_the_frame_of_the_print() {
 /// The middle of every line of text on the two pages as the print has it, as a share of the
 /// height of the drawing from its top: measured on scans of the printed mushafs, each laid over
 /// the drawing traced from it.
+/// The shares are of the drawing's ink as quran-assets 0.2.0 has it. Its coloured drawing of
+/// 1405 ends 0.55 of 100 higher than the one that print was laid over, so its shares are the
+/// measured ones divided by 0.99425, the same places on the paper.
 #[test]
 fn the_lines_stand_where_the_print_has_them() {
     if std::env::var("QVP_OPENING_DIR").is_err() {
@@ -289,7 +292,7 @@ fn the_lines_stand_where_the_print_has_them() {
     let print: [(&str, [&[f32]; 2]); 4] = [
         ("hafs-kfgqpc-1441", [&[0.3879, 0.4297, 0.4672, 0.5064, 0.543, 0.5858, 0.6221], &[0.4251, 0.4659, 0.5056, 0.5444, 0.5817, 0.6222]]),
         ("hafs-kfgqpc-1405", [&[0.3724, 0.417, 0.4568, 0.5003, 0.5465, 0.5892, 0.6308], &[0.4081, 0.4523, 0.4961, 0.5372, 0.5815, 0.6276]]),
-        ("hafs-kfgqpc-1405-coloured", [&[0.3859, 0.4266, 0.4636, 0.501, 0.5421, 0.58, 0.6182], &[0.4197, 0.4572, 0.4952, 0.5296, 0.5662, 0.6064]]),
+        ("hafs-kfgqpc-1405-coloured", [&[0.3881, 0.4291, 0.4663, 0.5039, 0.5452, 0.5834, 0.6218], &[0.4221, 0.4598, 0.4981, 0.5327, 0.5695, 0.6099]]),
         ("hafs-kfgqpc-1414", [&[0.3725, 0.4166, 0.4562, 0.4993, 0.5441, 0.5865, 0.6278], &[0.4122, 0.456, 0.4986, 0.5388, 0.5811, 0.6257]]),
     ];
     for (style, pages) in print {
