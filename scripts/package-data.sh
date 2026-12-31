@@ -149,7 +149,7 @@ if [ -n "$ornaments" ] && [ -f "$ornaments" ]; then
   cat >> "$stage/NOTICE.txt" <<'TXT'
 
 ORNAMENTS (ornaments.qvo and opening/)
-The ornaments with a style name that starts with mushaf- come from mushafs of the King Fahd
+The ornaments with kfgqpc in their style name come from mushafs of the King Fahd
 Glorious Qur'an Printing Complex: drawings and tracings of its prints, and outlines of its page
 files. The designs belong to the Complex, which permits all use except printing inside Saudi
 Arabia. Name the Complex.
