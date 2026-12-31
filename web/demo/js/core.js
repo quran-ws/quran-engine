@@ -40,7 +40,7 @@
     noPartSnippet: ['لم يُضف بعد مثال لهذا الإعداد.', 'There is no example of this setting yet.'], hidePart: ['إخفاء جزء من الرسم', 'hiding a part of the drawing'],
     tool_find: ['البحث والنسخ', 'Search and copy'], findLabel: ['البحث', 'Search'], found: ['عدد النتائج: {}', 'Results: {}'], notFound: ['لا توجد نتائج في الصفحات المعروضة.', 'No results on the pages shown.'], findScope: ['يجري البحث في الصفحات المعروضة.', 'The search reads the pages shown.'],
     copyTitle: ['النسخ', 'Copying'], run_word: ['تحديد الكلمة', 'Select the word'], run_ayah: ['تحديد الآية', 'Select the ayah'], run_line: ['تحديد السطر', 'Select the line'], run_from: ['التحديد من الكلمة', 'Select from the word'], extendSay: ['اضغط على آخر كلمة في المدى.', 'Tap the last word of the run.'],
-    spelling: ['الرسم', 'Spelling'], form_rasm_uthmani: ['العثماني', 'Uthmani'], form_rasm_imlai: ['الإملائي', 'Imlai'], withRef: ['مع رقم الآية', 'With the reference'], copyText: ['نسخ النص', 'Copy the text'], clearSel: ['إلغاء التحديد', 'Clear the selection'], search: ['البحث', 'search'], selection: ['التحديد والنسخ', 'selection'],
+    withSigns: ['مع علامات الوقف والسجدة', 'With the waqf and sajdah signs'], wholeFind: ['البحث في المصحف كله', 'Search the whole mushaf'], wholeSize: ['يحمّل صفحات المصحف كلها، وعددها 604 وحجمها {} ميغابايت.', 'Loads all 604 page files, {} MB.'], wholeAt: ['الصفحة {} من 604', 'Page {} of 604'], wholeStop: ['إيقاف', 'Stop'], wholeFailed: ['تعذّر تحميل الصفحات.', 'The pages did not load.'], wholeFound: ['في المصحف كله: {}', 'In the whole mushaf: {}'], pageNo: ['ص {}', 'p. {}'], withRef: ['مع رقم الآية', 'With the reference'], copyText: ['نسخ النص', 'Copy the text'], clearSel: ['إلغاء التحديد', 'Clear the selection'], search: ['البحث', 'search'], selection: ['التحديد والنسخ', 'selection'],
     tourStart: ['بدء الجولة', 'Start the tour'], rewrite: ['كتابة الصفحة من جديد', 'Write the page again'], nextStep: ['التالي', 'Next'], yoursTitle: ['صفحتك الآن', 'Your page'],
     yoursSay: ['كل الأدوات على الصفحة نفسها، بما اخترته في الجولة. العنوان في المتصفح يحمل هذه الحالة.', 'Every tool on the same page, with what you chose on the way. The address carries this state.'],
     st_word: ['كل كلمة لها موضعها', 'Every word has its place'], say_word: ['يعرف المحرّك سطر كل كلمة ورقمها وحروفها.', 'The engine knows the line, the number and the letters of every word.'], do_word: ['اضغط على كلمة في الصفحة.', 'Tap a word on the page.'],
@@ -159,11 +159,10 @@
     return f;
   }
   // Each view owns its page, so a style in one scene never shows in another.
-  async function loadPage(mushaf, n, { words = false, letters = false } = {}) {
+  async function loadPage(mushaf, n, { letters = false } = {}) {
     const e = await engine(), at = base(mushaf) + pad(n);
     const [pb, lb] = await Promise.all([file(at + '.qvp'), letters ? file(at + '.qvl').catch(() => null) : null]);
     const p = e.loadPage(pb);
-    if (words) await window.WORDS.attach(p, at, file);
     // the layer adds its pieces to the path table, so it goes on before the paths are built
     if (lb) p.attachLetters(lb);
     p.buildPaths(); p.setDefaultColor(THEME().ink);

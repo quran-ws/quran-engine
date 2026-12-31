@@ -142,7 +142,7 @@
       const turn = ++this.turn, m = site.mushaf;
       if (!n) { if (this.page) this.page.free(); this.page = null; this.n = 0; this.el.hidden = true; return; }
       let p;
-      try { p = await loadPage(m, n, { words: true, letters: true }); }
+      try { p = await loadPage(m, n, { letters: true }); }
       catch (e) { console.error(e); if (turn === this.turn) this.fail(n); return; }
       if (turn !== this.turn) { p.free(); return; }
       if (this.page) this.page.free();

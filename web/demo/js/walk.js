@@ -173,7 +173,7 @@
       if (!e.isIntersecting) return;
       io.unobserve(e.target);
       const k = e.target.dataset.step, v = SET[k] || {}, m = state.mushaf;
-      const p = await window.SITE.loadPage(m, M.view.page, { words: true, letters: true });
+      const p = await window.SITE.loadPage(m, M.view.page, { letters: true });
       const c = el('canvas'); c.width = 720; c.height = 1030; c.setAttribute('aria-hidden', 'true');
       e.target.querySelector('.still').append(c);
       const W = 360, H = 515, spec = M.dressSpec(false);

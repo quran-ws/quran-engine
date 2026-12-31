@@ -1,16 +1,15 @@
 // The still pictures of the walkthrough, for a reader with no scripts: one line of a page for
 // each step, drawn by the engine when the site is built.
-//   node web/demo/stills.cjs <page.qvp> <words.json> <page.qvl> <out directory> [<scheme.qtd>]
+//   node web/demo/stills.cjs <page.qvp> <page.qvl> <out directory> [<scheme.qtd>]
 'use strict';
 const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { QvpEngine, Sel } = require('../index.cjs');
 
-const [page, words, letters, out, scheme] = process.argv.slice(2);
+const [page, letters, out, scheme] = process.argv.slice(2);
 (async () => {
   const engine = await QvpEngine.init(readFileSync(join(__dirname, '..', 'qvp_ffi.wasm')));
   const p = engine.loadPage(readFileSync(page));
-  p.attachWords(JSON.parse(readFileSync(words, 'utf8')));
   // the letter layer beside the page, for the tajweed colours
   p.attachLetters(readFileSync(letters));
   mkdirSync(out, { recursive: true });

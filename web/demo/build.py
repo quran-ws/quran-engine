@@ -12,7 +12,7 @@ Inputs: web/qvp.js, web/qvp_ffi.wasm (cargo build for wasm32, then copy), and fo
   page files     QVP_PAGES_DIR      (dist/pages)        QVP_PAGES_DIR_1405   (dist/hafs-kfgqpc-1405/pages)
   letter layers  QVP_LETTERS_DIR    (dist/letters)      QVP_LETTERS_DIR_1405 (dist/hafs-kfgqpc-1405/letters)
 
-A pages directory holds NNN.qvp, NNN.words.json, atlas.qva, ornaments.qvo and, for the decorated
+A pages directory holds NNN.qvp, atlas.qva, ornaments.qvo and, for the decorated
 frame of pages 1 and 2, opening/opening-<style>.qvo. QVP_ORNAMENTS_DIR names a directory whose
 ornaments.qvo and opening-*.qvo serve both mushafs in their place. The tajweed schemes come from
 dist/tajweed/ (scripts/sync-tajweed.sh; a folder for each mushaf from release 0.6.0), or from
@@ -41,9 +41,9 @@ SOURCES = {
 }
 # the code beside the scenes: the regions of the tested files, by platform
 SNIPPETS = {'web': ('page.mjs#readme', 'page.mjs#page', 'snippets.mjs#load', 'snippets.mjs#draw', 'snippets.mjs#dress', 'snippets.mjs#style',
-                    'snippets.mjs#hit', 'snippets.mjs#hide', 'snippets.mjs#alone', 'snippets.mjs#letters', 'snippets.mjs#tajweed', 'snippets.mjs#reflow'),
-            'react-native': ('Page.tsx#readme', 'Page.tsx#page', 'Page.tsx#tajweed', 'Page.tsx#alone'), 'flutter': ('page.dart#readme', 'page.dart#page', 'page.dart#tajweed', 'page.dart#alone'),
-            'android': ('PageActivity.kt#readme', 'PageActivity.kt#page', 'PageActivity.kt#tajweed', 'PageActivity.kt#alone'), 'ios': ('PageViewController.swift#readme', 'PageViewController.swift#page', 'PageViewController.swift#tajweed', 'PageViewController.swift#alone')}
+                    'snippets.mjs#hit', 'snippets.mjs#hide', 'snippets.mjs#alone', 'snippets.mjs#letters', 'snippets.mjs#tajweed', 'snippets.mjs#reflow', 'snippets.mjs#search', 'snippets.mjs#copy', 'snippets.mjs#undress', 'snippets.mjs#hide-selector', 'snippets.mjs#colours', 'snippets.mjs#highlight', 'snippets.mjs#search-mushaf'),
+            'react-native': ('Page.tsx#readme', 'Page.tsx#page', 'Page.tsx#tajweed', 'Page.tsx#alone', 'Page.tsx#search', 'Page.tsx#copy', 'Page.tsx#undress', 'Page.tsx#hide-selector', 'Page.tsx#colours', 'Page.tsx#highlight'), 'flutter': ('page.dart#readme', 'page.dart#page', 'page.dart#tajweed', 'page.dart#alone', 'page.dart#search', 'page.dart#copy', 'page.dart#undress', 'page.dart#hide-selector', 'page.dart#colours', 'page.dart#highlight'),
+            'android': ('PageActivity.kt#readme', 'PageActivity.kt#page', 'PageActivity.kt#tajweed', 'PageActivity.kt#alone', 'PageActivity.kt#search', 'PageActivity.kt#copy', 'PageActivity.kt#undress', 'PageActivity.kt#hide-selector', 'PageActivity.kt#colours', 'PageActivity.kt#highlight'), 'ios': ('PageViewController.swift#readme', 'PageViewController.swift#page', 'PageViewController.swift#tajweed', 'PageViewController.swift#alone', 'PageViewController.swift#search', 'PageViewController.swift#copy', 'PageViewController.swift#undress', 'PageViewController.swift#hide-selector', 'PageViewController.swift#colours', 'PageViewController.swift#highlight')}
 
 
 def put(source, directory, name=None):
@@ -69,7 +69,7 @@ for mushaf, (pages, letters) in SOURCES.items():
     if not held:
         print(f'skipped  {mushaf}: no page files in {pages}')
         continue
-    for f in files(pages, '.qvp', '.words.json', '.qva') + files(letters, '.qvl'):
+    for f in files(pages, '.qvp', '.qva') + files(letters, '.qvl'):
         put(f, data)
     orn = ornaments_dir or pages
     for f in files(orn, '.qvo'):
@@ -83,7 +83,9 @@ for mushaf, (pages, letters) in SOURCES.items():
         schemes = tajweed_dir
     for f in files(schemes, '.qtd'):
         put(f, os.path.join(out, 'tajweed', TAJWEED_VERSION, mushaf))
-    manifest['mushafs'][mushaf] = {'pages': 604 if len(held) == 604 else held}
+    # what a search of the whole mushaf reads
+    size = sum(os.path.getsize(f) for f in files(pages, '.qvp'))
+    manifest['mushafs'][mushaf] = {'pages': 604 if len(held) == 604 else held, 'bytes': size}
 
 # the pages whose lines hold the same words in both prints (twin.mjs reads the page files)
 if len(manifest['mushafs']) == 2:
@@ -99,7 +101,7 @@ if shown:
     pages, letters = SOURCES[shown]
     schemes = os.path.join(out, 'tajweed', TAJWEED_VERSION, shown, 'dar-al-maarifa.qtd')
     try:
-        subprocess.run(['node', os.path.join(demo, 'stills.cjs'), os.path.join(pages, '042.qvp'), os.path.join(pages, '042.words.json'), os.path.join(letters, '042.qvl'),
+        subprocess.run(['node', os.path.join(demo, 'stills.cjs'), os.path.join(pages, '042.qvp'), os.path.join(letters, '042.qvl'),
                         os.path.join(out, 'stills'), *([schemes] if os.path.exists(schemes) else [])], check=True, capture_output=True, text=True)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f'skipped  the still pictures: {getattr(error, "stderr", None) or error}')

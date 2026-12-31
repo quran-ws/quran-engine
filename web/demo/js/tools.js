@@ -63,24 +63,33 @@
 
   // ── the code of the present state ──
   let last = [];
+  const paint = (c, v) => c.replace('#fbf5e6', v.paper || '#ffffff').replace('#3b2f1e', v.ink || '#231f20')
+    .replace('0xfffbf5e6', '0xff' + (v.paper || '#ffffff').slice(1));
+  const asked = (c, v) => c.replace(/(['"])الله\1/, m => m[0] + v.q.replace(/['"\\]/g, '') + m[0]);
   function codeText() {
     const p = state.platform, S = window.SNIPPETS, page = M.book?.leaves.find(l => l.n === M.view.page)?.n || M.view.page;
     const fit = c => c.replace(/hafs-kfgqpc-14(05|41)/g, M.id(state.mushaf)).replace(/042/g, pad(page));
     const missing = [];
     const v = M.view;
     if (p !== 'web') {
-      const spec = M.dressSpec(false);
-      if (spec) missing.push('ornaments'); if (v.paper || v.ink || v.dots || v.marks || v.waqf || v.wordFx || v.letterFx || v.band) missing.push('colours'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide'); if (v.q) missing.push('search'); if (v.sel) missing.push('selection');
-      return { text: fit(v.tajweed ? S[p].readme + '\n\n' + S[p].tajweed.replace(/dar-al-maarifa/g, v.tajweed) : S[p].readme), missing };
+      const spec = M.dressSpec(false), more = [S[p].readme];
+      if (v.tajweed) more.push(S[p].tajweed.replace(/dar-al-maarifa/g, v.tajweed));
+      if (v.paper || v.ink) more.push(paint(S[p].colours, v));
+      if (v.q) more.push(asked(S[p].search, v));
+      if (v.sel) more.push(S[p].copy);
+      if (v.band) more.push(S[p].highlight);
+      if (v.dots === 'hide' || v.marks === 'hide' || v.waqf === 'hide') more.push(S[p]['hide-selector']);
+      if (spec) missing.push('ornaments'); if (v.wordFx || v.letterFx || (v.dots && v.dots !== 'hide') || (v.marks && v.marks !== 'hide') || (v.waqf && v.waqf !== 'hide')) missing.push('colours'); if (v.zoom > 1) missing.push('zoom'); if (v.hide) missing.push('hide');
+      return { text: fit(more.join('\n\n')), missing };
     }
     const w = S.web, parts = [fit(w.readme)], spec = M.dressSpec(false);
     const needsBase = spec || v.tajweed;
     if (needsBase) parts.push(`const base = 'https://cdn.quran.ws/qvp/v1.0.0/${M.id(state.mushaf)}'`);
     if (spec) parts.push(dressLine(spec));
     for (const k of ['dots', 'marks', 'waqf', 'word', 'letter', ...(v.band ? ['highlight'] : [])]) { const text = window.CUSTOM.lines(k); if (text) parts.push(text); }
-    if (v.paper || v.ink) missing.push('colours');
-    if ([v.dots, v.marks, v.waqf, v.wordFx?.value, v.letterFx?.value].includes('hide')) missing.push('hidePart');
-    if (v.q) missing.push('search'); if (v.sel) missing.push('selection');
+    if (v.paper || v.ink) parts.push(paint(w.colours, v));
+    if ([v.wordFx?.value, v.letterFx?.value].includes('hide')) missing.push('hidePart');
+    if (v.q) parts.push(asked(w.search, v)); if (v.sel) parts.push(w.copy);
     if (v.tajweed) parts.push(fit(w.letters), `const url = 'https://cdn.quran.ws/tajweed/v0.6.0/${M.id(state.mushaf)}/${v.tajweed}.qtd'`, w.tajweed);
     if (v.zoom > 1) parts.push(w.reflow.replace(/zoom: [\d.]+/, `zoom: ${v.zoom}`));
     if (v.hide) parts.push(w.hide.split('\n')[0].replace("'hide'", `'${v.hide}'`));
@@ -92,10 +101,10 @@
     const p = state.platform, S = window.SNIPPETS[p], v = M.view;
     const fit = c => c.replace(/hafs-kfgqpc-14(05|41)/g, M.id(state.mushaf)).replace(/042/g, pad(v.page));
     if (key === 'pen') return S.alone || null;
-    if (key === 'recite') return p === 'web' ? S.style.split('\n')[1].replace('T.ayah(2, 255)', 'T.word(word)').replace('const handle = ', '') : null;
+    if (key === 'recite') return S.highlight || null;
     if (key === 'word') return S.hit ? S.hit.split('\n').filter(l => !l.trim().startsWith('//')).join('\n') : null;
     if (key === 'orn') return p === 'web' ? dressLine(M.dressSpec(false)) : null;
-    if (key === 'col') return p === 'web' ? ['dots', 'marks', 'waqf'].map(k => window.CUSTOM.lines(k)).filter(Boolean).join('\n') || null : null;
+    if (key === 'col') return [S.colours && paint(S.colours, v), ...(p === 'web' ? ['dots', 'marks', 'waqf'].map(k => window.CUSTOM.lines(k)) : [])].filter(Boolean).join('\n') || null;
     if (key === 'tj') return S.tajweed ? fit(S.tajweed.replace(/dar-al-maarifa/g, v.tajweed || 'dar-al-maarifa')) : null;
     if (key === 'zoom') return p === 'web' ? S.reflow.replace(/zoom: [\d.]+/, `zoom: ${v.zoom > 1 ? v.zoom : 1.6}`) : null;
     if (key === 'hide') return p === 'web' ? S.hide.split('\n')[0].replace("'hide'", `'${v.hide || 'hide'}'`) : null;

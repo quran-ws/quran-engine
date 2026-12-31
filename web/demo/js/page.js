@@ -30,7 +30,7 @@
         const have = await pagesOf(this.print);
         // a page that this print's build lacks: the nearest one it holds
         if (!have.includes(n) && have.length) n = have.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
-        p = await loadPage(this.print, n, { words: true, letters: this.letters });
+        p = await loadPage(this.print, n, { letters: this.letters });
       } catch (e) {
         console.error(e);
         this.host.querySelector('.mpage-error')?.remove();
