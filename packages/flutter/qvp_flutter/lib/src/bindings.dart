@@ -5710,6 +5710,14 @@ final class QvpLayoutSpecC extends ffi.Struct {
 
   @ffi.Array.multi([3])
   external ffi.Array<ffi.Uint8> pad;
+
+  /// 1 keeps the border and the labels of a dressed page when the reader enlarges it; 0, the
+  /// default, leaves them out then, and the text takes the whole width.
+  @ffi.Uint8()
+  external int keepSurround;
+
+  @ffi.Array.multi([3])
+  external ffi.Array<ffi.Uint8> pad2;
 }
 
 final class QvpLetterHitC extends ffi.Struct {

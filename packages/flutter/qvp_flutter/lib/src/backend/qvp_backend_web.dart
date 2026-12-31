@@ -381,7 +381,8 @@ class QvpWebBackend implements QvpBackend {
       ..['cropRight'] = spec.cropRight.toJS
       ..['maxAspectSlack'] = spec.maxAspectSlack.toJS
       ..['bannerZoom'] = spec.bannerZoom.toJS
-      ..['surahHeaderFrames'] = spec.surahHeaderFrames.toJS;
+      ..['surahHeaderFrames'] = spec.surahHeaderFrames.toJS
+      ..['keepSurround'] = spec.keepSurround.toJS;
     final r = spec.reflow;
     if (r != null) {
       s['reflow'] = JSObject()

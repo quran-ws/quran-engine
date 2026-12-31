@@ -160,6 +160,7 @@ class QvpRnPageView(private val ctx: ThemedReactContext) : FrameLayout(ctx) {
     }
     fun setFillHeightProp(v: Boolean) { inner.fillHeight = v; layoutDirty = true }
     fun setSurahHeaderFramesProp(v: Boolean) { inner.surahHeaderFrames = v; layoutDirty = true }
+    fun setKeepSurroundProp(v: Boolean) { inner.keepSurround = v; layoutDirty = true }
 
     private fun readUri(uri: String): ByteArray = QvpRnBytes.read(ctx, uri)
 

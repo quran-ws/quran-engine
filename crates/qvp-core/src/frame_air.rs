@@ -18,7 +18,8 @@ fn data(name: &str) -> Option<Vec<u8>> {
 
 fn screen((w, h): (f32, f32), zoom: f32) -> LayoutSpec {
     let reflow = Some(ReflowSpec { zoom, ..ReflowSpec::default() });
-    LayoutSpec { viewport_w: w, viewport_h: h, reflow, ..LayoutSpec::default() }
+    // the surround stays as the reader enlarges: these tests measure the air inside it
+    LayoutSpec { viewport_w: w, viewport_h: h, reflow, keep_surround: true, ..LayoutSpec::default() }
 }
 
 const PHONE: (f32, f32) = (393.0, 852.0);

@@ -19,10 +19,11 @@ impl Page {
         spec: &ReflowSpec,
         row_w: f32,
         block: (f32, f32),
+        bare: bool,
     ) -> (Vec<Vec<&Atom>>, HashMap<usize, u32>) {
         let mut rows: Vec<Vec<&Atom>> = Vec::new();
         let mut header_rows: Vec<(usize, u32)> = Vec::new(); // (row index, printed line)
-        for item in self.text_blocks(spec, row_w, block) {
+        for item in self.text_blocks(spec, row_w, block, bare) {
             match item {
                 Block::Banner(li) => {
                     header_rows.push((rows.len(), li));
@@ -47,14 +48,18 @@ impl Page {
     }
 
     /// The atoms of the page in reading order, and the banner lines that interrupt them.
-    fn text_blocks(&self, spec: &ReflowSpec, row_w: f32, block: (f32, f32)) -> Vec<Block<'_>> {
+    fn text_blocks(&self, spec: &ReflowSpec, row_w: f32, block: (f32, f32), bare: bool) -> Vec<Block<'_>> {
         let d = self.data();
         let prep = self.reflow_prepared();
         let mut cur: Vec<&Atom> = Vec::new();
         // Text flows from one printed line into the next only when the reader has zoomed in and
         // the rows are narrower than the printed lines. At the printed size the page is the
         // printed page: every line keeps its own row, including the short ones a surah ends on.
-        let flows_on = spec.breaks != Breaks::Printed && row_w + 0.01 < block.1 - block.0;
+        // A page that left its surround out has rows about as wide as the printed lines at a small
+        // zoom. Where a line with the reader's gaps does not fit one, the text flows on too, or
+        // that line would leave a row of a word or two behind.
+        let flows_on = spec.breaks != Breaks::Printed
+            && (row_w + 0.01 < block.1 - block.0 || (bare && self.a_line_wraps(spec, row_w)));
         let mut blocks: Vec<Block> = Vec::new();
         for li in 0..d.lines.len() {
             if !flows_on && !cur.is_empty() {
@@ -76,6 +81,16 @@ impl Page {
             blocks.push(Block::Text(cur));
         }
         blocks
+    }
+
+    /// True when a printed line, its words the reader's gaps apart, is wider than `row_w`.
+    fn a_line_wraps(&self, spec: &ReflowSpec, row_w: f32) -> bool {
+        let prep = self.reflow_prepared();
+        self.line_words.iter().any(|words| {
+            let atoms: Vec<&Atom> = words.iter().rev().map(|&(_, wi)| &prep.atoms[wi as usize]).collect();
+            let gaps: f32 = atoms.windows(2).map(|p| self.atom_gap(p[0], p[1], spec, prep.median)).sum();
+            atoms.iter().map(|a| a.width).sum::<f32>() + gaps > row_w + 0.01
+        })
     }
 
     /// Where to break a block into rows. `width(i..j)` is a run of atoms with the gaps that

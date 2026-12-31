@@ -346,6 +346,9 @@ export interface QvpPageViewProps extends ViewProps {
   lineSpacing?: number; fillHeight?: boolean;
   /** Draw source-native frames around surah names on the printed page. */
   surahHeaderFrames?: boolean;
+  /** Keep the border and the labels when the reader enlarges the page. By default an enlarged page
+   * leaves them out, fading as the text grows, and the text takes the whole width. */
+  keepSurround?: boolean;
   /** Keep the printed rows or break them again as the reader zooms in. */
   reflowBreaks?: Breaks;
   paperColor?: Color; defaultInk?: Color; selectionBand?: Color;
@@ -601,6 +604,10 @@ export const DEFAULTS: Readonly<Record<string, number>> & {
   readonly REFLOW_MAX_STRETCH: number;
   /** Side padding of the selection band, page units. */
   readonly SELECTION_PAD_X: number;
+  /** How long a view takes to fade the surround of an enlarged page out, and back, in ms. */
+  readonly SURROUND_FADE_MS: number;
+  /** The ink the text has at the start of that fade, 0 to 1. */
+  readonly SURROUND_FADE_INK: number;
 } = Object.freeze({
   ...Object.fromEntries(Object.entries(NAMES.defaults ?? {}).map(([k, v]) => [SNAKE(k), v])),
   AYAH_MARK_SCALE_SCAN: nativeDefault('ayahMarkScaleScan'),
@@ -609,6 +616,8 @@ export const DEFAULTS: Readonly<Record<string, number>> & {
   REFLOW_RELAX: nativeDefault('reflowRelax'),
   REFLOW_MAX_STRETCH: nativeDefault('reflowMaxStretch'),
   SELECTION_PAD_X: nativeDefault('selectionPadX'),
+  SURROUND_FADE_MS: nativeDefault('surroundFadeMs'),
+  SURROUND_FADE_INK: nativeDefault('surroundFadeInk'),
 });
 /** A name table of the engine (QVP_NAMES_*). */
 export type NameTable = 'marks' | 'kinds' | 'families' | 'categories' | 'decorations' | 'divisions' | 'places';

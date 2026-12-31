@@ -29,7 +29,8 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     SELECTION_BAND: 0x2d6fd640, SELECTION_PAD_X: 0.6, GAP_BIAS: 0.6, TAP_DISTANCE: 6, GRID_LINES: 15, ASPECT_SLACK: 1.15, MASK_BLOCK: 0xd9d4c8ff, MASK_PAD: 0.6, MASK_RADIUS: 0.8,
     REVEAL_LIT: 1, REVEAL_GREY: 0xc9c4b8ff, CROP_PAD: 2, AYAH_MARK_SCALE_SCAN: 1.5, BORDER_GAP: 12, BORDER_GAP_Y: 1,
     MIN_ZOOM: 0.5, MAX_ZOOM: 12, ZOOMED_THRESHOLD: 1.02, SWIPE_AXIS_RATIO: 1.5, SWIPE_DISTANCE: 40, SWIPE_VELOCITY: 500,
-    ZOOM_SNAP_HYSTERESIS: 0.03, ZOOM_QUANTUM: 0.01, REFLOW_RELAX: 0.5, REFLOW_MAX_STRETCH: 2, MAX_INK_HEIGHT: 4096 };
+    ZOOM_SNAP_HYSTERESIS: 0.03, ZOOM_QUANTUM: 0.01, REFLOW_RELAX: 0.5, REFLOW_MAX_STRETCH: 2, MAX_INK_HEIGHT: 4096,
+    SURROUND_FADE_MS: 220, SURROUND_FADE_INK: 0.4 };
   /** The path kinds (QVP_KIND_*): what a path draws. */
   const KIND = { BODY: 0, MARK: 1, AYAH_NUMBER: 2, AYAH_MARK_ORNAMENT: 3, HEADER_INK: 4, ORNAMENT: 5, PAGE_NUMBER: 6, RUNNING_HEAD: 7, OTHER: 255 };
   /** What part of a letter a selector or a query takes (QVP_LETTER_PART_*). `BODY_AND_DOTS` is every
@@ -546,7 +547,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
   }
   const HL_DEFAULT = { mode: 'band', height: 'lineSpacing', ink: DEFAULTS.HIGHLIGHT_INK, band: DEFAULTS.HIGHLIGHT_BAND, padX: DEFAULTS.HIGHLIGHT_PAD_X, padY: DEFAULTS.HIGHLIGHT_PAD_Y, radius: 0, seam: DEFAULTS.HIGHLIGHT_SEAM, transitionMs: 0, layer: LAYER.HIGHLIGHT };
   // `struct_size` of each option struct on wasm32, its first field. crates/qvp-ffi/src/types.rs asserts them.
-  const STRUCT_SIZE = { layout: 80, hit: 16, highlight: 40, theme: 52, dress: 68, passage: 36 };
+  const STRUCT_SIZE = { layout: 84, hit: 16, highlight: 40, theme: 52, dress: 68, passage: 36 };
   function writeHl(e, at, st) {
     st = { ...HL_DEFAULT, ...st };
     const d = e.dv();
@@ -1030,7 +1031,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
     hitAreas(gapBias = DEFAULTS.GAP_BIAS) { const [at, n] = this.e.collect(40, (o, c) => this.e.ex.qvp_hit_areas(this.h, gapBias, o, c)), d = this.e.dv(), out = []; for (let i = 0; i < n; i++) { const o = at + i * 40; out.push({ word: d.getUint32(o, true), line: d.getUint32(o + 4, true), x0: d.getFloat32(o + 8, true), y0: d.getFloat32(o + 12, true), x1: d.getFloat32(o + 16, true), y1: d.getFloat32(o + 20, true), inkX0: d.getFloat32(o + 24, true), inkY0: d.getFloat32(o + 28, true), inkX1: d.getFloat32(o + 32, true), inkY1: d.getFloat32(o + 36, true) }); } return out; }
 
     // ── layout ──
-    /** Write a layout spec (QvpLayoutSpec, 80 bytes) at scratch offset `s`. */
+    /** Write a layout spec (QvpLayoutSpec, 84 bytes) at scratch offset `s`. */
     _writeLayoutSpec(spec, s) {
       // The engine lays out whatever numbers it gets and cannot refuse a spec, so a field that
       // is not a finite number is refused here by name, before anything of the page changes.
@@ -1056,6 +1057,7 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       d.setFloat32(s + 72, n('bannerZoom', 0), true);
       // Native frames preserve the printed page by default; a host may supply its own.
       d.setUint8(s + 76, spec.surahHeaderFrames === false ? 0 : 1);
+      d.setUint8(s + 80, spec.keepSurround ? 1 : 0);
     }
     /** Leading (page units) that makes the page fill the padded viewport of `spec`; max 0 = unlimited. */
     layoutLineSpacingToFill(spec, max = 0) { const s = this.e.scratch; this._writeLayoutSpec(spec, s); return this.e.ex.qvp_layout_line_spacing_to_fill(this.h, s, max); }

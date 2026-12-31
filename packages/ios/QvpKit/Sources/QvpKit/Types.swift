@@ -96,6 +96,9 @@ public enum QvpDefaults {
     /// The tallest band of ink a view draws at once, in viewport px: what `QvpPage.layoutInkBand`
     /// holds a band to by default.
     public static let MAX_INK_HEIGHT: Float = 4096
+    /// How long a view takes to fade the surround of an enlarged page out, and back, and the ink
+    /// the text has at the start of it.
+    public static let SURROUND_FADE_MS: Float = 220, SURROUND_FADE_INK: Float = 0.4
 
     /// Every default by its camelCase name, as the decimals the header states, for a host that
     /// reads the table whole (the React Native module's constants). A Float goes through its
@@ -114,6 +117,7 @@ public enum QvpDefaults {
             "swipeAxisRatio": SWIPE_AXIS_RATIO, "swipeDistance": SWIPE_DISTANCE, "swipeVelocity": SWIPE_VELOCITY,
             "zoomSnapHysteresis": ZOOM_SNAP_HYSTERESIS, "zoomQuantum": ZOOM_QUANTUM,
             "reflowRelax": REFLOW_RELAX, "reflowMaxStretch": REFLOW_MAX_STRETCH, "maxInkHeight": MAX_INK_HEIGHT,
+            "surroundFadeMs": SURROUND_FADE_MS, "surroundFadeInk": SURROUND_FADE_INK,
         ]
         return all.mapValues { v in
             switch v {
@@ -450,12 +454,15 @@ public struct QvpLayoutSpec: Equatable {
     public var bannerZoom: Float
     /// Draw source-native frames around surah names on the printed page. Reflow stays frameless.
     public var surahHeaderFrames: Bool
+    /// Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+    /// page leaves them out and the text takes the whole width.
+    public var keepSurround: Bool
     public init(viewportW: Float, viewportH: Float, padTop: Float = 0, padBottom: Float = 0, padLeft: Float = 0, padRight: Float = 0, lineSpacing: Float = 1, fillHeight: Bool = false, gridLines: Int = 0,
-                cropLeft: Float = 0, cropRight: Float = 0, maxAspectSlack: Float = 0, reflow: QvpReflowSpec? = nil, bannerZoom: Float = 0, surahHeaderFrames: Bool = true) {
+                cropLeft: Float = 0, cropRight: Float = 0, maxAspectSlack: Float = 0, reflow: QvpReflowSpec? = nil, bannerZoom: Float = 0, surahHeaderFrames: Bool = true, keepSurround: Bool = false) {
         self.viewportW = viewportW; self.viewportH = viewportH; self.padTop = padTop; self.padBottom = padBottom; self.padLeft = padLeft; self.padRight = padRight
         self.lineSpacing = lineSpacing; self.fillHeight = fillHeight; self.gridLines = gridLines
         self.cropLeft = cropLeft; self.cropRight = cropRight; self.maxAspectSlack = maxAspectSlack; self.reflow = reflow
-        self.bannerZoom = bannerZoom; self.surahHeaderFrames = surahHeaderFrames
+        self.bannerZoom = bannerZoom; self.surahHeaderFrames = surahHeaderFrames; self.keepSurround = keepSurround
     }
     var c: QvpFFI.QvpLayoutSpec {
         // a zoom of 0 is the printed page, and 255 asks the engine for its own default
@@ -470,7 +477,7 @@ public struct QvpLayoutSpec: Equatable {
                              reflow_max_stretch: r?.maxStretch ?? 0,
                              reflow_relax: r?.relax ?? -1,
                              banner_zoom: bannerZoom,
-                             surah_header_frames: surahHeaderFrames ? 1 : 0, _pad: (0, 0, 0))
+                             surah_header_frames: surahHeaderFrames ? 1 : 0, _pad: (0, 0, 0), keep_surround: keepSurround ? 1 : 0, _pad2: (0, 0, 0))
     }
 }
 /// The grid a page is laid out inside: the mushaf's line count and the printed line spacing (page units).

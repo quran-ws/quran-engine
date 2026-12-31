@@ -238,8 +238,10 @@ pub(crate) struct RowSpec {
     /// The band a border page draws behind a surah name: its left and right edges, and how far
     /// it reaches above and below the middle of the name, in page units.
     pub band: Option<[f32; 4]>,
-    /// The rows stand inside a border.
+    /// The rows are centred in a box: inside a border, or on a page that left its surround out.
     pub framed: bool,
+    /// The page left its surround out, so the rows are wider than the surround left them.
+    pub bare: bool,
     /// The surah name of an opening page in a page frame, which keeps the size it has on every
     /// other page and stands with its band in a row of its own.
     pub title: Option<TitleRow>,
@@ -483,10 +485,10 @@ impl Page {
     /// both in page units. Rows are filled right to left in reading order; a banner line
     /// (surah name, basmalah) keeps a row to itself and text never flows across it.
     pub(crate) fn reflow(&self, spec: &ReflowSpec, shape: &RowSpec) -> Reflowed {
-        let RowSpec { block, row_w, pitch, printed_spacing, surah_header_frames, .. } = *shape;
+        let RowSpec { block, row_w, pitch, printed_spacing, surah_header_frames, bare, .. } = *shape;
         let d = self.data();
         let prep = self.reflow_prepared();
-        let (rows, headers) = self.break_rows(spec, row_w, block);
+        let (rows, headers) = self.break_rows(spec, row_w, block, bare);
 
         // place every row right to left
         let mut out = Reflowed {

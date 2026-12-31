@@ -226,6 +226,7 @@ void dressCases(FutureOr<DressFixture> Function() load) {
         cropLeft: f('cropLeft'),
         cropRight: f('cropRight'),
         maxAspectSlack: f('maxAspectSlack'),
+        keepSurround: s['keepSurround'] as bool? ?? false,
         reflow: reflow == null
             ? null
             : QvpReflowSpec(zoom: (reflow['zoom'] as num).toDouble()),

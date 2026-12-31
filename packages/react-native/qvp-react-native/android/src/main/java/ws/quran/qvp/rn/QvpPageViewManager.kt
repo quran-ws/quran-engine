@@ -28,6 +28,7 @@ class QvpPageViewManager : SimpleViewManager<QvpRnPageView>() {
     @ReactProp(name = "reflowBreaks") fun setReflowBreaks(v: QvpRnPageView, s: String?) = v.setReflowBreaksProp(s)
     @ReactProp(name = "fillHeight", defaultBoolean = false) fun setFillHeight(v: QvpRnPageView, b: Boolean) = v.setFillHeightProp(b)
     @ReactProp(name = "surahHeaderFrames", defaultBoolean = true) fun setSurahHeaderFrames(v: QvpRnPageView, b: Boolean) = v.setSurahHeaderFramesProp(b)
+    @ReactProp(name = "keepSurround", defaultBoolean = false) fun setKeepSurround(v: QvpRnPageView, b: Boolean) = v.setKeepSurroundProp(b)
     @ReactProp(name = "paperColor") fun setPaperColor(v: QvpRnPageView, s: String?) { v.paperColor = if (s.isNullOrBlank()) 0 else QvpColor.argb(QvpColor.parse(s)); v.invalidate() }
     @ReactProp(name = "defaultInk") fun setDefaultColor(v: QvpRnPageView, s: String?) { v.defaultInkProp = s }
     @ReactProp(name = "selectionBand") fun setSelectionBand(v: QvpRnPageView, s: String?) { if (!s.isNullOrBlank()) v.selectionBand = QvpColor.parse(s) }

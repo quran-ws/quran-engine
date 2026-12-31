@@ -1000,7 +1000,9 @@ impl Page {
             ornament: o,
             palette: palette(o, spec.margin_frame, spec, Some(worn.ink)),
         });
-        let labelled = (spec.labels != 0 && !self.is_opening_page()).then(|| Labelled {
+        // an enlarged page that left its surround out has no labels either
+        let bare = self.layout.as_ref().is_some_and(|l| l.reflow.is_some() && !l.spec.keep_surround);
+        let labelled = (spec.labels != 0 && !bare && !self.is_opening_page()).then(|| Labelled {
             page: self,
             labels: spec.labels,
             lettering: lettering.and_then(|o| o.lettering()),
@@ -1129,8 +1131,10 @@ mod tests {
     fn screen(w: f32, h: f32) -> LayoutSpec {
         LayoutSpec { viewport_w: w, viewport_h: h, ..LayoutSpec::default() }
     }
+    /// Enlarged with the surround kept: these tests read the border and the labels.
     fn zoomed(zoom: f32) -> LayoutSpec {
-        LayoutSpec { reflow: Some(ReflowSpec { zoom, ..ReflowSpec::default() }), ..screen(390.0, 844.0) }
+        let reflow = Some(ReflowSpec { zoom, ..ReflowSpec::default() });
+        LayoutSpec { reflow, keep_surround: true, ..screen(390.0, 844.0) }
     }
     fn of_kind(d: &Dress, kind: OrnamentKind) -> Vec<OrnamentDraw> {
         d.draws.iter().filter(|t| t.flags & 0xff == kind as u32).copied().collect()
@@ -1768,7 +1772,11 @@ mod tests {
         let mut p = mushaf(3);
         p.dress(&set, &all()).unwrap();
         let reflowed =
-            LayoutSpec { reflow: Some(ReflowSpec { zoom: 1.6, ..ReflowSpec::default() }), ..screen(390.0, 844.0) };
+            LayoutSpec {
+            reflow: Some(ReflowSpec { zoom: 1.6, ..ReflowSpec::default() }),
+            keep_surround: true,
+            ..screen(390.0, 844.0)
+        };
         for (spec, ink) in [(screen(390.0, 844.0), 0x336699ff), (reflowed, 0x996633ff)] {
             p.layout(&spec);
             let before = p.dress_of().unwrap().clone();

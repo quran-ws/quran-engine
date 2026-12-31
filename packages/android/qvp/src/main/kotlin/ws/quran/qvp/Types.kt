@@ -51,6 +51,9 @@ object QvpDefaults {
     const val REFLOW_RELAX = 0.5f; const val REFLOW_MAX_STRETCH = 2f
     /** The tallest band of ink a view draws at once, in viewport px: what [QvpPage.layoutInkBand] holds a band to by default. */
     const val MAX_INK_HEIGHT = 4096f
+    /** How long a view takes to fade the surround of an enlarged page out, and back, and the ink
+     * the text has at the start of it. */
+    const val SURROUND_FADE_MS = 220; const val SURROUND_FADE_INK = 0.4f
 
     /** Every default by its camelCase name, for a host that reads the table whole (the React Native
      * module's constants). Member references only: the numbers live above, where the parity check
@@ -66,7 +69,8 @@ object QvpDefaults {
         "minZoom" to MIN_ZOOM, "maxZoom" to MAX_ZOOM, "zoomedThreshold" to ZOOMED_THRESHOLD,
         "swipeAxisRatio" to SWIPE_AXIS_RATIO, "swipeDistance" to SWIPE_DISTANCE, "swipeVelocity" to SWIPE_VELOCITY,
         "zoomSnapHysteresis" to ZOOM_SNAP_HYSTERESIS, "zoomQuantum" to ZOOM_QUANTUM,
-        "reflowRelax" to REFLOW_RELAX, "reflowMaxStretch" to REFLOW_MAX_STRETCH, "maxInkHeight" to MAX_INK_HEIGHT)
+        "reflowRelax" to REFLOW_RELAX, "reflowMaxStretch" to REFLOW_MAX_STRETCH, "maxInkHeight" to MAX_INK_HEIGHT,
+        "surroundFadeMs" to SURROUND_FADE_MS.toFloat(), "surroundFadeInk" to SURROUND_FADE_INK)
 
     /** [all] as the decimals the header states, for a bridge that carries doubles. A `Float` widened
      * with `toDouble()` arrives as 0.6000000238418579, so it goes through its shortest decimal
@@ -346,7 +350,10 @@ data class QvpLayoutSpec(val viewportW: Float, val viewportH: Float, val padTop:
                           * the zoom control does, from this one. */
                          val bannerZoom: Float = 0f,
                          /** Draw source-native frames around surah names on the printed page. Reflow stays frameless. */
-                         val surahHeaderFrames: Boolean = true) {
+                         val surahHeaderFrames: Boolean = true,
+                         /** Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+                          * page leaves them out and the text takes the whole width. */
+                         val keepSurround: Boolean = false) {
     internal fun floats(): FloatArray {
         val base = floatArrayOf(viewportW, viewportH, padTop, padBottom, padLeft, padRight, lineSpacing, if (fillHeight) 1f else 0f, gridLines.toFloat(), cropLeft, cropRight, maxAspectSlack)
         val r = reflow
@@ -355,7 +362,7 @@ data class QvpLayoutSpec(val viewportW: Float, val viewportH: Float, val padTop:
         // outlives the reflow — bannerZoom — reaches the engine on a printed page too.
         return base + floatArrayOf(r?.zoom ?: 0f, (r?.fill?.id ?: 255).toFloat(), (r?.breaks?.id ?: 255).toFloat(),
                                    (r?.gaps?.id ?: 1).toFloat(), r?.wordGap ?: 1f, r?.maxStretch ?: 0f, r?.relax ?: -1f, bannerZoom,
-                                   if (surahHeaderFrames) 1f else 0f)
+                                   if (surahHeaderFrames) 1f else 0f, if (keepSurround) 1f else 0f)
     }
 }
 

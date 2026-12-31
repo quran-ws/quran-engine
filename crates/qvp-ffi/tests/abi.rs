@@ -82,6 +82,8 @@ fn abi_end_to_end() {
             banner_zoom: 0.0,
             surah_header_frames: 1,
             _pad: [0; 3],
+            keep_surround: 0,
+            _pad2: [0; 3],
         };
         let mut lay = std::mem::zeroed::<QvpLayout>();
         qvp_layout(page, &spec, &mut lay);
@@ -282,6 +284,8 @@ fn phone_spec(reflow_zoom: f32) -> QvpLayoutSpec {
         banner_zoom: 0.0,
         surah_header_frames: 1,
         _pad: [0; 3],
+        keep_surround: 0,
+        _pad2: [0; 3],
     }
 }
 
@@ -1352,6 +1356,8 @@ fn letters_spec() -> QvpLayoutSpec {
         banner_zoom: 0.0,
         surah_header_frames: 1,
         _pad: [0; 3],
+        keep_surround: 0,
+        _pad2: [0; 3],
     }
 }
 
@@ -1873,8 +1879,9 @@ fn a_page_with_no_layer_keeps_its_fade() {
 #[test]
 fn an_option_struct_says_its_size() {
     unsafe {
-        // the sizes at 1.0 on a 64-bit target: a change here breaks every caller built before it
-        assert_eq!(std::mem::size_of::<QvpLayoutSpec>(), 80);
+        // the sizes on a 64-bit target. A struct only grows at its end, and the size it had at
+        // 1.0 stays served: a layout spec was 80 bytes then, and 1.1 added `keep_surround`
+        assert_eq!(std::mem::size_of::<QvpLayoutSpec>(), 84);
         assert_eq!(std::mem::size_of::<QvpHitOptions>(), 16);
         assert_eq!(std::mem::size_of::<QvpHighlightStyle>(), 40);
         #[cfg(target_pointer_width = "64")]
@@ -1908,8 +1915,18 @@ fn an_option_struct_says_its_size() {
         assert_eq!(out.spec.struct_size, std::mem::size_of::<Newer>() as u32);
         assert_eq!((out.spec.viewport_w, out.added), (200.0, [7; 4]));
 
+        // a caller built with a 1.0 header is served, and what its struct cannot hold reads as 0
+        let old = QvpLayoutSpec { struct_size: 80, keep_surround: 1, ..letters_spec() };
+        let mut served = std::mem::zeroed::<QvpLayout>();
+        qvp_layout(page, &old, &mut served);
+        assert_eq!((served.scale, served.content_h), (plain.scale, plain.content_h));
+        let mut back: QvpLayoutSpec = letters_spec();
+        back.keep_surround = 7;
+        qvp_zoom_spec(page, &old, &std::mem::zeroed::<QvpZoom>(), &mut back);
+        assert_eq!(back.keep_surround, 0);
+
         // a struct that is too short is refused: no layout, no hit, no highlight, no theme
-        let short = QvpLayoutSpec { struct_size: std::mem::size_of::<QvpLayoutSpec>() as u32 - 1, ..letters_spec() };
+        let short = QvpLayoutSpec { struct_size: 79, ..letters_spec() };
         let mut refused = std::mem::zeroed::<QvpLayout>();
         refused.scale = 9.0;
         qvp_layout(page, &short, &mut refused);

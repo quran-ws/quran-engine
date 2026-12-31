@@ -2748,6 +2748,7 @@ class QvpNativeBackend implements QvpBackend {
     r.maxAspectSlack = s.maxAspectSlack;
     r.bannerZoom = s.bannerZoom;
     r.surahHeaderFrames = s.surahHeaderFrames ? 1 : 0;
+    r.keepSurround = s.keepSurround ? 1 : 0;
     r.reflowZoom = s.reflowZoomValue;
     r.reflowFill = s.reflowFillCode;
     r.reflowBreaks = s.reflowBreaksCode;

@@ -745,7 +745,7 @@ mod tests {
         for page_frame in [crate::NONE, PAGE_FRAME] {
             let dress = DressSpec { page_frame, labels: LABELS_MARGIN_MARK, at_binding: true, ..DressSpec::default() };
             let reflow = Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() });
-            let spec = LayoutSpec { fill_height: true, reflow, ..screen(390.0, 844.0) };
+            let spec = LayoutSpec { fill_height: true, reflow, keep_surround: true, ..screen(390.0, 844.0) };
             let (odd, even) = (placed(3, 6, &dress, &spec), placed(4, 6, &dress, &spec));
             assert!(near(odd.1, 0.0) && odd.2 > 5.0, "zoomed: {} and {}", odd.1, odd.2);
             assert!(near(even.2, 0.0) && near(even.1, odd.2), "zoomed: {} and {}", even.1, even.2);
@@ -811,7 +811,7 @@ mod tests {
             let height = |l: &crate::Layout| l.around.border.as_ref().unwrap().height;
             for zoom in [1.4, 2.2, 4.0] {
                 let reflow = Some(ReflowSpec { zoom, ..ReflowSpec::default() });
-                let l = p.layout(&LayoutSpec { reflow, ..screen(390.0, 844.0) }).clone();
+                let l = p.layout(&LayoutSpec { reflow, keep_surround: true, ..screen(390.0, 844.0) }).clone();
                 assert!(px(&l).iter().zip(px(&printed)).all(|(a, b)| near(*a, b)), "zoom {zoom}: {:?}", px(&l));
                 assert!(height(&l) >= height(&printed), "zoom {zoom}");
                 // the air above the text is the air beside it: the border's side and what the ink

@@ -113,7 +113,11 @@ fn every_page_of_the_mushaf_stands_in_its_border() {
         LayoutSpec { fill_height: true, pad_top: 12.0, pad_left: 8.0, pad_right: 8.0, ..screen(390.0, 844.0) },
         LayoutSpec { fill_height: true, ..screen(820.0, 1180.0) },
         LayoutSpec { fill_height: true, max_aspect_slack: 1.15, ..screen(1920.0, 1080.0) },
-        LayoutSpec { reflow: Some(ReflowSpec { zoom: 1.8, ..ReflowSpec::default() }), ..screen(390.0, 844.0) },
+        LayoutSpec {
+            reflow: Some(ReflowSpec { zoom: 1.8, ..ReflowSpec::default() }),
+            keep_surround: true,
+            ..screen(390.0, 844.0)
+        },
     ];
     let sweep = |from: u32| {
         let set = plain_ornaments();

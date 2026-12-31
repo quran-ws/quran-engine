@@ -192,6 +192,7 @@ final class QvpRnPageView: UIView {
     }
     @objc var fillHeight = false { didSet { inner.fillHeight = fillHeight; layoutDirty = true; changed() } }
     @objc var surahHeaderFrames = true { didSet { inner.surahHeaderFrames = surahHeaderFrames; layoutDirty = true; changed() } }
+    @objc var keepSurround = false { didSet { inner.keepSurround = keepSurround; layoutDirty = true; changed() } }
     @objc var paperColor: String? {
         didSet {
             let s = paperColor?.trimmingCharacters(in: .whitespaces) ?? ""

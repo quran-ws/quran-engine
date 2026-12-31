@@ -66,6 +66,7 @@ pub unsafe extern "C" fn qvp_layout_spec_default(out: *mut QvpLayoutSpec) -> i32
         s.max_aspect_slack = d.max_aspect_slack;
         s.banner_zoom = d.banner_zoom;
         s.surah_header_frames = d.surah_header_frames as u8;
+        s.keep_surround = d.keep_surround as u8;
         // the reflow knobs ask for the engine's own answers
         s.reflow_fill = 255;
         s.reflow_breaks = 255;

@@ -200,6 +200,11 @@ pub struct QvpLayoutSpec {
     /// 1 draws source-native surah frames on the printed page; 0 omits them. Reflow omits them.
     pub surah_header_frames: u8,
     pub _pad: [u8; 3],
+    /// 1 keeps the border and the labels of a dressed page when the reader enlarges it; 0, the
+    /// default, leaves them out then, and the text takes the whole width. Added in 1.1: a shorter
+    /// struct reads as 0.
+    pub keep_surround: u8,
+    pub _pad2: [u8; 3],
 }
 
 #[repr(C)]
@@ -523,7 +528,7 @@ macro_rules! specs {
 const _: () = {
     use std::mem::size_of;
     let wide = cfg!(target_pointer_width = "64");
-    assert!(size_of::<QvpLayoutSpec>() == 80);
+    assert!(size_of::<QvpLayoutSpec>() == 84);
     assert!(size_of::<QvpHitOptions>() == 16);
     assert!(size_of::<QvpHighlightStyle>() == 40);
     assert!(size_of::<QvpPassageSpec>() == 36);

@@ -24,6 +24,7 @@ pub(crate) unsafe fn layout_spec(spec: *const QvpLayoutSpec) -> Option<LayoutSpe
         max_aspect_slack: s.max_aspect_slack,
         banner_zoom: s.banner_zoom,
         surah_header_frames: s.surah_header_frames != 0,
+        keep_surround: s.keep_surround != 0,
         // The reflow knobs reach the core on a printed page too. A zoom of 1 or less lays the page
         // out as printed, and the knobs are what the zoom control reflows it with when a pinch
         // leaves the print, so a host's fill holds from the first step.

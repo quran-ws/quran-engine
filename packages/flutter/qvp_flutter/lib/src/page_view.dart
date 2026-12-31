@@ -38,6 +38,7 @@ class QvpViewLayout {
     this.fillHeight = false,
     this.gridLines = 0,
     this.surahHeaderFrames = true,
+    this.keepSurround = false,
   });
 
   /// [padTop], [padBottom] and [padSide] are the space around the page in viewport px;
@@ -52,6 +53,10 @@ class QvpViewLayout {
   /// [surahHeaderFrames] draws the print's own frames around surah names; a reflowed page has none.
   final bool fillHeight, surahHeaderFrames;
 
+  /// Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+  /// page leaves them out, fading as the text grows, and the text takes the whole width.
+  final bool keepSurround;
+
   /// The grid to lay the page out inside, in lines; 0 is the page's own ([QvpPage.grid]).
   final int gridLines;
 
@@ -65,6 +70,7 @@ class QvpViewLayout {
     int? gridLines,
     bool? surahHeaderFrames,
     double? maxAspectSlack,
+    bool? keepSurround,
   }) => QvpViewLayout(
     padTop: padTop ?? this.padTop,
     padBottom: padBottom ?? this.padBottom,
@@ -74,6 +80,7 @@ class QvpViewLayout {
     gridLines: gridLines ?? this.gridLines,
     surahHeaderFrames: surahHeaderFrames ?? this.surahHeaderFrames,
     maxAspectSlack: maxAspectSlack ?? this.maxAspectSlack,
+    keepSurround: keepSurround ?? this.keepSurround,
   );
 
   /// The engine spec for a viewport of [viewportW] by [viewportH] px.
@@ -89,6 +96,7 @@ class QvpViewLayout {
     gridLines: gridLines,
     maxAspectSlack: maxAspectSlack,
     surahHeaderFrames: surahHeaderFrames,
+    keepSurround: keepSurround,
   );
 
   @override
@@ -101,7 +109,8 @@ class QvpViewLayout {
       other.fillHeight == fillHeight &&
       other.gridLines == gridLines &&
       other.surahHeaderFrames == surahHeaderFrames &&
-      other.maxAspectSlack == maxAspectSlack;
+      other.maxAspectSlack == maxAspectSlack &&
+      other.keepSurround == keepSurround;
 
   @override
   int get hashCode => Object.hash(
@@ -113,6 +122,7 @@ class QvpViewLayout {
     gridLines,
     surahHeaderFrames,
     maxAspectSlack,
+    keepSurround,
   );
 }
 

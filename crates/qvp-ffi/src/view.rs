@@ -263,6 +263,11 @@ pub unsafe extern "C" fn qvp_zoom_spec(
         // the caller's own bytes first, so a field this engine does not know is carried over
         let given = spec.cast::<u32>().read() as usize;
         std::ptr::copy(spec.cast::<u8>(), out.cast::<u8>(), given.min(size));
+        // a field the caller's spec is too short to hold is zero in the answer, not what `out` held
+        let known = size.min(std::mem::size_of::<QvpLayoutSpec>());
+        if given < known {
+            std::ptr::write_bytes(out.cast::<u8>().add(given), 0, known - given);
+        }
         out.cast::<u32>().write(size as u32);
         (*out).reflow_zoom = z;
     })

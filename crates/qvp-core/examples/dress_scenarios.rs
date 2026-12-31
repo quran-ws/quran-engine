@@ -78,6 +78,15 @@ fn cases(page: &Page) -> Vec<Case> {
         ),
         case(
             "zoomed, the rows inside a longer border",
+            LayoutSpec {
+                reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }),
+                keep_surround: true,
+                ..screen(390.0, 844.0)
+            },
+            whole.clone(),
+        ),
+        case(
+            "zoomed, the surround left out",
             LayoutSpec { reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }), ..screen(390.0, 844.0) },
             whole.clone(),
         ),
@@ -227,6 +236,9 @@ fn page_case(page: &mut Page, set: &Arc<Ornaments>, case: &Case) -> String {
     );
     if spec.fill_height {
         laid += ", \"fillHeight\": true";
+    }
+    if spec.keep_surround {
+        laid += ", \"keepSurround\": true";
     }
     for (key, v) in
         [("cropLeft", spec.crop_left), ("cropRight", spec.crop_right), ("maxAspectSlack", spec.max_aspect_slack)]

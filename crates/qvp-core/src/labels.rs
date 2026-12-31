@@ -1048,7 +1048,11 @@ mod tests {
             p.dress(&set, &labelled(PAGE_FRAME, LABELS_MARGIN_MARK)).unwrap();
             for spec in [
                 screen(390.0, 844.0),
-                LayoutSpec { reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }), ..screen(390.0, 844.0) },
+                LayoutSpec {
+                    reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }),
+                    keep_surround: true,
+                    ..screen(390.0, 844.0)
+                },
             ] {
                 let l = p.layout(&spec).clone();
                 let [mark] = p.dress_labels()[..] else { panic!("{:?}", said(&p)) };
