@@ -35,7 +35,7 @@ const LETTER_COLORS = ['#c62828', '#1a73e8', '#0a7d32', '#ef6c00'];
 const NO_LETTERS = 'no letter layer for this page';
 const partColor = (rgbaValue: number) => '#' + (rgbaValue >>> 8).toString(16).padStart(6, '0');
 /** The bundled data, in the folders of the CDN that `scripts/sync-example-data.sh` fills. */
-const DATA = 'asset://qvp/v1.0.0/hafs-kfgqpc-1441';
+const DATA = 'asset://qvp/v1.1.0/hafs-kfgqpc-1441';
 /** The one tajweed scheme the example bundles. */
 const TAJWEED_URI = 'asset://tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd';
 /** A scheme's label in English, else Arabic, else the fallback. */

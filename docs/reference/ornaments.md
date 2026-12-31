@@ -42,6 +42,9 @@ page.undress();
 | `dark` | `true` when the page is dark | `false` |
 | `colors` | `[[ornament, part, colour]]`, used as they are | the design's own |
 
+With labels alone, the engine does not know which mushaf the page is, and draws them as
+`hafs-kfgqpc-1441` prints them, on a page of 1405 too. Name `lettering` for another.
+
 `set.list` is every ornament of the set: `{index, kind, lineage, style, riwayah, hasPlaques,
 licence, parts}`. `set.styles()` groups them by mushaf, with the ornament of each kind. A
 lettering belongs to no style, because several mushafs share one: `set.ofKind('lettering')`
@@ -201,9 +204,9 @@ page.dress(set, { style: 'hafs-kfgqpc-1441' });   // pages 1 and 2 wear the deco
 The same drawing is `ornaments/<style>/opening-frames.qvo` among the
 [small files](../guides/ornaments.md#small-files).
 
-The file is large: 2.6 MB to 8.9 MB, 1.5 MB to 4.4 MB gzipped (the 1405 style 1.5 MB, the
-'Adi style 2.0 MB, Kabir 2.9 MB, Mumtaza 3.0 MB). Load it only when the reader wants that style,
-and only for an app that shows pages 1 and 2. A surah band is not drawn on these pages, the surah
+The file is large: 0.8 MB to 2 MB, 0.55 MB to 1.1 MB gzipped (the 1441 style is the largest).
+Load it only when the reader wants that style, and only for an app that shows pages 1 and 2. A
+surah band is not drawn on these pages, the surah
 name stands in the drawing's own place for it, and the ayah markers are the style's. Page 2 has a
 drawing of its own; it is not page 1 mirrored. The drawing is as wide as the border of page 3, to
 the same outer line, and keeps its shape, so a spine band that runs off the printed sheet ends

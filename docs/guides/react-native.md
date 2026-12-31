@@ -68,7 +68,7 @@ cd ios && pod install
 ```
 
 The package has no page data. Download the pages that you want to show, for example
-[`042.qvp`](https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/042.qvp), and put them in the app:
+[`042.qvp`](https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/042.qvp), and put them in the app:
 
 - Android: in the folder `android/app/src/main/assets/pages/`.
 - iOS: in a folder with the name `pages`, added to the Xcode project as a folder reference.
@@ -232,12 +232,17 @@ The border and the labels are part of the page. Its layout holds them inside the
 the engine fits them to any screen: it repeats the pattern of a border a whole number of times
 and never stretches it. The native view paints the layer behind the ink.
 
-Take `ornaments.qvo` from a data release that the engine reads: see
-[which engine reads which set](ornaments.md#which-engine-reads-which-set). With a set in
+Take the ornament files from a data release that the engine reads: see
+[which engine reads which set](ornaments.md#which-engine-reads-which-set). Add the
+[files of what the page wears](ornaments.md#dress-a-page), or load the whole `ornaments.qvo` when
+the reader can pick any style without a wait. With a set in
 another format, the promise of `QvpOrnaments.load` rejects.
 
 ```tsx
-const set = await QvpOrnaments.load('asset://pages/ornaments.qvo');
+const file = (name: string) => `asset://ornaments/${name}.qvo`;
+const set = await QvpOrnaments.load(file('qalun-kfgqpc-1441/page-frames'));
+for (const kind of ['surah-headers', 'ayah-markers', 'labels']) await set.add(file(`qalun-kfgqpc-1441/${kind}`));
+await set.add(file('font-003-regular/ayah-markers'));
 const medallion = await set.find('ayah_mark', 'font-003-regular');
 <QvpPageView
   pageUri="asset://pages/604.qvp"

@@ -7,7 +7,7 @@ import { QvpEngine, CanvasRenderer, wasmUrl, T, Sel, LAYER } from '@quran.ws/eng
 
 export async function load(bytes, base) {
   // snippet:load
-  // `base` is where one mushaf's files are: <base>/042.qvp, <base>/ornaments.qvo
+  // `base` is where one mushaf's files are: <base>/042.qvp
   const engine = await QvpEngine.init(await bytes(wasmUrl))
   const page = engine.loadPage(await bytes(`${base}/042.qvp`))
   // end
@@ -26,12 +26,16 @@ export function draw(page, canvas) {
   // end
 }
 
-export async function dress(engine, page, bytes, base) {
+export async function dress(engine, page, bytes, ornaments) {
   // snippet:dress
-  const ornaments = engine.loadOrnaments(await bytes(`${base}/ornaments.qvo`))
-  page.dress(ornaments, { style: 'hafs-kfgqpc-1441', labels: ['surah_name', 'juz', 'page_number'] })
+  // `ornaments` is the release's folder of ornament files, beside the mushaf folders:
+  // https://cdn.quran.ws/qvp/v1.1.0/ornaments. Fetch what the page wears, with the first page.
+  const file = kind => bytes(`${ornaments}/hafs-kfgqpc-1441/${kind}.qvo`)
+  const set = engine.loadOrnaments(await file('page-frames'))
+  for (const kind of ['surah-headers', 'ayah-markers', 'labels']) set.add(await file(kind))
+  page.dress(set, { style: 'hafs-kfgqpc-1441', labels: ['surah_name', 'juz', 'page_number'] })
   // end
-  return ornaments
+  return set
 }
 
 export function colour(page) {

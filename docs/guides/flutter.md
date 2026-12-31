@@ -290,12 +290,19 @@ The border and the labels are part of the page. Its layout holds them inside the
 the engine fits them to any screen: it repeats the pattern of a border a whole number of times
 and never stretches it. `QvpPageView` paints them behind the ink.
 
-Take `ornaments.qvo` from a data release that the engine reads: see
-[which engine reads which set](ornaments.md#which-engine-reads-which-set). With a set in
+Take the ornament files from a data release that the engine reads: see
+[which engine reads which set](ornaments.md#which-engine-reads-which-set). Add the
+[files of what the page wears](ornaments.md#dress-a-page), or load the whole `ornaments.qvo` when
+the reader can pick any style without a wait. With a set in
 another format, `loadOrnaments` throws a `FormatException`.
 
 ```dart
-final set = engine.loadOrnaments(bytes);                  // ornaments.qvo
+// `file` answers the bytes of ornaments/<name>.qvo
+final set = engine.loadOrnaments(await file('qalun-kfgqpc-1441/page-frames'));
+for (final kind in ['surah-headers', 'ayah-markers', 'labels']) {
+  set.add(await file('qalun-kfgqpc-1441/$kind'));
+}
+set.add(await file('font-003-regular/ayah-markers'));
 final info = page.dress(set, const QvpDressSpec(          // null when refused
     style: 'qalun-kfgqpc-1441', labels: {QvpDressLabel.surahName, QvpDressLabel.juz, QvpDressLabel.pageNumber}));
 final mark = set.find(QvpOrnamentKind.ayahMark, 'warsh-kfgqpc-1440');

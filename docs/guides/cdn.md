@@ -93,7 +93,7 @@ its own version line, so a page-data release and an SVG release never collide:
 ```
 cdn.quran.ws/
 ├── qvp/                    page data, from quran-engine
-│   ├── v1.0.0/
+│   ├── v1.1.0/
 │   │   ├── hafs-kfgqpc-1441/
 │   │   └── hafs-kfgqpc-1405/
 │   ├── hafs-kfgqpc-1441/latest.json
@@ -120,7 +120,7 @@ it only moves forward, so republishing an older release does not send consumers 
 
 ```json
 { "version": "v1.0.0",
-  "manifest": "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441/manifest.json",
+  "manifest": "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/manifest.json",
   "updated": "2026-09-15T00:00:00Z" }
 ```
 

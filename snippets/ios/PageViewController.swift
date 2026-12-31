@@ -5,7 +5,7 @@ import UIKit
 
 final class PageViewController: UIViewController {
     // where one mushaf's files are
-    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441")!
+    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441")!
     private let pageView = QvpPageView()
 
     override func loadView() { view = pageView }

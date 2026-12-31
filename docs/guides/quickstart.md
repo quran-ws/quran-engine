@@ -2,7 +2,7 @@
 
 Each sample shows page 42 of `hafs-kfgqpc-1441` and states the reason when it cannot. The
 packages hold code only. The page files are on the [CDN](cdn.md):
-`https://cdn.quran.ws/qvp/v1.0.0/<mushaf>/042.qvp`.
+`https://cdn.quran.ws/qvp/v1.1.0/<mushaf>/042.qvp`.
 
 ## Web
 
@@ -16,7 +16,7 @@ Call `showPage` with a `<canvas>` that has a CSS width and height.
 ```js
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
 
-export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441') {
+export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441') {
   const bytes = async url => {
     const response = await fetch(url)
     if (!response.ok) throw new Error(`${url}: ${response.status}`)
@@ -134,7 +134,7 @@ import ws.quran.qvp.Target
 
 class PageActivity : Activity() {
     // where one mushaf's files are
-    private val base = "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441"
+    private val base = "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -170,7 +170,7 @@ import UIKit
 
 final class PageViewController: UIViewController {
     // where one mushaf's files are
-    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441")!
+    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441")!
     private let pageView = QvpPageView()
 
     override func loadView() { view = pageView }

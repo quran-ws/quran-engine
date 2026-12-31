@@ -41,7 +41,7 @@ export const MushafPage = () => (
 ## Page data
 
 The package holds code only. The page files are on the CDN, at
-`https://cdn.quran.ws/qvp/v1.0.0/<mushaf>/NNN.qvp`, for the mushafs `hafs-kfgqpc-1441` and
+`https://cdn.quran.ws/qvp/v1.1.0/<mushaf>/NNN.qvp`, for the mushafs `hafs-kfgqpc-1441` and
 `hafs-kfgqpc-1405`. See [the CDN](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/cdn.md) and [the page data](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/data.md).
 
 ## Documentation

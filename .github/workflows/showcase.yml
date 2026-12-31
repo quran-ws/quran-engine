@@ -69,10 +69,10 @@ jobs:
             pages
             pages-letters
             index
-          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v1.0.0' }}-${{ vars.QVP_SVG_TAG || 'v5.0.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ vars.QVP_SVG_TAG || 'v5.0.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       - name: Fetch the page source
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.0.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
           QVP_SVG_TAG: ${{ vars.QVP_SVG_TAG || 'v5.0.0' }}
           QVP_SYNC: letters
         run: scripts/sync-test-data.sh
@@ -88,7 +88,7 @@ jobs:
       # two opening pages, from the data release.
       - name: Fetch the data of 1405
         env:
-          TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.0.0' }}
+          TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
         run: |
           asset=quran-engine-pages-hafs-kfgqpc-1405.tar.gz
           base="https://github.com/${{ github.repository }}/releases/download/$TAG"
@@ -140,14 +140,14 @@ jobs:
           QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_CONFIG="$RUNNER_TEMP/config.js" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
             "$RUNNER_TEMP/fonttools/bin/python" web/demo/build.py
           cp -r dist/site web/demo/site/public
-          test -f web/demo/site/public/qvp/v1.0.0/hafs-kfgqpc-1441/604.qvp
-          test -f web/demo/site/public/qvp/v1.0.0/hafs-kfgqpc-1441/604.qvl
+          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1441/604.qvp
+          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1441/604.qvl
           test -f web/demo/site/public/tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd
-          test -f web/demo/site/public/qvp/v1.0.0/hafs-kfgqpc-1405/604.qvp
-          test -f web/demo/site/public/qvp/v1.0.0/hafs-kfgqpc-1405/604.qvl
+          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1405/604.qvp
+          test -f web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-1405/604.qvl
           test -f web/demo/site/public/tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd
           for m in 1441 1405; do
-            data="web/demo/site/public/qvp/v1.0.0/hafs-kfgqpc-$m"
+            data="web/demo/site/public/qvp/v1.1.0/hafs-kfgqpc-$m"
             test -f "$data/ornaments.qvo"
             for style in 1405 1405-coloured 1414 1441; do test -f "$data/opening/opening-hafs-kfgqpc-$style.qvo"; done
           done

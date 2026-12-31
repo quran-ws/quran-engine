@@ -1,35 +1,33 @@
 # Ornaments: page borders and opening pages
 
 A page can wear the ornaments of a mushaf: the ayah marker, the surah header, the page border
-and the margin frame. It can also show labels around its text. The ornaments are in a separate
-file, `ornaments.qvo`, so an app loads them only when the reader wants them.
+and the margin frame. It can also show labels around its text. The ornaments are in separate
+files, so an app loads them only when the reader wants them.
 
 ## Dress a page
 
+A data release has one file for each kind of each style, in the folder `ornaments/` beside the
+mushaf folders ([cdn.quran.ws](cdn.md#the-mushafs)). Load what the page wears into one set, and
+fetch the files with the first page:
+
 <!-- snippet: web/snippets.mjs#dress -->
 ```js
-const ornaments = engine.loadOrnaments(await bytes(`${base}/ornaments.qvo`))
-page.dress(ornaments, { style: 'hafs-kfgqpc-1441', labels: ['surah_name', 'juz', 'page_number'] })
+// `ornaments` is the release's folder of ornament files, beside the mushaf folders:
+// https://cdn.quran.ws/qvp/v1.1.0/ornaments. Fetch what the page wears, with the first page.
+const file = kind => bytes(`${ornaments}/hafs-kfgqpc-1441/${kind}.qvo`)
+const set = engine.loadOrnaments(await file('page-frames'))
+for (const kind of ['surah-headers', 'ayah-markers', 'labels']) set.add(await file(kind))
+page.dress(set, { style: 'hafs-kfgqpc-1441', labels: ['surah_name', 'juz', 'page_number'] })
 ```
 <!-- /snippet -->
 
 The page lays out again after a dress. [Dress](../reference/ornaments.md) has every option.
 
-## Small files
-
-A data release from `v1.1.0` on also has one file for each kind of each style, in the folder
-`ornaments/` beside the mushaf folders ([cdn.quran.ws](cdn.md#the-mushafs)). Load what the page
-wears into one set, and fetch the files with the first page:
-
-```js
-const ornaments = engine.loadOrnaments(await bytes(`${small}/hafs-kfgqpc-1441/page-frames.qvo`))
-ornaments.add(await bytes(`${small}/hafs-kfgqpc-1441/labels.qvo`))
-```
-
 Take the whole `ornaments.qvo` instead when the reader can pick any style without a wait. A set
 takes a file at any time; a page takes what was added when it is dressed again. For labels, add the
 `labels.qvo` of the mushaf whose ornaments the page wears; a mushaf with no such file takes that of
-`hafs-kfgqpc-1441`.
+`hafs-kfgqpc-1441`. `all.qvo` is every kind of one style but the decorated frames of pages 1 and 2,
+which are `opening-frames.qvo`.
 
 ## The opening pages
 

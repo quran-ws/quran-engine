@@ -11,10 +11,11 @@
 #                 schema/FORMAT.md. It unpacks to 614 MB. Only QVP_SYNC=letters fetches it.
 #
 # Environment:
-#   QVP_DATA_TAG   data release tag (default data-v1.0.0)
+#   QVP_DATA_TAG   data release tag (default data-v1.1.0)
 #   QVP_ORNAMENTS_TAG  data release that dist/pages/ornaments.qvo comes from (default
-#                  data-v1.0.0, the first of engine 1.0). An ornament set does
+#                  data-v1.1.0). An ornament set does
 #                  not depend on the page files, so its release can be newer than theirs.
+#                  dist/ornaments/, the small ornament files, comes from the same release.
 #   QVP_ASSETS_COMMIT  commit of quran-ws/quran-assets to build the ornament set from, in place
 #                  of the released one. It needs cargo. For ornaments that no release has yet.
 #   QVP_SVG_TAG    quran-svg-elements release tag (default v5.0.0)
@@ -44,7 +45,7 @@ if [ "$sync" = letters ]; then
   esac
 fi
 
-tag="${QVP_DATA_TAG:-data-v1.0.0}"
+tag="${QVP_DATA_TAG:-data-v1.1.0}"
 asset="quran-engine-pages-$(pages_name "$tag").tar.gz"
 base="https://github.com/quran-ws/quran-engine/releases/download/$tag"
 
@@ -65,7 +66,7 @@ else
 fi
 
 # The ornament set, from its own source. It replaces the copy in the data tarball.
-orn_tag="${QVP_ORNAMENTS_TAG:-data-v1.0.0}"
+orn_tag="${QVP_ORNAMENTS_TAG:-data-v1.1.0}"
 assets_commit="${QVP_ASSETS_COMMIT:-}"
 if [ -n "$assets_commit" ]; then orn_source="quran-assets@$assets_commit"; else orn_source="$orn_tag"; fi
 if [ -n "${QVP_KEEP_PAGES:-}" ] && [ -f dist/pages/atlas.qva ]; then
@@ -96,6 +97,26 @@ else
   if [ -z "$assets_commit" ]; then how=fetched; else how="built   "; fi
   echo "${how}  dist/pages/ornaments.qvo ($orn_source)"
 fi
+
+# The small ornament files, one for each kind of each style. Releases before data-v1.1.0 have none.
+case "$orn_tag" in
+  data-v0.*|data-v1.0.*) echo "skipped  dist/ornaments ($orn_tag has no small ornament files)" ;;
+  *)
+    if [ -f dist/ornaments/manifest.json ] && [ "$(cat dist/ornaments/.tag 2>/dev/null)" = "$orn_tag" ]; then
+      echo "kept     dist/ornaments ($orn_tag)"
+    else
+      small=quran-engine-ornaments.tar.gz
+      url="https://github.com/quran-ws/quran-engine/releases/download/$orn_tag"
+      mkdir -p dist
+      curl --fail --location --retry 3 --silent --show-error "$url/$small" --output "dist/$small"
+      curl --fail --location --retry 3 --silent --show-error "$url/$small.sha256" --output "dist/$small.sha256"
+      (cd dist && shasum -a 256 -c "$small.sha256" >/dev/null)
+      rm -rf dist/ornaments && mkdir -p dist/ornaments
+      tar -xzf "dist/$small" -C dist/ornaments --strip-components=1
+      echo "$orn_tag" > dist/ornaments/.tag
+      echo "fetched  dist/ornaments ($orn_tag, checksum verified)"
+    fi ;;
+esac
 
 if [ "$sync" = pages ]; then
   echo "skipped  pages/ and index/ (QVP_SYNC=pages)"

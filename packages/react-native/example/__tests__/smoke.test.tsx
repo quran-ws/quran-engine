@@ -51,7 +51,7 @@ test('open page 1, tap a word, and the app highlights it', async () => {
   const shown = () => root.root.findAllByType(Text).map(t => [t.props.children].flat().join('')).join('\n');
 
   // The app opens the first bundled page, and the view reports it loaded.
-  expect(view().props.pageUri).toBe('asset://qvp/v1.0.0/hafs-kfgqpc-1441/001.qvp');
+  expect(view().props.pageUri).toBe('asset://qvp/v1.1.0/hafs-kfgqpc-1441/001.qvp');
   await fire('onPageLoad', INFO);
   expect(view().props.highlights).toEqual([]);
 

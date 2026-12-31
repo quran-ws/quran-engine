@@ -32,14 +32,14 @@ repository root after `scripts/sync-test-data.sh`, copies a subset of `dist/page
 `android/app/src/main/assets/` and `ios/QvpExample/` (both gitignored), in the folders of the CDN:
 
 ```
-qvp/v1.0.0/hafs-kfgqpc-1441/       pages 001–021, 440–445, 582, 604 (.qvp and .qvl),
+qvp/v1.1.0/hafs-kfgqpc-1441/       pages 001–021, 440–445, 582, 604 (.qvp and .qvl),
                                    atlas.qva and ornaments.qvo
 tajweed/v0.6.0/hafs-kfgqpc-1441/   dar-al-maarifa.qtd
 ```
 
 The Tajweed panel needs the scheme: run `scripts/sync-tajweed.sh` before the sync script.
 The iOS project bundles `ios/QvpExample/qvp` and `ios/QvpExample/tajweed` as folders, so
-`asset://qvp/v1.0.0/hafs-kfgqpc-1441/001.qvp` names the same file on both platforms.
+`asset://qvp/v1.1.0/hafs-kfgqpc-1441/001.qvp` names the same file on both platforms.
 
 ## Build (Android)
 

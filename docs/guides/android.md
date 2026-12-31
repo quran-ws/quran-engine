@@ -28,7 +28,7 @@ import ws.quran.qvp.Target
 
 class PageActivity : Activity() {
     // where one mushaf's files are
-    private val base = "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441"
+    private val base = "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,12 +183,17 @@ the engine fits them to any screen: it repeats the pattern of a border a whole n
 and never stretches it. `QvpPageView` paints them behind the ink. A dress lays the page out
 again, so call `resetView()` after it.
 
-Take `ornaments.qvo` from a data release that the engine reads: see
-[which engine reads which set](ornaments.md#which-engine-reads-which-set). With a set in
+Take the ornament files from a data release that the engine reads: see
+[which engine reads which set](ornaments.md#which-engine-reads-which-set). Add the
+[files of what the page wears](ornaments.md#dress-a-page), or load the whole `ornaments.qvo` when
+the reader can pick any style without a wait. With a set in
 another format, `QvpOrnaments` throws an `IllegalArgumentException`.
 
 ```kotlin
-val set = QvpOrnaments(assets.open("pages/ornaments.qvo").readBytes())
+fun file(name: String) = assets.open("ornaments/$name.qvo").readBytes()
+val set = QvpOrnaments(file("qalun-kfgqpc-1441/page-frames"))
+for (kind in listOf("surah-headers", "ayah-markers", "labels")) set.add(file("qalun-kfgqpc-1441/$kind"))
+set.add(file("font-003-regular/ayah-markers"))
 val labels = setOf(QvpDressLabel.SURAH_NAME, QvpDressLabel.JUZ, QvpDressLabel.PAGE_NUMBER)
 val info = page.dress(set, QvpDressSpec(style = "qalun-kfgqpc-1441", labels = labels))   // null when refused
 view.resetView()

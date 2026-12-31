@@ -119,6 +119,7 @@ The other breaking changes, the names among them, are under "Changed".
 
 ### Added
 
+- **Test data, documents and examples read `data-v1.1.0`.** Its page files are those of `data-v1.0.0`.
 - **Small ornament files.** A data release can hold one file for each kind of each style
   (`ornaments/<style>/<kind>.qvo`) and a manifest, beside the mushaf folders. An app loads what its
   page wears and adds the rest later. `scripts/package-ornaments.sh` writes them, and

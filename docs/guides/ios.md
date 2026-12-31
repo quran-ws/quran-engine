@@ -37,7 +37,7 @@ import UIKit
 
 final class PageViewController: UIViewController {
     // where one mushaf's files are
-    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441")!
+    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441")!
     private let pageView = QvpPageView()
 
     override func loadView() { view = pageView }
@@ -291,12 +291,17 @@ the engine fits them to any screen: it repeats the pattern of a border a whole n
 and never stretches it. `QvpPageView` and `QvpPageCanvas` paint them behind the ink and cache
 the layer per dress revision. A dress lays the page out again, so call `resetView()` after it.
 
-Take `ornaments.qvo` from a data release that the engine reads: see
-[which engine reads which set](ornaments.md#which-engine-reads-which-set). With a set in
+Take the ornament files from a data release that the engine reads: see
+[which engine reads which set](ornaments.md#which-engine-reads-which-set). Add the
+[files of what the page wears](ornaments.md#dress-a-page), or load the whole `ornaments.qvo` when
+the reader can pick any style without a wait. With a set in
 another format, `QvpOrnaments` throws `QvpError.badOrnaments`.
 
 ```swift
-let set = try QvpOrnaments(path: pagesDir + "/ornaments.qvo")
+func file(_ name: String) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: ornamentsDir + "/\(name).qvo")) }
+let set = try QvpOrnaments(bytes: file("qalun-kfgqpc-1441/page-frames"))
+for kind in ["surah-headers", "ayah-markers", "labels"] { try set.add(bytes: file("qalun-kfgqpc-1441/\(kind)")) }
+try set.add(bytes: file("font-003-regular/ayah-markers"))
 let info = page.dress(set, DressSpec(style: "qalun-kfgqpc-1441", labels: [.surahName, .juz, .pageNumber]))
 view.resetView()
 // info?.ayahMarks, info?.frameRepeats, info?.labels; set.list[i].licence says what each design may be published under

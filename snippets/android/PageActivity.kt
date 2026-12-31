@@ -28,7 +28,7 @@ import ws.quran.qvp.Target
 
 class PageActivity : Activity() {
     // where one mushaf's files are
-    private val base = "https://cdn.quran.ws/qvp/v1.0.0/hafs-kfgqpc-1441"
+    private val base = "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

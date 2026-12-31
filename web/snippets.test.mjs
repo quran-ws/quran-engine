@@ -15,7 +15,14 @@ const samples = await import('../snippets/web/snippets.mjs')
 const bytes = async url => new Uint8Array(readFileSync(url))
 
 const { engine, page } = await samples.load(bytes, base)
-if (existsSync(`${base}/ornaments.qvo`)) await samples.dress(engine, page, bytes, base)
+const ornaments = fileURLToPath(new URL('dist/ornaments', root))
+if (existsSync(`${ornaments}/manifest.json`)) {
+  const set = await samples.dress(engine, page, bytes, ornaments)
+  assert.ok(page.dressDrawList().length > 0, 'the dress sample draws nothing')
+  assert.ok(set.list.some(o => o.kind === 'page_frame'))
+} else if (process.env.QVP_REQUIRE_DATA) {
+  throw new Error('dist/ornaments is missing and QVP_REQUIRE_DATA is set')
+}
 samples.colour(page)
 page.layout({ viewportW: 390, viewportH: 844 })
 // a tap on a zoomed and scrolled page lands on the word drawn under it

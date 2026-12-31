@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag="${QVP_DATA_TAG:-data-v1.0.0}"
+tag="${QVP_DATA_TAG:-data-v1.1.0}"
 destination="packages/android/qvp/src/androidTest/assets"
 mkdir -p "$destination"
 
@@ -109,9 +109,10 @@ v10 = {
 # 001 and 042 are byte-identical in the two releases before them.
 # Nobody checked the other pages there.
 # v08 has the digests of data-v0.8.0 and data-v0.9.0, whose pages are byte-identical.
-# v10 has the digests of data-v1.0.0.
+# v10 has the digests of data-v1.0.0 and data-v1.1.0, whose pages are byte-identical.
 # A page the table does not list is copied unchecked.
 expected, checked = {
+    "data-v1.1.0": (v10, set(v10)),
     "data-v1.0.0": (v10, set(v10)),
     "data-v0.9.0": (v08, set(v08)),
     "data-v0.8.0": (v08, set(v08)),

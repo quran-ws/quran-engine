@@ -86,7 +86,7 @@ async function open(withLayer: boolean) {
 
 test('the view takes the page letter layer beside the page', async () => {
   const { view } = await open(true);
-  expect(view().props.lettersUri).toBe('asset://qvp/v1.0.0/hafs-kfgqpc-1441/001.qvl');
+  expect(view().props.lettersUri).toBe('asset://qvp/v1.1.0/hafs-kfgqpc-1441/001.qvl');
 });
 
 test('with no layer the controls are disabled and a tap selects the word', async () => {
@@ -126,7 +126,7 @@ test('with a layer, a letter tap adds one rule and shows the hit', async () => {
   await tap();
   expect(letterRules()).toHaveLength(1);
   await press('▶');
-  expect(view().props.pageUri).toBe('asset://qvp/v1.0.0/hafs-kfgqpc-1441/002.qvp');
+  expect(view().props.pageUri).toBe('asset://qvp/v1.1.0/hafs-kfgqpc-1441/002.qvp');
   expect(letterRules()).toEqual([]);
 });
 

@@ -124,7 +124,7 @@ A published data version is never rewritten. Cut a new one.
 
 A release does not update the demo site by itself, and a push does not either: `showcase.yml`
 runs by hand only (`workflow_dispatch`), until the owner approves the new site. It reads the data
-release `data-v1.0.0`, so run it after that release is public. It builds the image of the site:
+release `data-v1.1.0`, so run it after that release is public. It builds the image of the site:
 the demo and the pages under `/docs/`. The site changes when its `image:` line changes in the
 infrastructure repository (`INFRA_REPO` in the workflow).
 
