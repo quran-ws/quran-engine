@@ -1,0 +1,285 @@
+// The one view: a mushaf of one or two leaves, and the state of what it wears and shows.
+// Every tool reads and writes that state through `set`; nothing else keeps a setting.
+(function () {
+  'use strict';
+  const { CanvasRenderer, T, Sel, LAYER, QvpEngine } = window.QVP;
+  const { state: site, set: siteSet, on, el, loadPage, pagesOf, engine, base, file, bytes, theme, query, reduced } = window.SITE;
+
+  const id = m => 'hafs-kfgqpc-' + m;
+  const num = (v, lo, hi, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : d);
+  const hex = v => (/^#?[0-9a-f]{6}$/i.test(v || '') ? '#' + v.replace('#', '') : null);
+  const SCHEMES = ['dar-al-maarifa', 'dar-al-maarifa-tahfeez', 'lafz-e-noor', 'tajweed-quran-16-line', 'qurancom'];
+  // The plain print of a mushaf wears its own published ornaments. `own` follows the mushaf.
+  const PLAIN = { frame: 'own', header: 'own', marker: 'own', labels: true, paper: null, ink: null, marks: null, tajweed: null, off: [], zoom: 1, hide: null };
+  const PARAMS = { frame: 'frame', header: 'head', marker: 'mark', labels: 'labels', paper: 'paper', ink: 'ink', marks: 'marks', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide' };
+  const read = {
+    frame: v => v, header: v => v, marker: v => v, labels: v => v !== '0', paper: hex, ink: hex, marks: hex,
+    tajweed: v => (SCHEMES.includes(v) ? v : null), off: v => v.split('.').map(Number).filter(Number.isInteger),
+    zoom: v => num(v, 1, 3, 1), hide: v => (['hide', 'block'].includes(v) ? v : null),
+  };
+  const view = { ...PLAIN, page: num(query.get('page'), 1, 604, 42) };
+  for (const [k, p] of Object.entries(PARAMS)) if (query.has(p)) view[k] = read[k](query.get(p)) ?? PLAIN[k];
+
+  const listeners = [];
+  const changed = keys => { address(); for (const f of listeners) f(keys); };
+  function address() {
+    const u = new URL(location.href);
+    for (const [k, p] of Object.entries(PARAMS)) {
+      const v = view[k], same = JSON.stringify(v) === JSON.stringify(PLAIN[k]);
+      if (same) u.searchParams.delete(p); else u.searchParams.set(p, k === 'off' ? v.join('.') : v === null ? '' : String(k === 'labels' ? +v : v).replace('#', ''));
+    }
+    u.searchParams.set('page', view.page);
+    u.searchParams.set('m', site.mushaf);
+    history.replaceState(null, '', u);
+  }
+
+  // ── what the data of a mushaf holds ──
+  const sets = new Map(), atlases = new Map(), schemes = new Map();
+  const once = (map, key, make) => map.get(key) || map.set(key, make().catch(e => { map.delete(key); throw e; })).get(key);
+  const ornaments = m => once(sets, m, async () => (await engine()).loadOrnaments(await bytes(base(m) + 'ornaments.qvo')));
+  const atlas = m => once(atlases, m, async () => (await engine()).loadAtlas(await file(base(m) + 'atlas.qva')));
+  const scheme = (m, s) => once(schemes, m + '/' + s, async () => (await engine()).loadTajweed(await file(`tajweed/v0.6.0/${id(m)}/${s}.qtd`)));
+  // the decorated frame of pages 1 and 2 is a file of its own, read when it is first worn
+  const openings = new Map();
+  async function opening(m, style) {
+    const set = await ornaments(m);
+    if (!/^hafs-kfgqpc-14(05|41)$/.test(style)) return;
+    await once(openings, m + style, async () => set.add(await file(`${base(m)}opening/opening-${style}.qvo`))).catch(() => {});
+  }
+  // the names the engine takes for each kind: 'own' is the mushaf's own, '' is the printed one
+  const worn = k => { const v = view[k]; return v === 'own' ? id(site.mushaf) : v; };
+  // The head of a page and its margin words are published for the mushaf of 1441 only.
+  const labelsFor = m => (m === '1441' ? ['surah_name', 'juz', 'page_number', 'margin_mark'] : []);
+  function dressSpec(spread) {
+    const frame = worn('frame'), header = worn('header'), marker = worn('marker');
+    const labels = view.labels && frame ? labelsFor(site.mushaf) : [];
+    if (!frame && !header && !marker && !labels.length) return null;
+    const spec = {};
+    if (frame) spec.pageFrame = frame;
+    if (header) spec.surahHeader = header;
+    if (marker) spec.ayahMark = marker;
+    if (labels.length) { spec.labels = labels; spec.marginFrame = id(site.mushaf); }
+    if (lum(inkOf()) > lum(paperOf())) spec.dark = true;
+    if (spread) spec.atBinding = true;
+    return spec;
+  }
+
+  // ── colours ──
+  const paperOf = () => view.paper || theme().paper;
+  const inkOf = () => view.ink || theme().ink;
+  const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = () => { const a = lum(paperOf()), b = lum(inkOf()); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+
+  // ── the leaves ──
+  class Leaf {
+    constructor(host, book) {
+      this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.hl = 0; this.word = -1; this.open = new Set();
+      this.el = host.appendChild(el('div', 'leaf mpage'));
+      this.canvas = this.el.appendChild(document.createElement('canvas'));
+      this.renderer = new CanvasRenderer(this.canvas);
+      this.el.tabIndex = 0; this.el.setAttribute('role', 'application');
+      this.gestures();
+    }
+    async load(n) {
+      const turn = ++this.turn, m = site.mushaf;
+      if (!n) { if (this.page) this.page.free(); this.page = null; this.n = 0; this.el.hidden = true; return; }
+      let p;
+      try { p = await loadPage(m, n, { words: true, letters: true }); }
+      catch (e) { console.error(e); if (turn === this.turn) this.fail(n); return; }
+      if (turn !== this.turn) { p.free(); return; }
+      if (this.page) this.page.free();
+      this.page = p; this.n = n; this.m = m; this.hl = 0; this.word = -1; this.open.clear();
+      this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove();
+      await this.dress(turn);
+    }
+    fail(n) { this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove(); this.el.append(el('p', 'mpage-error', window.SITE.t('failed', n))); }
+    // everything the state asks of this page, from a clean page each time
+    async dress(turn = this.turn) {
+      const p = this.page; if (!p) return;
+      const spec = dressSpec(this.book.spread);
+      let set = null, tj = null;
+      this.refused = [];
+      if (spec) {
+        try { set = await ornaments(this.m); if (this.n <= 2 && spec.pageFrame) await opening(this.m, spec.pageFrame); }
+        catch (e) { console.error(e); this.refused.push('ornaments'); }
+      }
+      if (view.tajweed) { try { tj = await scheme(this.m, view.tajweed); } catch (e) { console.error(e); this.refused.push('tajweed'); } }
+      if (turn !== this.turn || p !== this.page) return;
+      p.clearStyles(); p.removeMask(); p.undress();
+      p.setDefaultColor(inkOf());
+      this.el.style.background = paperOf();
+      this.el.classList.toggle('framed', !!(spec && spec.pageFrame));
+      this.spec = spec; this.tj = tj;
+      this.fit();
+      if (spec && set && !p.dress(set, spec)) this.refused.push('dress');
+      if (view.marks) p.style(Sel.kind('mark'), view.marks, { layer: LAYER.THEME });
+      if (tj) tj.header.legend.forEach((entry, i) => { if (!view.off.includes(i)) for (const c of entry.classes) p.styleTajweed(tj, { classIndex: c }); });
+      if (view.hide) { p.maskOptions({ blockColor: '#cfc6ae' }); p.mask(T.page(), view.hide); for (const w of this.open) p.unmaskWord(w); }
+      this.fit();
+      this.el.dataset.ready = '1'; this.el.dataset.page = this.n;
+      this.book.ready(this);
+    }
+    fit() {
+      const p = this.page; if (!p) return;
+      const W = this.el.clientWidth, H = this.el.clientHeight; if (!W || !H) return;
+      this.dpr = Math.min(Math.max(2, devicePixelRatio || 1), 3);
+      if (this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr)) { this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr); }
+      const pad = view.zoom > 1 ? 6 : 4;
+      const L = p.layout({ viewportW: W, viewportH: H, padTop: pad, padBottom: pad, padLeft: pad, padRight: pad, surahHeaderFrames: true, reflow: view.zoom > 1 ? { zoom: view.zoom } : null });
+      this.L = L; this.view = { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
+      this.el.classList.toggle('scrolls', L.contentH * L.fitScale > H + 2);
+      this.renderer.baseKey = ''; this.draw();
+    }
+    draw() {
+      if (!this.raf && this.page && this.view) this.raf = requestAnimationFrame(now => {
+        this.raf = 0; if (!this.page) return;
+        const moving = this.page.tick(now);
+        this.renderer.draw(this.page, this.view, this.dpr);
+        if (moving) this.draw();
+      });
+    }
+    async scroll(dy) {
+      const e = await engine();
+      this.view = e.viewClamp(e.viewPan(this.view, 0, dy), this.L.contentW, this.L.contentH, this.el.clientWidth, this.el.clientHeight);
+      this.draw();
+    }
+    // the band sits behind the ink: nothing covers the text
+    choose(word) {
+      const p = this.page; this.word = word;
+      if (word < 0) { if (this.hl) { p.removeHighlight(this.hl); this.hl = 0; } }
+      else if (this.hl) p.moveHighlight(this.hl, T.word(word));
+      else this.hl = p.highlight(T.word(word), { mode: 'band', band: theme().band, radius: 1.5, transitionMs: reduced ? 0 : 180, layer: LAYER.SELECTION });
+      this.draw();
+    }
+    tap(x, y) {
+      const q = this.page.viewToLayout(this.view, x, y);
+      const hit = this.page.hitTestView(q.x, q.y, { maxDistance: 6 });
+      const word = hit && hit.word >= 0 ? hit.word : -1;
+      if (word >= 0 && view.hide && !this.open.has(word)) { this.open.add(word); this.page.unmaskWord(word); this.draw(); this.book.did('hide'); }
+      this.book.pick(this, word);
+    }
+    gestures() {
+      let down = null, moved = false;
+      const local = e => { const r = this.el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      this.el.addEventListener('pointerdown', e => { down = { at: local(e), y: local(e)[1] }; moved = false; });
+      this.el.addEventListener('pointermove', e => {
+        if (!down || !this.page) return;
+        const [x, y] = local(e);
+        if (Math.hypot(x - down.at[0], y - down.at[1]) > 8) moved = true;
+        if (moved && this.el.classList.contains('scrolls')) { this.scroll(y - down.y); down.y = y; }
+      });
+      this.el.addEventListener('pointerup', async e => {
+        if (!down || !this.page) return;
+        const [x, y] = local(e), dx = x - down.at[0], dy = y - down.at[1], was = moved; down = null;
+        if (!was) { this.tap(x, y); return; }
+        const turns = (await engine()).swipePages(dx, dy, 0, 0);
+        if (turns) this.book.turnBy(turns);
+      });
+      this.el.addEventListener('pointercancel', () => { down = null; });
+      this.el.addEventListener('wheel', e => {
+        if (!this.page || !this.el.classList.contains('scrolls')) return;
+        const was = this.view.offsetY, room = this.L.contentH * this.view.scale - this.el.clientHeight;
+        if ((e.deltaY > 0 && -was < room - 1) || (e.deltaY < 0 && was < -1)) { e.preventDefault(); this.scroll(-e.deltaY); }
+      }, { passive: false });
+      this.el.addEventListener('keydown', e => this.book.key(this, e));
+    }
+    words() { return this.page.words.filter(w => !window.PAGE.isNumber(this.page.wordForm(w.index, 'qpc') || w.text)); }
+  }
+
+  class Book {
+    constructor(host) {
+      this.host = host; this.pickers = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
+      this.leaves = [new Leaf(host, this), new Leaf(host, this)];
+      this.measure();
+      new ResizeObserver(() => {
+        const was = this.spread; this.measure();
+        if (was !== this.spread) this.show(view.page, true);
+        for (const l of this.leaves) l.fit();
+      }).observe(host.parentElement);
+      on('mushaf', () => { this.show(view.page, true); changed(['mushaf']); });
+      on('theme', () => this.redress());
+      this.show(view.page);
+    }
+    // two facing pages where there is room for both at the printed size
+    measure() {
+      this.spread = this.host.parentElement.clientWidth >= 760 && view.zoom <= 1;
+      this.host.classList.toggle('spread', this.spread);
+    }
+    async show(n, again = false) {
+      const have = await pagesOf(site.mushaf);
+      // a build with no pages of this mushaf: the other one
+      if (!have.length) { siteSet('mushaf', site.mushaf === '1405' ? '1441' : '1405'); return; }
+      if (!have.includes(n)) n = have.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
+      view.page = n;
+      // the odd page is on the right, as in the print
+      const want = this.spread ? [n % 2 ? n : n - 1, n % 2 ? n + 1 : n].map(k => (have.includes(k) ? k : 0)) : [n, 0];
+      await Promise.all(this.leaves.map((l, i) => (again || l.n !== want[i] || !l.page || l.m !== site.mushaf ? l.load(want[i]) : null)));
+      this.leaves[0].el.classList.toggle('lone', this.spread && !want[1]);
+      // the word panel is never empty: a word of a middle line, four letters or more
+      const at = this.leaves.find(l => l.n === n) || this.leaves[0];
+      if (at.page && (!this.picked || !this.picked.leaf.page || this.picked.page !== this.picked.leaf.n || this.picked.m !== site.mushaf)) {
+        const w = at.page.words.find(x => x.line >= 5 && at.page.letters(x.index).length >= 4) || at.words()[0];
+        if (w) this.pick(at, w.index, true);
+      }
+      changed(['page']);
+    }
+    async turnBy(k) {
+      const have = await pagesOf(site.mushaf), step = this.spread ? 2 : 1;
+      const from = this.spread ? (view.page % 2 ? view.page : view.page - 1) : view.page;
+      const next = k > 0 ? have.find(x => x >= from + step * k) : [...have].reverse().find(x => x < from);
+      if (next) await this.show(next);
+    }
+    pick(leaf, word, quiet = false) {
+      for (const l of this.leaves) if (l !== leaf && l.page) l.choose(-1);
+      leaf.choose(word);
+      if (word >= 0) this.picked = { leaf, word, page: leaf.n, m: leaf.m };
+      for (const f of this.pickers) f(leaf, word, quiet);
+    }
+    key(leaf, e) {
+      if (!leaf.page) return;
+      if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); this.turnBy(e.key === 'PageDown' ? 1 : -1); return; }
+      if (e.key === 'Enter' && view.hide && leaf.word >= 0) { leaf.open.add(leaf.word); leaf.page.unmaskWord(leaf.word); leaf.draw(); this.did('hide'); return; }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) return;
+      e.preventDefault();
+      if (e.key === 'Escape') { this.pick(leaf, -1); return; }
+      const list = leaf.words();
+      let i = list.findIndex(w => w.index === leaf.word);
+      if (i < 0) i = 0;
+      else if (e.key === 'ArrowLeft') i = Math.min(list.length - 1, i + 1);
+      else if (e.key === 'ArrowRight') i = Math.max(0, i - 1);
+      else {
+        const cur = list[i], row = list.filter(w => w.line === cur.line + (e.key === 'ArrowDown' ? 1 : -1));
+        const near = row.sort((a, b) => Math.abs(a.x0 + a.x1 - cur.x0 - cur.x1) - Math.abs(b.x0 + b.x1 - cur.x0 - cur.x1))[0];
+        if (near) i = list.indexOf(near);
+      }
+      this.pick(leaf, list[i].index);
+      leaf.el.scrollIntoView({ block: 'nearest' });
+    }
+    ready(leaf) {
+      if (this.picked && this.picked.leaf === leaf && this.picked.page === leaf.n && this.picked.m === leaf.m) { leaf.hl = 0; leaf.page.clearHighlights(); leaf.choose(this.picked.word); }
+      for (const f of this.readyFns) f(leaf);
+    }
+    did(step) { for (const f of this.didFns) f(step); }
+    async redress() { this.measure(); await Promise.all(this.leaves.map(l => l.dress())); }
+  }
+
+  let book = null;
+  async function set(patch) {
+    const keys = Object.keys(patch).filter(k => JSON.stringify(view[k]) !== JSON.stringify(patch[k]));
+    if (!keys.length) return;
+    Object.assign(view, patch);
+    changed(keys);
+    if (!book) return;
+    if (keys.includes('zoom')) { const was = book.spread; book.measure(); if (was !== book.spread) { await book.show(view.page, true); return; } }
+    if (keys.includes('hide')) for (const l of book.leaves) l.open.clear();
+    await book.redress();
+  }
+
+  window.MUSHAF = {
+    view, set, PLAIN, SCHEMES, id, worn, labelsFor, dressSpec, ornaments, atlas, scheme, paperOf, inkOf, contrast,
+    on: f => listeners.push(f),
+    reset: () => set({ ...PLAIN, off: [] }),
+    start: host => (book = new Book(host)),
+    get book() { return book; },
+  };
+})();

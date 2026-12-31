@@ -1,0 +1,54 @@
+// Starts the page: the words, the bars, and each scene when the reader comes near it.
+(function () {
+  'use strict';
+  const { state, set, on, t, el, apply } = window.SITE;
+  const $ = id => document.getElementById(id);
+  apply();
+
+  // the install line of the reader's platform, at hand on every scene
+  const { PLATFORMS, copyButton } = window.CODE;
+  for (const p of PLATFORMS) { const o = el('option', '', p.name); o.value = p.id; $('pick').append(o); }
+  const install = () => {
+    const p = PLATFORMS.find(x => x.id === state.platform), box = $('install');
+    $('pick').value = p.id; box.textContent = '';
+    const c = el('code', '', p.install); c.tabIndex = 0;
+    box.append(c, copyButton(() => p.install));
+  };
+  $('pick').onchange = () => set('platform', $('pick').value);
+  install(); on('platform', install); on('lang', install);
+  const dock = $('dock'), fold = $('dockFold');
+  const openDock = v => { dock.classList.toggle('open', v); fold.setAttribute('aria-expanded', String(v)); };
+  fold.onclick = () => openDock(!dock.classList.contains('open'));
+  dock.addEventListener('keydown', e => { if (e.key === 'Escape') { openDock(false); fold.focus(); } });
+  // an open panel on a phone closes when the focus or a tap goes elsewhere, so it covers nothing
+  for (const k of ['pointerdown', 'focusin']) document.addEventListener(k, e => { if (!dock.contains(e.target)) openDock(false); });
+
+  // the sections' links follow the section on the screen
+  const links = [...$('rail').children];
+  for (const a of links) {
+    const section = $(a.getAttribute('href').slice(1));
+    new IntersectionObserver(es => {
+      if (!es[0].isIntersecting) return;
+      for (const x of links) if (x === a) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current');
+    }, { rootMargin: '-45% 0px -54% 0px' }).observe(section);
+  }
+
+  // a mushaf that this build lacks cannot be chosen, and one line says so
+  Promise.all(['1405', '1441'].map(window.SITE.pagesOf)).then(held => ['1405', '1441'].forEach((m, i) => {
+    if (held[i].length) return;
+    if (state.mushaf === m) set('mushaf', m === '1405' ? '1441' : '1405');
+    const b = document.querySelector(`[data-set="mushaf:${m}"]`); b.disabled = true;
+    const line = () => { $('say').textContent = t('noMushaf', m); }; line(); on('lang', line);
+  })).then(run);
+  function run() {
+  window.TOOLS.start();
+
+  const started = window.STARTED = {};
+  for (const [id, start] of Object.entries(window.SCENES)) {
+    new IntersectionObserver((es, o) => {
+      if (!es[0].isIntersecting || started[id]) return;
+      o.disconnect(); started[id] = start();
+    }, { rootMargin: '600px' }).observe($(id));
+  }
+  }
+})();

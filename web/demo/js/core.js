@@ -1,0 +1,150 @@
+// The state of the site, its strings, the engine and the page data. Nothing here draws.
+(function () {
+  'use strict';
+  const { QvpEngine } = window.QVP;
+  const query = new URLSearchParams(location.search);
+  const kept = k => { try { return localStorage.getItem('qvp.site.' + k) || (k === 'lang' ? localStorage.getItem('qvp.demo.lang') : null); } catch { return null; } };
+  const keep = (k, v) => { try { localStorage.setItem('qvp.site.' + k, v); } catch { /* no storage */ } };
+  const pick = (k, q, allowed, fallback) => [query.get(q), kept(k)].find(v => allowed.includes(v)) || fallback;
+
+  const state = {
+    lang: pick('lang', 'lang', ['ar', 'en'], 'ar'),
+    theme: pick('theme', 'theme', ['light', 'dark'], matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+    mushaf: pick('mushaf', 'm', ['1405', '1441'], '1441'),
+    platform: pick('platform', 'p', ['web', 'rn', 'flutter', 'android', 'ios'], 'web'),
+  };
+  const QUERY = { lang: 'lang', theme: 'theme', mushaf: 'm', platform: 'p' };
+  const listeners = {};
+  const on = (k, fn) => (listeners[k] || (listeners[k] = [])).push(fn);
+  function set(k, v) {
+    if (state[k] === v) return;
+    state[k] = v; keep(k, v);
+    // an address that names the setting follows the reader's choice, so a reload keeps it
+    const u = new URL(location.href);
+    if (u.searchParams.has(QUERY[k])) { u.searchParams.set(QUERY[k], v); history.replaceState(null, '', u); }
+    apply();
+    for (const fn of listeners[k] || []) fn(v);
+  }
+
+  // strings: [Arabic, English]
+  const S = {
+    noMushaf: ['طبعة {} غير متوفرة في هذا البناء.', 'This build does not hold the print of {}.'],
+    navPage: ['المصحف', 'Mushaf'],
+    tools: ['أدوات الصفحة', 'Page tools'], tool_ornaments: ['الزخارف', 'Ornaments'], tool_colours: ['الألوان', 'Colours'], tool_tajweed: ['التجويد', 'Tajweed'], tool_zoom: ['تكبير النص', 'Text size'], tool_hide: ['إخفاء الكلمات', 'Hide words'], tool_code: ['الكود', 'Code'],
+    plainAll: ['العودة إلى الطبعة', 'Back to the print'], tourStart: ['بدء الجولة', 'Start the walkthrough'],
+    goSurah: ['السورة', 'Surah'], goAyah: ['الآية', 'Ayah'], goJuz: ['الجزء', 'Juz'], goPageShort: ['الصفحة', 'Page'], juzNo: ['الجزء {}', 'Juz {}'], wordPanel: ['الكلمة المختارة', 'The chosen word'],
+    ownOf: ['زخارف هذه الطبعة', 'Of this print'], printed: ['الأصلية في ملف الصفحة', 'As in the page file'], frame: ['إطار الصفحة', 'Page frame'], header: ['رأس السورة', 'Surah header'], marker: ['علامة الآية', 'Ayah marker'],
+    labels: ['رأس الصفحة ورقمها وعلامات الهامش', 'Page head, number and margin marks'], noLabels1405: ['لم يُنشر رأس صفحة طبعة 1405 ولا كلمات هامشها بعد.', 'The page head and margin words of the print of 1405 are not published yet.'], labelsNeedFrame: ['تظهر هذه العناصر مع إطار الصفحة.', 'These show with a page frame.'],
+    fontDesign: ['تصميم خط {} ({})', 'Font design {} ({})'],
+    plain: ['الطبعة', 'Print'], sepia: ['عاجي', 'Sepia'], night: ['ليلي', 'Night'], oneInk: ['حبر واحد', 'One ink'], paper: ['لون الورق', 'Paper'], ink: ['لون الحبر', 'Ink'], marks: ['لون الحركات والعلامات', 'Colour of the marks'], marksAsInk: ['العلامات بلون الحبر', 'Marks in the ink colour'],
+    lowContrast: ['التباين بين الحبر والورق ضعيف، وقد تصعب القراءة.', 'The contrast of ink and paper is low and may be hard to read.'],
+    scheme: ['مصحف التجويد', 'Tajweed mushaf'], noTajweed: ['دون ألوان', 'No colours'], noScheme: ['ألوان التجويد غير متوفرة لهذه الطبعة في هذا البناء.', 'This build has no tajweed colours for this print.'], noDress: ['تعذّر تطبيق هذه الزخارف على هذه الصفحة.', 'These ornaments cannot be worn by this page.'],
+    tjFrom: ['الأحكام والألوان من مشروع quran-tajweed.', 'Rulings and colours from the quran-tajweed project.'], navTajweed: ['التجويد', 'Tajweed'], ornaments: ['الزخارف', 'ornaments'], colours: ['الألوان', 'colours'], zoom: ['تكبير النص', 'text size'], hide: ['الإخفاء', 'hiding'],
+    printedSize: ['حجم الطبعة', 'Printed size'], zoomSay: ['عند التكبير يعيد المحرّك توزيع الكلمات على السطور، وتبقى كل كلمة برسمها. اسحب الصفحة للتنقل.', 'A larger size moves the words to new lines, and each word keeps its drawing. Drag the page to move.'], zoomFrame: ['رأس الصفحة ورقمها لا يظهران مع إعادة توزيع السطور.', 'The page head and number do not show while the lines are laid out again.'],
+    showAll: ['إظهار الكل', 'Show all'], hideWords: ['إخفاء', 'Hide'], blockWords: ['تغطية', 'Cover'], uncover: ['كشف كلمة', 'Uncover a word'], hideSay: ['اضغط على كلمة لكشفها.', 'Tap a word to uncover it.'], hideTajweed: ['الكلمة المخفية تُخفى بألوان تجويدها أيضًا.', 'A hidden word hides its tajweed colours too.'],
+    noSnippetFor: ['لم يُضف بعد مثال «{}» على هذه المنصة.', 'The example of {} is not yet added for this platform.'], shareLink: ['نسخ رابط هذه الحالة', 'Copy a link to this state'], copySettings: ['نسخ الإعدادات', 'Copy the settings'],
+    stepNo: ['{} من {}', '{} of {}'], done: ['تم', 'Done'], back: ['السابق', 'Back'], nextStep: ['التالي', 'Next'], finish: ['إنهاء', 'Finish'], skip: ['تخطي', 'Skip'], walk: ['الجولة', 'Walkthrough'],
+    step_word: ['اضغط على كلمة في الصفحة.', 'Tap a word on the page.'], step_orn: ['غيّر إطار الصفحة أو علامة الآية.', 'Change the page frame or the ayah marker.'], step_col: ['اختر لون الورق والحبر.', 'Choose the colours of paper and ink.'], step_tj: ['اختر مصحف تجويد.', 'Choose a tajweed mushaf.'], step_zoom: ['كبّر النص.', 'Enlarge the text.'], step_hide: ['أخفِ الكلمات، ثم اكشف واحدة.', 'Hide the words, then uncover one.'], step_code: ['خذ كود الصفحة التي صنعتها ورابطها.', 'Take the code of your page, and its link.'],
+    later: ['متابعة التلاوة والبحث والمقاطع والتصدير تُضاف لاحقًا.', 'Recitation, search, passages and export are added later.'],
+    skipMain: ['الانتقال إلى المحتوى', 'Skip to content'], sections: ['أقسام الصفحة', 'Sections'],
+    title: ['محرّك عرض صفحات المصحف', 'A rendering engine for mushaf pages'],
+    lead: ['مكتبة مفتوحة المصدر ترسم صفحة المصحف كما طُبعت، وتتيح للتطبيق التعامل مع كل كلمة وحرف وعلامة فيها.',
+      'An open-source library that draws a mushaf page as printed, and lets an app act on every word, letter and mark.'],
+    mushaf: ['مصحف المدينة', 'Madinah mushaf'], y1405: ['1405 هـ', '1405 AH'], y1441: ['1441 هـ', '1441 AH'],
+    m1405: ['طبعة 1405 هـ', 'Print of 1405 AH'], m1441: ['طبعة 1441 هـ', 'Print of 1441 AH'],
+    dark: ['داكن', 'Dark'], light: ['فاتح', 'Light'],
+    navIntro: ['من الصفحة إلى الحرف', 'Page to letter'], navDepth: ['التكبير', 'Zoom'], navWall: ['604 صفحات', '604 pages'], navTwin: ['الطبعتان', 'Two prints'],
+    levelsLead: ['اضغط على كلمة لعرض سطرها، ثم الكلمة وحدها، ثم حروفها.', 'Tap a word to see its line, the word alone, then its letters.'],
+    line: ['السطر', 'Line'], wordLabel: ['الكلمة', 'Word'], letters: ['الحروف', 'Letters'],
+    word: ['السورة {}، الآية {}، الكلمة {}', 'Surah {}, ayah {}, word {}'],
+    redraw: ['إعادة رسم الصفحة', 'Redraw the page'], prev: ['الصفحة السابقة', 'Previous page'], next: ['الصفحة التالية', 'Next page'], pageNo: ['صفحة {}', 'Page {}'],
+    pageAria: ['الصفحة {} من مصحف المدينة، طبعة {}. الأسهم للتنقل بين الكلمات.', 'Page {} of the Madinah mushaf, print of {}. Arrow keys move between words.'],
+    failed: ['تعذّر تحميل الصفحة {}.', 'Page {} did not load.'],
+    depthTitle: ['التكبير حتى النقطة', 'Zoom down to a dot'],
+    depthLead: ['يبقى الرسم حادًّا من الصفحة كاملةً حتى نقطة حرف واحد، لأن المحرّك يرسمها من مساراتها في كل خطوة.', 'The drawing stays sharp from the whole page down to the dot of one letter, because the engine draws its paths at every step.'],
+    factor: ['مقدار التكبير', 'Zoom factor'], fileSize: ['حجم ملف الصفحة', 'Size of the page file'], zoomLevel: ['مستوى التكبير', 'Zoom level'],
+    zoomRun: ['التكبير إلى النقطة', 'Zoom to the dot'], fit: ['عرض الصفحة كاملة', 'Show the whole page'],
+    depthHint: ['اضغط على كلمة لاختيار نقطة منها. للتكبير: المنزلق، أو إصبعان، أو Ctrl مع عجلة الفأرة، أو المفتاحان + و -.', 'Tap a word to pick one of its dots. To zoom: the slider, a pinch, Ctrl with the wheel, or the + and - keys.'],
+    lensAria: ['صفحة من المصحف تُكبَّر حتى نقطة حرف', 'A mushaf page that zooms down to the dot of a letter'],
+    wallTitle: ['صفحات المصحف كلها', 'Every page of the mushaf'],
+    wallLead: ['يرسم المحرّك الصفحات الظاهرة على جهازك عند وصولك إليها. اضغط على صفحة لفتحها.', 'The engine draws the pages in view on your device as you reach them. Tap a page to open it.'],
+    drawn: ['الصفحات المرسومة:', 'Pages drawn:'], of604: ['من 604', 'of 604'], drawTime: ['متوسط زمن رسم الصفحة على جهازك:', 'Mean time to draw a page on your device:'],
+    goPage: ['الانتقال إلى صفحة', 'Go to page'], wallAria: ['صفحات المصحف. الأسهم للتنقل، و Enter للفتح.', 'Pages of the mushaf. Arrow keys move, Enter opens.'],
+    openPage: ['فتح الصفحة {}', 'Open page {}'], close: ['إغلاق', 'Close'],
+    partial: ['هذا البناء يضم {} صفحة من هذه الطبعة.', 'This build holds {} pages of this print.'],
+    twinTitle: ['الصفحة نفسها في الطبعتين', 'The same page in both prints'],
+    twinLead: ['يرسم المحرّك الصفحة من طبعتي مجمع الملك فهد إحداهما فوق الأخرى. حرّك المنزلق للمقارنة.', 'The engine draws the page from two prints of the King Fahd Complex, one over the other. Move the slider to compare.'],
+    slider: ['موضع الحد بين الطبعتين', 'Where one print ends and the other begins'],
+    oneOnly: ['هذه الصفحة غير متوفرة في طبعة {} في هذا البناء.', 'This build does not hold this page of the print of {}.'],
+    install: ['التثبيت', 'Install'], platform: ['المنصة', 'Platform'], copy: ['نسخ', 'Copy'], copied: ['تم النسخ', 'Copied'], copyCode: ['نسخ الكود', 'Copy the code'],
+    full: ['المثال الكامل', 'Complete example'], tapCode: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], letterCode: ['طبقة الحروف', 'The letter layer'],
+    drawCode: ['رسم الصفحة بتكبير وإزاحة', 'Drawing with a zoom and an offset'], loadCode: ['تحميل المحرّك والصفحة', 'Loading the engine and a page'],
+    noSnippet: ['مثال هذا القسم على هذه المنصة لم يُضف بعد. هذا مثال رسم الصفحة.', 'The example of this section is not yet added for this platform. This one draws a page.'],
+    noCrop: ['مثال رسم السطر والكلمة والحرف وحدها لم يُضف بعد.', 'The example that draws a line, a word or a letter alone is not yet added.'],
+    foot: ['Quran Engine مكتبة مفتوحة المصدر، ورخصة الكود MIT. صفحات المصحف من طبعتين لمجمع الملك فهد لطباعة المصحف الشريف.',
+      'Quran Engine is open source; the code is MIT licensed. The pages are from two prints of the King Fahd Glorious Quran Printing Complex.'],
+    docs: ['التوثيق', 'Documentation'], api: ['مرجع الواجهة البرمجية', 'API reference'],
+  };
+  const t = (k, ...v) => { let i = 0; return (S[k] ? S[k][state.lang === 'en' ? 1 : 0] : k).replace(/\{\}/g, () => v[i++]); };
+
+  const THEME = () => { const c = getComputedStyle(document.documentElement); return { paper: c.getPropertyValue('--paper').trim(), ink: c.getPropertyValue('--ink').trim(), mark: c.getPropertyValue('--mark').trim(), band: c.getPropertyValue('--band').trim() }; };
+  function apply() {
+    const d = document.documentElement;
+    d.lang = state.lang; d.dir = state.lang === 'en' ? 'ltr' : 'rtl'; d.dataset.theme = state.theme;
+    document.title = 'Quran Engine: ' + t('title');
+    for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+    for (const e of document.querySelectorAll('[data-t-label]')) e.setAttribute('aria-label', t(e.dataset.tLabel));
+    for (const e of document.querySelectorAll('[data-set]')) { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', String(state[k] === v)); }
+    for (const e of document.querySelectorAll('[data-toggle=lang]')) { e.textContent = state.lang === 'en' ? 'العربية' : 'English'; e.lang = state.lang === 'en' ? 'ar' : 'en'; }
+    for (const e of document.querySelectorAll('[data-toggle=theme]')) e.textContent = t(state.theme === 'dark' ? 'light' : 'dark');
+  }
+  document.addEventListener('click', e => {
+    const s = e.target.closest('[data-set]'), g = e.target.closest('[data-toggle]');
+    if (s) set(...s.dataset.set.split(':'));
+    if (g) set(g.dataset.toggle, g.dataset.toggle === 'lang' ? (state.lang === 'en' ? 'ar' : 'en') : (state.theme === 'dark' ? 'light' : 'dark'));
+  });
+
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const pad = n => String(n).padStart(3, '0');
+
+  // ── engine and data, laid out as on the CDN: qvp/<version>/<mushaf>/NNN.qvp ──
+  const DATA = 'v1.0.0';
+  const bytes = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
+  const base = mushaf => `qvp/${DATA}/hafs-kfgqpc-${mushaf}/`;
+  // site.json, written by build.py: the pages that this build holds of each mushaf
+  let manifest = null;
+  const info = () => manifest || (manifest = fetch('site.json').then(r => r.json()));
+  async function pagesOf(mushaf) {
+    const m = (await info()).mushafs['hafs-kfgqpc-' + mushaf];
+    return !m ? [] : m.pages === 604 ? Array.from({ length: 604 }, (_, i) => i + 1) : m.pages;
+  }
+  let engineReady = null;
+  const engine = () => engineReady || (engineReady = bytes('qvp_ffi.wasm').then(b => QvpEngine.init(b)));
+  // the page files of the last screens, so that going back reads nothing again
+  const files = new Map();
+  function file(url) {
+    let f = files.get(url);
+    if (f) files.delete(url); else f = bytes(url).catch(e => { files.delete(url); throw e; });
+    files.set(url, f);
+    if (files.size > 260) files.delete(files.keys().next().value);
+    return f;
+  }
+  // Each view owns its page, so a style in one scene never shows in another.
+  async function loadPage(mushaf, n, { words = false, letters = false } = {}) {
+    const e = await engine(), at = base(mushaf) + pad(n);
+    const [pb, wb, lb] = await Promise.all([file(at + '.qvp'),
+      words ? file(at + '.words.json').catch(() => null) : null, letters ? file(at + '.qvl').catch(() => null) : null]);
+    const p = e.loadPage(pb);
+    if (wb) p.attachWords(wb);
+    // the layer adds its pieces to the path table, so it goes on before the paths are built
+    if (lb) p.attachLetters(lb);
+    p.buildPaths(); p.setDefaultColor(THEME().ink);
+    p.fileBytes = pb.length;
+    return p;
+  }
+
+  window.SITE = {
+    state, set, on, t, apply, el, pad, bytes, file, base, engine, loadPage, pagesOf, theme: THEME, query,
+    reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  };
+})();
