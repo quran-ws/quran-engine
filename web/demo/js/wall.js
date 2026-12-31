@@ -205,8 +205,10 @@
     wall.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); }); }, { passive: true });
     // it opens at the page that the row shows
     $('openAll').onclick = () => { all.showModal(); measure(); show(now); };
-    $('allClose').onclick = () => all.close();
-    all.addEventListener('close', () => $('openAll').focus({ preventScroll: true }));
+    // the focus goes back at once on the button, and by the event when Escape closes the view
+    const back = () => $('openAll').focus({ preventScroll: true });
+    $('allClose').onclick = () => { all.close(); back(); };
+    all.addEventListener('close', back);
 
     const short = () => { $('wallNote').hidden = have.length === 604; $('wallNote').textContent = t('partial', have.length); };
     async function start() {
