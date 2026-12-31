@@ -8,7 +8,7 @@ live mushaf pages:
 - the reader's own page, with every tool on it: customise, search and copy, tajweed, text size,
   hidden words, recitation, passages and export, and the code of the present state;
 - the 604 pages, five ways to show a page measured on the reader's device, and the two prints;
-- the platforms, with an install line and a sample for each.
+- the package of each platform, with a link to its page in its store.
 
 ## Run it
 

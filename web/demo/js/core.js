@@ -123,7 +123,7 @@
     fillHeight: ['توزيع السطور على ارتفاع الصفحة', 'Spread the lines over the height'], padding: ['هوامش الصفحة', 'Page padding'], padTop: ['أعلى الصفحة', 'Top'], padBottom: ['أسفل الصفحة', 'Bottom'],
     loading: ['جارٍ التحميل…', 'Loading…'], loadFail: ['تعذّر التحميل.', 'It did not load.'], retry: ['إعادة المحاولة', 'Try again'],
     openingPages: ['إطارا الصفحتين 1 و2', 'Frames of pages 1 and 2'], openingPlain: ['إطار الطبعة', 'The print’s own'], openingColoured: ['الملوّن', 'Coloured'],
-    ornFiles: ['ملفات الزخارف', 'Ornament files'], ornOf: ['طبعة {} هـ:', 'Print of {} AH:'], ornList: ['فهرس ملفات زخارف كل المصاحف', 'The list of ornament files of every mushaf'], orn_all: ['الكل', 'All'], 'orn_page-frames': ['الإطارات', 'Page frames'], 'orn_surah-headers': ['رؤوس السور', 'Surah headers'], 'orn_ayah-markers': ['علامات الآيات', 'Ayah marks'], 'orn_margin-frames': ['إطارات الهامش', 'Margin frames'], 'orn_opening-frames': ['إطارا الصفحتين الأوليين', 'Frames of the first two pages'], orn_labels: ['كتابة أسماء السور والأجزاء', 'Lettering of the labels'], zoomReset: ['إعادة الضبط', 'Reset'],
+    zoomReset: ['إعادة الضبط', 'Reset'],
     install: ['التثبيت', 'Install'], platform: ['المنصة', 'Platform'], copy: ['نسخ', 'Copy'], copied: ['تم النسخ', 'Copied'], copyCode: ['نسخ الكود', 'Copy the code'],
     full: ['المثال الكامل', 'Complete example'], tapCode: ['تحديد الكلمة عند الضغط', 'Finding the tapped word'], letterCode: ['طبقة الحروف', 'The letter layer'],
     drawCode: ['رسم الصفحة بتكبير وإزاحة', 'Drawing with a zoom and an offset'], loadCode: ['تحميل المحرّك والصفحة', 'Loading the engine and a page'],
