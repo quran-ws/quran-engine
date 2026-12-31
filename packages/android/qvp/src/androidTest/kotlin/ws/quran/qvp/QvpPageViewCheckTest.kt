@@ -1,5 +1,6 @@
 package ws.quran.qvp
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -7,10 +8,14 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.widget.FrameLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,32 +94,61 @@ class QvpPageViewCheckTest {
         instrumentation.waitForIdleSync()
     }
 
-    @Test
-    fun aScreenReaderGetsThePageLabel() = onMain {
-        QvpPage(asset("042.qvp")).use { page ->
-            QvpPage(asset("001.qvp")).use { first ->
-                val view = view(page)
-                fun read() = view.createAccessibilityNodeInfo().contentDescription?.toString()
-                assertEquals("Mushaf page 42", view.contentDescription.toString())
-                assertEquals("Mushaf page 42", read())
-                view.labelLanguage = QvpLanguage.ARABIC
-                assertEquals("صفحة المصحف 42", view.contentDescription.toString())
-                assertEquals("صفحة المصحف 42", read())
-                view.page = first
-                assertEquals("صفحة المصحف 1", read())
-                view.page = null
-
-                // the app's own words stay, whether it set them before the page or after
-                val own = newView()
-                own.contentDescription = "Today's reading"
-                own.page = page
-                own.labelLanguage = QvpLanguage.ARABIC
-                assertEquals("Today's reading", own.createAccessibilityNodeInfo().contentDescription.toString())
-                own.contentDescription = "Again"
-                own.page = first
-                assertEquals("Again", own.createAccessibilityNodeInfo().contentDescription.toString())
-                own.page = null
+    /** A window's root, attached, so a view added to it is attached at once. */
+    private fun window(): Pair<BlankActivity, FrameLayout> {
+        val intent = Intent(instrumentation.targetContext, BlankActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = instrumentation.startActivitySync(intent) as BlankActivity
+        val attached = CountDownLatch(1)
+        val root = onMain {
+            FrameLayout(activity).also {
+                it.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) = attached.countDown()
+                    override fun onViewDetachedFromWindow(v: View) = Unit
+                })
+                activity.setContentView(it)
+                if (it.isAttachedToWindow) attached.countDown()
             }
+        }
+        assertTrue("the window never attached", attached.await(10, TimeUnit.SECONDS))
+        return activity to root
+    }
+
+    @Test
+    fun aScreenReaderGetsThePageLabel() {
+        val (activity, root) = window()
+        try {
+            onMain {
+                QvpPage(asset("042.qvp")).use { page ->
+                    QvpPage(asset("001.qvp")).use { first ->
+                        // Android leaves the node of a detached view empty
+                        val view = view(page).also { root.addView(it) }
+                        assertTrue(view.isAttachedToWindow)
+                        fun read() = view.createAccessibilityNodeInfo().contentDescription?.toString()
+                        assertEquals("Mushaf page 42", view.contentDescription.toString())
+                        assertEquals("Mushaf page 42", read())
+                        view.labelLanguage = QvpLanguage.ARABIC
+                        assertEquals("صفحة المصحف 42", view.contentDescription.toString())
+                        assertEquals("صفحة المصحف 42", read())
+                        view.page = first
+                        assertEquals("صفحة المصحف 1", read())
+                        view.page = null
+
+                        // the app's own words stay, whether it set them before the page or after
+                        val own = newView().also { root.addView(it) }
+                        own.contentDescription = "Today's reading"
+                        own.page = page
+                        own.labelLanguage = QvpLanguage.ARABIC
+                        assertEquals("Today's reading", own.createAccessibilityNodeInfo().contentDescription.toString())
+                        own.contentDescription = "Again"
+                        own.page = first
+                        assertEquals("Again", own.createAccessibilityNodeInfo().contentDescription.toString())
+                        own.page = null
+                        root.removeAllViews()
+                    }
+                }
+            }
+        } finally {
+            onMain { activity.finish() }
         }
     }
 
