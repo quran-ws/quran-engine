@@ -45,6 +45,12 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
           scripts/package-android.sh "$version-${GITHUB_SHA::12}"
+      # release.yml builds the sources jar, the javadoc jar and the POM only after the tag.
+      # This builds the same publication into the runner's ~/.m2. It signs nothing: the
+      # publishing plugin signs only with -PsignAllPublications=true, which release.yml sets.
+      - name: The Maven publication builds
+        working-directory: packages/android
+        run: ./gradlew --no-daemon :qvp:publishToMavenLocal -PsignAllPublications=false
       # After the AAR, because the example links the static libraries that
       # scripts/build-engine-android.sh writes to qvp/prebuilt/<abi>. The example is the
       # only place that calls the wrapper the way an app does, so a renamed member that no
