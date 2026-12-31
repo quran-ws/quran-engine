@@ -202,3 +202,26 @@ export function joinSigns(page, i) {
   // end
   return word
 }
+
+export function passageCard(engine, page, canvas) {
+  // snippet:passage
+  // 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+  page.style(Sel.word(page.findWord(2, 255, 1)), '#c62828', { layer: LAYER.THEME }) // a colour of your own
+  const passage = engine.loadPassage([page], 2, 255)
+  const layout = passage.layout({ width: 366, scale: 22 / passage.lineSpacing, keepAyahMark: true })
+  canvas.width = layout.width * 2
+  canvas.height = layout.height * 2
+  CanvasRenderer.drawPassage(canvas.getContext('2d'), layout, { [page.page]: page },
+    { dpr: 2, draws: passage.styledDrawList([page]), ink: 'page' })
+  passage.free()
+  // end
+  return layout
+}
+
+export async function exportAyah(page, canvas) {
+  // snippet:export
+  const png = await new Promise(done => canvas.toBlob(done, 'image/png')) // the card or the page on a canvas
+  const svg = page.cropSvg(T.ayah(2, 255)) // one ayah, as an SVG document
+  // end
+  return { png, svg }
+}

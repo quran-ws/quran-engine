@@ -30,6 +30,17 @@ final class SnippetTests: XCTestCase {
     }
 
     @MainActor
+    func testPassageAndExportSamplesRun() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "042", withExtension: "qvp", subdirectory: "pages"))
+        let page = try QvpPage(bytes: Data(contentsOf: url))
+        let card = try passageCard(page)
+        XCTAssertGreaterThan(card.size.height, 0)
+        let exported = exportAyah(page, card: card)
+        XCTAssertNotNil(exported.png)
+        XCTAssertTrue(exported.svg?.hasPrefix("<svg") == true)
+    }
+
+    @MainActor
     func testPageSampleLoadsItsView() {
         let controller = PageViewController()
         controller.loadViewIfNeeded()

@@ -1,5 +1,7 @@
 // The Flutter samples. packages/flutter/qvp_flutter/test/snippets_test.dart compiles and runs
 // this file.
+import 'dart:ui' as ui;
+
 // snippet:page
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,14 +20,14 @@ class MushafPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<QvpPage>(
-        future: _load(),
-        builder: (context, loaded) {
-          if (loaded.hasData) return QvpPageView(page: loaded.data!);
-          // show the reason: an empty screen tells the reader nothing
-          if (loaded.hasError) return Center(child: Text('${loaded.error}'));
-          return const Center(child: CircularProgressIndicator());
-        },
-      );
+    future: _load(),
+    builder: (context, loaded) {
+      if (loaded.hasData) return QvpPageView(page: loaded.data!);
+      // show the reason: an empty screen tells the reader nothing
+      if (loaded.hasError) return Center(child: Text('${loaded.error}'));
+      return const Center(child: CircularProgressIndicator());
+    },
+  );
 }
 // end
 
@@ -42,7 +44,12 @@ Future<Widget> bundledPage() async {
 // snippet:tajweed
 /// Colour [page] by tajweed. [letters] are the bytes of the page's `042.qvl`, and [scheme]
 /// those of `<scheme>.qtd` for the same mushaf.
-void colourTajweed(QvpEngine engine, QvpPage page, Uint8List letters, Uint8List scheme) {
+void colourTajweed(
+  QvpEngine engine,
+  QvpPage page,
+  Uint8List letters,
+  Uint8List scheme,
+) {
   page.attachLetters(letters);
   page.styleTajweed(engine.loadTajweed(scheme));
 }
@@ -67,21 +74,28 @@ class AlonePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(AlonePainter old) => old.paths != paths || old.page != page;
+  bool shouldRepaint(AlonePainter old) =>
+      old.paths != paths || old.page != page;
 }
 
 List<int> _pathsOfWord(QvpPage page, int w) =>
     List.generate(page.words[w].nPaths, (k) => page.words[w].firstPath + k);
 
 Rect _boxOfWord(QvpPage page, int w) => Rect.fromLTRB(
-    page.words[w].x0, page.words[w].y0, page.words[w].x1, page.words[w].y1);
+  page.words[w].x0,
+  page.words[w].y0,
+  page.words[w].x1,
+  page.words[w].y1,
+);
 
 AlonePainter lineAlone(QvpPage page, int line) {
   final words = page.targetWords(T.line(line));
   return AlonePainter(
     page,
     [for (final w in words) ..._pathsOfWord(page, w)],
-    words.map((w) => _boxOfWord(page, w)).reduce((a, b) => a.expandToInclude(b)),
+    words
+        .map((w) => _boxOfWord(page, w))
+        .reduce((a, b) => a.expandToInclude(b)),
   );
 }
 
@@ -91,11 +105,9 @@ AlonePainter wordAlone(QvpPage page, int w) =>
 /// Needs the letter layer: `page.attachLetters(bytes)`.
 AlonePainter letterAlone(QvpPage page, int w, int letter) {
   final l = page.letter(w, letter)!;
-  return AlonePainter(
-    page,
-    [for (final m in page.letterMembers(w, letter)) m.path],
-    Rect.fromLTRB(l.x0, l.y0, l.x1, l.y1),
-  );
+  return AlonePainter(page, [
+    for (final m in page.letterMembers(w, letter)) m.path,
+  ], Rect.fromLTRB(l.x0, l.y0, l.x1, l.y1));
 }
 // end
 
@@ -112,7 +124,9 @@ Future<String> copyAyah(QvpPage page, int first, int last) async {
   // snippet:copy
   // `first` and `last` are word indices, such as the `word` of a hit
   page.select(first, last);
-  final text = page.selectionText(citation: true); // standard Unicode, with the citation
+  final text = page.selectionText(
+    citation: true,
+  ); // standard Unicode, with the citation
   await Clipboard.setData(ClipboardData(text: text));
   // end
   return text;
@@ -126,7 +140,9 @@ void undressPage(QvpPage page) {
 
 void hideSelector(QvpPage page) {
   // snippet:hide-selector
-  final handle = page.hide(Sel.kind(QvpKind.mark)); // a reading view without vowel marks
+  final handle = page.hide(
+    Sel.kind(QvpKind.mark),
+  ); // a reading view without vowel marks
   // to show them again
   page.removeStyle(handle);
   // end
@@ -144,9 +160,55 @@ Widget colouredPage(QvpPage page) {
 
 void highlightAyah(QvpPage page) {
   // snippet:highlight
-  final handle = page.highlight(T.ayah(2, 255),
-      const QvpHighlightStyle(mode: 'band', band: '#d6a3264d', transitionMs: 200));
-  page.moveHighlight(handle, T.ayah(2, 256)); // the band slides to the next ayah
+  final handle = page.highlight(
+    T.ayah(2, 255),
+    const QvpHighlightStyle(mode: 'band', band: '#d6a3264d', transitionMs: 200),
+  );
+  page.moveHighlight(
+    handle,
+    T.ayah(2, 256),
+  ); // the band slides to the next ayah
   page.removeHighlight(handle);
   // end
+}
+
+Future<ui.Image> passageCard(QvpPage page) async {
+  // snippet:passage
+  // 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+  page.style(
+    Sel.word(page.findWord(2, 255, 1)),
+    '#c62828',
+  ); // a colour of your own
+  final passage = QvpPassage.load([page], 2, 255);
+  final layout = passage.layout(
+    QvpPassageSpec(
+      width: 366,
+      scale: 22 / passage.lineSpacing,
+      keepAyahMark: true,
+    ),
+  )!;
+  final recorder = ui.PictureRecorder();
+  paintPassage(
+    Canvas(recorder),
+    layout,
+    {page.page: page},
+    const Color(0xff231f20),
+    draws: passage.styledDrawList([page]),
+    pageColors: true,
+  );
+  final card = await recorder.endRecording().toImage(
+    layout.width.ceil(),
+    layout.height.ceil(),
+  );
+  passage.close();
+  // end
+  return card;
+}
+
+Future<(ByteData?, String?)> exportAyah(QvpPage page, ui.Image card) async {
+  // snippet:export
+  final png = await card.toByteData(format: ui.ImageByteFormat.png); // the card
+  final svg = page.cropSvg(T.ayah(2, 255)); // one ayah, as an SVG document
+  // end
+  return (png, svg);
 }

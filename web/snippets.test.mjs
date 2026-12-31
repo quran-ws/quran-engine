@@ -58,6 +58,13 @@ const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimi
   assert.equal(copied, text)
   assert.match(text, /2:2\d\d/)
   samples.undress(page, renderer)
+  // an ayah as a card, then the card as a PNG and the ayah as SVG
+  const card = { width: 0, height: 0, getContext: () => nothing, toBlob: done => done('png') }
+  const layout = samples.passageCard(engine, page, card)
+  assert.ok(card.width > 0 && layout.rows.length > 1, 'the card of 2:255 has rows')
+  const exported = await samples.exportAyah(page, card)
+  assert.equal(exported.png, 'png')
+  assert.match(exported.svg, /^<svg[^]*<path/)
   samples.hideSelector(page, renderer)
   samples.colours(page, renderer, canvas)
   assert.equal(canvas.style.background, '#fbf5e6')

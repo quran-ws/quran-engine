@@ -93,14 +93,14 @@ class MushafPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<QvpPage>(
-        future: _load(),
-        builder: (context, loaded) {
-          if (loaded.hasData) return QvpPageView(page: loaded.data!);
-          // show the reason: an empty screen tells the reader nothing
-          if (loaded.hasError) return Center(child: Text('${loaded.error}'));
-          return const Center(child: CircularProgressIndicator());
-        },
-      );
+    future: _load(),
+    builder: (context, loaded) {
+      if (loaded.hasData) return QvpPageView(page: loaded.data!);
+      // show the reason: an empty screen tells the reader nothing
+      if (loaded.hasError) return Center(child: Text('${loaded.error}'));
+      return const Center(child: CircularProgressIndicator());
+    },
+  );
 }
 ```
 <!-- /snippet -->

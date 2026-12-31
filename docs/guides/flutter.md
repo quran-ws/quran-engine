@@ -31,14 +31,14 @@ class MushafPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<QvpPage>(
-        future: _load(),
-        builder: (context, loaded) {
-          if (loaded.hasData) return QvpPageView(page: loaded.data!);
-          // show the reason: an empty screen tells the reader nothing
-          if (loaded.hasError) return Center(child: Text('${loaded.error}'));
-          return const Center(child: CircularProgressIndicator());
-        },
-      );
+    future: _load(),
+    builder: (context, loaded) {
+      if (loaded.hasData) return QvpPageView(page: loaded.data!);
+      // show the reason: an empty screen tells the reader nothing
+      if (loaded.hasError) return Center(child: Text('${loaded.error}'));
+      return const Center(child: CircularProgressIndicator());
+    },
+  );
 }
 ```
 <!-- /snippet -->
@@ -65,21 +65,28 @@ class AlonePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(AlonePainter old) => old.paths != paths || old.page != page;
+  bool shouldRepaint(AlonePainter old) =>
+      old.paths != paths || old.page != page;
 }
 
 List<int> _pathsOfWord(QvpPage page, int w) =>
     List.generate(page.words[w].nPaths, (k) => page.words[w].firstPath + k);
 
 Rect _boxOfWord(QvpPage page, int w) => Rect.fromLTRB(
-    page.words[w].x0, page.words[w].y0, page.words[w].x1, page.words[w].y1);
+  page.words[w].x0,
+  page.words[w].y0,
+  page.words[w].x1,
+  page.words[w].y1,
+);
 
 AlonePainter lineAlone(QvpPage page, int line) {
   final words = page.targetWords(T.line(line));
   return AlonePainter(
     page,
     [for (final w in words) ..._pathsOfWord(page, w)],
-    words.map((w) => _boxOfWord(page, w)).reduce((a, b) => a.expandToInclude(b)),
+    words
+        .map((w) => _boxOfWord(page, w))
+        .reduce((a, b) => a.expandToInclude(b)),
   );
 }
 
@@ -89,11 +96,9 @@ AlonePainter wordAlone(QvpPage page, int w) =>
 /// Needs the letter layer: `page.attachLetters(bytes)`.
 AlonePainter letterAlone(QvpPage page, int w, int letter) {
   final l = page.letter(w, letter)!;
-  return AlonePainter(
-    page,
-    [for (final m in page.letterMembers(w, letter)) m.path],
-    Rect.fromLTRB(l.x0, l.y0, l.x1, l.y1),
-  );
+  return AlonePainter(page, [
+    for (final m in page.letterMembers(w, letter)) m.path,
+  ], Rect.fromLTRB(l.x0, l.y0, l.x1, l.y1));
 }
 ```
 <!-- /snippet -->

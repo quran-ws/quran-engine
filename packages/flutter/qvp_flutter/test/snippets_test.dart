@@ -57,5 +57,12 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: colouredPage(page)));
     expect(find.byType(QvpPageView), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      final card = await passageCard(page);
+      expect(card.height, greaterThan(0));
+      final (png, svg) = await exportAyah(page, card);
+      expect(png!.lengthInBytes, greaterThan(0));
+      expect(svg, startsWith('<svg'));
+    });
   }, skip: !file.existsSync());
 }

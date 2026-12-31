@@ -95,6 +95,8 @@ for check in "$@"; do
       python3 scripts/gen-defaults.py --check
       python3 scripts/check-parity.py --check
       python3 scripts/snippets.py --check
+      # conformance/abilities.json says what each platform does and which test does it.
+      python3 scripts/abilities.py --check
       # The Flutter bindings are generated from the header. Generating them needs Flutter
       # and libclang, which the standards job does not install; the Flutter workflow runs
       # this check on every change to the header or the package. macOS has libclang with

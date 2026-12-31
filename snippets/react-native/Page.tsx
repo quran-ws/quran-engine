@@ -161,3 +161,22 @@ export function HighlightedPage({ ayah }: { ayah: number }) {
   );
 }
 // end
+
+// snippet:passage
+import { QvpPassageView } from '@quran.ws/qvp-react-native';
+
+// 2:255 as a card: the words of the ayah on rows of the card's width, with its medallion
+export const AyahCard = () => (
+  <QvpPassageView pageUris={['asset://pages/042.qvp']} surah={2} from={255}
+    lineHeight={44} ink="#3b2f1e" paperColor="#fbf5e6" />
+);
+// end
+
+// snippet:export
+// One ayah as an SVG document, from a page view that shows it.
+export function useAyahSvg() {
+  const view = useRef<QvpPageViewHandle>(null);
+  const svg = () => view.current?.cropSvg(T.ayah(2, 255));
+  return { view, svg };
+}
+// end

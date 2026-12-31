@@ -36,3 +36,12 @@ test.each(samples)('%s renders a page view', async (_, sample) => {
   root.root.find(n => (n.type as unknown) === 'QvpPageView');
   await ReactTestRenderer.act(async () => root.unmount());
 });
+
+test('AyahCard renders a passage view', async () => {
+  let root!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    root = ReactTestRenderer.create(<Samples.AyahCard />);
+  });
+  root.root.find(n => (n.type as unknown) === 'QvpPassageView');
+  await ReactTestRenderer.act(async () => root.unmount());
+});

@@ -113,7 +113,12 @@ export function TajweedPage() {
 ```dart
 /// Colour [page] by tajweed. [letters] are the bytes of the page's `042.qvl`, and [scheme]
 /// those of `<scheme>.qtd` for the same mushaf.
-void colourTajweed(QvpEngine engine, QvpPage page, Uint8List letters, Uint8List scheme) {
+void colourTajweed(
+  QvpEngine engine,
+  QvpPage page,
+  Uint8List letters,
+  Uint8List scheme,
+) {
   page.attachLetters(letters);
   page.styleTajweed(engine.loadTajweed(scheme));
 }

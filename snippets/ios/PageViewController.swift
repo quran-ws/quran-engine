@@ -152,3 +152,26 @@ func highlightAyah(_ page: QvpPage, in view: QvpPageView) {
     view.setNeedsDisplay()
     // end
 }
+
+func passageCard(_ page: QvpPage) throws -> UIImage {
+    // snippet:passage
+    // 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+    page.style(Selector.word(page.findWord(2, 255, 1)), 0xc62828ff) // a colour of your own
+    let passage = try QvpPassage(pages: [page], surah: 2, from: 255)
+    let layout = passage.layout(QvpPassageSpec(width: 366, scale: 22 / passage.lineSpacing, keepAyahMark: true))!
+    let size = CGSize(width: CGFloat(layout.width), height: CGFloat(layout.height))
+    let card = UIGraphicsImageRenderer(size: size).image { context in
+        try? layout.draw(in: context.cgContext, pages: [page.pageNo: page],
+                         draws: passage.styledDrawList(pages: [page]), pageColors: true)
+    }
+    // end
+    return card
+}
+
+func exportAyah(_ page: QvpPage, card: UIImage) -> (png: Data?, svg: String?) {
+    // snippet:export
+    let png = card.pngData() // the card as a PNG
+    let svg = page.cropSvg(Target.ayah(2, 255)) // one ayah, as an SVG document
+    // end
+    return (png, svg)
+}

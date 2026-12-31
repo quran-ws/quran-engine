@@ -92,3 +92,132 @@ CanvasRenderer.drawPassage(ctx, passage.layout(spec), { 42: page }, { dpr })   /
   is listed as its pieces, as the page's own draw list lists them. Fill each path in its page's
   colour, `page.colors()`. The passage then shows what the page shows, highlights and masks
   included, so give it pages that carry only the rules the passage needs.
+
+## A card and an export
+
+An ayah as a card with a colour of its own and its medallion, then the card as a PNG and the ayah as
+an SVG document. React Native draws the card and exports the SVG; it has no PNG export.
+
+<!-- snippet: web/snippets.mjs#passage -->
+```js
+// 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+page.style(Sel.word(page.findWord(2, 255, 1)), '#c62828', { layer: LAYER.THEME }) // a colour of your own
+const passage = engine.loadPassage([page], 2, 255)
+const layout = passage.layout({ width: 366, scale: 22 / passage.lineSpacing, keepAyahMark: true })
+canvas.width = layout.width * 2
+canvas.height = layout.height * 2
+CanvasRenderer.drawPassage(canvas.getContext('2d'), layout, { [page.page]: page },
+  { dpr: 2, draws: passage.styledDrawList([page]), ink: 'page' })
+passage.free()
+```
+<!-- /snippet -->
+
+<!-- snippet: web/snippets.mjs#export -->
+```js
+const png = await new Promise(done => canvas.toBlob(done, 'image/png')) // the card or the page on a canvas
+const svg = page.cropSvg(T.ayah(2, 255)) // one ayah, as an SVG document
+```
+<!-- /snippet -->
+
+<!-- snippet: android/PageActivity.kt#passage -->
+```kotlin
+// 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+page.style(Selector.word(page.findWord(2, 255, 1)), QvpColor.parse("#c62828")) // a colour of your own
+val passage = QvpPassage.load(listOf(page), 2, 255)
+val layout = passage.layout(QvpPassageSpec(width = 366f, scale = 22 / passage.lineSpacing, keepAyahMark = true))!!
+val card = Bitmap.createBitmap(layout.width.toInt() + 1, layout.height.toInt() + 1, Bitmap.Config.ARGB_8888)
+layout.draw(Canvas(card), mapOf(page.pageNo to page), Paint(Paint.ANTI_ALIAS_FLAG),
+    draws = passage.styledDrawList(listOf(page)), pageColors = true)
+passage.close()
+```
+<!-- /snippet -->
+
+<!-- snippet: android/PageActivity.kt#export -->
+```kotlin
+card.compress(Bitmap.CompressFormat.PNG, 100, out) // the card as a PNG
+return page.cropSvg(Target.ayah(2, 255)) // one ayah, as an SVG document
+```
+<!-- /snippet -->
+
+<!-- snippet: ios/PageViewController.swift#passage -->
+```swift
+// 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+page.style(Selector.word(page.findWord(2, 255, 1)), 0xc62828ff) // a colour of your own
+let passage = try QvpPassage(pages: [page], surah: 2, from: 255)
+let layout = passage.layout(QvpPassageSpec(width: 366, scale: 22 / passage.lineSpacing, keepAyahMark: true))!
+let size = CGSize(width: CGFloat(layout.width), height: CGFloat(layout.height))
+let card = UIGraphicsImageRenderer(size: size).image { context in
+    try? layout.draw(in: context.cgContext, pages: [page.pageNo: page],
+                     draws: passage.styledDrawList(pages: [page]), pageColors: true)
+}
+```
+<!-- /snippet -->
+
+<!-- snippet: ios/PageViewController.swift#export -->
+```swift
+let png = card.pngData() // the card as a PNG
+let svg = page.cropSvg(Target.ayah(2, 255)) // one ayah, as an SVG document
+```
+<!-- /snippet -->
+
+<!-- snippet: flutter/page.dart#passage -->
+```dart
+// 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+page.style(
+  Sel.word(page.findWord(2, 255, 1)),
+  '#c62828',
+); // a colour of your own
+final passage = QvpPassage.load([page], 2, 255);
+final layout = passage.layout(
+  QvpPassageSpec(
+    width: 366,
+    scale: 22 / passage.lineSpacing,
+    keepAyahMark: true,
+  ),
+)!;
+final recorder = ui.PictureRecorder();
+paintPassage(
+  Canvas(recorder),
+  layout,
+  {page.page: page},
+  const Color(0xff231f20),
+  draws: passage.styledDrawList([page]),
+  pageColors: true,
+);
+final card = await recorder.endRecording().toImage(
+  layout.width.ceil(),
+  layout.height.ceil(),
+);
+passage.close();
+```
+<!-- /snippet -->
+
+<!-- snippet: flutter/page.dart#export -->
+```dart
+final png = await card.toByteData(format: ui.ImageByteFormat.png); // the card
+final svg = page.cropSvg(T.ayah(2, 255)); // one ayah, as an SVG document
+```
+<!-- /snippet -->
+
+<!-- snippet: react-native/Page.tsx#passage -->
+```tsx
+import { QvpPassageView } from '@quran.ws/qvp-react-native';
+
+// 2:255 as a card: the words of the ayah on rows of the card's width, with its medallion
+export const AyahCard = () => (
+  <QvpPassageView pageUris={['asset://pages/042.qvp']} surah={2} from={255}
+    lineHeight={44} ink="#3b2f1e" paperColor="#fbf5e6" />
+);
+```
+<!-- /snippet -->
+
+<!-- snippet: react-native/Page.tsx#export -->
+```tsx
+// One ayah as an SVG document, from a page view that shows it.
+export function useAyahSvg() {
+  const view = useRef<QvpPageViewHandle>(null);
+  const svg = () => view.current?.cropSvg(T.ayah(2, 255));
+  return { view, svg };
+}
+```
+<!-- /snippet -->

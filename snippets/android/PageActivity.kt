@@ -1,5 +1,10 @@
 // The Android samples. The example app compiles this file.
 import android.content.ClipData
+import android.graphics.Bitmap
+import java.io.OutputStream
+import ws.quran.qvp.QvpPassage
+import ws.quran.qvp.QvpPassageSpec
+import ws.quran.qvp.draw
 import android.content.ClipboardManager
 import ws.quran.qvp.QvpColor
 import ws.quran.qvp.QvpHighlightStyle
@@ -141,5 +146,26 @@ fun highlightAyah(page: QvpPage, view: QvpPageView) {
     page.moveHighlight(handle, Target.ayah(2, 256)) // the band slides to the next ayah
     page.removeHighlight(handle)
     view.invalidate()
+    // end
+}
+
+fun passageCard(page: QvpPage): Bitmap {
+    // snippet:passage
+    // 2:255 as a card: the words of the ayah on rows of the card, with its medallion
+    page.style(Selector.word(page.findWord(2, 255, 1)), QvpColor.parse("#c62828")) // a colour of your own
+    val passage = QvpPassage.load(listOf(page), 2, 255)
+    val layout = passage.layout(QvpPassageSpec(width = 366f, scale = 22 / passage.lineSpacing, keepAyahMark = true))!!
+    val card = Bitmap.createBitmap(layout.width.toInt() + 1, layout.height.toInt() + 1, Bitmap.Config.ARGB_8888)
+    layout.draw(Canvas(card), mapOf(page.pageNo to page), Paint(Paint.ANTI_ALIAS_FLAG),
+        draws = passage.styledDrawList(listOf(page)), pageColors = true)
+    passage.close()
+    // end
+    return card
+}
+
+fun exportAyah(page: QvpPage, card: Bitmap, out: OutputStream): String? {
+    // snippet:export
+    card.compress(Bitmap.CompressFormat.PNG, 100, out) // the card as a PNG
+    return page.cropSvg(Target.ayah(2, 255)) // one ayah, as an SVG document
     // end
 }
