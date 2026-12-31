@@ -1,4 +1,10 @@
 // The Android samples. The example app compiles this file.
+import android.content.ClipData
+import android.content.ClipboardManager
+import ws.quran.qvp.QvpColor
+import ws.quran.qvp.QvpHighlightStyle
+import ws.quran.qvp.QvpKind
+import ws.quran.qvp.Selector
 // snippet:page
 import android.app.Activity
 import android.content.Context
@@ -85,3 +91,55 @@ fun Context.letterAlone(page: QvpPage, word: Int, letter: Int): View {
     return AloneView(this, page, l.members.map { it.path }, RectF(l.x0, l.y0, l.x1, l.y1))
 }
 // end
+
+fun searchPage(page: QvpPage): List<Int> {
+    // snippet:search
+    // the words of this page that match, in reading order
+    val found = page.search("الله")
+    val marks = found.map { page.highlight(Target.word(it.word)) }
+    // end
+    return marks
+}
+
+fun Context.copyAyah(page: QvpPage, first: Int, last: Int) {
+    // snippet:copy
+    // `first` and `last` are word indices, such as the `word` of a hit
+    page.select(first, last)
+    val text = page.selectionText(citation = true) // standard Unicode, with the citation
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ayah", text))
+    // end
+}
+
+fun undressPage(page: QvpPage, view: QvpPageView) {
+    // snippet:undress
+    page.undress() // the printed ayah marks and bands come back, the labels go
+    view.invalidate()
+    // end
+}
+
+fun hideSelector(page: QvpPage, view: QvpPageView) {
+    // snippet:hide-selector
+    val handle = page.hide(Selector.kind(QvpKind.MARK)) // a reading view without vowel marks
+    view.invalidate()
+    // to show them again
+    page.removeStyle(handle)
+    view.invalidate()
+    // end
+}
+
+fun colours(page: QvpPage, view: QvpPageView) {
+    // snippet:colours
+    view.paperColor = QvpColor.parse("#fbf5e6") // the paper
+    page.setDefaultColor(QvpColor.parse("#3b2f1e")) // the ink
+    view.invalidate()
+    // end
+}
+
+fun highlightAyah(page: QvpPage, view: QvpPageView) {
+    // snippet:highlight
+    val handle = page.highlight(Target.ayah(2, 255), QvpHighlightStyle(band = QvpColor.parse("#d6a3264d"), transitionMs = 200))
+    page.moveHighlight(handle, Target.ayah(2, 256)) // the band slides to the next ayah
+    page.removeHighlight(handle)
+    view.invalidate()
+    // end
+}

@@ -98,3 +98,55 @@ AlonePainter letterAlone(QvpPage page, int w, int letter) {
   );
 }
 // end
+
+List<int> searchPage(QvpPage page) {
+  // snippet:search
+  // the words of this page that match, in reading order
+  final found = page.search('الله');
+  final marks = [for (final match in found) page.highlight(T.word(match.word))];
+  // end
+  return marks;
+}
+
+Future<String> copyAyah(QvpPage page, int first, int last) async {
+  // snippet:copy
+  // `first` and `last` are word indices, such as the `word` of a hit
+  page.select(first, last);
+  final text = page.selectionText(citation: true); // standard Unicode, with the citation
+  await Clipboard.setData(ClipboardData(text: text));
+  // end
+  return text;
+}
+
+void undressPage(QvpPage page) {
+  // snippet:undress
+  page.undress(); // the printed ayah marks and bands come back, the labels go
+  // end
+}
+
+void hideSelector(QvpPage page) {
+  // snippet:hide-selector
+  final handle = page.hide(Sel.kind(QvpKind.mark)); // a reading view without vowel marks
+  // to show them again
+  page.removeStyle(handle);
+  // end
+}
+
+Widget colouredPage(QvpPage page) {
+  // snippet:colours
+  return QvpPageView(
+    page: page,
+    paper: const Color(0xfffbf5e6), // the paper
+    defaultInk: '#3b2f1e', // the ink
+  );
+  // end
+}
+
+void highlightAyah(QvpPage page) {
+  // snippet:highlight
+  final handle = page.highlight(T.ayah(2, 255),
+      const QvpHighlightStyle(mode: 'band', band: '#d6a3264d', transitionMs: 200));
+  page.moveHighlight(handle, T.ayah(2, 256)); // the band slides to the next ayah
+  page.removeHighlight(handle);
+  // end
+}

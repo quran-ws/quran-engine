@@ -124,3 +124,72 @@ export function errors(engine, data) {
   // end
   return { page, message: null }
 }
+
+export function search(page) {
+  // snippet:search
+  // the words of this page that match, in reading order: {word, wordKey, text, ...}
+  const found = page.search('الله')
+  const marks = found.map(match => page.highlight(T.word(match.word)))
+  // end
+  return { found, marks }
+}
+
+export async function searchMushaf(engine, atlasBytes, pageBytes, query) {
+  // snippet:search-mushaf
+  // Search works on one page. For the whole mushaf, load the pages one after another: keep the
+  // files with the app or in a cache, because this reads all of them (604 pages). A phrase that
+  // goes over a page break is not found. `pageBytes(name)` returns the bytes of one file.
+  const atlas = engine.loadAtlas(atlasBytes)
+  const found = []
+  for (let n = 1; n <= atlas.pageCount(); n++) {
+    const page = engine.loadPage(await pageBytes(`${String(n).padStart(3, '0')}.qvp`))
+    for (const match of page.search(query)) found.push({ page: n, wordKey: match.wordKey })
+    page.free()
+  }
+  atlas.free()
+  // end
+  return found
+}
+
+export async function copy(page, first, last) {
+  // snippet:copy
+  // `first` and `last` are word indices, such as the `word` of a hit
+  page.select(first, last)
+  const text = page.selectionText({ citation: true }) // standard Unicode, with the citation
+  await navigator.clipboard.writeText(text)
+  // end
+  return text
+}
+
+export function undress(page, renderer) {
+  // snippet:undress
+  page.undress() // the printed ayah marks and bands come back, the labels go
+  renderer.draw(page)
+  // end
+}
+
+export function hideSelector(page, renderer) {
+  // snippet:hide-selector
+  const handle = page.hide(Sel.kind('mark')) // a reading view without vowel marks
+  renderer.draw(page)
+  // to show them again
+  page.removeStyle(handle)
+  renderer.draw(page)
+  // end
+}
+
+export function colours(page, renderer, canvas) {
+  // snippet:colours
+  canvas.style.background = '#fbf5e6' // the paper: the canvas is transparent where there is no ink
+  page.setDefaultColor('#3b2f1e') // the ink
+  renderer.draw(page)
+  // end
+}
+
+export function highlight(page) {
+  // snippet:highlight
+  const handle = page.highlight(T.ayah(2, 255), { mode: 'band', band: '#d6a3264d', transitionMs: 200 })
+  page.moveHighlight(handle, T.ayah(2, 256)) // the band slides to the next ayah
+  page.removeHighlight(handle)
+  // end
+}

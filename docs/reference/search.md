@@ -25,6 +25,26 @@ Modes: `includes`, `exact`, `prefix`. The page carries the form of each word tha
 With `standard`, the division sign (U+06DE) and the sajdah line (U+06E4) are left out, so that
 copied text reads as running text; `wordSigns` gives them.
 
+`search` works on one page: the engine has no search over a whole mushaf. An app that has the
+page files can search them one after another. It reads all 604 pages, so keep the files with the
+app or in a cache. A phrase that goes over a page break is not found.
+
+<!-- snippet: web/snippets.mjs#search-mushaf -->
+```js
+// Search works on one page. For the whole mushaf, load the pages one after another: keep the
+// files with the app or in a cache, because this reads all of them (604 pages). A phrase that
+// goes over a page break is not found. `pageBytes(name)` returns the bytes of one file.
+const atlas = engine.loadAtlas(atlasBytes)
+const found = []
+for (let n = 1; n <= atlas.pageCount(); n++) {
+  const page = engine.loadPage(await pageBytes(`${String(n).padStart(3, '0')}.qvp`))
+  for (const match of page.search(query)) found.push({ page: n, wordKey: match.wordKey })
+  page.free()
+}
+atlas.free()
+```
+<!-- /snippet -->
+
 ## Names
 
 ```js

@@ -101,3 +101,54 @@ func letterAlone(_ page: QvpPage, word: Int, letter: Int) -> UIView? {
     return AloneView(page: page, paths: page.letterMembers(word, letter).map { $0.path }, box: box)
 }
 // end
+
+func searchPage(_ page: QvpPage) -> [Int] {
+    // snippet:search
+    // the words of this page that match, in reading order
+    let found = page.search("الله")
+    let marks = found.map { page.highlight(Target.word($0.word)) }
+    // end
+    return marks
+}
+
+func copyAyah(_ page: QvpPage, first: Int, last: Int) {
+    // snippet:copy
+    // `first` and `last` are word indices, such as the `word` of a hit
+    page.select(first, last)
+    UIPasteboard.general.string = page.selectionText(citation: true) // standard Unicode, with the citation
+    // end
+}
+
+func undressPage(_ page: QvpPage, in view: QvpPageView) {
+    // snippet:undress
+    page.undress() // the printed ayah marks and bands come back, the labels go
+    view.setNeedsDisplay()
+    // end
+}
+
+func hideSelector(_ page: QvpPage, in view: QvpPageView) {
+    // snippet:hide-selector
+    let handle = page.hide(Selector.kind(QvpKind.MARK)) // a reading view without vowel marks
+    view.setNeedsDisplay()
+    // to show them again
+    page.removeStyle(handle)
+    view.setNeedsDisplay()
+    // end
+}
+
+func colours(_ page: QvpPage, in view: QvpPageView) {
+    // snippet:colours
+    view.paperColor = UIColor(red: 0.984, green: 0.961, blue: 0.902, alpha: 1) // the paper
+    page.setDefaultColor(0x3b2f1eff) // the ink, 0xRRGGBBAA
+    view.setNeedsDisplay()
+    // end
+}
+
+func highlightAyah(_ page: QvpPage, in view: QvpPageView) {
+    // snippet:highlight
+    let handle = page.highlight(Target.ayah(2, 255), QvpHighlightStyle(band: 0xd6a3264d, transitionMs: 200))
+    page.moveHighlight(handle, Target.ayah(2, 256)) // the band slides to the next ayah
+    page.removeHighlight(handle)
+    view.setNeedsDisplay()
+    // end
+}

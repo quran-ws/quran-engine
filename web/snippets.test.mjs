@@ -41,12 +41,39 @@ if (existsSync(`${base}/042.qvl`)) await samples.letters(page, bytes, base)
   assert.ok(sizes.every(w => w > 0) && sizes[0] > sizes[1], `sizes ${sizes}`)
   assert.ok(filled > 0)
 }
+const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true })
+// the samples of search, copy, undress, hide, colours and highlight
+{
+  const canvas = { width: 0, height: 0, style: {}, getContext: () => nothing, getBoundingClientRect: () => ({ width: 390, height: 844 }) }
+  globalThis.window ??= { devicePixelRatio: 2 }
+  globalThis.Path2D ??= function () { return nothing }
+  globalThis.document = { createElement: () => ({ ...canvas }) }
+  const { CanvasRenderer } = await import('./qvp.js')
+  const renderer = new CanvasRenderer(canvas)
+  const { found } = samples.search(page)
+  assert.ok(found.length > 0, 'the search of page 42 finds a word')
+  let copied = ''
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async t => { copied = t } } } })
+  const text = await samples.copy(page, found[0].word, found[0].word)
+  assert.equal(copied, text)
+  assert.match(text, /2:2\d\d/)
+  samples.undress(page, renderer)
+  samples.hideSelector(page, renderer)
+  samples.colours(page, renderer, canvas)
+  assert.equal(canvas.style.background, '#fbf5e6')
+  samples.highlight(page)
+  if (existsSync(`${base}/604.qvp`)) {
+    const start = performance.now()
+    const all = await samples.searchMushaf(engine, await bytes(`${base}/atlas.qva`), name => bytes(`${base}/${name}`), 'الله')
+    assert.ok(all.some(m => m.page === 1) && all.some(m => m.page > 500), 'the mushaf search reaches both ends')
+    console.log(`     mushaf search: ${all.length} words in ${Math.round(performance.now() - start)} ms`)
+  }
+}
 const scheme = new URL('dist/tajweed/dar-al-maarifa.qtd', root)
 if (existsSync(scheme)) await samples.tajweed(engine, page, bytes, scheme)
 assert.equal(samples.errors(engine, new Uint8Array(16)).page, null)
 assert.ok(samples.errors(engine, new Uint8Array(16)).message)
 // the shortest page: fetch and the canvas are stubs, the engine and the data are the real ones
-const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true })
 const canvas = { width: 0, height: 0, getContext: () => nothing, getBoundingClientRect: () => ({ width: 390, height: 844 }) }
 globalThis.window ??= { devicePixelRatio: 2 }
 globalThis.Path2D ??= function () { return nothing }
