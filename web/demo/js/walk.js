@@ -217,7 +217,7 @@
   // the same way as scrolling: the step's top goes to where it is taken in hand
   function go(i, focus) {
     const to = i < 0 ? 0 : i >= YOURS ? $('yours') : steps[i];
-    const top = to === 0 ? 0 : scrollY + to.getBoundingClientRect().top - (KEYS[i] === 'pen' ? line() - 4 : phone() && i < YOURS ? innerHeight * 0.56 : 0);
+    const top = to === 0 ? 0 : scrollY + to.getBoundingClientRect().top - (KEYS[i] === 'pen' ? line() - 4 : phone() && i < YOURS ? $('stagecol').offsetHeight + 8 : 0);
     scrollTo({ top, behavior: still ? 'instant' : 'smooth' });
     if (focus && steps[i]) steps[i].querySelector('[data-go="1"]').focus({ preventScroll: true });
   }

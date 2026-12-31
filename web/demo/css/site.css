@@ -166,10 +166,10 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .main{display:flex;flex-direction:column;gap:12px;min-width:0}
 .book{display:flex;direction:rtl;justify-content:center;width:100%;--leaf-h:calc(100svh - 185px)}
 .leaf{width:min(100%,calc(var(--leaf-h) * .627));height:auto;cursor:pointer;touch-action:pan-y}
-.leaf.framed{aspect-ratio:345/490}
-.leaf.framed{width:min(100%,calc(var(--leaf-h) * .704))}
+.leaf.framed{aspect-ratio:1000/1449}
+.leaf.framed{width:min(100%,calc(var(--leaf-h) * .69))}
 .book.spread .leaf{width:min(50%,calc(var(--leaf-h) * .627));box-shadow:0 0 0 1px var(--line)}
-.book.spread .leaf.framed{width:min(50%,calc(var(--leaf-h) * .704))}
+.book.spread .leaf.framed{width:min(50%,calc(var(--leaf-h) * .69))}
 .leaf.scrolls{touch-action:none;cursor:grab}
 .leaf[hidden]{display:none}
 .move{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center;font-size:13px}
@@ -254,14 +254,17 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
   .home{display:block;padding:0 8px}
   .opening{min-height:0;padding:16px 0 10px;gap:10px}
   .stagecol{height:auto;padding:4px 0;gap:4px;justify-content:flex-start}
-  .book{--leaf-h:calc(55svh - 48px)}
+  .book{--leaf-h:calc(55svh - 16px)}
+  /* paper of the frame and the room of its signs alone (TIGHT in js/mushaf.js) */
+  .leaf.framed{aspect-ratio:732/1000;width:min(100%,calc(var(--leaf-h) * .732))}
+  .stagecol .dots{min-height:24px}
   .stagecol{position:sticky;top:0;z-index:3;background:var(--bg)}
-  .stagebox{height:calc(55svh - 44px)}
+  .stagebox{height:calc(55svh - 12px)}
   .step{min-height:60svh}
   .step.tall{min-height:380svh}
-  .step .card{top:56svh;max-height:42svh}
+  .step .card{top:calc(55svh + 32px);max-height:calc(45svh - 42px)}
   .step h3{font-size:19px}
-  .dots button{min-width:28px;height:28px;padding:0 6px}
+  .dots button{min-width:28px;height:24px;padding:0 6px}
 }
 /* the ornaments of a group, each with its picture */
 .picks{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
@@ -288,7 +291,7 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .stagecol .dots{min-height:32px}
 /* before the scripts measure, the same two pages in the same room */
 @container (min-width:760px){
-  #book:not(.measured) .leaf.framed{width:min(50%,calc(var(--leaf-h) * .704));box-shadow:0 0 0 1px var(--line)}
+  #book:not(.measured) .leaf.framed{width:min(50%,calc(var(--leaf-h) * .69));box-shadow:0 0 0 1px var(--line)}
   #book:not(.measured) .leaf+.leaf{display:block}
 }
 /* the opening spread is drawn unseen and comes in whole */
@@ -494,18 +497,23 @@ html[dir=ltr] .zoomer .slide,html[dir=ltr] .fine-zoom .field input[type=range]{d
 .stagenote[hidden]{display:none}
 .stagenote p{margin:0;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:13px;pointer-events:auto}
 /* the text of the first two pages while their frame is still coming: placed as the frame's box,
-   which is fitted in the page inside its padding of 4 px */
-.still-text{position:absolute;inset:4px;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+   on the paper where margins() of js/mushaf.js puts it (the shares of the width, here of each side) */
+.still-text{position:absolute;inset:8.97% 4% 7.25% 12.5%;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.leaf.odd>.still-text{left:4%;right:12.5%}
+@media (max-width:699px){
+  .still-text{inset:3.94% .87% 3.94% 12.3%}
+  .leaf.odd>.still-text{left:.87%;right:12.3%}
+}
 /* on a phone the reader's section starts with the page: as its own first part, or as the room
    the page is about to take there (main.js moves it) */
 @media (max-width:699px){
-  .yours{padding-top:calc(55svh + 12px)}
+  .yours{padding-top:calc(55svh + 36px)}
   .yours.holds{padding-top:0}
 }
 /* on a phone a tool is a sheet from below: the page stays on the screen above it, and nothing
    under it moves */
 @media (max-width:699px){
-  #panel:not([hidden]){position:fixed;inset:55svh 0 0 0;z-index:7;overflow-y:auto;overscroll-behavior:contain;border-radius:14px 14px 0 0;border-width:1px 0 0;box-shadow:0 -6px 20px #0003;padding-bottom:24px;animation:sheet .22s ease-out}
+  #panel:not([hidden]){position:fixed;inset:calc(55svh + 24px) 0 0 0;z-index:7;overflow-y:auto;overscroll-behavior:contain;border-radius:14px 14px 0 0;border-width:1px 0 0;box-shadow:0 -6px 20px #0003;padding-bottom:24px;animation:sheet .22s ease-out}
   body:has(#panel:not([hidden])) .stagecol{z-index:6}
 }
 @keyframes sheet{from{transform:translateY(100%)}}

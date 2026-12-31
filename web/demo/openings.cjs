@@ -33,7 +33,7 @@ function outline(p, i) {
   for (const n of [1, 2]) {
     const p = engine.loadPage(readFileSync(join(pages, `00${n}.qvp`)));
     for (const spread of [0, 1]) {
-      if (!p.dress(set, { pageFrame: mushaf, surahHeader: mushaf, ayahMark: mushaf, ...labels, atBinding: !!spread })) throw new Error(`${mushaf} ${n}: the engine does not dress it`);
+      if (!p.dress(set, { pageFrame: mushaf, surahHeader: mushaf, ayahMark: mushaf, ...labels, atBinding: true })) throw new Error(`${mushaf} ${n}: the engine does not dress it`);
       const lay = height => p.layout({ viewportW: WIDE + 2 * PAD, viewportH: height, padTop: PAD, padBottom: PAD, padLeft: PAD, padRight: PAD, surahHeaderFrames: true });
       let L = lay(9000);
       // the frame's box has the same shape at every size: lay it out again in a window of that shape

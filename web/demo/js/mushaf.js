@@ -152,8 +152,38 @@
     if (labels.length && view.labelScale) spec.labelScale = view.labelScale;
     if (view.lines.length) spec.lineArt = view.lines.map(k => KINDS[k]);
     if (lum(inkOf()) > lum(paperOf())) spec.dark = true;
-    if (spread) spec.atBinding = true;
+    // the room for the side signs is on the outer side of every page, also of one that stands alone
+    spec.atBinding = true;
     return spec;
+  }
+
+  // The paper around the frame, as shares of the page's width, measured on the printed mushaf of
+  // 1405 (six pages): the side away from the fold holds the signs, the top the head names and the
+  // foot the page number, so a page stands the same with them and without. The mushaf of 1441
+  // wears them too: its inner margin is the print of 1405's, as its own PDF has single pages
+  // centred on the sheet, with no fold.
+  const PAPER = { outer: 0.125, inner: 0.04, top: 0.13, bottom: 0.105 };
+  // On a phone the paper is only what the signs, the head names and the number take, as shares of
+  // the frame's width: print margins would make the text smaller there.
+  const TIGHT = { outer: 0.142, inner: 0.01, top: 0.062, bottom: 0.062 };
+  const phone = matchMedia('(max-width:699px)');
+  // The pads that put the frame there, in a leaf of W by H. `frame` is the box of the page with
+  // its frame and `all` with its labels too, both in page units. An odd page has the fold at its left.
+  // Beside the frame the labels' room is on one side; above and below it is the same.
+  function margins({ frame, all }, W, H, odd) {
+    let left, top, wide, high;
+    if (phone.matches) {
+      // the frame as large as the paper takes it, the same on every page
+      wide = Math.min(W / (1 + TIGHT.inner + TIGHT.outer), H / (frame[3] / frame[2] + TIGHT.top + TIGHT.bottom));
+      left = (W - wide * (1 + TIGHT.inner + TIGHT.outer)) / 2 + wide * (odd ? TIGHT.inner : TIGHT.outer);
+      top = wide * TIGHT.top; high = H - top - wide * TIGHT.bottom;
+    } else {
+      left = W * (odd ? PAPER.inner : PAPER.outer); top = W * PAPER.top;
+      wide = W * (1 - PAPER.inner - PAPER.outer); high = H - top - W * PAPER.bottom;
+    }
+    const k = Math.min(wide / frame[2], high / frame[3]);
+    const x = left + (wide - frame[2] * k) / 2 - (frame[0] - all[0]) * k, y = top + (high - frame[3] * k) / 2 - (all[3] - frame[3]) / 2 * k;
+    return { padLeft: Math.max(0, x), padTop: Math.max(0, y), padRight: Math.max(0, W - x - all[2] * k), padBottom: Math.max(0, H - y - all[3] * k) };
   }
 
   // the reader's own colours of ornament parts, as the engine takes them: [ornament, part, colour]
@@ -255,6 +285,7 @@
     }
     // the text alone, in the ink of the page, where the frame will leave it
     hold(url) {
+      this.el.classList.toggle('odd', this.n % 2 === 1);
       this.still = this.el.appendChild(el('div', 'still-text'));
       this.still.setAttribute('aria-hidden', 'true');
       this.still.style.cssText = `background:${inkOf()};-webkit-mask-image:url(${url});mask-image:url(${url})`;
@@ -299,7 +330,14 @@
       this.el.classList.toggle('framed', !!(spec && spec.pageFrame));
       this.spec = spec; this.tj = tj;
       this.fit();
-      if (spec && set && !p.dress(set, tinted(spec, set))) this.refused.push('dress');
+      // the frame's own box first, then the page as it is worn: the paper is measured from the frame
+      this.boxes = null;
+      if (spec && set) {
+        const bare = spec.pageFrame && spec.labels && p.dress(set, { ...tinted(spec, set), labels: false, marginFrame: null }) && p.dressInfo().viewBox;
+        if (!p.dress(set, tinted(spec, set))) this.refused.push('dress');
+        else if (spec.pageFrame) this.boxes = { frame: bare || p.dressInfo().viewBox, all: p.dressInfo().viewBox };
+      }
+      this.el.classList.toggle('odd', this.n % 2 === 1);
       paintParts(p);
       this.matches = window.WORDS.search(p, view.q);
       for (const f of this.matches) p.style(Sel.word(f.word), theme().mark, { layer: LAYER.THEME });
@@ -334,8 +372,10 @@
     }
     // what the layout is asked for at a size of the text: the printed size asks for no new rows
     layoutSpec(zoom = view.zoom) {
-      const pad = zoom > 1 ? 6 : 4;
-      const spec = { viewportW: this.el.clientWidth, viewportH: this.el.clientHeight, padTop: pad + view.padTop, padBottom: pad + view.padBottom, padLeft: pad, padRight: pad, surahHeaderFrames: true };
+      const pad = zoom > 1 ? 6 : 4, W = this.el.clientWidth, H = this.el.clientHeight;
+      // enlarged text takes the paper for itself
+      const around = zoom > 1 || !this.boxes ? { padTop: pad, padBottom: pad, padLeft: pad, padRight: pad } : margins(this.boxes, W, H, this.n % 2 === 1);
+      const spec = { viewportW: W, viewportH: H, ...around, padTop: around.padTop + view.padTop, padBottom: around.padBottom + view.padBottom, surahHeaderFrames: true };
       if (view.fillH) spec.fillHeight = true; else if (view.lead > 1) spec.lineSpacing = view.lead;
       if (zoom > 1 && view.zmode !== 'lens') spec.reflow = { zoom, fill: view.fill, gaps: view.gaps, breaks: view.breaks, wordGap: view.wgap, relax: view.relax, maxStretch: view.stretch };
       return spec;
