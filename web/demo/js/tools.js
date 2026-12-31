@@ -43,9 +43,7 @@
       box.append(list, el('p', 'fine', t('tjFrom')));
     },
     zoom(box) {
-      const row = el('div', 'row');
-      for (const z of [1, 1.3, 1.6, 2, 2.5]) { const b = button(z === 1 ? t('printedSize') : '×' + z, M.view.zoom === z, () => M.set({ zoom: z })); b.dataset.zoom = z; row.append(b); }
-      box.append(row, el('p', 'fine', t('zoomSay')));
+      box.append(window.ZOOM.control('tool'), el('p', 'fine', t('zoomSay')));
       if (M.view.zoom > 1 && M.view.page <= 2 && M.view.frame) box.append(note('zoomOpening'));
     },
     hide(box) {
@@ -194,7 +192,6 @@
     if (tool !== 'recite') window.RECITE.stop();
     if (tool !== 'hide') window.VOICE.stop();
     for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.setAttribute('aria-expanded', String(b.dataset.tool === tool));
-    window.MOTION.glide($('toolbar'), 'toolbar');
     await draw();
     if (focus) (tool ? $('panel').querySelector('h2') : null)?.focus({ preventScroll: true });
   }
@@ -203,6 +200,8 @@
     const mine = ++turn, panel = $('panel');
     $('main1').classList.toggle('open', !!tool);
     if (!tool) { panel.hidden = true; panel.textContent = ''; return; }
+    // a slider in hand stays where it is
+    if (tool === 'zoom' && panel.querySelector('.zoom-controls') === window.ZOOM.control('tool')) return;
     const all = 'button,select,input,pre,summary';
     const had = panel.contains(document.activeElement) ? [...panel.querySelectorAll(all)].indexOf(document.activeElement) : -1;
     const box = el('div', 'body');

@@ -17,18 +17,20 @@
     lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
     paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
     wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null, passage: null,
+    zmode: 'steps', fill: 'centered', gaps: 'uniform', breaks: 'fitted', wgap: 1, relax: 0.5, stretch: 2, lead: 1, fillH: false,
   };
   const PARAMS = {
     frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
     frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
     dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel', passage: 'pa',
+    zmode: 'zm', fill: 'zf', gaps: 'zg', breaks: 'zb', wgap: 'wg', relax: 'zr', stretch: 'zs', lead: 'ld', fillH: 'fh',
   };
   const KINDS = { frame: 'page_frame', header: 'surah_header', marker: 'ayah_mark', margin: 'margin_frame' };
   const flag = v => v !== '0', part = v => (v === 'hide' ? v : hex(v));
   const dotted = v => v.split('.');
   // how a value is written in the address, and read back from it
   const write = {
-    lines: v => v.join('.'), off: v => v.join('.'), head: v => String(+v), number: v => String(+v), margin: v => String(+v),
+    lines: v => v.join('.'), off: v => v.join('.'), fillH: v => String(+v), head: v => String(+v), number: v => String(+v), margin: v => String(+v),
     tint: v => Object.entries(v).flatMap(([k, parts]) => Object.entries(parts).map(([n, c]) => `${k}.${n}.${c.slice(1)}`)).join('~'),
     sel: v => v.join('~'), q: v => v, passage: v => v,
     wordFx: v => `${v.key}.${v.value.replace('#', '')}`, letterFx: v => `${v.key}.${v.index}.${v.value.replace('#', '')}`,
@@ -44,7 +46,8 @@
     wordFx: v => { const [key, c] = dotted(v); return /^\d+:\d+:\d+$/.test(key) && part(c) ? { key, value: part(c) } : null; },
     letterFx: v => { const [key, i, c] = dotted(v); return /^\d+:\d+:\d+$/.test(key) && part(c) ? { key, index: num(i, 0, 40, 0), value: part(c) } : null; },
     tajweed: v => (SCHEMES.includes(v) ? v : null), off: v => v.split('.').map(Number).filter(Number.isInteger),
-    zoom: v => num(v, 1, 3, 1), hide: v => (['hide', 'block'].includes(v) ? v : null),
+    zoom: v => num(v, 1, 4, 1), fillH: v => v === '1', wgap: v => num(v, 0.5, 3, 1), relax: v => num(v, 0, 1, 0.5), stretch: v => num(v, 1, 3.5, 2), lead: v => num(v, 1, 2.2, 1),
+    zmode: v => (['free', 'lens'].includes(v) ? v : 'steps'), fill: v => (['ragged', 'justified'].includes(v) ? v : 'centered'), gaps: v => (v === 'printed' ? v : 'uniform'), breaks: v => (['even', 'greedy'].includes(v) ? v : 'fitted'), hide: v => (['hide', 'block'].includes(v) ? v : null),
   };
   const view = { ...PLAIN, page: num(query.get('page'), 1, 604, 42) };
   for (const [k, p] of Object.entries(PARAMS)) if (query.has(p)) view[k] = read[k](query.get(p)) ?? PLAIN[k];
@@ -165,18 +168,19 @@
       const m = site.mushaf;
       if (!n) return { n };
       let page;
+      const e = await engine();
       try { page = await loadPage(m, n, { letters: true }); }
       catch (e) { console.error(e); return { n, failed: true }; }
       const all = this.assets(m, n);
       const got = wait ? await Promise.race([all, new Promise(r => setTimeout(r, wait))]) : await all;
-      return { n, m, page, got, later: got ? null : all };
+      return { n, m, e, page, got, later: got ? null : all };
     }
-    adopt({ n, m, page, got, later, failed }) {
+    adopt({ n, m, e, page, got, later, failed }) {
       this.turn++;
       if (failed) { this.fail(n); return; }
       if (this.page) this.page.free();
       if (!n) { this.page = null; this.n = 0; this.el.hidden = true; return; }
-      this.page = page; this.n = n; this.m = m; this.dims = []; this.hl = 0; this.word = -1; this.open.clear();
+      this.e = e; this.page = page; this.n = n; this.m = m; this.dims = []; this.hl = 0; this.word = -1; this.open.clear();
       this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove();
       this.wear(got || { spec: dressSpec(this.book.spread), set: null, tj: null, refused: [] });
       // the frame that was late comes in by a fade
@@ -235,15 +239,38 @@
       p.selectionBand({ mode: 'band', band: theme().select, radius: 1.5 });
       if (a && b) p.select(a.index, b.index); else p.clearSelection();
     }
-    fit() {
+    // what the layout is asked for at a size of the text: the printed size asks for no new rows
+    layoutSpec(zoom = view.zoom) {
+      const pad = zoom > 1 ? 6 : 4;
+      const spec = { viewportW: this.el.clientWidth, viewportH: this.el.clientHeight, padTop: pad, padBottom: pad, padLeft: pad, padRight: pad, surahHeaderFrames: true };
+      if (view.fillH) spec.fillHeight = true; else if (view.lead > 1) spec.lineSpacing = view.lead;
+      if (zoom > 1 && view.zmode !== 'lens') spec.reflow = { zoom, fill: view.fill, gaps: view.gaps, breaks: view.breaks, wordGap: view.wgap, relax: view.relax, maxStretch: view.stretch };
+      return spec;
+    }
+    // the word the reader is at, and where it is on the screen: it stays there through a new layout
+    place() {
+      const p = this.page; if (!this.view || !this.L) return null;
+      const W = this.el.clientWidth, H = this.el.clientHeight, scrolled = this.view.offsetY < -2;
+      let x = W / 2, y = H * 0.4, word = -1;
+      if (!scrolled && this.word >= 0) {
+        const w = p.words[this.word], L = p.currentLayout;
+        if (w) { x = this.view.offsetX + this.view.scale * ((w.x0 + w.x1) / 2 * L.scale + L.offsetX); y = this.view.offsetY + this.view.scale * (((w.y0 + w.y1) / 2 + (L.lineDy?.[w.line] || 0)) * L.scale + L.offsetY); if (!L.reflowed) word = this.word; }
+      }
+      if (word < 0 && scrolled) { const q = p.viewToLayout(this.view, x, y), hit = p.hitTestView(q.x, q.y, { maxDistance: 80 }); word = hit ? hit.word : -1; }
+      return word < 0 ? null : { word, x, y };
+    }
+    fit(keep = false) {
       const p = this.page; if (!p) return;
       const W = this.el.clientWidth, H = this.el.clientHeight; if (!W || !H) return;
       this.dpr = Math.min(Math.max(2, devicePixelRatio || 1), 3);
       if (this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr)) { this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr); }
-      const pad = view.zoom > 1 ? 6 : 4;
-      const L = p.layout({ viewportW: W, viewportH: H, padTop: pad, padBottom: pad, padLeft: pad, padRight: pad, surahHeaderFrames: true, reflow: view.zoom > 1 ? { zoom: view.zoom } : null });
+      const at = keep ? this.place() : null;
+      const L = p.layout(this.layoutSpec());
       this.L = L; this.view = { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
-      this.el.classList.toggle('scrolls', L.contentH * L.fitScale > H + 2);
+      const lens = view.zmode === 'lens' && view.zoom > 1;
+      if (lens) this.view = this.e.viewClamp(this.e.viewZoomAbout(this.view, W / 2, H * 0.3, view.zoom), L.contentW, L.contentH, W, H);
+      else if (at) this.view = this.e.viewClamp(p.viewAnchor(this.view, at.word, 0.5, 0.5, at.x, at.y, W, H), L.contentW, L.contentH, W, H);
+      this.el.classList.toggle('scrolls', lens || L.contentH * L.fitScale > H + 2);
       this.renderer.baseKey = ''; this.edges(); this.draw();
     }
     draw() {
@@ -254,10 +281,10 @@
         if (moving) this.draw();
       });
     }
-    async scroll(dy) {
+    async scroll(dy, dx = 0) {
       const e = await engine();
       const was = this.view.offsetY;
-      this.view = e.viewClamp(e.viewPan(this.view, 0, dy), this.L.contentW, this.L.contentH, this.el.clientWidth, this.el.clientHeight);
+      this.view = e.viewClamp(e.viewPan(this.view, dx, dy), this.L.contentW, this.L.contentH, this.el.clientWidth, this.el.clientHeight);
       this.edges(); this.draw();
       return Math.abs(this.view.offsetY - was) > 0.5;
     }
@@ -295,7 +322,7 @@
     }
     // a page longer than its window says so at the edge, and a button goes on to its end
     edges() {
-      const scrolls = this.el.classList.contains('scrolls'), room = scrolls ? this.L.contentH * this.view.scale - this.el.clientHeight : 0;
+      const scrolls = this.el.classList.contains('scrolls') && !(view.zmode === 'lens' && view.zoom > 1), room = scrolls ? this.L.contentH * this.view.scale - this.el.clientHeight : 0;
       const up = scrolls && -this.view.offsetY > 2, down = scrolls && -this.view.offsetY < room - 2;
       this.el.classList.toggle('more-up', up); this.el.classList.toggle('more-down', down);
       this.el.style.setProperty('--fade', paperOf());
@@ -317,17 +344,26 @@
       for (const k of ['pointerdown', 'pointerup', 'keydown']) this.more.addEventListener(k, e => e.stopPropagation());
       this.more.onclick = () => this.scroll(this.el.classList.contains('more-down') ? -this.el.clientHeight * 0.75 : 1e6);
       const local = e => { const r = this.el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-      this.el.addEventListener('pointerdown', e => { down = { at: local(e), y: local(e)[1], cy: e.clientY }; moved = false; });
+      const fingers = new Map(); let span = null;
+      const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+      this.el.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'touch') fingers.set(e.pointerId, local(e));
+        if (fingers.size === 2) { span = { d: apart(), zoom: view.zoom }; down = null; return; }
+        down = { at: local(e), x: local(e)[0], y: local(e)[1], cy: e.clientY }; moved = false;
+      });
+      for (const k of ['pointerup', 'pointercancel', 'pointerleave']) this.el.addEventListener(k, e => { fingers.delete(e.pointerId); if (fingers.size < 2) span = null; });
       this.el.addEventListener('pointermove', e => {
         if (!this.page) return;
         const [x, y] = local(e);
+        if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [x, y]);
+        if (span && fingers.size === 2) { window.ZOOM.pinch(span.zoom, apart() / span.d); return; }
         if (!down) { if (e.pointerType === 'mouse') this.book.parts?.hover(this, x, y); return; }
         if (Math.hypot(x - down.at[0], y - down.at[1]) > 8) moved = true;
         if (moved && this.el.classList.contains('scrolls')) {
           // a finger that has reached the end of the page goes on to scroll the site
-          const by = e.clientY - down.cy, touch = e.pointerType === 'touch';
-          down.cy = e.clientY; down.y = y;
-          this.scroll(by).then(went => { if (!went && touch) scrollBy({ top: -by, behavior: 'instant' }); });
+          const by = e.clientY - down.cy, touch = e.pointerType === 'touch', across = view.zmode === 'lens' ? x - down.x : 0;
+          down.cy = e.clientY; down.y = y; down.x = x;
+          this.scroll(by, across).then(went => { if (!went && touch) scrollBy({ top: -by, behavior: 'instant' }); });
         }
       });
       this.el.addEventListener('pointerup', async e => {
@@ -339,7 +375,15 @@
       });
       this.el.addEventListener('pointercancel', () => { down = null; });
       this.el.addEventListener('pointerleave', () => this.book.parts?.hover(null));
+      let wheel = null;
       this.el.addEventListener('wheel', e => {
+        if (this.page && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          if (!wheel) wheel = { zoom: view.zoom, by: 0 };
+          wheel.by -= e.deltaY * 0.01; window.ZOOM.pinch(wheel.zoom, Math.exp(wheel.by));
+          clearTimeout(wheel.end); wheel.end = setTimeout(() => { wheel = null; }, 250);
+          return;
+        }
         if (!this.page || !this.el.classList.contains('scrolls')) return;
         const was = this.view.offsetY, room = this.L.contentH * this.view.scale - this.el.clientHeight;
         if ((e.deltaY > 0 && -was < room - 1) || (e.deltaY < 0 && was < -1)) { e.preventDefault(); this.scroll(-e.deltaY); }
@@ -458,6 +502,13 @@
     Object.assign(view, patch);
     changed(keys);
     if (!book) return;
+    if (keys.every(k => window.ZOOM.KEYS.includes(k) && k !== 'markScale')) {
+      const moving = window.ZOOM.dragging ? null : window.MOTION.places(book.leaves);
+      const was = book.spread; book.measure();
+      if (was !== book.spread) await book.show(view.page, true); else for (const l of book.leaves) l.fit(true);
+      if (moving) window.MOTION.slide(moving, book.leaves);
+      return;
+    }
     if (keys.includes('hide')) for (const l of book.leaves) l.open.clear();
     // a new size moves the words to new lines: they slide there
     const before = keys.includes('zoom') ? window.MOTION.places(book.leaves) : null;

@@ -46,15 +46,39 @@
       if (fresh) item.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: i * 30, fill: 'backwards' });
     });
   }
+  const frames = new Map();
+  async function loadFrames() {
+    const m = state.mushaf;
+    if (frames.has(m)) return;
+    frames.set(m, undefined);
+    try { frames.set(m, (await M.ornaments(m)).styles().filter(s => s.pageFrame)); }
+    catch (e) { console.error(e); frames.delete(m); return; }
+    if (KEYS[at] === 'orn') controls(at);
+  }
+  // to the parts list of Customise, with the page left as it is
+  function customise() {
+    arrive(YOURS, false);
+    scrollTo({ top: scrollY + $('yours').getBoundingClientRect().top, behavior: 'instant' });
+    window.TOOLS.open('custom');
+  }
   const ACT = {
     word: () => {},
+    // every frame of the set: the print's own first, then by name; the coloured variants of a
+    // frame are chosen in Customise
     orn: box => {
-      const row = el('div', 'row picks'), own = M.id(state.mushaf);
-      for (const [value, style, text] of [['own', own, t('ownOf')], ['hafs-kfgqpc-1414', 'hafs-kfgqpc-1414', window.CUSTOM.name('hafs-kfgqpc-1414')], ['warsh-kfgqpc-1440', 'warsh-kfgqpc-1440', window.CUSTOM.name('warsh-kfgqpc-1440')]]) {
-        // the frame's own surah header, ayah mark and margin mark come with it
-        const b = press('', M.view.frame === value, { frame: value, header: value, marker: value }); b.className = 'pick'; b.dataset.value = value; b.append(window.THUMB('page_frame', style), el('span', '', text)); row.append(b);
+      const row = el('div', 'picks frames'), own = M.id(state.mushaf), styles = frames.get(state.mushaf);
+      row.setAttribute('role', 'group'); row.setAttribute('aria-label', t('frame'));
+      const more = el('button', 'linkish', t('eachPart')); more.type = 'button'; more.onclick = customise;
+      box.append(row, more);
+      if (!styles) { loadFrames(); return; }
+      const name = window.CUSTOM.name;
+      const list = [['own', styles.find(s => s.style === own), t('ownOf')],
+        ...styles.filter(s => s.style !== own && !/^hafs-kfgqpc-1405-/.test(s.style)).map(s => [s.style, s, name(s.style)]).sort((a, b) => a[2].localeCompare(b[2], state.lang))];
+      for (const [value, s, text] of list) {
+        // the frame's own surah heading and ayah mark come with it, where it has them
+        const b = press('', M.view.frame === value, { frame: value, header: value === 'own' || s.surahHeader ? value : 'own', marker: value === 'own' || s.ayahMark ? value : 'own' });
+        b.className = 'pick'; b.dataset.value = value; b.append(window.THUMB('page_frame', value === 'own' ? own : value), el('span', '', text)); row.append(b);
       }
-      box.append(row);
     },
     col: box => {
       const row = el('div', 'row');
@@ -67,7 +91,7 @@
       box.append(row, el('p', 'fine', t('tjFrom')));
       if (M.view.tajweed) legend(box, M.view.tajweed);
     },
-    zoom: box => { const row = el('div', 'row'); for (const z of [1, 1.3, 1.6, 2]) row.append(press(z === 1 ? t('printedSize') : '×' + z, M.view.zoom === z, { zoom: z })); box.append(row); },
+    zoom: box => box.append(window.ZOOM.control('step')),
     hide: box => {
       const row = el('div', 'row');
       row.append(press(t('showAll'), !M.view.hide, { hide: null }), press(t('hideWords'), M.view.hide === 'hide', { hide: 'hide' }));
@@ -87,11 +111,12 @@
   function controls(i) {
     if (i < 0 || i >= N) return;
     const box = steps[i].querySelector('.act'), make = ACT[KEYS[i]];
+    // the zoom controls stand as they are: they follow the state themselves
+    if (KEYS[i] === 'zoom' && box.firstChild === window.ZOOM.control('step')) return code(i);
     if (KEYS[i] !== 'word') {
       const had = box.contains(document.activeElement) ? [...box.querySelectorAll('button,select')].indexOf(document.activeElement) : -1;
       box.textContent = ''; make?.(box);
       if (had >= 0) box.querySelectorAll('button,select')[had]?.focus({ preventScroll: true });
-      box.querySelectorAll(':scope>.row').forEach((row, n) => window.MOTION.glide(row, KEYS[i] + n));
     }
     code(i);
   }
@@ -233,6 +258,7 @@
     $('startTour').onclick = e => { e.preventDefault(); go(0, true); };
     on('platform', () => { if (at >= 0 && at < N) code(at); });
     // what the step's controls show follows the state, wherever it was changed
+    new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); loadFrames(); } }, { rootMargin: '100% 0px' }).observe($('step-orn'));
     M.on(keys => { if (at >= 0 && at < N && !keys.includes('page')) controls(at); if (KEYS[at] === 'pen') pen?.show(); });
     M.book.pickers.push(() => { if (KEYS[at] === 'pen') pen?.show(); });
     if (still) { pictures(); $('yours').querySelector('h2'); }

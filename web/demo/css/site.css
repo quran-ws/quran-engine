@@ -216,6 +216,8 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .step{min-height:85svh;scroll-margin-top:0}
 .step.tall{min-height:420svh}
 .step .card{position:sticky;top:18svh;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:10px;max-height:78svh;overflow-y:auto}
+/* one card never touches the next: the room under a card is part of its step */
+.step{padding-bottom:24px}
 .step h3{font-size:24px;color:var(--text)}
 .step .count{font-size:12.5px;color:var(--soft);direction:ltr;align-self:flex-start}
 .step .do{font-weight:700;color:var(--accent)}
@@ -260,7 +262,7 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .picks{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .picks legend{font-size:13px;color:var(--soft);padding:0;margin-bottom:4px}
 .pick{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:4px;min-width:64px;font-size:11.5px;line-height:1.4}
-.pick[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pick[aria-pressed=true]{border-color:var(--accent);border-width:2px;padding:3px}
 .pick span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .thumb{display:block;border-radius:4px}
 .thumb.page_frame{width:64px;height:64px}
@@ -414,3 +416,26 @@ html[dir=rtl] .seg.wrap{justify-content:flex-end}
 #prints .head{align-items:center;text-align:center}
 #prints .twin{grid-template-columns:auto minmax(0,440px);justify-content:center;align-items:center}
 @media (max-width:860px){#prints .twin{grid-template-columns:minmax(0,1fr)}}
+
+/* every frame of the set in a step: one row to swipe on a phone, two lines where there is room */
+.step .frames{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;min-height:100px}
+.frames .pick{min-width:0;justify-content:flex-start;padding:3px}
+.frames .pick[aria-pressed=true]{padding:2px}
+.frames .pick span{max-width:100%;white-space:normal;overflow:visible;text-align:center;font-size:10.5px;line-height:1.35}
+.frames .thumb.page_frame{width:100%;max-width:52px;height:auto;aspect-ratio:1}
+.linkish{align-self:flex-start;border:0;background:none;padding:6px 0;min-height:36px;font-size:13.5px;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:699px){.step .frames{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}.frames .pick{flex:none;width:76px;scroll-snap-align:start}}
+
+/* the larger text: a slider over the steps, and the finer choices below it */
+.zoom-controls{display:flex;flex-direction:column;gap:14px}
+.zoomer{display:flex;flex-direction:column;gap:6px}
+.zoomer .slide{display:flex;align-items:center;gap:8px;direction:rtl}
+.zoomer input[type=range]{flex:1;min-width:0;min-height:40px;accent-color:var(--accent)}
+.zoomer .slide .btn{min-width:44px;min-height:40px;font-size:18px}
+.zoomer .foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.zoomer output{font-weight:700;direction:ltr}
+.fine-zoom{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.fine-zoom .field{display:flex;flex-direction:column;gap:4px;align-items:stretch;min-width:0}
+.fine-zoom .field input[type=range]{min-height:36px;accent-color:var(--accent);min-width:0;direction:rtl}
+.fine-zoom .row{grid-column:1/-1}
+html[dir=ltr] .zoomer .slide,html[dir=ltr] .fine-zoom .field input[type=range]{direction:ltr}
