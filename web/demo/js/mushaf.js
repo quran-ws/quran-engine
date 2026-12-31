@@ -92,12 +92,12 @@
   function wornFiles(m, spec) {
     const of = new Map(), want = (style, kind) => (of.get(style) || of.set(style, []).get(style)).push(kind);
     for (const [part, kind] of Object.entries(KIND)) if (spec[part]) want(spec[part], kind);
-    if (spec.lettering) want(spec.lettering, 'labels');
+    if (spec.labels) want(spec.lettering || spec.pageFrame || id(m), 'labels');
     return [...of].flatMap(([style, kinds]) => (kinds.length === 5 && !ownLabels(style) ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
   }
   const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && !(n in OWN_LABELS) && s.has.has(n.replace(/[^/]+$/, 'all')));
   function hold(m, names, key = m) {
-    const s = sets.get(key) || sets.set(key, { set: null, has: new Set(), turn: Promise.resolve() }).get(m);
+    const s = sets.get(key) || sets.set(key, { set: null, has: new Set(), turn: Promise.resolve() }).get(key);
     const held = n => holds(s, n);
     const coming = names.filter(n => !held(n)).map(n => [n, sheet(n)]);
     // each is awaited in its turn below; one that fails before then is not left unheard
@@ -142,7 +142,7 @@
   const LABELS = ['surah_name', 'juz', 'page_number', 'margin_mark'];
   // In the hand of the border, but a page of one print of al-Madinah never wears the other's
   // writing: a mushaf of 1405 keeps its own in any border, and none lends it its own.
-  const hand = (m, frame) => (m === '1405' || !frame || frame === id('1405') ? id(m) : frame);
+  const hand = (m, frame) => (m === '1405' || !frame || frame.startsWith(id('1405')) ? id(m) : frame);
   const wants = { surah_name: 'head', juz: 'head', page_number: 'number', margin_mark: 'margin' };
   function dressSpec(spread, m = site.mushaf) {
     const frame = worn('frame', m), header = worn('header', m), marker = worn('marker', m);
@@ -152,7 +152,9 @@
     if (frame) spec.pageFrame = frame;
     if (header) spec.surahHeader = header;
     if (marker) spec.ayahMark = marker;
-    if (labels.length) { spec.labels = labels; spec.lettering = hand(m, frame); spec.marginFrame = frame || id(m); }
+    if (labels.length) { spec.labels = labels; spec.marginFrame = frame || id(m); }
+    // the mushaf's own writing is named; another design's frame names its own
+    if (labels.length && hand(m, frame) === id(m)) spec.lettering = id(m);
     if (frame && view.frameScale) spec.pageFrameScale = view.frameScale;
     if (frame && view.frameGap) spec.gap = view.frameGap;
     if (header && view.bandGap) spec.bandGap = view.bandGap;
