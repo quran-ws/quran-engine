@@ -461,6 +461,33 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   check(await hidden() === 0, 'write: a key press does not finish the page');
   await p.close();
 }
+// A new size draws the page at once: no frame is painted with an empty leaf, and the page is not
+// painted at one size and then at another. An observer made after the page's own, poked from every
+// animation frame, sees each leaf as the frame is about to be painted.
+for (const m of ['1441', '1405']) {
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(1500);
+  await p.run(`const small = document.createElement('canvas'); small.width = 64; small.height = 90;
+    const g = small.getContext('2d', { willReadFrequently: true });
+    const empty = c => { g.clearRect(0, 0, 64, 90); if (c.width && c.height) g.drawImage(c, 0, 0, 64, 90); return !g.getImageData(0, 0, 64, 90).data.some((a, i) => i % 4 === 3 && a > 20); };
+    const poke = document.createElement('div'); poke.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden'; document.body.append(poke);
+    window.PAINTED = [];
+    new ResizeObserver(() => {
+      const leaves = MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page);
+      PAINTED.push({ empty: leaves.some(l => !l.el.querySelector('canvas.ghost') && empty(l.canvas)), size: leaves.map(l => l.canvas.width + 'x' + l.canvas.height).join(' ') });
+    }).observe(poke);
+    let odd = false;
+    const tick = () => { odd = !odd; poke.style.width = odd ? '2px' : '1px'; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);`);
+  for (const [w, h] of [[1440, 820], [1300, 820], [1440, 900]]) {
+    await p.run(`await new Promise(requestAnimationFrame); PAINTED.length = 0;`);
+    await p.size(w, h); await sleep(800);
+    const { frames, empty, sizes } = await p.run(`return { frames: PAINTED.length, empty: PAINTED.filter(f => f.empty).length, sizes: PAINTED.map(f => f.size).filter((s, i, a) => s !== a[i - 1]) }`);
+    check(frames > 0 && !empty, `resize ${m} to ${w}x${h}: ${empty} of ${frames} painted frames have an empty page`);
+    check(sizes.length <= 2, `resize ${m} to ${w}x${h}: the page is painted at ${sizes.join(', then ')}`);
+  }
+  await p.close();
+}
 // a shared address opens on the tools, whole
 {
   const p = await open('index.html?m=1405&page=50&paper=f3e7cf&ink=3b2a14', 1440, 900);

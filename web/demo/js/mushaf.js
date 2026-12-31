@@ -486,7 +486,9 @@
       const p = this.page; if (!p || this.still) return;
       const W = this.el.clientWidth, H = this.el.clientHeight; if (!W || !H) return;
       this.dpr = Math.min(Math.max(2, devicePixelRatio || 1), 3);
-      if (this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr)) { this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr); }
+      // a new size empties the canvas
+      const resized = this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr);
+      if (resized) { this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr); }
       const at = keep ? this.place() : null;
       const L = p.layout(this.layoutSpec());
       this.L = L; this.view = { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
@@ -494,7 +496,10 @@
       if (lens) this.view = this.e.viewClamp(this.e.viewZoomAbout(this.view, W / 2, H * 0.3, view.zoom), L.contentW, L.contentH, W, H);
       else if (at) this.view = this.e.viewClamp(p.viewAnchor(this.view, at.word, 0.5, 0.5, at.x, at.y, W, H), L.contentW, L.contentH, W, H);
       this.el.classList.toggle('scrolls', lens || L.contentH * L.fitScale > H + 2);
-      this.renderer.baseKey = ''; this.edges(); this.draw();
+      this.renderer.baseKey = ''; this.edges();
+      // drawn at once after a new size, so that no frame shows an empty leaf
+      if (resized) this.renderer.draw(p, this.view, this.dpr);
+      this.draw();
     }
     draw() {
       if (!this.raf && this.page && this.view) this.raf = requestAnimationFrame(now => {
