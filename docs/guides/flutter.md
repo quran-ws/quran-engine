@@ -158,7 +158,7 @@ files. For web, run `scripts/sync-flutter-web-engine.sh` once in the checkout. T
 package needs no step.
 
 Page data comes from the converter: `cargo run -p qvp-convert --release -- batch pages dist/pages`
-→ `dist/pages/NNN.qvp`, `NNN.words.json` (text forms sidecar) and `atlas.qva`.
+→ `dist/pages/NNN.qvp` and `atlas.qva`.
 
 ## API (mirrors web/qvp.js)
 
@@ -171,11 +171,11 @@ engine.strip(s); engine.fold(s); engine.normalize(s); engine.looseKey(s);       
 page.layoutLineSpacingToFill(spec); page.layoutWastedFraction(spec); page.grid; page.lineSpacing;
 
 final page = engine.loadPage(bytes);                    // geometry copied once: page.ops / page.pts / page.table (stride 8)
-page.words / ayahs / lines / decorations;  page.wordForm(i, 'rasm_imlai');  page.findWord(2, 255, 3);
+page.words / ayahs / lines / decorations;  page.wordTextStandard(i);  page.wordSigns(i);  page.findWord(2, 255, 3);
 page.targetWords('2:255');                                  // targets: 'page' | '2:255' | '2:255:3' | '2:255-257' | 'line:7' | 'surah:2' | T.word(i) | [w0, w1]
 page.surahs(); page.divisions(); page.ayahMarks(); page.rosettes(); page.sajdahs(); page.ayahKeys();
 page.ayahWordCount(2, 255); page.reciteMap(2, 255, 4); page.wordLabel(i); page.ayahLabel(ayahIndex);
-page.text('2:255'); page.search('الله', mode: 'includes'); page.citation(words); page.attachWords(json); page.hasForm('qpc');
+page.text('2:255'); page.search('الله', mode: 'includes'); page.citation(words);
 page.hitTestExact(x, y); page.hitTest(x, y, QvpHitOptions(maxDistance: 6));         // page units, exact / gap-aware
 page.hitTestExactView(viewX, viewY); page.hitTestView(viewX, viewY);                             // viewport px through the layout
 page.lineBands(); page.hitAreas(); page.hitAreasView(); page.ayahMarksView();          // the *View twins: viewport px through the layout
@@ -189,7 +189,7 @@ page.tick(nowMs);                                       // true while animating 
 page.colors(); page.styledPaths(); page.colorOf(i);            // display list (per-path colours)
 final hl = page.highlight('2:255', QvpHighlightStyle(mode: 'both', transitionMs: 200)); page.moveHighlight(hl, T.word(3)); page.removeHighlight(hl);
 page.highlightBoxesView(); page.wordBands(words); page.wordBandsView(words);   // boxes; draw each id as one nonzero path behind the ink
-page.select(anchor, focus); page.selection(); page.selectionText('rasm_uthmani', true); page.clearSelection();
+page.select(anchor, focus); page.selection(); page.selectionText(citation: true); page.clearSelection();
 page.mask('2:255', 'hide'); page.unmaskNext(); page.maskBack(); page.removeMask(); page.maskHidden(); page.maskBoxesView();
 page.revealStart(lit: 2); page.revealGoto(3); page.revealPosition(); page.revealStepCount(); page.revealStop();
 page.cropBounds('2:255'); page.cropSvg('2:255:1', background: '#fffdf7');
@@ -236,7 +236,7 @@ page.attachLetters(qvlBytes);                             // false: the engine r
 final ba = page.letter(0, 0);                             // ba.text, ba.codePoint, ba.at, ba.members, ba.marks
 page.style(Sel.letter(0, 0), '#c62828');                  // QvpLetterPart.bodyAndDots or .marks for a part
 page.style(Sel.letterMarkNamed(0, 0, 'fathah'), '#1a73e8');
-page.style(Sel.wordChars(0, 0, 1), '#0a7d32');            // qpc code-point offsets, both included
+page.style(Sel.wordChars(0, 0, 1), '#0a7d32');            // code-point offsets in the text, both included
 page.findLetters(const QvpLetterQuery(text: 'ل'));        // [(word: 0, letter: 1), …]
 page.styleLetters(const QvpLetterQuery(text: 'ن', mark: 'shaddah'), '#c62828');
 final hit = page.hitTestLetterView(viewX, viewY);         // hit.word, hit.letter, hit.path, hit.mark, hit.markName, hit.isExact

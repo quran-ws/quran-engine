@@ -215,7 +215,7 @@ kinds of artifact, each on its own version line:
 
 | folder | holds |
 |---|---|
-| `qvp/<version>/<mushaf>/` | page data, atlas, text sidecars, QVP/SVG/font surah-name assets, the brotli bundle |
+| `qvp/<version>/<mushaf>/` | page data, atlas, QVP/SVG/font surah-name assets, the brotli bundle |
 | `engine/wasm/<version>/`, `engine/apple/<version>/`, `engine/android/<version>/` | engine builds |
 
 A `latest.json` names the current version of each mushaf's data and of each engine build. Other repositories of the

@@ -6,7 +6,6 @@
 const engine = await QvpEngine.init(wasmBytes);           // native: QvpEngine(library path)
 const page   = engine.loadPage(await fetchBytes('pages/042.qvp'));
 const atlas  = engine.loadAtlas(await fetchBytes('pages/atlas.qva'));   // optional
-page.attachWords(await fetchJson('pages/042.words.json'));               // optional forms
 page.free(); atlas.free();
 engine.free();                                            // web: frees what is still open, then the engine's scratch memory
 ```
@@ -40,11 +39,31 @@ UIKit view takes its place.
 | `page.decorations[i]` | `{decoration, surah, ayah, line, bbox, text, firstPath, nPaths}` — ayah marks, surah banners, basmalah, division rosettes, sajdah signs, page furniture |
 | `page.findWord(s,a,w)` | index or −1 |
 | `page.targetWords(target)` | word indices in reading order |
-| `page.wordForm(i, form)` | `'rasm_uthmani' \| 'rasm_imlai' \| 'qpc' \| 'rasm' \| 'search'` (derived forms need the sidecar; `hasForm(form)`) |
-| `page.attachWords(json)` | attach `NNN.words.json` (`{"s:a:w": {rasm_uthmani, rasm_imlai, qpc, rasm, search}}`); returns words updated |
+| `page.wordText(i)` | the word alone, in the encoding of the KFGQPC font (`words[i].text`) |
+| `page.wordTextStandard(i)` | the word alone, in standard Unicode |
+| `page.wordSigns(i)` | the signs written beside the word: `[{kind, side, sign}]`, in printed order |
+| `page.pathSign(p)` | the sign a path draws, `{word, index}`, or null |
 | `page.pathKind/Mark/Family/Category(p)`, `pathWord(p)`, `pathLine(p)`, `pathNthMark(p)` | per-path facts from the geometry table |
 
-The `qpc` text of a word holds the waqf and sajdah signs that follow it (U+06D6 to U+06DB, U+06E4 and U+06E9). The rub el hizb sign U+06DE is not in it.
+### Word text and signs
+
+A word has two texts of the same letters, and its signs apart from both.
+
+- `text` is the word as [quran-text](https://github.com/quran-ws/quran-text) writes it, in the
+  encoding of the KFGQPC font. It draws right only with that font (UthmanicHafs), so do not put
+  it in a label or in copied text of an app that does not ship the font. The offsets of the
+  letters and of tajweed count in it.
+- `textStandard` is the word in standard Unicode. Use it for labels, lists and copied text.
+- `signs` holds the signs written beside the word. `kind` is `division` (the rub el hizb sign,
+  written before its word), `waqf`, `sajdah` or `sajdahLine` (written after it); `side` is
+  `before` or `after`; `sign` is the character. A saktah sign (U+06DC) at the end of a word is
+  a waqf sign; inside a word it is part of the text.
+
+`text` and `textStandard` hold no sign. `page.text` and `page.selectionText` join the signs on
+request ([Text and search](search.md)). A sign is addressed by its word and its index in
+`signs`: `Sel.wordSign(word, index)` selects the paths that draw it, and `pathSign`, `pathLetter`
+and every hit report that index, -1 when the path draws no sign. A tap on a sign drawn outside
+its word, such as the division rosette, gives that word.
 
 An ayah is several fragments. `targetWords('2:255')` gives all its words on the page;
 `ayahWordCount(s,a)` returns `{count, isComplete}`; `isComplete` is false when the ayah

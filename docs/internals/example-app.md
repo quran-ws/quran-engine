@@ -11,7 +11,7 @@ The example shows both mushafs, `hafs-kfgqpc-1441` and `hafs-kfgqpc-1405`. One s
 folders are those of the CDN ([CDN](../guides/cdn.md)):
 
 ```
-<QVP_BASE>/qvp/<data version>/<mushaf>/   042.qvp  042.words.json  042.qvl  atlas.qva
+<QVP_BASE>/qvp/<data version>/<mushaf>/   042.qvp  042.qvl  atlas.qva
                                           ornaments.qvo  opening/opening-<mushaf>.qvo
 <QVP_BASE>/tajweed/<scheme version>/<mushaf>/dar-al-maarifa.qtd
 ```

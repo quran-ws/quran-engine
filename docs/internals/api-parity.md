@@ -389,7 +389,6 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_atlas_surah_at` | yes | yes | yes | yes | gap (list form: bound as `atlasSurahs()`) |
 | `qvp_atlas_surah_count` | yes | yes | yes | yes | gap (list form: bound as `atlasSurahs()`) |
 | `qvp_attach_letters` | yes | yes | yes | yes | yes |
-| `qvp_attach_words` | yes | yes | yes | yes | yes |
 | `qvp_ayah_info` | yes | yes | yes | yes | gap (list form: bound as `ayahs()`) |
 | `qvp_ayah_keys` | yes | yes | yes | yes | yes |
 | `qvp_ayah_label` | yes | yes | yes | yes | yes |
@@ -420,7 +419,6 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_find_word` | yes | yes | yes | yes | yes |
 | `qvp_format_version` | yes | yes | yes | yes | yes |
 | `qvp_geometry` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
-| `qvp_has_form` | yes | yes | yes | yes | yes |
 | `qvp_has_letters` | yes | yes | yes | yes | yes |
 | `qvp_highlight_add` | yes | yes | yes | yes | gap (declarative: the `styles`, `highlights`, `theme` and `defaultInk` props reconcile handles natively; no handle reaches JavaScript) |
 | `qvp_highlight_boxes_view` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
@@ -516,6 +514,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_passage_undress` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` takes the `dress` prop, the page view's spec, and draws the medallions behind the ink) |
 | `qvp_passage_words` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |
 | `qvp_path_letter` | yes | yes | yes | yes | yes |
+| `qvp_path_sign` | yes | yes | yes | yes | yes |
 | `qvp_recite_map` | yes | yes | yes | yes | yes |
 | `qvp_reflow_max_zoom` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_reveal_goto` | yes | yes | yes | yes | yes |
@@ -579,9 +578,10 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_word_bands` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_word_bands_view` | yes | yes | yes | yes | gap (other shape: JavaScript places its own overlay with `wordBoundsView`, a word's box in view dp. The page-unit `qvp_word_bands` does not reach JavaScript either) |
 | `qvp_word_bounds_view` | yes | yes | yes | yes | yes |
-| `qvp_word_form` | yes | yes | yes | yes | yes |
 | `qvp_word_info` | yes | yes | yes | yes | gap (list form: bound as `word(i)` and `words()`) |
 | `qvp_word_label` | yes | yes | yes | yes | yes |
+| `qvp_word_signs` | yes | yes | yes | yes | yes |
+| `qvp_word_text_standard` | yes | yes | yes | yes | yes |
 | `qvp_zoom_at_step` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_zoom_carried` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |
 | `qvp_zoom_is_zoomed` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript) |

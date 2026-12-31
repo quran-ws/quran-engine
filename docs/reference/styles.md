@@ -74,7 +74,7 @@ and `moveHighlight` for word-by-word following.
 
 ## Selection
 
-`select(anchor, focus)` snaps to whole words; `selection()`, `selectionText(form, withCitation)`.
+`select(anchor, focus)` snaps to whole words; `selection()`, `selectionText({standard, signs, citation})`.
 `selectionBand(style)` gives the page a band that follows the selection: the engine draws it
 when words are selected, moves it with them and removes it when the selection is cleared, by
 whatever call. `selectionBand(null)` turns it off. Use `LAYER.SELECTION` for its layer; see

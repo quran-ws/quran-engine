@@ -195,7 +195,7 @@ engine. Its totals on all 604 pages, each asserted:
 | check | count |
 |---|---|
 | pages whose draw list, colours and own geometry rows the attach leaves unchanged | 604 |
-| letters whose offset points at their own character in the `qpc` text | 333,220 |
+| letters whose offset points at their own character in the word's text | 333,220 |
 | letters whose body and dots part takes the paths of the character range over their offset | 333,220 |
 | marks taken by the nth-mark selector, in text order | 430,453 |
 | cut paths swapped for their pieces by a colour on one letter, one path at a time | 12,067 |

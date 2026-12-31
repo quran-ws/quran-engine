@@ -8,8 +8,7 @@ and under what terms an app may use it.
 
 | file | what |
 |---|---|
-| `NNN.qvp` | one printed page in the QVP1 format ([file formats](../internals/format.md)): outlines, words, ayah fragments, lines, decorations |
-| `NNN.words.json` | that page's five text forms per word key: `rasm_uthmani`, `rasm_imlai`, `qpc`, `rasm`, `search`. Page data built from the v2.0.0 words archive of `quran-svg-elements` also carries `w`, the word's number in the quran-text release. `w` is not a key, because its numbering has gaps. |
+| `NNN.qvp` | one printed page in the QVP1 format ([file formats](../internals/format.md)): outlines, words with their two texts and their signs, ayah fragments, lines, decorations |
 | `atlas.qva` | the cross-page index in the QVA1 format: pages, surahs, the 240 `rubu_al_hizb` boundaries |
 | `atlas.json` | the same atlas as JSON, for tooling. A surah's number is `number`. The key `n`, with the same value, is deprecated and stays through 1.x |
 | `surah-names/qvp/NNN.qvp` | one compact, title-only engine asset for surah `NNN` |
@@ -46,7 +45,7 @@ that a copy of the letter layers must carry.
 - The tajweed schemes are separate from the page data: one `.qtd` file per printed mushaf,
   released by quran-ws/quran-tajweed as the npm package `@quran.ws/tajweed-schemes` and
   mirrored to `https://cdn.quran.ws/tajweed/<version>/` ([CDN](cdn.md)). They key on the
-  `qpc` text of the words sidecars, so one scheme serves every page. `scripts/sync-tajweed.sh`
+  `text` of the words, so one scheme serves every page. `scripts/sync-tajweed.sh`
   fetches them into `dist/tajweed/`.
 - `scripts/sync-test-data.sh` fetches the release into `dist/pages/` for development and
   tests. `QVP_ORNAMENTS_TAG` names another data release to fetch `ornaments.qvo` from. For

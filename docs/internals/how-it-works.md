@@ -46,11 +46,9 @@ source SVG ──converter──▶ page file ──engine──▶ outlines + c
    and it renders what the engine returns with the platform's own canvas. It computes
    nothing itself.
 
-Three kinds of generated data travel with the pages. The **atlas** (`atlas.qva`) indexes
+Two kinds of generated data travel with the pages. The **atlas** (`atlas.qva`) indexes
 the whole mushaf: the page that holds ayah 2:255, the ayah where each juz starts. The
-**words sidecar**
-(`NNN.words.json`) carries the other spellings of each word, such as the plain modern
-spelling used for search. The **surah-name assets** under `surah-names/` contain only the
+**surah-name assets** under `surah-names/` contain only the
 calligraphic title ink, for reuse in a list without loading its full page. A host can choose
 individual or combined QVP and SVG files, or one WOFF2 font. The same engine that draws a
 page loads the QVP forms. The page file still owns the frame. Printed layouts render it by default; a host
@@ -177,8 +175,8 @@ of words, step by step, ayah marks lighting with the ayah they close.
 
 ### Searching
 
-Search runs over the words on a page, in any of the stored spellings, with Arabic
-normalisation so a plain typed query matches the `rasm_uthmani` spelling. Matches come back as word
+Search runs over the words on a page, in the searched form that the page carries for each
+word, with Arabic normalisation, so a plain typed query matches the Quranic spelling. Matches come back as word
 indices, ready to highlight.
 
 ### Cutting out an ayah
@@ -209,7 +207,7 @@ or the colour of an outline.
 | term | meaning |
 |---|---|
 | mushaf | the Quran as a printed and bound volume. This engine renders the Madani mushaf, Hafs reading |
-| rasm | the letters of a word without vowels and marks. `rasm_uthmani` is the Quranic spelling, `rasm_imlai` the modern one |
+| sign | a waqf, sajdah or division sign written beside a word. A word holds its signs apart from its text |
 | mark | a vowel sign, a dot, a pause sign or a similar small outline attached to a word |
 | waqf | a pause sign in the text |
 | juz, hizb, `rubu_al_hizb` | the mushaf's thirtieths, sixtieths and quarters of a hizb, marked in the margin |
@@ -220,7 +218,6 @@ or the colour of an outline.
 | layer | a level in the style stack. Higher layers win |
 | handle | the number a style or highlight call returns. Removing it undoes that call |
 | atlas | the whole-mushaf index: pages, surahs, divisions |
-| words sidecar | the JSON file with each word's other spellings |
 | letter layer | the optional file per page (`NNN.qvl`) that lists each word's letters and the paths that draw each one |
 | cut path | a page path that joins several letters in one outline. The letter layer divides it into pieces |
 | piece | the part of a cut path that draws one letter. The engine numbers the pieces after the page's own paths |

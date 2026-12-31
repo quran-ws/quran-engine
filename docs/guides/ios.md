@@ -131,7 +131,7 @@ lipo'd into one slice) and macOS (arm64 + x86_64, one slice, so `swift test` run
 
 Page data is a separate download — the whole mushaf, not built here:
 `example/sync-pages.sh` fetches the pages of a data release, checks their sha256 and unpacks
-them into `dist/pages` (`NNN.qvp`, the `NNN.words.json` text-forms sidecar, `atlas.qva`). The
+them into `dist/pages` (`NNN.qvp`, `atlas.qva`). The
 script names the default release. Set `QVP_DATA_TAG` to pin another one, or `QVP_PAGES=<dir>`
 to use converter output (`cargo run -p qvp-convert --release -- batch pages dist/pages`) instead.
 
@@ -165,11 +165,11 @@ QvpEngine.strip(s); QvpEngine.fold(s); QvpEngine.normalize(s); QvpEngine.looseKe
 page.layoutLineSpacingToFill(spec); page.layoutWastedFraction(spec); page.grid; page.lineSpacing
 
 let page = try QvpPage(bytes: data)                     // geometry copied once: page.ops / page.pts / page.table (stride 8)
-page.words / ayahs / lines / decorations;  page.wordForm(i, .rasmImlai);  page.findWord(2, 255, 3);  page.buildPaths()  // [CGPath]
+page.words / ayahs / lines / decorations;  page.wordTextStandard(i);  page.wordSigns(i);  page.findWord(2, 255, 3);  page.buildPaths()  // [CGPath]
 page.targetWords("2:255")                                   // "page" | "2:255" | "2:255:3" | "2:255-257" | "line:7" | "surah:2" | Target.word(i) | [w0, w1]
 page.surahs(); page.divisions(); page.ayahMarks(); page.rosettes(); page.sajdahs(); page.ayahKeys()
 page.ayahWordCount(2, 255); page.reciteMap(2, 255, nSegments: 4); page.wordLabel(i); page.ayahLabel(ayahIndex)
-page.text("2:255"); page.search("الله", mode: .includes); page.citation(words); page.attachWords(json); page.hasForm(.qpc)
+page.text("2:255"); page.search("الله", mode: .includes); page.citation(words)
 page.hitTestExact(x, y); page.hitTest(x, y, QvpHitOptions(maxDistance: 6))                        // page units, exact / gap-aware
 page.hitTestExactView(viewX, viewY); page.hitTestView(viewX, viewY)                                            // viewport px through the layout
 page.lineBands(); page.hitAreas()
@@ -182,7 +182,7 @@ page.tick(nowMs)                                        // true while animating 
 page.colors(); page.styledPaths(); page.colorOf(i)             // display list (per-path colours)
 let hl = page.highlight("2:255", QvpHighlightStyle(mode: .both, transitionMs: 200)); page.moveHighlight(hl, Target.word(3)); page.removeHighlight(hl)
 page.highlightBoxesView(); page.wordBands(words)             // viewport px; draw each id as one nonzero path behind the ink
-page.select(anchor, focus); page.selection(); page.selectionText(.rasmUthmani, citation: true); page.clearSelection()
+page.select(anchor, focus); page.selection(); page.selectionText(citation: true); page.clearSelection()
 page.mask("2:255", .hide); page.unmaskNext(); page.maskBack(); page.removeMask(); page.maskHidden(); page.maskBoxesView()
 page.maskTransition(200)                  // hide / unmask fade on the engine clock (ms; removeMask() resets it)
 page.revealStart(lit: 2); page.revealGoto(3); page.revealPosition(); page.revealStepCount(); page.revealStop()
@@ -227,7 +227,7 @@ page.style(.letter(w, 1), 0xd02020ff)      // also .letterMark(w, l, n), .letter
 page.style(.letter(w, 1, QvpLetterPart.MARKS), rgba)
 page.styleLetters(QvpLetterQuery("ن", mark: "shaddah", scope: page.target("2:255")), 0x0a7d32ff)
 page.findLetters(QvpLetterQuery(text: "ن"))   // [(word, letter)]; QvpLetterQuery(codePoint:) takes the number
-page.pathLetter(path); page.letterAtOffset(w, at)
+page.pathLetter(path); page.pathSign(path); page.letterAtOffset(w, at)
 page.hitTestLetter(x, y); page.hitTestLetterView(viewX, viewY)   // QvpLetterHit: word, letter, path, at, mark, markName, isExact, isBody
 view.letterAt(point); controller.letterAt(point)                  // the same from a point of the view, through pan and zoom
 ```
@@ -373,7 +373,7 @@ xcrun simctl install booted build/…/Demo.app && xcrun simctl launch booted ws.
 ```
 
 Or run `xcodegen generate` in `example/` and open the `Demo.xcodeproj` it writes (it is not committed).
-The app bundles the complete mushaf — all 604 pages (`.qvp` + `.words.json`) and `atlas.qva`, about
+The app bundles the complete mushaf — all 604 pages (`.qvp`) and `atlas.qva`, about
 91 MB — put there by `sync-pages.sh` and never committed.
 
 A simple Quran reader built from stock iOS components (`NavigationStack`, toolbars, `Form`, `List`,
@@ -391,7 +391,7 @@ A simple Quran reader built from stock iOS components (`NavigationStack`, toolba
 - **Memorise** (bottom bar) — mask the current ayah (hide or cover), reveal next / hide back / show all,
   greyed page with a slider; **Follow words** walks the page word by word with one animated highlight.
 
-All 604 pages (`.qvp` + `.words.json`) and `atlas.qva` are bundled by `sync-pages.sh` — never
+All 604 pages (`.qvp`) and `atlas.qva` are bundled by `sync-pages.sh` — never
 committed; page navigation covers the whole mushaf. Launch arguments script a state for
 screenshots and QA: `-qvpPage 582 -qvpGoto 2:255 -qvpSearch الله -qvpAyah 78:1 -qvpWord 12 -qvpTheme dark
 -qvpMarks 1 -qvpGold 1 -qvpMask 1 -qvpFill 1 -qvpSheet settings|search|goto`.

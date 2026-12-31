@@ -220,7 +220,7 @@ if (!page.attachLetters(assets.open("pages/003.qvl").readBytes())) error("not th
 val lam = page.letters(4).first { it.text == "ل" }   // text is the character, codePoint the number
 page.style(Selector.letter(4, lam.index), QvpColor.parse("#c0392b"))
 page.style(Selector.letterMarkNamed(4, lam.index, "shaddah"), QvpColor.parse("#1a73e8"))
-page.style(Selector.wordChars(4, 0, 2), QvpColor.parse("#2e7d32"))           // qpc offsets 0 to 2
+page.style(Selector.wordChars(4, 0, 2), QvpColor.parse("#2e7d32"))           // characters 0 to 2 of the text
 page.styleLetters(QvpLetterQuery.of(text = "ن", mark = "shaddah"), QvpColor.parse("#8e44ad"))
 val hit = page.hitTestLetterView(x, y)       // the letter or mark under a tap, or null: mark and markName
 val same = view.letterAt(x, y)               // the same from a point of the view, through pan and zoom

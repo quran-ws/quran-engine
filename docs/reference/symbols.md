@@ -21,7 +21,9 @@ function in the header has no row here, or a row names a function the header lac
 | page | `qvp_page_label` | `page.pageLabel(language)` | What a page view says of itself to a screen reader, in English or Arabic. |
 | page | `qvp_geometry` | `page.paths`, `page.buildPaths()` | Return the outline streams and the per-path table a renderer draws from; they live as long as the page, or until `qvp_attach_letters` returns 0. With a letter layer the table holds its pieces after the page's own paths. Ink outside the page's box gets no outline, so a host draws the page and not what the artwork left beyond it. |
 | page | `qvp_word_info` | `page.words[i]` | Return one word: key, line, ayah fragment, bounds, text and its path range. |
-| page | `qvp_word_form` | `page.wordForm(i, form)` | Return one of a word's text forms; the derived forms need the words sidecar. |
+| page | `qvp_word_text_standard` | `page.wordTextStandard(i)` | Return a word in standard Unicode, without signs. |
+| page | `qvp_word_signs` | `page.wordSigns(i)` | Return the signs written beside a word, in printed order. |
+| page | `qvp_path_sign` | `page.pathSign(path)` | Return the word and the sign that a path draws, or none. |
 | page | `qvp_ayah_info` | `page.ayahs[i]` | Return one ayah fragment: key, fragment index and count, flags, word range, ayah-mark decoration, bounds. |
 | page | `qvp_line_info` | `page.lines[i]` | Return one printed line: number, header flag, word range, bounds, band and centre. |
 | page | `qvp_decoration_info` | `page.decorations[i]` | Return one decoration: its `QVP_DECORATION_*` value, key, line, bounds, text and its path range. |
@@ -43,18 +45,16 @@ function in the header has no row here, or a row names a function the header lac
 | metadata | `qvp_recite_map` | `page.reciteMap(surah, ayah, nSegments)` | Map an ayah's words onto `nSegments` recitation timings, or −1 when the counts disagree. |
 | metadata | `qvp_word_label` | `page.wordLabel(i)` | Return an accessibility label for a word. |
 | metadata | `qvp_ayah_label` | `page.ayahLabel(i)` | Return an accessibility label for an ayah fragment. |
-| text and search | `qvp_text` | `page.text(target, form, wordSep, lineSep)` | Return the text of a target (the page by default) in one form, with the given separators. |
-| text and search | `qvp_search` | `page.search(query, …)` | Search the page's words in one text form with Arabic normalisation; returns matches with their word index. |
+| text and search | `qvp_text` | `page.text(target, {standard, signs, wordSep, lineSep})` | Return the text of a target (the page by default), with or without signs, with the given separators. |
+| text and search | `qvp_search` | `page.search(query, …)` | Search the page's words with Arabic normalisation; returns matches with their word index. |
 | text and search | `qvp_arabic` | `engine.strip()`, `.fold()`, `.normalize()`, `.looseKey()` | Apply one of the Arabic text transforms of the search fold to a string. |
 | text and search | `qvp_citation` | `page.citation(words)` | Return a citation such as `2:255-257, 3:1` for a word list. |
-| text and search | `qvp_attach_words` | `page.attachWords(json)` | Attach the words sidecar's text forms; returns the number of words updated, −1 on bad JSON. |
-| text and search | `qvp_has_form` | `page.hasForm(form)` | Return whether a text form is available (the derived forms need the sidecar). |
 | letters | `qvp_attach_letters` | `page.attachLetters(bytes)` | Attach the letter layer of the page, and add its pieces to the path table. Returns −1, and changes nothing, for one of these: a bad file, damaged bytes, a layer of another page, a layer built for other page bytes, a file over 1 MiB, a page whose words share paths. A second attach replaces the first; there is no detach. |
 | letters | `qvp_has_letters` | `page.hasLetters()` | Return whether a letter layer is attached. |
 | letters | `qvp_letter_count` | `page.letterCount(word)` | Return how many letters a word has. 0 with no layer. |
 | letters | `qvp_letter_info` | `page.letter(word, i)` | Return one letter: its offset, character, member and mark counts, the other offset its body draws, and its box. |
 | letters | `qvp_letter_members` | `page.letterMembers(word, i)`, `page.letters(word)[i].members` | Return the paths of one letter: the bodies first, then the marks in text order. |
-| letters | `qvp_path_letter` | `page.pathLetter(path)` | Return the letter and the offset that a path draws. A word-level mark has no letter. |
+| letters | `qvp_path_letter` | `page.pathLetter(path)` | Return the letter, the offset and the sign that a path draws. A word-level mark has no letter. |
 | letters | `qvp_letter_at_offset` | `page.letterAtOffset(word, at)` | Return the letter that draws the character at an offset, or holds a mark at it. |
 | letters | `qvp_find_letters` | `page.findLetters(query)` | Return the letters of a scope with a given character, mark, or both, as word and letter pairs. |
 | hit testing | `qvp_hit_test` | `page.hitTest(x, y, options)` | Gap-aware: resolve a point to the nearest word by line band and gap bias, with the distance and whether the hit was exact. |
@@ -130,7 +130,7 @@ function in the header has no row here, or a row names a function the header lac
 | selection | `qvp_select` | `page.select(anchor, focus)` | Select the whole words between two word indices; `QVP_NONE` clears. |
 | selection | `qvp_selection_band` | `page.selectionBand(style)` | Set the band that follows the selection: the engine draws it, moves it and takes it away. Null takes it off. |
 | selection | `qvp_selection` | `page.selection()` | Return the selected word indices. |
-| selection | `qvp_selection_text` | `page.selectionText(form, citation)` | Return the selected text, with its citation when asked. |
+| selection | `qvp_selection_text` | `page.selectionText({standard, signs, citation})` | Return the selected text, with its citation when asked. |
 | memorisation | `qvp_mask` | `page.mask(target, mode)` | Mask a target's words: hide, block or blur. |
 | memorisation | `qvp_mask_from` | `page.maskFrom(word, mode)` | Mask every word from a word index to the end of the page. |
 | memorisation | `qvp_mask_options` | `page.maskOptions(options)` | Set the block colour, padding, radius and direction of the mask. |
@@ -179,7 +179,7 @@ function in the header has no row here, or a row names a function the header lac
 | tajweed | `qvp_tajweed_legend` | `tajweed.legend` | Return one legend entry: its colour and how many classes it covers. |
 | tajweed | `qvp_tajweed_legend_classes` | `tajweed.legend[i].classes` | Return the classes a legend entry covers. |
 | tajweed | `qvp_tajweed_text` | `tajweed.name`, `.shortName`, `.label` | Return the names and labels of a scheme by language. |
-| tajweed | `qvp_tajweed_class_at` | `page.tajweedClassAt(tajweed, w, at)` | Return the class that colours one `qpc` character of a word, or none. |
+| tajweed | `qvp_tajweed_class_at` | `page.tajweedClassAt(tajweed, w, at)` | Return the class that colours one character of the `text` of a word, or none. |
 | tajweed | `qvp_style_add_tajweed` | `page.styleTajweed(tajweed, {classIndex, color, transitionMs, layer})` | Colour the page as the scheme does, under one handle: every class or one, in the scheme's colours or one colour. Returns 0 for a class the scheme lacks. |
 | atlas | `qvp_atlas_load` | `engine.loadAtlas(bytes)` | Decode the atlas file; null on a malformed file. |
 | atlas | `qvp_atlas_free` | `atlas.free()` | Free the atlas. |

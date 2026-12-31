@@ -20,7 +20,7 @@ and `qvp_hit_test(...)` in C.
   defined once in the engine (`crates/qvp-core/src/defaults.rs`) and mirrored as `QvpDefaults`
   in each wrapper; the parity check keeps every copy equal.
 - **Errors.** A wrong argument is an error on every platform, never a silent default: an unknown
-  name (form, division, mask, highlight, search, zoom or reflow mode, path kind, mark), a colour
+  name (division, mask, highlight, search, zoom or reflow mode, path kind, mark), a colour
   or target string that does not parse, and a reflow `fill`, `breaks` or `gaps` that the engine
   does not know. JavaScript throws `TypeError`, Kotlin `IllegalArgumentException`, Dart
   `ArgumentError`, React Native rejects or throws in JavaScript. In Swift the typed values make
@@ -64,7 +64,7 @@ and `qvp_hit_test(...)` in C.
   with a larger buffer when the first one was too small, so no wrapper cuts a result short.
 - **The engine computes, the host renders.** Hit-testing, layout, styling, highlight bands,
   masks and search are engine calls. A wrapper marshals the calls and renders the results.
-- **Data is separate from code.** Pages (`NNN.qvp`), the atlas (`atlas.qva`), optional text
-  sidecars (`NNN.words.json`) and reusable title-only assets under `surah-names/` are loaded
+- **Data is separate from code.** Pages (`NNN.qvp`), the atlas (`atlas.qva`), the optional
+  letter layers (`NNN.qvl`) and reusable title-only assets under `surah-names/` are loaded
   by the app; no package bundles them. Titles are published as individual and combined QVP
   and SVG files, plus a WOFF2 font and its map.

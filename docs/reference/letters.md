@@ -16,7 +16,7 @@ page.attachLetters(await fetchBytes('letters/042.qvl'));  // true, or false when
 page.letters(w)                // [{word, index, at, codePoint, text, nMembers, nMarks, moreAt, nMoreAt, box, hasInk, members, marks}]
 page.letterMembers(w, 1)       // [{path, at, mark, markName, isBody, isCut}]: mark is the id, markName its name
 page.style(Sel.letter(w, 1), '#d02020');                  // the second letter of word w
-page.style(Sel.wordChars(w, 2, 4), '#d02020');            // the ink of qpc characters 2 to 4
+page.style(Sel.wordChars(w, 2, 4), '#d02020');            // the ink of characters 2 to 4 of the text
 page.styleLetters({scope: 'page', text: 'ن', mark: 'shaddah'}, '#0a7d32');
 page.hitTestLetterView(viewX, viewY)
 // → {word, letter, path, at, line, distance, mark, markName, isExact, isBody, wordKey} | null
@@ -55,7 +55,7 @@ A second attach replaces the first: the engine drops the old pieces and adds the
 ones at the same index. The rules stay, and they take the new layer. There is no detach. To
 drop a layer, load the page again.
 
-You can attach a layer at any time: before or after a layout, the words sidecar, styles,
+You can attach a layer at any time: before or after a layout, styles,
 highlights, a mask or a reveal. Nothing moves on the screen. A piece starts at its cut path's
 colour state, so only a letter rule makes a piece look different from its path.
 
@@ -84,7 +84,7 @@ that the app sized from `nPaths`: read them again after an attach that returns t
 `qvp_letter_count` gives the letters of a word. `qvp_letter_info` gives one letter, by its
 index in the word:
 
-- `at`: the letter's offset. An offset is a code-point offset in the word's `qpc` text.
+- `at`: the letter's offset. An offset is a code-point offset in the word's `text`.
 - `text`: the letter's character, as a code point.
 - `more_at`: the first other offset that the letter's body draws, such as a tatweel that the
   body stretches into (2:97:5). `QVP_NONE` when there is none. `n_more_at` counts these
@@ -114,10 +114,8 @@ role), for a path with no letter role, such as a decoration, and for a path past
 offset or a `more_at`, or that holds a mark at it. It returns 0 for an offset no letter has,
 for the offset of a word-level mark, and for `QVP_NONE`.
 
-**Offsets and the words sidecar.** When the words sidecar gives the word's `qpc` text, an
-offset at or past its length counts as no offset, `QVP_NONE`. The engine checks again when the
-sidecar comes after the layer. Without the sidecar, the engine uses each offset as the layer
-stores it. A letter keeps its index either way, so `QVP_SELECTOR_LETTER` still takes it.
+**Offsets and the text.** An offset at or past the length of the word's `text` counts as no
+offset, `QVP_NONE`. A letter keeps its index either way, so `QVP_SELECTOR_LETTER` still takes it.
 
 **No layer.** With no layer, each letter call returns 0 and writes nothing. The same is true
 for a word or a letter that does not exist. A letter rule still gets a handle, and it selects
@@ -125,7 +123,7 @@ nothing until a layer is attached.
 
 ## Addressing letters
 
-The canonical address of a letter's ink is a word and a `qpc` character offset. Four
+The canonical address of a letter's ink is a word and a character offset in its `text`. Four
 selectors and one query address letters:
 
 | address | `a`, `b`, `c` | what it takes |
@@ -133,7 +131,7 @@ selectors and one query address letters:
 | `QVP_SELECTOR_LETTER` (16) | word, letter, part | A part of one letter. `QVP_LETTER_PART_ALL` takes every member. `QVP_LETTER_PART_BODY_AND_DOTS` takes each member at the letter's own offset: the body, its dots, and a sign that is part of the code point, such as a hamzah or a `hamzat_al_wasl` sign. These are the paths of `WORD_CHARS` over that one offset. `QVP_LETTER_PART_MARKS` takes the other members, a mark with no offset included. |
 | `QVP_SELECTOR_LETTER_MARK` (17) | word, letter, n | The nth mark of the letter, in text order. Dots count, and a body never does. A mark at the letter's own offset counts too. |
 | `QVP_SELECTOR_LETTER_MARK_NAMED` (18) | word, letter, mark id | Each member whose path has that mark, a body that the page stores as a mark included, such as `omitted_alif` (12). Mark id 0, or an id above 255, takes nothing. An id with no name (37 to 254) counts as 255, `unknown`, as in `QVP_SELECTOR_MARK`. |
-| `QVP_SELECTOR_WORD_CHARS` (19) | word, first, last | Every path that draws one of the `qpc` characters from `first` to `last`, both included. |
+| `QVP_SELECTOR_WORD_CHARS` (19) | word, first, last | Every path that draws one of the characters of `text` from `first` to `last`, both included. |
 | `qvp_style_add_letters` | a `QvpLetterQuery` | The letters of a scope that are one character, carry one mark, or both, and the query's part of each. |
 
 `WORD_CHARS` in detail:
@@ -143,8 +141,7 @@ selectors and one query address letters:
 - A character that no path draws takes nothing. A mark with no offset is never taken.
 - `first` above `last` is a bad selector: `qvp_style_add` returns 0. An offset above 0xFFFE
   counts as 0xFFFE.
-- With the words sidecar, an offset at or past the end of the text takes nothing, because no
-  member has one. Without the sidecar, the stored offsets decide.
+- An offset at or past the end of the text takes nothing, because no member has one.
 
 `qvp_style_add` also returns 0 for `QVP_SELECTOR_LETTER` with a part above 2. A word or a
 letter past the page selects nothing, as `QVP_SELECTOR_WORD` does.

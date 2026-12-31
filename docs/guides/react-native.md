@@ -139,7 +139,7 @@ Requirements: RN ≥ 0.76 (legacy view manager / native module through the inter
 CMake 3.22. iOS: iOS 15.1, CocoaPods and Xcode 16.
 
 Page data: `cargo run -p qvp-convert --release -- batch pages dist/pages` → `NNN.qvp`,
-`NNN.words.json`, `atlas.qva`. The optional letter layers, `NNN.qvl`, come from
+`atlas.qva`. The optional letter layers, `NNN.qvl`, come from
 `qvp-convert letters` ([page data](data.md)). Put them wherever you like (assets, files dir, downloads) and pass
 URIs: `asset://pages/042.qvp`, `file:///…`, `/abs/path`, or `base64:…`. On iOS an `asset://`
 URI names a file in the app bundle: `asset://pages/042.qvp` is `pages/042.qvp` under the
@@ -155,7 +155,6 @@ const qvp = useQvp();
   ref={qvp.ref}
   style={{ flex: 1 }}
   pageUri="asset://pages/042.qvp"
-  wordsUri="asset://pages/042.words.json"                       // optional sidecar (rasm_imlai/qpc/rasm/search forms)
   lettersUri="asset://pages/042.qvl"                             // optional letter layer (see Letters)
   padTop={12} padBottom={12} padSide={8}                        // dp
   lineSpacing={1} fillHeight={false}                            // engine layout knobs
@@ -174,11 +173,11 @@ const qvp = useQvp();
   ]}
   mask={{ target: '2:255', mode: 'hide' }}                       // or 'block' | 'blur' (+ blockColor, padX, padY, radius)
   reveal={{ lit: 2, grey: '#c9c4b8', ink: '#231f20', transitionMs: 150, at: 3 }}   // greyed page; `at` drives revealGoto
-  onWordTap={({ word, hit }) => …}      // word: {index, surah, ayah, word, line, …, text, wordKey, ayahKey, forms, label, paths[]}
+  onWordTap={({ word, hit }) => …}      // word: {index, surah, ayah, word, line, …, text, textStandard, signs, wordKey, ayahKey, label, paths[]}
   onDecorationTap={({ decoration, hit }) => …}      // ayah markers, banners, basmalah, rosettes, sajdah signs
   onEmptyTap={() => …}
   onSelectionChanged={({ words, text, citation, textWithCitation }) => …}   // long-press-drag selection
-  onPageLoad={info => …}                // {page, width, height, nLines, nAyahs, nWords, nPaths, nDecorations, forms, loadMs, bytes}
+  onPageLoad={info => …}                // {page, width, height, nLines, nAyahs, nWords, nPaths, nDecorations, loadMs, bytes}
   onRevealChanged={({ steps, at }) => …}
   onError={({ message }) => …}
 />
@@ -281,27 +280,26 @@ const qvp = useQvp();
 <QvpPageView
   ref={qvp.ref}
   pageUri="asset://pages/042.qvp"
-  wordsUri="asset://pages/042.words.json"
   lettersUri="asset://pages/042.qvl"                                   // optional letter layer
   styles={[
     { id: 'lam', letters: { scope: '2:255', text: 'ل' }, color: '#c62828' },                // every lam of the ayah
     { id: 'marks', letters: { text: 'ب', part: LETTER_PART.MARKS }, color: '#1a73e8' },     // the marks of every ba
     { id: 'one', selector: Sel.letter(12, 0, LETTER_PART.BODY_AND_DOTS), color: '#0a7d32' },
     { id: 'fathah', selector: Sel.letterMarkNamed(12, 1, 'fathah'), color: '#ef6c00' },
-    { id: 'chars', selector: Sel.wordChars(12, 0, 2), color: '#6a1b9a' },                  // qpc characters 0 to 2
+    { id: 'chars', selector: Sel.wordChars(12, 0, 2), color: '#6a1b9a' },                  // characters 0 to 2 of the text
   ]}
 />
 
 await qvp.hasLetters();                              // true once a layer is attached
 const letters = await qvp.letters(12);               // [{index, text, codePoint, at, moreAt, x0…y1, hasInk, members, marks}]
-await qvp.letterAtOffset(12, 3);                     // the letter that draws qpc offset 3, or null
-await qvp.pathLetter(path);                          // {letter, at}, or null
+await qvp.letterAtOffset(12, 3);                     // the letter that draws offset 3 of the text, or null
+await qvp.pathLetter(path);                          // {letter, at, sign}, or null
 await qvp.findLetters({ scope: 'page', text: 'ل', mark: 'shaddah' });     // [{word, letter}]
 const hit = await qvp.hitTestLetterView(x, y);       // view dp: {word, letter, path, at, mark, markName, isExact, isBody, …}
 await qvp.attachLetters('asset://pages/042.qvl');    // when you do not use the lettersUri prop
 ```
 
-- The view attaches `lettersUri` after the page loads and after `wordsUri`. A new value
+- The view attaches `lettersUri` after the page loads. A new value
   attaches that layer in place of the one before. The engine has no detach: if you remove the
   prop, the layer stays until the next page loads. The view logs a layer that does not load,
   or that the engine refuses (the layer of another page). `hasLetters()` tells you.
@@ -375,14 +373,13 @@ Everything takes the view's react tag (`findNodeHandle`) — or use the bound fo
 const qvp = useQvp();
 await qvp.info(); qvp.words(); qvp.word(i); qvp.ayahs(); qvp.lines(); qvp.decorations();
 await qvp.search('الرحمان', { mode: 'includes' });     // [{word, wordKey, text, index, isLooseMatch}]
-await qvp.text('2:255', { form: 'search', wordSep: ' ' });
-await qvp.targetWords('line:7'); qvp.findWord(2, 255, 3); qvp.wordForm(i, 'rasm_imlai'); qvp.hasForm('qpc');
-await qvp.attachWords(jsonString);                      // when you do not use the wordsUri prop
+await qvp.text('2:255', { signs: false, wordSep: ' ' });
+await qvp.targetWords('line:7'); qvp.findWord(2, 255, 3); qvp.wordTextStandard(i); qvp.wordSigns(i);
 await qvp.surahs(); qvp.divisions(); qvp.ayahMarks(); qvp.ayahMarksView(); qvp.rosettes(); qvp.sajdahs(); qvp.ayahKeys();
 await qvp.ayahWordCount(2, 255); qvp.reciteMap(2, 255, 4); qvp.wordLabel(i); qvp.ayahLabel(ayahIndex);
 await qvp.citation([12, 13, 14]);
 await qvp.cropSvg('2:255', { pad: 3, keepAyahMarks: true, background: '#fffdf7' }); qvp.cropBounds(target);
-await qvp.select(anchor, focus); qvp.clearSelection(); qvp.selection(); qvp.selectionText('rasm_uthmani', true);
+await qvp.select(anchor, focus); qvp.clearSelection(); qvp.selection(); qvp.selectionText({ citation: true });
 await qvp.unmaskNext(1); qvp.maskBack(1); qvp.unmaskWord(i); qvp.maskWord(i); qvp.unmaskAll(); qvp.maskAll();
 await qvp.maskHidden(); qvp.maskWords(); qvp.revealStepCount(); qvp.revealPosition(); qvp.revealStepOf(i);
 await qvp.hitTestView(x, y, { maxDistance: 6 }); qvp.hitTestExactView(x, y); qvp.hitTest(px, py); qvp.hitTestExact(px, py);   // view dp or page units
@@ -408,20 +405,19 @@ printed page. Both platforms pass the engine the view's spec before the reader's
 
 The module runs a call on one of two threads (on iOS, two queues). Its own query thread runs each call that reads only
 what a page fixed when it loaded: `info`, `words`, `word`, `ayahs`, `lines`, `decorations`, `findWord`,
-`targetWords`, `wordForm`, `hasForm`, the metadata calls except `surahHeaders`, `surahHeadersView`
+`targetWords`, `wordText`, `wordTextStandard`, `wordSigns`, `pathSign`, the metadata calls except `surahHeaders`, `surahHeadersView`
 and `ayahMarksView`, `text`, `search`, `citation`, `cropBounds`, `grid`, the engine-wide helpers and
 the atlas. A long call there does not hold up a frame. The view keeps its page open until such a call returns. Every other
 call reads or changes the layout, the view, the styles or the page state, and runs on the UI thread
-(the main thread on iOS), where the view draws. `attachWords` runs on the UI thread after the queries queued before it, and the
-queries queued after it wait for it. The letter calls run on the UI thread in the same order.
+(the main thread on iOS), where the view draws. The letter calls run on the UI thread in the same order.
 
 A page with a letter layer changes as the view draws it: the engine brings its style state up
 to date for the draw list. The engine allows one thread at a time per page, so on such a page
 the query thread hands each query to the UI thread, in order. A page with no layer keeps the
 query thread.
 
-`words` builds each word's record once per page: its forms, its label and the names of its paths.
-A later call sends the same records again, and `attachWords` drops them.
+`words` builds each word's record once per page: its texts and signs, its label and the names of its paths.
+A later call sends the same records again.
 
 ## Layout of this package
 

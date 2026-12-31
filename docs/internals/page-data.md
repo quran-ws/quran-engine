@@ -29,9 +29,6 @@ of 1405 AH are not the Complex's files, and the Complex did not make or review t
 5. **Conversion.** `qvp-convert` writes each page as QVP1 and each letter layer as QVL1
    ([file formats](format.md)). It keeps every curve and point and never changes the data. The identity
    gate renders each source page and its converted page and compares their pixels.
-   The words index of the 1405 elements lacks the small maddah or the sajdah sign in the `qpc`
-   text of 39 words. The converter adds them from
-   `crates/qvp-convert/src/qpc_corrections.tsv`, which holds the text of quran-text.
 6. **Ornaments.** `qvp-convert ornaments` builds the set from a commit of
    [quran-assets](https://github.com/quran-ws/quran-assets), which holds the drawings and the
    evidence for each licence. `VERSION.json` records the commit under `ornaments`.
@@ -189,7 +186,7 @@ MIT licence. https://github.com/DigitalKhatt/medinamushafanalyzer
 ```sh
 scripts/sync-test-data.sh                                    # the source bundle by tag, checksum verified
 QVP_TEST_ALL=1 cargo test -p qvp-convert --release --test identity   # every page passes the pixel gate
-cargo run -p qvp-convert --release -- batch pages dist/pages  # pages, sidecars, atlas, surah-names/
+cargo run -p qvp-convert --release -- batch pages dist/pages  # pages, atlas, surah-names/
 scripts/package-data.sh X.Y.Z                                # VERSION.json, the tarball, its checksum
 ```
 

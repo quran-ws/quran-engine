@@ -18,7 +18,6 @@ its own bundle:
 ```
 https://cdn.quran.ws/qvp/<version>/<mushaf>/manifest.json
 https://cdn.quran.ws/qvp/<version>/<mushaf>/001.qvp
-https://cdn.quran.ws/qvp/<version>/<mushaf>/001.words.json
 https://cdn.quran.ws/qvp/<version>/<mushaf>/001.qvl
 https://cdn.quran.ws/qvp/<version>/<mushaf>/atlas.qva
 https://cdn.quran.ws/qvp/<version>/<mushaf>/ornaments.qvo
@@ -132,7 +131,7 @@ resolve.
   it got without 604 HEAD requests. It is the one object **not** cached as immutable — five
   minutes, because an index cached for a year cannot be corrected without a purge.
 - **Two shapes of the same data.** The individual objects are what a reader fetches. The
-  bundle carries all 604 pages, 604 word sidecars, both atlas files, release metadata and
+  bundle carries all 604 pages, both atlas files, release metadata and
   114 surah-title assets in one request. One brotli stream finds repetition across files;
   gzip's 32 KB window cannot exploit repetition across distant archive members.
 - **The bundle is an opaque brotli file.** No `Content-Encoding`: every client receives the
