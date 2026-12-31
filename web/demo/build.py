@@ -87,6 +87,16 @@ for mushaf, (pages, letters) in SOURCES.items():
     size = sum(os.path.getsize(f) for f in files(pages, '.qvp'))
     manifest['mushafs'][mushaf] = {'pages': 604 if len(held) == 604 else held, 'bytes': size}
 
+# The ornaments of one print only, for its first pages: `qvp-convert ornaments <quran-assets>
+# <file> --redistributable --style hafs-kfgqpc-<year>`. Without them the page reads the whole set.
+own_dir = os.environ.get('QVP_ORNAMENTS_OWN_DIR')
+for mushaf in manifest['mushafs']:
+    small = os.path.join(own_dir or '', mushaf + '.qvo')
+    if own_dir and os.path.exists(small):
+        put(os.path.abspath(small), os.path.join(out, 'orn'))
+    else:
+        print(f'skipped  the small ornament set of {mushaf}')
+
 # the pages whose lines hold the same words in both prints (twin.mjs reads the page files)
 if len(manifest['mushafs']) == 2:
     try:
@@ -178,10 +188,18 @@ own = [os.path.join(demo, 'index.html')] + files(os.path.join(demo, 'css'), '.cs
 # The scripts carry a digest of this build in their address, so a browser that kept an older
 # script asks for the new one.
 build = hashlib.sha256((''.join(open(f, encoding='utf-8').read() for f in own) + json.dumps(code)).encode()).hexdigest()[:10]
-for sub in ('css', 'js'):
+for sub in ('css',):
     shutil.copytree(os.path.join(demo, sub), os.path.join(out, sub))
+# The page's own scripts go out as one file: thirty requests in a row cost a slow line seconds.
+page = open(os.path.join(demo, 'index.html'), encoding='utf-8').read()
+tags = re.findall(r'<script src="(js/[\w.-]+\.js)\?v=BUILD"></script>\n', page)
+with open(os.path.join(out, 'app.js'), 'w', encoding='utf-8') as f:
+    f.write(';\n'.join(open(os.path.join(demo, t), encoding='utf-8').read() for t in tags))
+for t in tags[1:]:
+    page = page.replace(f'<script src="{t}?v=BUILD"></script>\n', '')
+page = page.replace(f'{tags[0]}?v=BUILD', 'app.js?v=BUILD')
 with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:
-    f.write(open(os.path.join(demo, 'index.html'), encoding='utf-8').read().replace('?v=BUILD', f'?v={build}'))
+    f.write(page.replace('?v=BUILD', f'?v={build}'))
 with open(os.path.join(out, 'snippets.js'), 'w', encoding='utf-8') as f:
     f.write('window.SNIPPETS = ' + json.dumps(code, ensure_ascii=False) + ';\n')
 with open(os.path.join(out, 'site.json'), 'w') as f:

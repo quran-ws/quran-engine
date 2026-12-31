@@ -277,6 +277,19 @@ footer{margin-top:var(--section);padding:24px var(--pad) 48px;border-top:1px sol
 .swatches input{width:40px;height:32px}
 .codebox.fresh pre{outline:2px solid var(--accent);outline-offset:-2px}
 .leaf{position:relative}
+.stagebox{container-type:inline-size}
+.stagecol .dots{min-height:32px}
+/* before the scripts measure, the same two pages in the same room */
+@container (min-width:760px){
+  #book:not(.measured) .leaf.framed{width:min(50%,calc(var(--leaf-h) * .704));box-shadow:0 0 0 1px var(--line)}
+  #book:not(.measured) .leaf+.leaf{display:block}
+}
+/* the opening spread is drawn unseen and comes in whole */
+#book .leaf canvas{opacity:0}
+#book[data-shown] .leaf canvas{opacity:1;transition:opacity .25s}
+@media(prefers-reduced-motion:reduce){#book[data-shown] .leaf canvas{transition:none}}
+.stagecol .dots[hidden]{display:flex;visibility:hidden}
+.opening .row [hidden]{display:inline-block;visibility:hidden}
 .partbox{position:absolute;pointer-events:none;border:1.5px solid var(--accent);border-radius:3px;z-index:2}
 .partbox span{position:absolute;bottom:100%;inset-inline-start:0;background:var(--accent);color:var(--bg);font-size:11px;line-height:1.5;padding:0 6px;border-radius:3px 3px 0 0;white-space:nowrap}
 .partbox span.in{bottom:auto;top:0}

@@ -2,7 +2,7 @@
 // section below them when the reader comes near.
 (function () {
   'use strict';
-  const { state, set, on, t, el, apply, pagesOf, query } = window.SITE;
+  const { state, set, on, t, el, apply, pagesOf } = window.SITE;
   const $ = id => document.getElementById(id);
   apply();
 
@@ -46,8 +46,7 @@
     }
   }
 
-  // the page writes itself once, on a first visit; after that, on the button
-  const written = () => { try { return localStorage.getItem('qvp.site.written'); } catch { return '1'; } };
+  // the page writes itself only when the reader asks, after the whole spread has stood
   const write = () => window.MOTION.write(window.MUSHAF.book.leaves).then(() => window.TOOLS.words());
   function run() {
     window.TOOLS.start();
@@ -59,13 +58,8 @@
       const ready = () => window.MUSHAF.book.leaves.every(l => l.el.hidden || l.el.dataset.ready);
       const then = () => {
         if (!ready()) return setTimeout(then, 50);
-        const shared = ['page', ...Object.values(window.MUSHAF.PARAMS)].some(k => query.has(k));
         window.WALK.start();
-        if (!window.MOTION.still) {
-          $('rewrite').hidden = false; $('rewrite').onclick = write;
-          if (!shared && !written() && scrollY < 40) write();
-          try { localStorage.setItem('qvp.site.written', '1'); } catch { /* no storage */ }
-        }
+        if (!window.MOTION.still) { $('rewrite').hidden = false; $('rewrite').onclick = write; }
         (window.requestIdleCallback || setTimeout)(below);
       };
       then();

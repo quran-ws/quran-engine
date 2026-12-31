@@ -67,15 +67,23 @@
   // ── what the data of a mushaf holds ──
   const sets = new Map(), atlases = new Map(), schemes = new Map();
   const once = (map, key, make) => map.get(key) || map.set(key, make().catch(e => { map.delete(key); throw e; })).get(key);
-  const ornaments = m => once(sets, m, async () => (await engine()).loadOrnaments(await bytes(base(m) + 'ornaments.qvo')));
+  // A page that wears the print's own ornaments reads a set that holds only those (orn/, made by
+  // build.py, a quarter of the size). Any other choice reads the whole published set.
+  const PARTS = ['pageFrame', 'surahHeader', 'ayahMark', 'marginFrame'];
+  const load = async url => (await engine()).loadOrnaments(await bytes(url));
+  const whole = m => once(sets, m, () => load(base(m) + 'ornaments.qvo'));
+  const ornaments = (m, spec) => {
+    if (!spec || !PARTS.every(k => !spec[k] || spec[k] === id(m))) return whole(m);
+    return once(sets, m + '/own', () => load(`orn/${id(m)}.qvo`).catch(() => whole(m)));
+  };
   const atlas = m => once(atlases, m, async () => (await engine()).loadAtlas(await file(base(m) + 'atlas.qva')));
   const scheme = (m, s) => once(schemes, m + '/' + s, async () => (await engine()).loadTajweed(await file(`tajweed/v0.6.0/${id(m)}/${s}.qtd`)));
   // the decorated frame of pages 1 and 2 is a file of its own, read when it is first worn
-  const openings = new Map();
-  async function opening(m, style) {
-    const set = await ornaments(m);
+  const openings = new WeakMap();
+  async function opening(set, m, style) {
     if (!/^hafs-kfgqpc-14(05|41)$/.test(style)) return;
-    await once(openings, m + style, async () => set.add(await file(`${base(m)}opening/opening-${style}.qvo`))).catch(() => {});
+    const of = openings.get(set) || openings.set(set, new Map()).get(set);
+    await once(of, m + style, async () => set.add(await file(`${base(m)}opening/opening-${style}.qvo`))).catch(() => {});
   }
   // the names the engine takes for each kind: 'own' is the mushaf's own, '' is the printed one
   const worn = k => { const v = view[k]; return v === 'own' ? id(site.mushaf) : v; };
@@ -131,45 +139,60 @@
 
   // ── the leaves ──
   class Leaf {
-    constructor(host, book) {
+    constructor(host, book, held) {
       this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.hl = 0; this.word = -1; this.open = new Set(); this.writing = false; this.dims = [];
-      this.el = host.appendChild(el('div', 'leaf mpage'));
+      // the two leaves stand in the page from the first paint, as plain paper
+      this.el = held || host.appendChild(el('div', 'leaf mpage'));
       this.canvas = this.el.appendChild(document.createElement('canvas'));
       this.renderer = new CanvasRenderer(this.canvas);
       this.el.tabIndex = 0; this.el.setAttribute('role', 'application');
       this.gestures();
     }
-    async load(n) {
-      const turn = ++this.turn, m = site.mushaf;
-      if (!n) { if (this.page) this.page.free(); this.page = null; this.n = 0; this.el.hidden = true; return; }
-      let p;
-      try { p = await loadPage(m, n, { letters: true }); }
-      catch (e) { console.error(e); if (turn === this.turn) this.fail(n); return; }
-      if (turn !== this.turn) { p.free(); return; }
+    // what the state asks of page n beyond its own file
+    async assets(m, n) {
+      const spec = dressSpec(this.book.spread), refused = [];
+      let set = null, tj = null;
+      if (spec) {
+        try { set = await ornaments(m, spec); if (n <= 2 && spec.pageFrame) await opening(set, m, spec.pageFrame); }
+        catch (e) { console.error(e); refused.push('ornaments'); }
+      }
+      if (view.tajweed) { try { tj = await scheme(m, view.tajweed); } catch (e) { console.error(e); refused.push('tajweed'); } }
+      return { spec, set, tj, refused };
+    }
+    // Page n and all it wears, read while the old page stays. `wait` is how long the ornaments
+    // may keep the text waiting: after it the page shows without them.
+    async prepare(n, wait = 0) {
+      const m = site.mushaf;
+      if (!n) return { n };
+      let page;
+      try { page = await loadPage(m, n, { letters: true }); }
+      catch (e) { console.error(e); return { n, failed: true }; }
+      const all = this.assets(m, n);
+      const got = wait ? await Promise.race([all, new Promise(r => setTimeout(r, wait))]) : await all;
+      return { n, m, page, got, later: got ? null : all };
+    }
+    adopt({ n, m, page, got, later, failed }) {
+      this.turn++;
+      if (failed) { this.fail(n); return; }
       if (this.page) this.page.free();
-      this.page = p; this.n = n; this.m = m; this.dims = []; this.hl = 0; this.word = -1; this.open.clear();
+      if (!n) { this.page = null; this.n = 0; this.el.hidden = true; return; }
+      this.page = page; this.n = n; this.m = m; this.dims = []; this.hl = 0; this.word = -1; this.open.clear();
       this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove();
-      await this.dress(turn);
+      this.wear(got || { spec: dressSpec(this.book.spread), set: null, tj: null, refused: [] });
+      // the frame that was late comes in by a fade
+      if (later) later.then(() => { if (this.page === page) this.dress(this.turn, ['frame']); });
     }
     name() { if (this.n) this.el.setAttribute('aria-label', window.SITE.t('pageAria', this.n, window.SITE.t('y' + this.m))); }
     fail(n) { this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove(); this.el.append(el('p', 'mpage-error', window.SITE.t('failed', n))); }
-    // everything the state asks of this page, from a clean page each time
     async dress(turn = this.turn, change = null) {
       const p = this.page; if (!p) return;
-      const spec = dressSpec(this.book.spread);
-      let set = null, tj = null;
-      this.refused = [];
-      // the page shows at once: as its file has it until the ornaments arrive
-      if (spec && !sets.has(this.m)) {
-        p.setDefaultColor(inkOf()); this.el.style.background = paperOf();
-        this.el.classList.toggle('framed', !!spec.pageFrame); this.fit();
-      }
-      if (spec) {
-        try { set = await ornaments(this.m); if (this.n <= 2 && spec.pageFrame) await opening(this.m, spec.pageFrame); }
-        catch (e) { console.error(e); this.refused.push('ornaments'); }
-      }
-      if (view.tajweed) { try { tj = await scheme(this.m, view.tajweed); } catch (e) { console.error(e); this.refused.push('tajweed'); } }
-      if (turn !== this.turn || p !== this.page) return;
+      const got = await this.assets(this.m, this.n);
+      if (turn === this.turn && p === this.page) this.wear(got, change);
+    }
+    // everything the state asks of this page, from a clean page each time
+    wear({ spec, set, tj, refused }, change = null) {
+      const p = this.page;
+      this.refused = refused;
       // a change the reader asked for shows as a change: the old drawing fades over the new one
       const faded = change && !change.includes('zoom') && !change.includes('tajweed') ? window.MOTION.fade(this.el, this.canvas) : null;
       clearTimeout(this.rules);
@@ -328,8 +351,9 @@
 
   class Book {
     constructor(host) {
-      this.host = host; this.pickers = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
-      this.leaves = [new Leaf(host, this), new Leaf(host, this)];
+      this.host = host; this.turn = 0; this.pickers = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
+      const held = host.querySelectorAll('.leaf');
+      this.leaves = [new Leaf(host, this, held[0]), new Leaf(host, this, held[1])];
       this.measure();
       new ResizeObserver(() => {
         const was = this.spread; this.measure();
@@ -346,8 +370,10 @@
     measure() {
       this.spread = this.host.parentElement.clientWidth >= 760 && view.zoom <= 1;
       this.host.classList.toggle('spread', this.spread);
+      this.host.classList.add('measured');
     }
-    async show(n, again = false) {
+    show(n, again = false) { return (this.showing = this.turnTo(n, again)); }
+    async turnTo(n, again) {
       const have = await pagesOf(site.mushaf);
       // a build with no pages of this mushaf: the other one
       if (!have.length) { siteSet('mushaf', site.mushaf === '1405' ? '1441' : '1405'); return; }
@@ -355,11 +381,15 @@
       view.page = n;
       // the odd page is on the right, as in the print
       const want = this.spread ? [n % 2 ? n : n - 1, n % 2 ? n + 1 : n].map(k => (have.includes(k) ? k : 0)) : [n, 0];
-      // the page that was asked for first, then the one that faces it
-      for (const i of [...want.keys()].sort((a, b) => (want[b] === n) - (want[a] === n))) {
-        const l = this.leaves[i];
-        if (again || l.n !== want[i] || !l.page || l.m !== site.mushaf) await l.load(want[i]);
-      }
+      // both pages are read while the old ones stay, and they change together
+      const turn = ++this.turn, first = !this.host.dataset.shown;
+      const todo = [...want.keys()].filter(i => again || this.leaves[i].n !== want[i] || !this.leaves[i].page || this.leaves[i].m !== site.mushaf);
+      const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first ? 3000 : 0)));
+      if (turn !== this.turn) { for (const x of ready) x.page?.free(); return this.showing; }
+      const faded = !first && again ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
+      todo.forEach((i, k) => this.leaves[i].adopt(ready[k]));
+      for (const f of faded) f?.();
+      this.host.dataset.shown = '1';
       this.leaves[0].el.classList.toggle('lone', this.spread && !want[1]);
       // the word panel is never empty: a word of a middle line, four letters or more
       const at = this.leaves.find(l => l.n === n) || this.leaves[0];
@@ -415,7 +445,9 @@
     did(step) { for (const f of this.didFns) f(step); }
     async redress(change = null) {
       this.measure();
-      await Promise.all(this.leaves.map(l => l.dress(l.turn, change)));
+      const was = this.leaves.map(l => ({ l, p: l.page, turn: l.turn })).filter(x => x.p);
+      const got = await Promise.all(was.map(x => x.l.assets(x.l.m, x.l.n)));
+      was.forEach(({ l, p, turn }, i) => { if (l.page === p && l.turn === turn) l.wear(got[i], change); });
     }
   }
 

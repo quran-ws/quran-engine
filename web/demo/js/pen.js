@@ -57,7 +57,7 @@
       if (key === this.key) { this.fit(); return; }
       const turn = ++this.turn;
       const p = await loadPage(m, n, { letters: true });
-      const spec = M.dressSpec(false), set = spec && await M.ornaments(m);
+      const spec = M.dressSpec(false), set = spec && await M.ornaments(m, spec);
       if (turn !== this.turn) { p.free(); return; }
       this.page?.free();
       this.views = null;

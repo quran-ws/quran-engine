@@ -16,6 +16,21 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Quran Engine","url":"https://engine.quran.ws/","codeRepository":"https://github.com/quran-ws/quran-engine","programmingLanguage":["Rust","JavaScript","Kotlin","Swift","Dart"],"license":"https://opensource.org/license/mit"}</script>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-TP57T88PFY"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-TP57T88PFY');</script>
+<script>
+// The files of the first pages are asked for at once and side by side, before the scripts.
+window.QVP_DATA='qvp/v1.0.0/';
+(function(){
+  var q=new URLSearchParams(location.search),k=null;try{k=localStorage.getItem('qvp.site.mushaf')}catch(e){}
+  var m=[q.get('m'),k].filter(function(v){return v==='1405'||v==='1441'})[0]||'1441',n=+q.get('page')||42;
+  if(!(n>=1&&n<=604))n=42;
+  var pair=innerWidth>=1200?[n%2?n:n-1,n%2?n+1:n]:[n],at=QVP_DATA+'hafs-kfgqpc-'+m+'/',files=['qvp_ffi.wasm'];
+  pair.forEach(function(p){var f=at+('00'+p).slice(-3);files.push(f+'.qvp',f+'.qvl')});
+  if(!q.get('frame')&&!q.get('head')&&!q.get('mark'))files.push('orn/hafs-kfgqpc-'+m+'.qvo');
+  if(pair[0]<=2)files.push(at+'opening/opening-hafs-kfgqpc-'+m+'.qvo');
+  files.push('site.json');
+  files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;document.head.appendChild(l)});
+})();
+</script>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,15 +40,15 @@
 <noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-set],.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>
 </head>
 <body>
-<a class="skip" href="#main" data-t="skipMain"></a>
+<a class="skip" href="#main" data-t="skipMain">الانتقال إلى المحتوى</a>
 <header class="top">
   <a class="brand" href="#intro">Quran Engine</a>
-  <div class="seg" role="group" data-t-label="mushaf"><span data-t="mushaf"></span><button type="button" data-set="mushaf:1405" data-t="y1405"></button><button type="button" data-set="mushaf:1441" data-t="y1441"></button></div>
-  <button type="button" class="plain" data-toggle="theme"></button>
-  <button type="button" class="plain" data-toggle="lang"></button>
+  <div class="seg" role="group" data-t-label="mushaf"><span data-t="mushaf">مصحف المدينة</span><button type="button" data-set="mushaf:1405" data-t="y1405">1405 هـ</button><button type="button" data-set="mushaf:1441" data-t="y1441">1441 هـ</button></div>
+  <button type="button" class="plain" data-toggle="theme">داكن</button>
+  <button type="button" class="plain" data-toggle="lang" lang="en">English</button>
   <a class="plain gh" href="https://github.com/quran-ws/quran-engine">GitHub</a>
   <nav class="rail" id="rail" data-t-label="sections">
-    <a href="#intro" data-t="navPage"></a><a href="#walk" data-t="walk"></a><a href="#prints" data-t="navTwin"></a><a href="#yours" data-t="yoursTitle"></a><a href="#pages" data-t="navWall"></a><a href="#compare" data-t="navCompare"></a><a href="#platforms" data-t="navPlatforms"></a>
+    <a href="#intro" data-t="navPage">المصحف</a><a href="#walk" data-t="walk">الجولة</a><a href="#prints" data-t="navTwin">الطبعتان</a><a href="#yours" data-t="yoursTitle">صفحتك الآن</a><a href="#pages" data-t="navWall">604 صفحات</a><a href="#compare" data-t="navCompare">المقارنة</a><a href="#platforms" data-t="navPlatforms">التحميل</a>
   </nav>
 </header>
 
@@ -48,7 +63,7 @@
 <div class="stagecol" id="stagecol">
   <nav class="dots" id="dots" data-t-label="walk"></nav>
   <div class="stagebox" id="stagebox">
-    <div class="book" id="book"></div>
+    <div class="book" id="book"><div class="leaf mpage framed"></div><div class="leaf mpage framed"></div></div>
     <div class="pen" id="pen" hidden></div>
   </div>
 </div>

@@ -40,7 +40,7 @@
         p.tick(performance.now() + 5000);
       }
       const spec = M.dressSpec(false);
-      if (spec?.ayahMark) passage.dress(await M.ornaments(state.mushaf), spec);
+      if (spec?.ayahMark) passage.dress(await M.ornaments(state.mushaf, spec), spec);
       return { passage, pages, numbers };
     } catch (e) { for (const p of pages) p.free(); throw e; }
   }

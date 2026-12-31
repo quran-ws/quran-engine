@@ -142,7 +142,7 @@
   // ── engine and data, laid out as on the CDN: qvp/<version>/<mushaf>/NNN.qvp ──
   const DATA = 'v1.0.0';
   const bytes = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
-  const base = mushaf => `qvp/${DATA}/hafs-kfgqpc-${mushaf}/`;
+  const base = mushaf => `${window.QVP_DATA || `qvp/${DATA}/`}hafs-kfgqpc-${mushaf}/`;
   // site.json, written by build.py: the pages that this build holds of each mushaf
   let manifest = null;
   const info = () => manifest || (manifest = fetch('site.json').then(r => r.json()));
