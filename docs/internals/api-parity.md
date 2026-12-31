@@ -62,6 +62,7 @@ is owed.
 | `qvp_last_error` | react-native | other shape: a load that fails rejects its promise with the reason in the message |
 | `qvp_ornament_style` | react-native | native: the kit calls it for `styles()`, and `ornamentStyles` hands the answer to JavaScript |
 | `qvp_ornament_style_count` | react-native | native: the kit calls it for `styles()`, and `ornamentStyles` hands the answer to JavaScript |
+| `qvp_page_label_with_atlas` | react-native | native: the kit calls it for `pageLabel`, which takes the atlas as its third argument |
 | `qvp_tajweed_class` | react-native | native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript |
 | `qvp_tajweed_legend` | react-native | native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript |
 | `qvp_tajweed_legend_classes` | react-native | native: the kit calls it when a scheme loads, and `tajweedInfo` hands the answer to JavaScript |
@@ -369,7 +370,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 ## Matrix
 
 <!-- parity:begin -->
-219 symbols in the header, 219 Rust exports. web: 213 bound, android: 211 bound, flutter: 205 bound, ios: 207 bound, react-native: 114 bound.
+220 symbols in the header, 220 Rust exports. web: 214 bound, android: 212 bound, flutter: 206 bound, ios: 208 bound, react-native: 114 bound.
 
 | symbol | web | android | flutter | ios | react-native |
 |---|---|---|---|---|---|
@@ -492,6 +493,7 @@ makes a decision the engine could make (`docs/standards/API-DESIGN.md`, the thre
 | `qvp_page_grid` | yes | yes | yes | yes | gap (other shape: bound as `grid()`) |
 | `qvp_page_info` | yes | yes | yes | yes | yes |
 | `qvp_page_label` | yes | yes | yes | yes | yes |
+| `qvp_page_label_with_atlas` | yes | yes | yes | yes | gap (native: the kit calls it for `pageLabel`, which takes the atlas as its third argument) |
 | `qvp_page_line_spacing` | yes | yes | yes | yes | gap (other shape: `info().lineSpacing`) |
 | `qvp_page_load` | yes | yes | yes | yes | gap (native: `QvpRnPageView` calls it while rendering; no drawing happens in JavaScript (`pageUri` prop)) |
 | `qvp_passage_ayah_count` | yes | yes | yes | yes | gap (native: `QvpRnPassageView` loads, lays out and draws the passage; JS sees the layout through `onPassageLayout`) |

@@ -1854,12 +1854,14 @@ class QvpWebBackend implements QvpBackend {
   ).callMethod('selectionBand'.toJS, style == null ? null : _hlToJs(style));
 
   @override
-  String pageLabel(PageHandle handle, int language) => _page(handle)
-      .callMethod<JSString>(
-        'pageLabel'.toJS,
-        (language == 1 ? 'ar' : 'en').toJS,
-      )
-      .toDart;
+  String pageLabel(PageHandle handle, int language, [AtlasHandle? atlas]) =>
+      _page(handle)
+          .callMethod<JSString>(
+            'pageLabel'.toJS,
+            (language == 1 ? 'ar' : 'en').toJS,
+            atlas == null ? null : _atlas(atlas),
+          )
+          .toDart;
 
   @override
   QvpPlacement? decorationPlacement(PageHandle handle, int decoration) {

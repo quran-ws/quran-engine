@@ -856,7 +856,12 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       return Array.from(new Uint32Array(this.e.mem.buffer, at, n));
     }
     /** what a page view says of itself to a screen reader: `language` 'en' or 'ar' */
-    pageLabel(language = 'en') { this.e.ex.qvp_page_label(this.h, code('language', { en: 0, ar: 1 }, language), this.e.scratch); return this.e.qstr(this.e.scratch); }
+    pageLabel(language = 'en', atlas = null) {
+      const lang = code('language', { en: 0, ar: 1 }, language);
+      // the atlas names the surahs of the running head, and the juz follows them
+      this.e.ex.qvp_page_label_with_atlas(this.h, atlas ? atlas.h : 0, lang, this.e.scratch);
+      return this.e.qstr(this.e.scratch);
+    }
     /** Where the current layout put decoration `i`, as `{ dx, dy, kx, ky }` like a placement of
      * the layout: on a printed page its line's shift, on a reflowed one the place its own group
      * landed. Null with no layout, no such decoration, or one a

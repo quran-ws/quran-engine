@@ -937,6 +937,7 @@ jstring FN(engineName)(JNIEnv* env, jclass c) { return (*env)->NewStringUTF(env,
 /* ── 11b: what the views and wrappers took from the core ── */
 jstring FN(lastError)(JNIEnv* env, jclass c) { QvpStr s = {0}; qvp_last_error(&s); return qstr(env, s); }
 jstring FN(pageLabel)(JNIEnv* env, jclass c, jlong h, jint language) { QvpStr s = {0}; qvp_page_label(PG(h), (uint8_t)language, &s); return qstr(env, s); }
+jstring FN(pageLabelWithAtlas)(JNIEnv* env, jclass c, jlong h, jlong atlas, jint language) { QvpStr s = {0}; qvp_page_label_with_atlas(PG(h), AT(atlas), (uint8_t)language, &s); return qstr(env, s); }
 jboolean FN(selectionBand)(JNIEnv* env, jclass c, jlong h, jintArray si, jfloatArray sf) {
     if (!si) return qvp_selection_band(PG(h), NULL) ? JNI_TRUE : JNI_FALSE;
     QvpHighlightStyle s = hl_in(env, si, sf); return qvp_selection_band(PG(h), &s) ? JNI_TRUE : JNI_FALSE;

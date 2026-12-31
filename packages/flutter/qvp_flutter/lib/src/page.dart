@@ -317,8 +317,13 @@ class QvpPage extends ChangeNotifier {
   String wordLabel(int i) => _backend.wordLabel(handle, i);
 
   /// What a page view says of itself to a screen reader.
-  String pageLabel([QvpLanguage language = QvpLanguage.english]) =>
-      _backend.pageLabel(handle, language.index);
+  ///
+  /// With an [atlas] that is not disposed, the label goes on with the surahs of the running head
+  /// by their names and the juz: "Mushaf page 42, Surah Baqarah, Juz 3".
+  String pageLabel([
+    QvpLanguage language = QvpLanguage.english,
+    QvpAtlas? atlas,
+  ]) => _backend.pageLabel(handle, language.index, atlas?.handleIfOpen);
 
   /// Where the current layout put decoration [index], like one placement of the layout: on a
   /// printed page its line's shift, on a reflowed one the place its own group landed. Null with

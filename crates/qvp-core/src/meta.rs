@@ -1,5 +1,6 @@
 //! Metadata read off the page: surahs, divisions, ayah_marks, sajdahs, rosettes.
 use crate::{Page, NONE};
+use qvp_format::atlas::Atlas;
 use qvp_format::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -362,6 +363,39 @@ impl Page {
             Language::English => format!("Mushaf page {}", self.page_number()),
             Language::Arabic => format!("صفحة المصحف {}", self.page_number()),
         }
+    }
+
+    /// [`Page::page_label`], then the surahs and the juz of the printed running head, the
+    /// surahs by their names in `atlas`. The page holds no names: with no atlas, or one that
+    /// names none of them, it is the label of the page alone.
+    pub fn page_label_with(&self, language: Language, atlas: Option<&Atlas>) -> String {
+        let mut label = self.page_label(language);
+        let Some(atlas) = atlas else { return label };
+        let head = self.running_head();
+        let names: Vec<&str> = head
+            .surahs
+            .iter()
+            .filter_map(|&n| atlas.surah(n))
+            .map(|s| match language {
+                Language::English => s.latin.as_str(),
+                Language::Arabic => s.arabic.as_str(),
+            })
+            .filter(|name| !name.is_empty())
+            .collect();
+        if names.is_empty() {
+            return label;
+        }
+        let (comma, surah, juz) = match language {
+            Language::English => (", ", "Surah", "Juz"),
+            Language::Arabic => ("، ", "سورة", "الجزء"),
+        };
+        for name in names {
+            label.push_str(&format!("{comma}{surah} {name}"));
+        }
+        if head.juz > 0 {
+            label.push_str(&format!("{comma}{juz} {}", head.juz));
+        }
+        label
     }
 
     /// Accessible label for a word: "text (s:a:w)".

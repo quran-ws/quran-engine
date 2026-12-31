@@ -354,6 +354,9 @@ export interface QvpPageViewProps extends ViewProps {
   paperColor?: Color; defaultInk?: Color; selectionBand?: Color;
   /** The language of the label a screen reader reads for the page; English by default. */
   labelLanguage?: 'en' | 'ar';
+  /** The atlas that names the surahs in that label; with it the label says the surahs and the
+   * juz as well as the page. */
+  labelAtlas?: QvpAtlas;
   selectionEnabled?: boolean; zoomEnabled?: boolean; hitMaxDistance?: number;
   /** What a pinch does to the page. `stepped` reflows onto the page's own zoom steps and is
    * the default a reader gets; `continuous` reflows to the zoom the fingers ask for; `magnify`
@@ -389,8 +392,9 @@ export interface QvpPageViewProps extends ViewProps {
    * did not load is read again at the next change of a prop, and by `retryLoad`. */
   onError?: (e: { message: string }) => void;
 }
-type NativeProps = ViewProps & Omit<QvpPageViewProps, 'dress' | 'onWordTap' | 'onDecorationTap' | 'onEmptyTap' | 'onSelectionChanged' | 'onPageLoad' | 'onRevealChanged' | 'onSwipe' | 'onZoomChanged' | 'onDressChanged' | 'onError'> & {
+type NativeProps = ViewProps & Omit<QvpPageViewProps, 'labelAtlas' | 'dress' | 'onWordTap' | 'onDecorationTap' | 'onEmptyTap' | 'onSelectionChanged' | 'onPageLoad' | 'onRevealChanged' | 'onSwipe' | 'onZoomChanged' | 'onDressChanged' | 'onError'> & {
   dress?: object | null;
+  labelAtlas?: number;
   onDressChanged?: (e: NativeSyntheticEvent<{ info: DressInfo | null }>) => void;
   onWordTap?: (e: NativeSyntheticEvent<{ word: Word; hit: Hit }>) => void;
   onDecorationTap?: (e: NativeSyntheticEvent<{ decoration: Deco; hit: Hit }>) => void;
@@ -438,7 +442,7 @@ export type QvpPageViewHandle = PageApi & { tag: () => number };
 /** One mushaf page, drawn natively. Give it a ref to call the page-bound API, or use `useQvp`. */
 export const QvpPageView = forwardRef<QvpPageViewHandle, QvpPageViewProps>(function QvpPageView(props, ref) {
   const native = useRef<any>(null);
-  const { theme, styles, highlights, mask, reveal, dress, paperColor, defaultInk, selectionBand, onWordTap, onDecorationTap, onEmptyTap, onSelectionChanged, onPageLoad, onRevealChanged, onSwipe, onZoomChanged, onDressChanged, onError, ...rest } = props;
+  const { labelAtlas, theme, styles, highlights, mask, reveal, dress, paperColor, defaultInk, selectionBand, onWordTap, onDecorationTap, onEmptyTap, onSelectionChanged, onPageLoad, onRevealChanged, onSwipe, onZoomChanged, onDressChanged, onError, ...rest } = props;
   const tag = () => findNodeHandle(native.current) ?? -1;
   useImperativeHandle(ref, () => ({ tag, ...bindPage(tag) }), []);
   const nTheme = useMemo(() => {
@@ -465,6 +469,7 @@ export const QvpPageView = forwardRef<QvpPageViewHandle, QvpPageViewProps>(funct
       paperColor={css(paperColor)}
       defaultInk={css(defaultInk)}
       selectionBand={css(selectionBand)}
+      labelAtlas={labelAtlas?.id ?? 0}
       theme={nTheme}
       styles={nStyles}
       highlights={nHighlights}
@@ -678,7 +683,7 @@ export const Qvp = {
   wordLabel: (tag: number, i: number): Promise<string> => M.wordLabel(tag, i),
   ayahLabel: (tag: number, i: number): Promise<string> => M.ayahLabel(tag, i),
   /** What the page view says of itself to a screen reader. */
-  pageLabel: async (tag: number, language: 'en' | 'ar' = 'en'): Promise<string> => { oneOf('language', language, ['en', 'ar']); return M.pageLabel(tag, language); },
+  pageLabel: async (tag: number, language: 'en' | 'ar' = 'en', atlas?: QvpAtlas): Promise<string> => { oneOf('language', language, ['en', 'ar']); return M.pageLabel(tag, language, atlas?.id ?? 0); },
   /** Where the current layout put decoration `i`, or null. */
   decorationPlacement: (tag: number, i: number): Promise<Placement | null> => M.decorationPlacement(tag, i),
   text: async (tag: number, target: Target = 'page', opts?: TextOptions): Promise<string> => { checkTarget(target); return M.text(tag, target, opts ?? null); },

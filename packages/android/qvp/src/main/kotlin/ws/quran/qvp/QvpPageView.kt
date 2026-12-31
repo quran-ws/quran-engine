@@ -62,10 +62,15 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * app sets itself is left alone. */
     var labelLanguage: QvpLanguage = QvpLanguage.ENGLISH
         set(v) { field = v; describe() }
+    /** The atlas that names the surahs in that label; with it the label says the surahs and the
+     * juz as well as the page. */
+    var labelAtlas: QvpAtlas? = null
+        set(v) { field = v; describe() }
     private var described: CharSequence? = null
     private fun describe() {
         if (contentDescription != described) return
-        described = page?.takeIf { it.isOpen }?.pageLabel(labelLanguage)
+        val atlas = labelAtlas?.takeUnless { it.isClosed }
+        described = page?.takeIf { it.isOpen }?.let { p -> if (atlas == null) p.pageLabel(labelLanguage) else p.pageLabel(atlas, labelLanguage) }
         contentDescription = described
     }
     var onWordTap: ((QvpWord, QvpHit) -> Unit)? = null

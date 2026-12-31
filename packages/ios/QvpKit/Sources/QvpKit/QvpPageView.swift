@@ -47,8 +47,11 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     /// that draws the page, so your own subviews stay reachable, and an `accessibilityLabel`
     /// you set on the page view itself takes its place.
     public var labelLanguage: QvpLanguage = .english { didSet { describe() } }
+    /// The atlas that names the surahs in that label; with it the label says the surahs and the
+    /// juz as well as the page.
+    public var labelAtlas: QvpAtlas? { didSet { describe() } }
     private func describe() {
-        let label = page.flatMap { $0.isOpen ? $0.pageLabel(labelLanguage) : nil }
+        let label = page.flatMap { $0.isOpen ? $0.pageLabel(labelLanguage, atlas: labelAtlas) : nil }
         contentHost.accessibilityLabel = label
         contentHost.isAccessibilityElement = label != nil
         contentHost.accessibilityTraits = .image

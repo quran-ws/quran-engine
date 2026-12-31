@@ -394,7 +394,8 @@ class QvpPageViewState extends State<QvpPageView>
       reflowed: l.reflowed,
       unit: _ctl.scale * l.scale,
       nowMs:
-          SchedulerBinding.instance.currentSystemFrameTimeStamp.inMicroseconds / 1000,
+          SchedulerBinding.instance.currentSystemFrameTimeStamp.inMicroseconds /
+          1000,
       still: _still,
     );
     if (frame != null && frame.began) {

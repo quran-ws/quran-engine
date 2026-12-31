@@ -208,6 +208,12 @@ that shows them in its own bar asks for them. These calls work at every zoom, dr
 
 `pageLabel(language)`, which a page view reads to a screen reader, names the page number, as in 1.0.
 
+A page view reads "Mushaf page 42" to a screen reader. Give it the atlas (`labelAtlas`) and it
+reads "Mushaf page 42, Surah Baqarah, Juz 3", in English or Arabic (`labelLanguage`), with the
+surahs as the atlas names them. A label that the app sets on the view takes its place.
+`page.pageLabel(language, atlas)` gives the same text (Kotlin: `page.pageLabel(atlas, language)`).
+
+
 ## The two opening pages
 
 Pages 1 and 2 print one short surah in a decorated frame of their own. When the reader wears a

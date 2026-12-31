@@ -22,6 +22,9 @@ All notable changes to the engine and its packages. The format follows
 ### Added
 
 - `keep_surround` (`keepSurround`) in the layout spec, and on the page views.
+- A page label with the surahs and the juz: "Mushaf page 42, Surah Baqarah, Juz 3". Give
+  `pageLabel` an atlas, or a page view `labelAtlas`. Without one the label is as before.
+  (C: `qvp_page_label_with_atlas`.)
 - The round and the rounded windows of the side marks of the Hafs mushaf of 1405 AH. They come
   with ornament sets built by the 1.1 converter. A 1.0 engine loads such a set and draws it as
   before, and 1.1 reads the earlier sets.

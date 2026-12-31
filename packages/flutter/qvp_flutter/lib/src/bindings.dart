@@ -2456,6 +2456,36 @@ class QvpBindings {
         int Function(ffi.Pointer<QvpPageC>, int, ffi.Pointer<QvpStrC>)
       >();
 
+  int pageLabelWithAtlas(
+    ffi.Pointer<QvpPageC> arg0,
+    ffi.Pointer<QvpAtlasC> arg1,
+    int language,
+    ffi.Pointer<QvpStrC> out,
+  ) {
+    return _pageLabelWithAtlas(arg0, arg1, language, out);
+  }
+
+  late final _pageLabelWithAtlasPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Uint8 Function(
+            ffi.Pointer<QvpPageC>,
+            ffi.Pointer<QvpAtlasC>,
+            ffi.Uint8,
+            ffi.Pointer<QvpStrC>,
+          )
+        >
+      >('qvp_page_label_with_atlas');
+  late final _pageLabelWithAtlas = _pageLabelWithAtlasPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<QvpPageC>,
+          ffi.Pointer<QvpAtlasC>,
+          int,
+          ffi.Pointer<QvpStrC>,
+        )
+      >();
+
   double pageLineSpacing(ffi.Pointer<QvpPageC> arg0) {
     return _pageLineSpacing(arg0);
   }

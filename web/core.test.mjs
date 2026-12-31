@@ -14,6 +14,8 @@ const text = (label, language) => label[language] ?? '-';
 const engine = await QVP.QvpEngine.init(readFileSync(new URL('qvp_ffi.wasm', import.meta.url)));
 const page = engine.loadPage(hex(read('qvp1-letters.hex')));
 for (const [language, label] of of('label')) assert.equal(page.pageLabel(language), label);
+// with no atlas the label of a page is what it was
+assert.equal(page.pageLabel('en', null), page.pageLabel());
 
 page.selectionBand({ mode: 'band' });
 for (const [anchor, focus, words] of of('select')) {

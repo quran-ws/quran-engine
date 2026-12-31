@@ -254,8 +254,8 @@ final class QvpModule: NSObject {
     @objc func ayahLabel(_ tag: NSNumber, i: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         readPage(tag, resolve, reject) { _, p, _, _ in p.ayahLabel(i.intValue) }
     }
-    @objc func pageLabel(_ tag: NSNumber, language: NSString, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        readPage(tag, resolve, reject) { _, p, _, _ in p.pageLabel(language == "ar" ? .arabic : .english) }
+    @objc func pageLabel(_ tag: NSNumber, language: NSString, atlas: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        readPage(tag, resolve, reject) { _, p, _, _ in p.pageLabel(language == "ar" ? .arabic : .english, atlas: self.atlases[atlas.intValue]) }
     }
     @objc func decorationPlacement(_ tag: NSNumber, i: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withPage(tag, resolve, reject) { _, p in
@@ -434,12 +434,16 @@ final class QvpModule: NSObject {
             do { a = try QvpAtlas(bytes: bytes) } catch { throw QvpRnError("not a QVP atlas: \(uri) (QvpError.\(error))") }
             let id = self.nextAtlas; self.nextAtlas += 1
             self.atlases[id] = a; self.atlasByUri[uri] = id
+            DispatchQueue.main.async { QvpViewAtlases.all[id] = a }
             return id
         }
     }
     @objc func freeAtlas(_ id: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         off(resolve, reject) {
-            self.atlases.removeValue(forKey: id.intValue)?.close()
+            // closed on the main thread, where a view may be naming its page with it
+            if let a = self.atlases.removeValue(forKey: id.intValue) {
+                DispatchQueue.main.async { QvpViewAtlases.all[id.intValue] = nil; a.close() }
+            }
             self.atlasByUri = self.atlasByUri.filter { $0.value != id.intValue }
             return nil
         }
@@ -628,9 +632,17 @@ final class QvpModule: NSObject {
 
     @objc func invalidate() {
         // The atlases belong to the query queue: free them there, after the queries already queued.
-        queries.async { self.atlases.values.forEach { $0.close() }; self.atlases = [:]; self.atlasByUri = [:] }
+        queries.async {
+            let all = Array(self.atlases.values); self.atlases = [:]; self.atlasByUri = [:]
+            DispatchQueue.main.async { QvpViewAtlases.all = [:]; all.forEach { $0.close() } }
+        }
         DispatchQueue.main.async { QvpOrnamentSets.clear(); QvpTajweedSchemes.clear() }
     }
+}
+
+/// The atlases a view names its page with, by id. Read and written on the main thread alone.
+enum QvpViewAtlases {
+    static var all: [Int: QvpAtlas] = [:]
 }
 
 /// Ornament sets by id, shared by the module and the views: the `dress` prop names its set by

@@ -608,6 +608,10 @@ int32_t   qvp_atlas_page_of(const QvpAtlas*, uint32_t surah, uint32_t ayah);
 int       qvp_atlas_page_range(const QvpAtlas*, uint32_t page, uint16_t out[4]);
 uint32_t  qvp_atlas_page_count(const QvpAtlas*);
 uint32_t  qvp_atlas_surah_count(const QvpAtlas*);
+/* qvp_page_label, then the surahs and the juz of the page's running head, the surahs by their names
+ * in the atlas: "Mushaf page 42, Surah Baqarah, Juz 3". A null atlas, or one that names none of the
+ * page's surahs, gives the label of qvp_page_label. */
+uint8_t   qvp_page_label_with_atlas(const QvpPage*, const QvpAtlas*, uint8_t language, QvpStr* out);
 int       qvp_atlas_surah(const QvpAtlas*, uint32_t number, QvpAtlasSurah* out);
 int       qvp_atlas_surah_at(const QvpAtlas*, uint32_t i, QvpAtlasSurah* out);
 int       qvp_atlas_division(const QvpAtlas*, uint8_t division /* QVP_DIVISION_* */, uint32_t number, QvpAtlasRubuAlHizb* out);

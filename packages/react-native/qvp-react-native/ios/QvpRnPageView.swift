@@ -204,6 +204,9 @@ final class QvpRnPageView: UIView {
     @objc var selectionBand: String? {
         didSet { if let s = selectionBand, !s.trimmingCharacters(in: .whitespaces).isEmpty { inner.selectionBand = QvpRnMarshal.color(s, inner.selectionBand) } }
     }
+    @objc var labelAtlas: NSNumber? {
+        didSet { inner.labelAtlas = labelAtlas.flatMap { QvpViewAtlases.all[$0.intValue] } }
+    }
     @objc var labelLanguage: String? {
         didSet { inner.labelLanguage = labelLanguage == "ar" ? .arabic : .english }
     }

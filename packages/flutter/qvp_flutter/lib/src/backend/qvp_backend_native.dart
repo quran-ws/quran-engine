@@ -1758,8 +1758,13 @@ class QvpNativeBackend implements QvpBackend {
   }
 
   @override
-  String pageLabel(PageHandle handle, int language) {
-    b.pageLabel(_page(handle), language, _str);
+  String pageLabel(PageHandle handle, int language, [AtlasHandle? atlas]) {
+    b.pageLabelWithAtlas(
+      _page(handle),
+      atlas == null ? ffi.nullptr : _atlas(atlas),
+      language,
+      _str,
+    );
     return _s();
   }
 

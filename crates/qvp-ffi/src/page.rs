@@ -4,6 +4,7 @@ use crate::abi::{failed, fill, fill_with, guard, guard_or, loaded, loading, out_
 use crate::convert::{ayah_mark, header, target};
 use crate::types::*;
 use qvp_core::meta::Language;
+use qvp_core::Atlas;
 use qvp_core::*;
 
 #[no_mangle]
@@ -407,6 +408,33 @@ pub unsafe extern "C" fn qvp_page_label(page: *const Page, language: u8, out: *m
         };
         let label = match language {
             Some(language) if !page.is_null() => (*page).page_label(language),
+            _ => String::new(),
+        };
+        out_str(out, &label);
+        !label.is_empty() as u8
+    })
+}
+
+/// [`qvp_page_label`], then the surahs and the juz of the running head, the surahs named by
+/// `atlas`. A null atlas gives the label of the page alone.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_page_label_with_atlas(
+    page: *const Page,
+    atlas: *const Atlas,
+    language: u8,
+    out: *mut QvpStr,
+) -> u8 {
+    guard(|| {
+        if out.is_null() {
+            return 0;
+        }
+        let language = match language {
+            0 => Some(Language::English),
+            1 => Some(Language::Arabic),
+            _ => None,
+        };
+        let label = match language {
+            Some(language) if !page.is_null() => (*page).page_label_with(language, atlas.as_ref()),
             _ => String::new(),
         };
         out_str(out, &label);

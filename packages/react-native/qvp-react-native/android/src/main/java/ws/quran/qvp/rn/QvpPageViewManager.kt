@@ -32,6 +32,7 @@ class QvpPageViewManager : SimpleViewManager<QvpRnPageView>() {
     @ReactProp(name = "paperColor") fun setPaperColor(v: QvpRnPageView, s: String?) { v.paperColor = if (s.isNullOrBlank()) 0 else QvpColor.argb(QvpColor.parse(s)); v.invalidate() }
     @ReactProp(name = "defaultInk") fun setDefaultColor(v: QvpRnPageView, s: String?) { v.defaultInkProp = s }
     @ReactProp(name = "selectionBand") fun setSelectionBand(v: QvpRnPageView, s: String?) { if (!s.isNullOrBlank()) v.selectionBand = QvpColor.parse(s) }
+    @ReactProp(name = "labelAtlas") fun setLabelAtlas(v: QvpRnPageView, id: Int) { v.inner.labelAtlas = QvpViewAtlases.get(id) }
     @ReactProp(name = "labelLanguage") fun setLabelLanguage(v: QvpRnPageView, s: String?) { v.inner.labelLanguage = if (s == "ar") QvpLanguage.ARABIC else QvpLanguage.ENGLISH }
     @ReactProp(name = "selectionEnabled", defaultBoolean = true) fun setSelectionEnabled(v: QvpRnPageView, b: Boolean) { v.selectionEnabled = b }
     @ReactProp(name = "zoomEnabled", defaultBoolean = true) fun setZoomEnabled(v: QvpRnPageView, b: Boolean) { v.zoomEnabled = b }

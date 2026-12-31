@@ -78,6 +78,9 @@ public final class QvpCanvasController {
     public var selectionBand: UInt32 = QvpDefaults.SELECTION_BAND
     /// The language of the label a screen reader reads for the page.
     public var labelLanguage: QvpLanguage = .english
+    /// The atlas that names the surahs in that label; with it the label says the surahs and the
+    /// juz as well as the page.
+    public var labelAtlas: QvpAtlas?
     public var onWordTap: ((QvpWord, QvpHit) -> Void)?
     public var onDecorationTap: ((QvpDecoration, QvpHit) -> Void)?
     public var onEmptyTap: (() -> Void)?
@@ -1015,7 +1018,7 @@ public struct QvpPageCanvas: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { controller.setBounds($0, fromCanvas: order) }
         .contentShape(Rectangle())
         .accessibilityElement()
-        .accessibilityLabel(Text(controller.page.flatMap { $0.isOpen ? $0.pageLabel(controller.labelLanguage) : nil } ?? ""))
+        .accessibilityLabel(Text(controller.page.flatMap { $0.isOpen ? $0.pageLabel(controller.labelLanguage, atlas: controller.labelAtlas) : nil } ?? ""))
         .accessibilityAddTraits(.isImage)
         .gesture(SpatialTapGesture(count: 2).onEnded { v in controller.doubleTap(v.location) }
             .exclusively(before: SpatialTapGesture().onEnded { v in controller.tap(v.location) }))

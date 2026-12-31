@@ -12,6 +12,8 @@
 ### Added
 
 - `keepSurround` in the layout spec and on the page view.
+- `labelAtlas` on the page view, and an atlas for `pageLabel`: the label a screen reader reads
+  says the surahs and the juz as well as the page.
 - The round and the rounded windows of the side marks of the Hafs mushaf of 1405 AH, and its
   saktah marks in a plain box. They come with ornament sets built by the 1.1 converter.
 

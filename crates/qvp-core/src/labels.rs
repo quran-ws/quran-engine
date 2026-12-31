@@ -1009,6 +1009,33 @@ mod tests {
     }
 
     #[test]
+    fn a_page_named_with_an_atlas_says_its_surahs_and_its_juz() {
+        use crate::meta::Language;
+        use qvp_format::atlas::{Atlas, AtlasSurah};
+        let p = Page::from_data(mushaf_page(23, 6)).unwrap();
+        let head = p.running_head();
+        let surahs = head.surahs.iter().map(|&n| AtlasSurah {
+            n,
+            first_page: 1,
+            ayah_count: 1,
+            place: 255,
+            arabic: format!("ا{n}"),
+            latin: format!("S{n}"),
+            english: String::new(),
+        });
+        let atlas = Atlas { surahs: surahs.collect(), ..Atlas::default() };
+        let names: String = head.surahs.iter().map(|n| format!(", Surah S{n}")).collect();
+        let juz = head.juz;
+        assert_eq!(p.page_label_with(Language::English, Some(&atlas)), format!("Mushaf page 23{names}, Juz {juz}"));
+        let names: String = head.surahs.iter().map(|n| format!("، سورة ا{n}")).collect();
+        assert_eq!(p.page_label_with(Language::Arabic, Some(&atlas)), format!("صفحة المصحف 23{names}، الجزء {juz}"));
+        // with no atlas, or one that names no surah of the page, the label of the page alone
+        for atlas in [None, Some(&Atlas::default())] {
+            assert_eq!(p.page_label_with(Language::English, atlas), p.page_label(Language::English));
+        }
+    }
+
+    #[test]
     fn the_wider_side_of_a_running_head_has_more_of_it() {
         // three short surahs on one page: their names take most of the head
         let mut data = mushaf_page(5, 0);
