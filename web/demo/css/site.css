@@ -493,9 +493,20 @@ html[dir=ltr] .zoomer .slide,html[dir=ltr] .fine-zoom .field input[type=range]{d
 .stagenote{position:absolute;inset-block-start:8px;inset-inline:0;z-index:4;display:flex;justify-content:center;pointer-events:none}
 .stagenote[hidden]{display:none}
 .stagenote p{margin:0;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:13px;pointer-events:auto}
-/* on a phone the reader's page starts under the page that stays on the screen, so its tools are
-   never behind it, and the comparison before it has left when a panel is read */
-@media (max-width:699px){.yours{padding-top:calc(55svh + 12px)}}
 /* the text of the first two pages while their frame is still coming: placed as the frame's box,
    which is fitted in the page inside its padding of 4 px */
 .still-text{position:absolute;inset:4px;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+/* on a phone the reader's section starts with the page: as its own first part, or as the room
+   the page is about to take there (main.js moves it) */
+@media (max-width:699px){
+  .yours{padding-top:calc(55svh + 12px)}
+  .yours.holds{padding-top:0}
+}
+/* on a phone a tool is a sheet from below: the page stays on the screen above it, and nothing
+   under it moves */
+@media (max-width:699px){
+  #panel:not([hidden]){position:fixed;inset:55svh 0 0 0;z-index:7;overflow-y:auto;overscroll-behavior:contain;border-radius:14px 14px 0 0;border-width:1px 0 0;box-shadow:0 -6px 20px #0003;padding-bottom:24px;animation:sheet .22s ease-out}
+  body:has(#panel:not([hidden])) .stagecol{z-index:6}
+}
+@keyframes sheet{from{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){#panel:not([hidden]){animation:none}}

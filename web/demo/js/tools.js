@@ -202,9 +202,10 @@
   }
   // A panel opened by hand is brought into sight, under the page where the page stays on the
   // screen (a phone). One already in sight is left where it is.
+  // On a phone the panel is a sheet from below, under the page, and nothing is scrolled.
   function reveal() {
-    const stage = document.querySelector('.stagecol'), under = getComputedStyle(stage).position === 'sticky' && innerWidth < 700 ? stage.offsetHeight : 8;
-    const top = $('panel').getBoundingClientRect().top;
+    if (getComputedStyle($('panel')).position === 'fixed') return;
+    const under = 8, top = $('panel').getBoundingClientRect().top;
     if (top >= under - 4 && top <= innerHeight - 180) return;
     scrollBy({ top: top - under - 8, behavior: window.MOTION.still ? 'instant' : 'smooth' });
   }
@@ -220,7 +221,7 @@
     let head = panel.dataset.tool === tool ? panel.querySelector(':scope > .phead') : null;
     if (!head) {
       head = el('div', 'phead'); const h = el('h2'); h.tabIndex = -1;
-      head.append(h, button('', null, () => { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus(); }));
+      head.append(h, button('', null, () => { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus({ preventScroll: true }); }));
       panel.replaceChildren(head, window.SITE.waitLine()); panel.dataset.tool = tool; panel.hidden = false;
     }
     head.firstChild.textContent = t('tool_' + tool); head.lastChild.textContent = t('close');
@@ -286,7 +287,7 @@
     }
     for (const b of document.querySelectorAll('[data-code]')) b.onclick = showCode;
     $('plainAll').onclick = () => M.reset();
-    $('main1').addEventListener('keydown', e => { if (e.key === 'Escape' && $('panel').contains(e.target)) { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus(); } });
+    $('main1').addEventListener('keydown', e => { if (e.key === 'Escape' && $('panel').contains(e.target)) { const was = tool; open(null); $('toolbar').querySelector(`[data-tool=${was}]`).focus({ preventScroll: true }); } });
     $('prevPage').onclick = () => book.turnBy(-1); $('nextPage').onclick = () => book.turnBy(1);
     $('goSurah').onchange = async e => book.show((await M.atlas(state.mushaf)).pageOfSurah(+e.target.value));
     $('goJuz').onchange = async e => book.show((await M.atlas(state.mushaf)).pagesOfJuz(+e.target.value)?.first ?? (await M.atlas(state.mushaf)).juz(+e.target.value).page);

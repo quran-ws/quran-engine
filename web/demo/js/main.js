@@ -48,6 +48,21 @@
   const sized = new ResizeObserver(more);
   for (const e of [rail, ...links]) sized.observe(e);
 
+  // On a phone the page stays at the top of the screen. The reader's own section has it as its
+  // first part, so it comes after the comparison with nothing blank above the heading. It moves
+  // while the comparison covers the screen, and leaves its height where it stood.
+  const stage = $('stagecol'), place = document.createElement('div'), phone = matchMedia('(max-width:699px)');
+  const house = () => {
+    const inside = phone.matches && $('prints').getBoundingClientRect().top <= 0, is = stage.parentNode === $('yours');
+    if (inside === is) return;
+    if (inside) { place.style.height = `${stage.offsetHeight}px`; stage.replaceWith(place); $('yours').prepend(stage); }
+    else place.replaceWith(stage);
+    $('yours').classList.toggle('holds', inside);
+  };
+  addEventListener('scroll', house, { passive: true });
+  addEventListener('resize', house);
+  house();
+
   // the sections below wait for the view, so that the first page comes first
   const started = window.STARTED = {};
   function below() {
