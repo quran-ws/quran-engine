@@ -220,7 +220,7 @@ with open(os.path.join(out, 'site.json'), 'w') as f:
     json.dump(manifest, f)
 shutil.copy(os.path.join(web, 'qvp.js'), out)
 shutil.copy(os.path.join(web, 'qvp_ffi.wasm'), out)
-shutil.copy(os.path.join(root, '.github', 'showcase.png'), out)
+shutil.copy(os.path.join(root, '.github', 'share-1.png'), out)
 try:
     import docs
     docs.write(root, out)
