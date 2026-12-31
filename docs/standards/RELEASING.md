@@ -124,6 +124,24 @@ on 2029-09-13 and must be replaced in GitHub before then.
    `publish-cdn.yml` mirrors each mushaf to `cdn.quran.ws/qvp/<version>/<mushaf>/`, immutable. If its last
    step fails, read `docs/internals/publishing-data.md` first: the files can all be in place.
 
+### The full-total run
+
+Run this before every data release, on the committed code and on the data that the release is
+built from. A pull request reads 8 pages only, so it does not replace this run.
+
+```bash
+scripts/check-data-release.sh <1441 data dir> <1405 data dir>
+```
+
+Each data dir holds `pages/`, `index/` and `pages-letters/`. The script runs `identity`,
+`letters` and `letters_engine` with `QVP_TEST_ALL=1` for both mushafs, in at most 6 GB. It takes
+about 10 minutes plus the build. When a total differs, find the cause before you change the
+constant. A new total goes in its own commit, with the reason.
+
+When the SVG outlines changed, add `--spurs`. It takes about an hour more and lists the spurs
+that the letter cut made, in `target/data-release/spurs-<mushaf>.tsv`. Read the list and compare
+it with the one of the release before.
+
 A published data version is never rewritten. Cut a new one.
 
 ## The demo site (engine.quran.ws)
