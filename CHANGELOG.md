@@ -187,6 +187,8 @@ The other breaking changes, the names among them, are under "Changed".
   marked in every band it crosses, so reflowed pages and passages set some words a little further
   apart, and some lines break at another word. `words_clearance` can still answer less than the
   true distance.
+- Flutter web: with more than about ten styled paths, such as tajweed colours, the page view could
+  keep a stale picture of the plain ink and draw a newly coloured word twice.
 - Web: a freed page, atlas, passage, ornament set or tajweed scheme refuses every method with
   `<name> was freed`, also the methods that answered from JavaScript's copy.
 - An index past the end in `colorOf`, `wordLabel` or `ayahLabel` answers 0 or nothing, where it

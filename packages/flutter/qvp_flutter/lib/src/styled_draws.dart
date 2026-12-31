@@ -21,15 +21,28 @@ List<StyledDraw> styledDraws(List<QvpDraw> draws, List<QvpStyledPath> styled) {
   ];
 }
 
+/// One step of the hashes below. It is kept under 2^30, so `31 * h + v` stays far under 2^53
+/// and is exact on the web too, where an int is a double and `&` works on 32 bits.
+int hashStep(int h, int v) => (31 * h + v) & 0x3fffffff;
+
+/// A hash of which paths [styled] holds. 1 for none. The base ink's recording is keyed on it,
+/// because it leaves those paths out.
+int styledPathsHash(List<QvpStyledPath> styled) {
+  var h = 1;
+  for (var i = 0; i < styled.length; i++) {
+    h = hashStep(h, styled[i].path);
+  }
+  return h;
+}
+
 /// A hash of which paths a draw list draws and under which placements. The base ink's
 /// recording is keyed on it: with a letter layer, the list can change while the layout, the
 /// band and the styled paths stay the same.
 int drawListHash(List<QvpDraw> draws) {
-  // kept under 2^30, so the hash is exact on the web, where an int is a double
   var h = draws.length;
   for (var i = 0; i < draws.length; i++) {
-    h = (31 * h + draws[i].path) & 0x3fffffff;
-    h = (31 * h + draws[i].placement) & 0x3fffffff;
+    h = hashStep(h, draws[i].path);
+    h = hashStep(h, draws[i].placement);
   }
   return h;
 }

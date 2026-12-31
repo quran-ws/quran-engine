@@ -1207,7 +1207,7 @@ class _InkCache {
       l.offsetY,
       0.0,
       math.max(l.contentH, 1.0).toInt(),
-      _keyOfStyled(styled),
+      styledPathsHash(styled),
       surahHeaderFrames,
       // the recording below draws every path of the list, so it is keyed as a frame is
       draws == null ? 0 : drawListHash(draws),
@@ -1223,15 +1223,6 @@ class _InkCache {
       0,
     );
     keepGlobalInk(key, pic, paths);
-  }
-
-  /// A hash of which paths [styled] holds. 1 for none.
-  static int _keyOfStyled(List<QvpStyledPath> styled) {
-    var key = 1;
-    for (var i = 0; i < styled.length; i++) {
-      key = 31 * key + styled[i].path;
-    }
-    return key;
   }
 
   /// Records the base ink in layout px, from [top] down: every entry of [draws] but the
@@ -1373,7 +1364,7 @@ class _InkCache {
     final clock = pageClock(page);
     if (changed || clock != _readClock) {
       styled = page.styledPaths();
-      styledKey = _keyOfStyled(styled);
+      styledKey = styledPathsHash(styled);
       // the header's order: the styled paths, then the draw revision, then the draw list
       drawRevision = pageHasLetters(page) ? page.layoutDrawRevision() : 0;
       bands.set(page.highlightBoxesView());

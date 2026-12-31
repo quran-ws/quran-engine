@@ -22,6 +22,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
 // WebPageHandle: the replay reaches one wasm export qvp.js leaves out
@@ -115,6 +116,35 @@ void main() {
   tearDownAll(() {
     page.dispose();
     engine.dispose();
+  });
+
+  // Hundreds of styled paths, and then one more: the base ink's recording must be made again,
+  // or the word is drawn by both passes.
+  testWidgets('a word coloured among hundreds is drawn once', (tester) async {
+    final p = engine.loadPage(need('042.qvp'));
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(width: 400, height: 640, child: QvpPageView(page: p)),
+      ),
+    );
+    final state = tester.state<QvpPageViewState>(find.byType(QvpPageView));
+    final all = p.layoutDrawList().length;
+    Future<int> colour(int word) async {
+      p.style(Sel.word(word), '#c62828');
+      await tester.pump();
+      final styled = state.stats.overlayPaths;
+      expect(state.stats.basePaths, all - styled, reason: 'word $word');
+      return styled;
+    }
+
+    var styled = 0, word = 0;
+    while (styled <= 300) {
+      styled = await colour(word++);
+    }
+    expect(await colour(word), greaterThan(styled));
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
   });
 
   apiCases(

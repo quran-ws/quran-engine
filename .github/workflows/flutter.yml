@@ -117,7 +117,7 @@ jobs:
       # dart:ffi suite does not compile for the web.
       - name: Test the web backend in Chrome
         working-directory: packages/flutter/qvp_flutter
-        run: flutter test --platform chrome test/qvp_web_test.dart
+        run: flutter test --platform chrome test/qvp_web_test.dart test/styled_hash_test.dart
 
   # The example is the only app that reads the plugin's manifests, icon catalogs and asset
   # declarations, and only a build reads them. The analyzer passed while the launcher icons

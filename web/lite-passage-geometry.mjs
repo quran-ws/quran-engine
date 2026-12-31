@@ -114,7 +114,7 @@ export function clearance(a, b) {
 // set touching (`WORD_AIR` in the core).
 export const WORD_AIR = 0.5
 
-// `clearance` with each slice also measured against the ones just above and below it.
+/** `clearance` with each slice also measured against the ones just above and below it. */
 export function near(a, b) {
   let air = Infinity
   let from = 0
