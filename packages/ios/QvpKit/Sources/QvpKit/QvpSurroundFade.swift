@@ -90,11 +90,11 @@ final class QvpSurroundStage {
     }
 
     /// Paint the surround of one frame into `c`, whose units are view points.
-    func paintSurround(_ f: SurroundFade.Frame, in c: CGContext, centre: CGPoint) {
+    func paintSurround(_ f: SurroundFade.Frame, in c: CGContext, center: CGPoint) {
         c.saveGState(); defer { c.restoreGState() }
         c.setAlpha(f.alpha)
         c.beginTransparencyLayer(auxiliaryInfo: nil); defer { c.endTransparencyLayer() }
-        c.concatenate(qvpScale(f.surroundScale, about: centre))
+        c.concatenate(qvpScale(f.surroundScale, about: center))
         c.concatenate(held.at)
         for d in held.draws { d.paint(in: c) }
     }

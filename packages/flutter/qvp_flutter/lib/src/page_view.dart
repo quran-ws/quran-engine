@@ -187,7 +187,7 @@ class QvpViewController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Zooms by [factor] around a point in widget coordinates (default: centre), with the scale
+  /// Zooms by [factor] around a point in widget coordinates (default: center), with the scale
   /// held between [min] and [max]. The engine computes the view. [min] defaults to the scale
   /// the page is fitted at and [max] to [QvpPageView.maxZoom], as a magnifying pinch has them.
   /// Without a view that holds the controller, both default to 0, the engine's own limits.
@@ -1731,11 +1731,11 @@ class _QvpPainter extends CustomPainter {
     // as one layer, grown about the middle of the view.
     final fade = host._surroundFrame(size, cache.dress);
     if (fade != null) {
-      final centre = size.center(Offset.zero);
+      final center = size.center(Offset.zero);
       void about(double k) => canvas
-        ..translate(centre.dx, centre.dy)
+        ..translate(center.dx, center.dy)
         ..scale(k)
-        ..translate(-centre.dx, -centre.dy);
+        ..translate(-center.dx, -center.dy);
       final held = host._fading;
       if (held.picture != null) {
         canvas.saveLayer(null, _alpha(fade.alpha));

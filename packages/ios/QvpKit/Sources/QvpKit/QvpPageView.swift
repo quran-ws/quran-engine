@@ -700,15 +700,15 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         // view, over it
         if let fade {
             // the middle of the view, in the band's own points
-            let centre = CGPoint(x: bounds.width / 2, y: bounds.height / 2 - offsetY - top)
+            let center = CGPoint(x: bounds.width / 2, y: bounds.height / 2 - offsetY - top)
             bc.saveGState()
             bc.translateBy(x: 0, y: -offsetY - top)
-            surround.paintSurround(fade, in: bc, centre: CGPoint(x: centre.x, y: bounds.height / 2))
+            surround.paintSurround(fade, in: bc, center: CGPoint(x: center.x, y: bounds.height / 2))
             bc.restoreGState()
             bc.saveGState()
             bc.setAlpha(fade.ink)
             bc.beginTransparencyLayer(auxiliaryInfo: nil)
-            bc.concatenate(qvpScale(fade.grown, about: centre))
+            bc.concatenate(qvpScale(fade.grown, about: center))
         }
         // where a placement of this page goes in the band
         let at = { (q: QvpPlacement) in self.transform(q, offsetY: off, layout: l) }

@@ -795,12 +795,12 @@ public final class QvpCanvasController {
                      with: .color(color(paper)))
         }
         // during a fade the surround goes behind, and everything of the text over it, as one layer
-        let centre = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
+        let center = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
         var text = ctx
         if let fade {
-            ctx.withCGContext { surround.paintSurround(fade, in: $0, centre: centre) }
+            ctx.withCGContext { surround.paintSurround(fade, in: $0, center: center) }
             text.opacity = fade.ink
-            text.concatenate(qvpScale(fade.grown, about: centre))
+            text.concatenate(qvpScale(fade.grown, about: center))
         }
         text.drawLayer { layer in
         let ctx = layer
