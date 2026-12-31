@@ -1513,3 +1513,211 @@ fn a_letter_hit_prefers_ink() {
         assert_eq!(counter_skips, ALL_COUNTER_SKIPS, "counters with no clear point over all pages");
     }
 }
+
+/// The points and segments of closed polygons, in page units.
+#[derive(Default)]
+struct Outline {
+    segs: Vec<[f32; 4]>,
+    /// Every vertex and every segment middle.
+    samples: Vec<(f32, f32)>,
+}
+
+impl Outline {
+    fn add(&mut self, polys: &[Vec<(f32, f32)>]) {
+        for poly in polys {
+            for i in 0..poly.len() {
+                let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+                self.segs.push([a.0, a.1, b.0, b.1]);
+                self.samples.push(a);
+                self.samples.push(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
+            }
+        }
+    }
+
+    /// The first sample of `self` that is farther than `tol` from every segment of `other`.
+    fn stray(&self, other: &Outline, tol: f32) -> Option<(f32, f32)> {
+        let bits = |p: (f32, f32)| (p.0.to_bits(), p.1.to_bits());
+        let same: HashSet<(u32, u32)> = other.samples.iter().map(|&p| bits(p)).collect();
+        self.samples.iter().copied().find(|&(x, y)| {
+            !same.contains(&bits((x, y)))
+                && !other.segs.iter().any(|&[ax, ay, bx, by]| {
+                    let (dx, dy) = (bx - ax, by - ay);
+                    let len = dx * dx + dy * dy;
+                    let t = if len > 0.0 { (((x - ax) * dx + (y - ay) * dy) / len).clamp(0.0, 1.0) } else { 0.0 };
+                    (x - ax - t * dx).hypot(y - ay - t * dy) <= tol
+                })
+        })
+    }
+}
+
+/// The closed polygons of a `d`, as the engine holds them: every point goes to page units
+/// and to the page's quantum, and a curve is cut into 8 segments. The parser is kurbo's,
+/// not the converter's.
+fn svg_polygons(d: &str, m: [f64; 6], quant: f64) -> Result<Vec<Vec<(f32, f32)>>, String> {
+    use kurbo::{BezPath, PathEl, Point};
+    let at = |p: Point| {
+        let (x, y) = (m[0] * p.x + m[2] * p.y + m[4], m[1] * p.x + m[3] * p.y + m[5]);
+        (((x * quant).round() / quant) as f32, ((y * quant).round() / quant) as f32)
+    };
+    let mut out: Vec<Vec<(f32, f32)>> = vec![];
+    let mut cur: Vec<(f32, f32)> = vec![];
+    for el in BezPath::from_svg(d).map_err(|e| format!("path d: {e:?}"))?.elements() {
+        match *el {
+            PathEl::MoveTo(p) => {
+                if cur.len() > 2 {
+                    out.push(std::mem::take(&mut cur));
+                }
+                cur.clear();
+                cur.push(at(p));
+            }
+            PathEl::LineTo(p) => cur.push(at(p)),
+            PathEl::QuadTo(c, p) => {
+                let (a, c, b) = (*cur.last().ok_or("a curve with no start")?, at(c), at(p));
+                for i in 1..=8 {
+                    let t = i as f32 / 8.0;
+                    let u = 1.0 - t;
+                    cur.push((u * u * a.0 + 2.0 * u * t * c.0 + t * t * b.0, u * u * a.1 + 2.0 * u * t * c.1 + t * t * b.1));
+                }
+            }
+            PathEl::CurveTo(c, d, p) => {
+                let (a, c, d, b) = (*cur.last().ok_or("a curve with no start")?, at(c), at(d), at(p));
+                for i in 1..=8 {
+                    let t = i as f32 / 8.0;
+                    let u = 1.0 - t;
+                    let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+                    cur.push((
+                        w[0] * a.0 + w[1] * c.0 + w[2] * d.0 + w[3] * b.0,
+                        w[0] * a.1 + w[1] * c.1 + w[2] * d.1 + w[3] * b.1,
+                    ));
+                }
+            }
+            PathEl::ClosePath => {}
+        }
+    }
+    if cur.len() > 2 {
+        out.push(cur);
+    }
+    Ok(out)
+}
+
+/// How far apart an outline the engine holds and the one in the SVG may be, in page units.
+const SAME_OUTLINE: f32 = 0.001;
+
+/// Compare every letter of a page, by word key and letter index, with the `g.letter` of the
+/// same id in the letters SVG: the character, and the outline of its body and of its marks,
+/// in both directions. Returns the letters compared and what differs.
+fn outlines_differ(p: &Page, svg: &str) -> Result<(usize, Vec<String>), String> {
+    let doc = roxmltree::Document::parse(svg).map_err(|e| e.to_string())?;
+    let root = doc.root_element();
+    let vb: Vec<f64> = root
+        .attribute("viewBox")
+        .ok_or("no viewBox")?
+        .split_whitespace()
+        .map(|t| t.parse().map_err(|_| "bad viewBox".to_string()))
+        .collect::<Result<_, _>>()?;
+    let quant = f64::from(p.data().header.quant);
+    let words: HashMap<String, u32> = (0..p.data().words.len() as u32).map(|w| (key(p, w), w)).collect();
+    let (mut n, mut bad) = (0, vec![]);
+    for wn in root.descendants().filter(|n| n.attribute("class") == Some("word")) {
+        let k = wn.attribute("data-word-key").unwrap_or("");
+        let &w = words.get(k).ok_or_else(|| format!("word {k} is not on the page"))?;
+        let mut m = [1.0, 0.0, 0.0, 1.0, -vb[0], -vb[1]];
+        let mut chain: Vec<_> = wn.ancestors().take_while(|a| *a != root).collect();
+        chain.reverse();
+        for t in chain.iter().filter_map(|a| a.attribute("transform")) {
+            let t: svgtypes::Transform = t.parse().map_err(|_| format!("bad transform {t:?}"))?;
+            m = [
+                m[0] * t.a + m[2] * t.b,
+                m[1] * t.a + m[3] * t.b,
+                m[0] * t.c + m[2] * t.d,
+                m[1] * t.c + m[3] * t.d,
+                m[0] * t.e + m[2] * t.f + m[4],
+                m[1] * t.e + m[3] * t.f + m[5],
+            ];
+        }
+        let letters: Vec<_> = wn.children().filter(|c| c.attribute("class") == Some("letter")).collect();
+        if letters.len() != p.letter_count(w) as usize {
+            bad.push(format!("word {k}: {} letters in the SVG, {} in the engine", letters.len(), p.letter_count(w)));
+        }
+        for c in letters {
+            let l: u32 = c.attribute("data-index").and_then(|i| i.parse().ok()).ok_or("a letter with no index")?;
+            let id = format!("{k}:{l}");
+            let Some(info) = p.letter_info(w, l) else {
+                bad.push(format!("letter {id}: not in the engine"));
+                continue;
+            };
+            n += 1;
+            if c.attribute("data-text").and_then(|t| t.chars().next()) != Some(info.text) {
+                bad.push(format!("letter {id}: {:?} in the engine, {:?} in the SVG", info.text, c.attribute("data-text")));
+            }
+            // [body, marks]
+            let (mut ours, mut theirs): ([Outline; 2], [Outline; 2]) = Default::default();
+            for member in p.letter_members(w, l) {
+                ours[usize::from(!member.is_body)].add(&subpaths(p, member.path));
+            }
+            for path in c.children().filter(|c| c.has_tag_name("path")) {
+                let d = path.attribute("d").ok_or("a path with no d")?;
+                theirs[usize::from(path.attribute("data-kind") != Some("body"))].add(&svg_polygons(d, m, quant)?);
+            }
+            for (i, what) in ["body", "marks"].iter().enumerate() {
+                if let Some(at) = ours[i].stray(&theirs[i], SAME_OUTLINE) {
+                    bad.push(format!("letter {id}: its {what} draw at {at:?}, where the SVG has nothing"));
+                }
+                if let Some(at) = theirs[i].stray(&ours[i], SAME_OUTLINE) {
+                    bad.push(format!("letter {id}: the SVG {what} draw at {at:?}, where the letter has nothing"));
+                }
+            }
+        }
+    }
+    Ok((n, bad))
+}
+
+#[test]
+fn every_letter_draws_the_outline_of_its_id() {
+    if !have_letters() {
+        return;
+    }
+    let ([letters], _) = run("every_letter_draws_the_outline_of_its_id", |b, f| {
+        let p = load(b, true)?;
+        let page = p.data().header.page;
+        let path = letters_dir().join(format!("{page:03}.svg"));
+        let svg = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (n, bad) = outlines_differ(&p, &svg)?;
+        bad.into_iter().for_each(|e| f.push(e));
+        Ok([n])
+    });
+    println!("totals: {letters} letters compared with the outline of their id");
+    if all_pages() {
+        assert_eq!(letters, ALL_LETTERS, "letters compared over all pages");
+    }
+}
+
+/// The check above sees two letters that take each other's shape, which keeps every total
+/// and every union of outlines the same.
+#[test]
+fn the_outline_check_catches_two_swapped_shapes() {
+    if !have_letters() {
+        return;
+    }
+    let (name, b) = &built()[0];
+    let b = b.as_ref().expect("the first page builds");
+    let page = qvp_format::decode(&b.qvp).expect("page");
+    let mut layer = qvp_format::letters::decode_letters(&b.layer, &page).expect("layer");
+    let p = load(b, true).expect("load");
+    let ix = index(&p, b);
+    let i = (1..layer.pieces.len())
+        .find(|&i| {
+            layer.pieces[i - 1].source == layer.pieces[i].source
+                && ix.piece_letter[i - 1] != ix.piece_letter[i]
+                && layer.pieces[i - 1].cmds != layer.pieces[i].cmds
+        })
+        .expect("two letters that share a cut path");
+    let cmds = layer.pieces[i].cmds.clone();
+    layer.pieces[i].cmds = std::mem::replace(&mut layer.pieces[i - 1].cmds, cmds);
+    let mut swapped = Page::load(&b.qvp).expect("load");
+    swapped.attach_letters(&encode_letters(&layer, &page).expect("encode")).expect("attach");
+    let svg = std::fs::read_to_string(letters_dir().join(format!("{name}.svg"))).expect("svg");
+    assert_eq!(outlines_differ(&p, &svg).expect("compare").1, Vec::<String>::new());
+    let bad = outlines_differ(&swapped, &svg).expect("compare").1;
+    assert!(bad.len() >= 2, "a swap of two shapes on page {name} went unseen: {bad:?}");
+}
