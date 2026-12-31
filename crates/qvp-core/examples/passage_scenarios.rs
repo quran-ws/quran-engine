@@ -91,9 +91,35 @@ fn main() {
             })
             .collect()
     };
+    // Another mushaf prints the same ayahs on other pages, so a range's pages are read from the data:
+    // the listed ones when they hold it, and otherwise every page with a word of it.
+    let holds = |page: &Page, surah: u16, from: u16, to: u16| {
+        page.data().words.iter().any(|w| w.surah == surah && (from..=to).contains(&w.ayah))
+    };
+    let found: Vec<Vec<u32>> = PASSAGES
+        .iter()
+        .map(|&(listed, surah, from, to)| {
+            let refs = load(listed);
+            if Passage::load(&refs.iter().collect::<Vec<_>>(), surah, from, to).is_ok() {
+                return listed.to_vec();
+            }
+            (1..=604).filter(|&n| holds(&load(&[n])[0], surah, from, to)).collect()
+        })
+        .collect();
+    let marks: Vec<Vec<u32>> = AYAH_MARKS
+        .iter()
+        .map(|&(listed, surah, ayah)| {
+            let refs = load(listed);
+            if Passage::load_ayah_mark(&refs.iter().collect::<Vec<_>>(), surah, ayah).is_ok() {
+                return listed.to_vec();
+            }
+            (1..=604).filter(|&n| holds(&load(&[n])[0], surah, ayah, ayah)).collect()
+        })
+        .collect();
     let mut runs: Vec<Run> = PASSAGES
         .iter()
-        .map(|&(pages, surah, from, to)| Run {
+        .zip(&found)
+        .map(|(&(_, surah, from, to), pages)| Run {
             pages,
             surah,
             from,
@@ -113,7 +139,7 @@ fn main() {
         specs: &basmalah_specs,
     }));
     // A medallion lays out as a basmalah does, at the same specs.
-    runs.extend(AYAH_MARKS.iter().map(|&(pages, surah, ayah)| Run {
+    runs.extend(AYAH_MARKS.iter().zip(&marks).map(|(&(_, surah, ayah), pages)| Run {
         pages,
         surah,
         from: ayah,

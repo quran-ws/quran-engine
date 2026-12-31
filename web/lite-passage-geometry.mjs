@@ -180,14 +180,39 @@ export function preparePage(page) {
         Math.min(Math.abs(b.box[0] - box[0]), Math.abs(b.box[2] - box[2])))[0]
     }
     if (!word) throw new Error('QVP passage decoration has no word')
-    attached[word.index].push({ indices, box, decoration: decoration.index,
-      slices: trace(indices.map(index => page.paths[index]), baselines[word.lineIndex], budget) })
+    attached[word.index].push({ indices, box, decoration: decoration.index, kind: decoration.decoration })
   }
+  // A medallion or a sajdah sign that the print draws on another line than its word goes after
+  // the word again, as the engine sets it; the two keep their distance.
+  const moves = page.words.map(() => null)
+  attached.forEach((decorations, i) => {
+    if (!decorations.length) return
+    const word = page.words[i]
+    const home = centres[word.lineIndex]
+    const centre = box => (box[1] + box[3]) / 2
+    const wrapped = decorations.filter(d => (d.kind === 0 || d.kind === 4) && Math.abs(centre(d.box) - home) > pitch / 2)
+    let dx = 0
+    let dy = 0
+    if (wrapped.length) {
+      const y = centre(wrapped.at(-1).box)
+      dy = home - centres.reduce((best, c) => Math.abs(c - y) < Math.abs(best - y) ? c : best, centres[0])
+      dx = word.box[0] - gap - Math.max(...wrapped.map(d => d.box[2]))
+    }
+    for (const d of decorations) {
+      const moved = wrapped.includes(d)
+      const slices = trace(d.indices.map(index => page.paths[index]), baselines[word.lineIndex] - (moved ? dy : 0), budget)
+      d.slices = moved ? slices.map(([row, left, right]) => [row, left + dx, right + dx]) : slices
+      if (!moved) continue
+      d.box = [d.box[0] + dx, d.box[1] + dy, d.box[2] + dx, d.box[3] + dy]
+      moves[i] ||= new Map()
+      for (const index of d.indices) moves[i].set(index, [dx, dy])
+    }
+  })
   const atoms = page.words.map(word => {
     const decorations = attached[word.index]
     const indices = Array.from({ length: word.nPaths }, (_, i) => word.firstPath + i)
     for (const decoration of decorations) indices.push(...decoration.indices)
-    return { page, word, indices, decorations, pitch, gap,
+    return { page, word, indices, decorations, pitch, gap, moves: moves[word.index],
       baseline: baselines[word.lineIndex],
       box: bounds([word.box, ...decorations.map(d => d.box)]),
       slices: merged_slices([word_slices[word.index], ...decorations.map(d => d.slices)]),

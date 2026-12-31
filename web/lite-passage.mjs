@@ -120,7 +120,10 @@ export class QvpPassage {
         const dy = baseline - atom.baseline
         const size = atom.size
         placements.set(atom.source, { dx, dy, row, size })
-        for (const path of atom.indices) drawings.push({ page: atom.page, path, dx, dy, kx: size, ky: size, row })
+        for (const path of atom.indices) {
+          const [mx, my] = atom.moves?.get(path) ?? [0, 0]
+          drawings.push({ page: atom.page, path, dx: dx + mx * size, dy: dy + my * size, kx: size, ky: size, row })
+        }
         const box = [atom.box[0] + dx, atom.box[1] + dy, atom.box[2] + dx, atom.box[3] + dy]
         // The word alone, without its signs: the word that closes an ayah leaves its medallion out.
         const wordBox = [atom.word.box[0] * size + dx, atom.word.box[1] * size + dy,

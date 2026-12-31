@@ -7,6 +7,8 @@
 # `--check` exits 1 when the committed files differ from what the engine produces now.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/mushafs.sh
+MUSHAF_1405_PAGES="dist/$MUSHAF_1405/pages"
 [ -f dist/pages/042.qvp ] || { echo "error: dist/pages/042.qvp is missing; run scripts/sync-test-data.sh" >&2; exit 1; }
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/scenarios"
@@ -25,7 +27,26 @@ letters="$letters qvp1-letters-counter.hex qvl1-letters-counter.hex qvp1-letters
 for written in "$tmp"/qv[pl]1-letters*.hex; do
   case " $letters " in *" ${written##*/} "*) ;; *) echo "error: ${written##*/} is not in the letters list" >&2; exit 1 ;; esac
 done
-for file in scenarios/layout.json scenarios/passage.json lite-passage-metrics.json scenarios/dress.json qvo2-dress.hex scenarios/zoom.json scenarios/hit.json scenarios/ink-band.json $letters; do
+# The answers that depend on the mushaf are recorded for 1405 too, into conformance/<mushaf>/,
+# from dist/hafs-kfgqpc-1405/pages. dress.json names the same ornament set, so it is not written twice.
+second=""
+if [ -f "$MUSHAF_1405_PAGES/042.qvp" ]; then
+  second="$MUSHAF_1405"; mkdir -p "$tmp/$second"
+  cargo run -q -p qvp-core --release --example scenarios -- "$MUSHAF_1405_PAGES/042.qvp" "$tmp/$second/layout.json"
+  cargo run -q -p qvp-core --release --example passage_scenarios -- "$MUSHAF_1405_PAGES" "$tmp/$second/passage.json"
+  cargo run -q -p qvp-core --release --example lite_passage_metrics -- "$MUSHAF_1405_PAGES" > "$tmp/$second/lite-passage-metrics.json"
+  cargo run -q -p qvp-core --release --example dress_scenarios -- "$MUSHAF_1405_PAGES/042.qvp" "$tmp/$second/dress.json" "$tmp/$second/dress.hex"
+  cargo run -q -p qvp-core --release --example zoom_scenarios -- "$MUSHAF_1405_PAGES/042.qvp" "$tmp/$second/zoom.json"
+  cargo run -q -p qvp-core --release --example hit_scenarios -- "$MUSHAF_1405_PAGES/042.qvp" "$tmp/$second/hit.json"
+  cargo run -q -p qvp-core --release --example ink_band_scenarios -- "$MUSHAF_1405_PAGES/042.qvp" "$tmp/$second/ink-band.json"
+  cmp -s "$tmp/$second/dress.hex" "$tmp/qvo2-dress.hex" || { echo "error: the ornament set of dress.json differs between the mushafs" >&2; exit 1; }
+  rm "$tmp/$second/dress.hex"
+else
+  echo "note: $MUSHAF_1405_PAGES is missing; conformance/$MUSHAF_1405/ is left as committed" >&2
+fi
+recorded_1405=""
+[ -z "$second" ] || for file in layout passage lite-passage-metrics dress zoom hit ink-band; do recorded_1405="$recorded_1405 $second/$file.json"; done
+for file in scenarios/layout.json scenarios/passage.json lite-passage-metrics.json scenarios/dress.json qvo2-dress.hex scenarios/zoom.json scenarios/hit.json scenarios/ink-band.json $recorded_1405 $letters; do
   if [ "${1:-}" = "--check" ]; then
     if cmp -s "$tmp/$file" "conformance/$file"; then
       echo "ok   conformance/$file matches the engine"
@@ -35,7 +56,7 @@ for file in scenarios/layout.json scenarios/passage.json lite-passage-metrics.js
       exit 1
     fi
   else
-    mkdir -p conformance/scenarios
+    mkdir -p "conformance/$(dirname "$file")"
     cp "$tmp/$file" "conformance/$file"
     echo "wrote conformance/$file"
   fi

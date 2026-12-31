@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { QvpEngine, CanvasRenderer, css, wasmUrl } from './index.mjs'
+import { recorded } from './recorded.mjs'
 
 const root = new URL('..', import.meta.url)
 const pagePath = new URL('dist/pages/042.qvp', root)
@@ -12,7 +13,7 @@ if (!existsSync(pagePath)) {
   console.log('skip  dist/pages/042.qvp is missing; run scripts/sync-test-data.sh')
   process.exit(0)
 }
-const scenarios = JSON.parse(readFileSync(new URL('conformance/scenarios/layout.json', root), 'utf8'))
+const scenarios = recorded('scenarios/layout.json')
 const engine = await QvpEngine.init(readFileSync(wasmUrl))
 const page = engine.loadPage(readFileSync(pagePath))
 
@@ -33,7 +34,7 @@ console.log(`ok  ${n} layout scenarios match the engine`)
 // conformance/scenarios/dress.json: page 042 in the ornament set of plain shapes, which the
 // generator wrote as hex. Every field of the layout, the readout, the labels and the draw list
 // is compared. A stand-in Path2D keeps the box of the points the wrapper builds a path from.
-const dressed = JSON.parse(readFileSync(new URL('conformance/scenarios/dress.json', root), 'utf8'))
+const dressed = recorded('scenarios/dress.json')
 const hex = readFileSync(new URL(`conformance/${dressed.ornaments}`, root), 'utf8').replace(/\s+/g, '')
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= dressed.tolerance * Math.max(1, Math.abs(b)), `${what}: got ${a}, engine says ${b}`)
 class BoxPath {
@@ -157,7 +158,7 @@ console.log(`ok  ${m} dress scenarios and ${q} dressed passages match the engine
 
 // conformance/scenarios/zoom.json: the reader's pan and zoom, from the fit through a pinch
 // under each reflowing control, and the spec each pinch asks for.
-const zoomed = JSON.parse(readFileSync(new URL('conformance/scenarios/zoom.json', root), 'utf8'))
+const zoomed = recorded('scenarios/zoom.json')
 const about = (a, b, what) => assert.ok(Math.abs(a - b) <= zoomed.tolerance * Math.max(1, Math.abs(b)), `${what}: got ${a}, engine says ${b}`)
 const sameView = (v, want, what) => { for (const k of ['scale', 'offsetX', 'offsetY']) about(v[k], want[k], `${what} ${k}`) }
 const zspec = zoomed.spec
@@ -227,7 +228,7 @@ console.log(`ok  ${zoomed.zoomAbout.length + zoomed.clamp.length + zoomed.isZoom
 // conformance/scenarios/hit.json: the exact and the gap-aware hit tests at a point on a word's
 // outline, on a word's box alone, on a decoration's outline and on a decoration's box alone,
 // in page units and in viewport px.
-const hits = JSON.parse(readFileSync(new URL('conformance/scenarios/hit.json', root), 'utf8'))
+const hits = recorded('scenarios/hit.json')
 const hitPage = engine.loadPage(readFileSync(pagePath))
 hitPage.layout(hits.spec)
 const sameHit = (got, want, what) => {
@@ -248,7 +249,7 @@ console.log(`ok  ${hits.cases.length} hit scenarios match the engine`)
 // conformance/scenarios/ink-band.json: the band of the page a host keeps drawn, for a page
 // that fits, a magnified page drawn a band at a time, pans inside one step and across it, the
 // host's own limits, and no screen at all.
-const inks = JSON.parse(readFileSync(new URL('conformance/scenarios/ink-band.json', root), 'utf8'))
+const inks = recorded('scenarios/ink-band.json')
 const inkPage = engine.loadPage(readFileSync(pagePath))
 const inkLayout = inkPage.layout(inks.spec)
 assert.ok(Math.abs(inkLayout.contentH - inks.contentH) <= inks.tolerance * inks.contentH, `ink band contentH: got ${inkLayout.contentH}, engine says ${inks.contentH}`)

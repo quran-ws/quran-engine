@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { QvpEngine, wasmUrl } from './index.mjs'
+import { recorded } from './recorded.mjs'
 
 const root = new URL('..', import.meta.url)
-const scenarios = JSON.parse(readFileSync(new URL('conformance/scenarios/passage.json', root), 'utf8'))
+const scenarios = recorded('scenarios/passage.json')
 const pagePath = n => new URL(`dist/pages/${String(n).padStart(3, '0')}.qvp`, root)
 const missing = [...new Set(scenarios.cases.flatMap(c => c.pages))].filter(n => !existsSync(pagePath(n)))
 if (missing.length) {
