@@ -55,6 +55,13 @@
   const view = { ...PLAIN, page: num(query.get('page'), 1, 604, 41) };
   for (const [k, p] of Object.entries(PARAMS)) if (query.has(p)) view[k] = read[k](query.get(p)) ?? PLAIN[k];
 
+  // The text is enlarged in fixed steps, chosen by how the lines set on each width over pages of
+  // both mushafs: beyond a phone's last step words begin to stand alone on their lines.
+  const zooms = () => (document.documentElement.classList.contains('app') ? [1, 1.3, 1.55, 1.85, 2.2] : [1, 1.45, 1.8, 2.1, 2.5, 3]);
+  const snap = z => zooms().reduce((best, s) => (Math.abs(s - z) < Math.abs(best - z) ? s : best));
+
+  if (view.zmode === 'steps') view.zoom = snap(view.zoom);
+
   const listeners = [];
   const changed = keys => { address(); for (const f of listeners) f(keys); };
   let shared = false;
@@ -130,8 +137,8 @@
   // A phone's first pages wear their frame from a small file of its own (first-ornaments.py): the
   // whole set follows once they are drawn. Without the file the whole set is asked for at once.
   let opener = null;
-  const opensWith = (m, n, spec) => m === '1441' && n >= 40 && n <= 42 && phone.matches && !sets.get(m)?.set && [spec.pageFrame, spec.surahHeader, spec.ayahMark].every(v => v === id(m));
-  const firstSet = () => opener || (opener = bytes((window.QVP_CDN || '') + 'engine/site/v1/first-1441.qvo').then(async b => {
+  const opensWith = (m, n, spec) => window.QVP_FIRST && m === '1441' && n >= 40 && n <= 42 && phone.matches && !sets.get(m)?.set && [spec.pageFrame, spec.surahHeader, spec.ayahMark].every(v => v === id(m));
+  const firstSet = () => opener || (opener = bytes(window.QVP_FIRST).then(async b => {
     const set = (await engine()).loadOrnaments(b);
     // after the first drawing, so that it does not share the line with what that waits for
     const rest = () => (window.FIRST_PAGE ? ornaments('1441', dressSpec(false, '1441')).catch(e => console.error(e)) : setTimeout(rest, 300));
@@ -569,12 +576,12 @@
         if (fingers.size === 2) { const [a, b] = [...fingers.values()]; this.pin = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (this.n && this.book.spread) view.page = this.n; span = { d: apart(), zoom: view.zoom }; down = null; return; }
         down = { at: local(e), x: local(e)[0], y: local(e)[1], cy: e.clientY }; moved = false;
       });
-      for (const k of ['pointerup', 'pointercancel', 'pointerleave']) this.el.addEventListener(k, e => { fingers.delete(e.pointerId); if (fingers.size < 2 && span) { span = null; setTimeout(() => { this.pin = null; }, 300); } });
+      for (const k of ['pointerup', 'pointercancel', 'pointerleave']) this.el.addEventListener(k, e => { fingers.delete(e.pointerId); if (fingers.size < 2 && span) { span = null; window.ZOOM.release(); setTimeout(() => { this.pin = null; }, 300); } });
       this.el.addEventListener('pointermove', e => {
         if (!this.page || this.still) return;
         const [x, y] = local(e);
         if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [x, y]);
-        if (span && fingers.size === 2) { window.ZOOM.pinch(span.zoom, apart() / span.d); return; }
+        if (span && fingers.size === 2) { window.ZOOM.pinch(span.zoom, apart() / span.d, this); return; }
         if (!down) { if (e.pointerType === 'mouse') this.book.parts?.hover(this, x, y); return; }
         if (Math.hypot(x - down.at[0], y - down.at[1]) > 8) moved = true;
         if (moved && !this.el.classList.contains('scrolls') && Math.abs(x - down.at[0]) > Math.abs(y - down.at[1]) && !this.book.strip.drag(x - down.at[0])) for (const l of this.book.leaves) window.MOTION.drag(l, x - down.at[0]);
@@ -613,8 +620,8 @@
           e.preventDefault();
           if (!wheel) { wheel = { zoom: view.zoom, by: 0 }; if (this.n && this.book.spread) view.page = this.n; }
           this.pin = local(e);
-          wheel.by -= e.deltaY * 0.01; window.ZOOM.pinch(wheel.zoom, Math.exp(wheel.by));
-          clearTimeout(wheel.end); wheel.end = setTimeout(() => { wheel = null; this.pin = null; }, 250);
+          wheel.by -= e.deltaY * 0.01; window.ZOOM.pinch(wheel.zoom, Math.exp(wheel.by), this);
+          clearTimeout(wheel.end); wheel.end = setTimeout(() => { wheel = null; window.ZOOM.release(); this.pin = null; }, 250);
           return;
         }
         if (!this.page || !this.el.classList.contains('scrolls')) return;
@@ -876,6 +883,7 @@
   }
 
   async function set(patch) {
+    if ((patch.zmode ?? view.zmode) === 'steps' && (patch.zoom !== undefined || patch.zmode)) patch = { ...patch, zoom: snap(patch.zoom ?? view.zoom) };
     const keys = Object.keys(patch).filter(k => JSON.stringify(view[k]) !== JSON.stringify(patch[k]));
     if (!keys.length) return;
     Object.assign(view, patch);
@@ -921,7 +929,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast, readable, ruling,
+    view, set, zooms, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast, readable, ruling,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),

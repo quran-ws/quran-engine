@@ -11,7 +11,7 @@
   words({
     do_pen: ['قرّب بإصبعين على الصفحة، أو حرّك المؤشر.', 'Pinch the page, or move the slider.'],
     say_tj: ['تُلوّن الحروف بألوان مصحف تجويد مطبوع، والألوان الفاتحة منها أغمق على الشاشة الصغيرة.', 'Letters take the colours of a printed tajweed mushaf; its pale colours are deeper on a small screen.'],
-    divisionLine: ['الجزء {}، {}', 'Juz {}, {}'], hizbStart: ['أول الحزب {}', 'start of hizb {}'], hizbQuarter: ['ربع الحزب {}', 'a quarter of hizb {}'], hizbHalf: ['نصف الحزب {}', 'half of hizb {}'], hizbThree: ['ثلاثة أرباع الحزب {}', 'three quarters of hizb {}'],
+    divisionLine: ['الجزء {}، {}', 'Juz {}, {}'], hizbStart: ['أول الحزب {}', 'start of hizb {}'], rubuAlHizb: ['ربع الحزب {}', 'a quarter of hizb {}'], hizbHalf: ['نصف الحزب {}', 'half of hizb {}'], hizbThree: ['ثلاثة أرباع الحزب {}', 'three quarters of hizb {}'],
   });
 
   // The side signs are off on a phone: where a page has one, what it says stands in the sheet.
@@ -21,7 +21,7 @@
     const draw = () => {
       const leaf = window.MUSHAF.book.leaves[0];
       const signs = (leaf.page && leaf.page.rosettes()) || [];
-      const text = signs.map(r => t('divisionLine', r.juz, t(['hizbStart', 'hizbQuarter', 'hizbHalf', 'hizbThree'][(r.rubuAlHizbInHizb - 1) & 3], r.hizb))).join(' · ');
+      const text = signs.map(r => t('divisionLine', r.juz, t(['hizbStart', 'rubuAlHizb', 'hizbHalf', 'hizbThree'][(r.rubuAlHizbInHizb - 1) & 3], r.hizb))).join(' · ');
       for (const line of lines) line.textContent = text;
     };
     window.MUSHAF.book.readyFns.push(draw); window.MUSHAF.on(draw); on('lang', draw); draw();

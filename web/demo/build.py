@@ -203,14 +203,18 @@ if not CDN and os.path.exists(own_labels):
 elif not CDN:
     print(f'skipped  the head names and page numbers of 1405: no {own_labels}')
 # The page's own scripts go out as one file: thirty requests in a row cost a slow line seconds.
-# A phone's first ornament file (scripts/first-ornaments.py writes it from quran-assets). Like
-# the labels above, the published site reads it from the CDN.
+# A phone's first ornament file (scripts/first-ornaments.py writes it from quran-assets). It
+# goes out with the page, from the page's own server.
 first_file = env('QVP_FIRST_ORNAMENTS', os.path.join(dist, 'first-1441.qvo'))
-if not CDN and os.path.exists(first_file):
+has_first = os.path.exists(first_file)
+if has_first:
     put(first_file, os.path.join(out, 'engine', 'site', 'v1'), 'first-1441.qvo')
-elif not CDN:
+else:
     print(f'skipped  the first ornament file of a phone: no {first_file}')
 page = open(os.path.join(demo, 'index.html'), encoding='utf-8').read()
+if has_first:
+    assert "window.QVP_FIRST='';" in page
+    page = page.replace("window.QVP_FIRST='';", "window.QVP_FIRST='engine/site/v1/first-1441.qvo';")
 if CDN:
     page = page.replace("window.QVP_CDN='';", f"window.QVP_CDN='{CDN}';")
     page = page.replace('<link rel="preconnect" href="https://fonts.googleapis.com">', f'<link rel="preconnect" href="{CDN.rstrip("/")}" crossorigin>\n<link rel="preconnect" href="https://fonts.googleapis.com">')

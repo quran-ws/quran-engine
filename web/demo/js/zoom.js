@@ -5,17 +5,10 @@
   const { state, on, t, el } = window.SITE;
   const M = window.MUSHAF;
   const MAX = 4;
-  const kept = new Map(), live = new Set();
+  const live = new Set();
   let dragging = false;
 
-  // the steps of the page on the screen: the printed size, then the engine's own
-  function steps() {
-    const leaf = M.book?.leaves.find(l => l.page);
-    if (!leaf) return [1];
-    const key = leaf.m + '/' + leaf.n + '/' + leaf.el.clientWidth;
-    if (!kept.has(key)) kept.set(key, [1, ...leaf.page.zoomSteps(leaf.layoutSpec(1))].map(z => Math.round(z * 100) / 100));
-    return kept.get(key);
-  }
+  const steps = () => M.zooms();
   const nearest = z => steps().reduce((best, s, i, all) => (Math.abs(s - z) < Math.abs(all[best] - z) ? i : best), 0);
   const stepped = () => M.view.zmode === 'steps';
   const put = z => M.set({ zoom: Math.round(Math.min(MAX, Math.max(1, z)) * 100) / 100 });
@@ -24,23 +17,53 @@
     const all = steps(), z = M.view.zoom;
     put(by > 0 ? all.find(s => s > z + 0.005) ?? all.at(-1) : [...all].reverse().find(s => s < z - 0.005) ?? 1);
   }
-  // two fingers or Ctrl and the wheel: the factor is of the whole gesture, from where it began
-  const pinch = (from, factor) => put(stepped() ? steps()[nearest(from * factor)] : from * factor);
+  // Two fingers or Ctrl and the wheel: the factor is of the whole gesture, from where it began.
+  // With steps the picture only grows and shrinks under the fingers; the lines are set once,
+  // when the gesture ends, on the step nearest to it.
+  let held = null;
+  function pinch(from, factor, leaf) {
+    if (!stepped()) return put(from * factor);
+    const to = Math.min(steps().at(-1), Math.max(1, from * factor));
+    if (!held) {
+      const c = leaf.canvas, [x, y] = leaf.pin || [c.clientWidth / 2, c.clientHeight / 3];
+      held = { canvas: c };
+      c.style.transformOrigin = `${x}px ${y}px`;
+    }
+    held.to = to;
+    held.canvas.style.transform = `scale(${to / M.view.zoom})`;
+  }
+  async function release() {
+    if (!held) return;
+    const { canvas, to } = held, z = steps()[nearest(to)];
+    held = null;
+    // back to the step it was on: the picture returns by itself
+    if (z === M.view.zoom) {
+      const from = canvas.style.transform;
+      canvas.style.transform = '';
+      if (!window.MOTION.still) canvas.animate([{ transform: from }, { transform: 'none' }], { duration: window.MOTION.ms('fast'), easing: 'ease-out' });
+      return;
+    }
+    // the words go from where the fingers left them to their new lines (motion.js)
+    await M.set({ zoom: z });
+    canvas.style.transform = '';
+  }
 
   const button = (text, label, fn, cls = 'btn') => { const b = el('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); b.onclick = fn; return b; };
   function range(min, max, step, label, change) {
     const r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.setAttribute('aria-label', label);
-    r.oninput = () => { dragging = true; change(+r.value); };
+    r.oninput = () => { dragging = !stepped(); change(+r.value); };
     r.onchange = () => { dragging = false; };
     return r;
   }
+  let drawn = 0;
   function size() {
     const box = el('div', 'zoomer'), row = el('div', 'slide'), out = el('output'), foot = el('div', 'foot');
     const input = range(0, 1, 1, t('zoomLevel'), v => put(stepped() ? steps()[v] : v));
     const less = button('−', t('smaller'), () => move(-1)), more = button('+', t('larger'), () => move(1));
     const print = button(t('printedSize'), null, () => M.set({ zoom: 1 }));
     print.dataset.zoom = 1;
-    row.append(less, input, more); foot.append(out, print); box.append(row, foot);
+    const marks = el('datalist'); marks.id = `zoom-marks-${++drawn}`;
+    row.append(less, input, more, marks); foot.append(out, print); box.append(row, foot);
     // paper above and below the text, folded under one line
     const room = el('details', 'room'), amounts = [];
     const pair = el('div', 'pair');
@@ -53,9 +76,12 @@
     box.append(room);
     box.sync = () => {
       const z = M.view.zoom;
-      if (stepped()) { input.max = steps().length - 1; input.min = 0; input.step = 1; input.value = nearest(z); }
-      else { input.min = 1; input.max = MAX; input.step = 0.05; input.value = z; }
-      out.textContent = '×' + z; input.setAttribute('aria-valuetext', '×' + z);
+      if (stepped()) {
+        input.min = 0; input.max = steps().length - 1; input.step = 1; input.value = nearest(z);
+        if (marks.children.length !== steps().length) marks.replaceChildren(...steps().map((s, i) => Object.assign(el('option'), { value: i })));
+        input.setAttribute('list', marks.id);
+      } else { input.min = 1; input.max = MAX; input.step = 0.05; input.value = z; input.removeAttribute('list'); }
+      out.textContent = Math.round(z * 100) + '%'; input.setAttribute('aria-valuetext', out.textContent);
       less.disabled = z <= 1; more.disabled = z >= (stepped() ? steps().at(-1) : MAX);
       print.disabled = z === 1;
       amounts.forEach(f => f());
@@ -117,6 +143,6 @@
   }
   const sync = () => { for (const b of live) if (b.isConnected) b.sync(); };
   M.on(sync);
-  window.ZOOM = { control, pinch, sync, KEYS, get dragging() { return dragging; } };
+  window.ZOOM = { control, pinch, release, sync, KEYS, get dragging() { return dragging; } };
   addEventListener('pointerup', () => { dragging = false; });
 })();

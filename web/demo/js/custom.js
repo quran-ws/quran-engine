@@ -16,7 +16,8 @@
     plain: {}, sepia: { paper: '#faf6ed', ink: '#2b241b' }, night: { paper: '#171b1d', ink: '#e8e4dc' },
     oneInk: { paper: '#ffffff', ink: '#000000', lines: ['frame', 'header', 'marker', 'margin'] },
     tajweed: { tajweed: 'dar-al-maarifa' },
-    large: { zoom: 2, paper: '#fffdf5', ink: '#000000' },
+    // the fourth step of the screen the page opens on (mushaf.js)
+    large: { zoom: M.zooms()[3], paper: '#fffdf5', ink: '#000000' },
   };
   // the names of the mushafs whose ornaments the set holds
   const NAMES = {

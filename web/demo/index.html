@@ -25,6 +25,8 @@ addEventListener('load',function(){var s=document.createElement('script');s.asyn
 <script>
 // The files of the first pages are asked for at once and side by side, before the scripts.
 window.QVP_CDN='';
+// the small ornament file of a phone's first pages, where the build has made it (build.py)
+window.QVP_FIRST='';
 window.QVP_DATA=QVP_CDN+'qvp/v1.1.0/';
 window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
 (function(){
@@ -46,7 +48,7 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
     var th=null;try{th=localStorage.getItem('qvp.site.theme')}catch(e){}
     var dark=th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
     if(!location.search&&m==='1441'){
-      files=files.map(function(f){return f===QVP_ORN+'hafs-kfgqpc-1441/all.qvo'?QVP_CDN+'engine/site/v1/first-1441.qvo':f});
+      if(QVP_FIRST)files=files.map(function(f){return f===QVP_ORN+'hafs-kfgqpc-1441/all.qvo'?QVP_FIRST:f});
       if(!dark)window.FIRST_STILL='first/041-1441@'+(devicePixelRatio>2.4?3:2)+'x.webp';
     }
   }

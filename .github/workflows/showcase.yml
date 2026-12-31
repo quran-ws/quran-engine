@@ -137,6 +137,17 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/fonttools"
           "$RUNNER_TEMP/fonttools/bin/pip" install -q fonttools==4.65.0 brotli==1.1.0 markdown-it-py==3.0.0
 
+      # A phone draws its first pages from a small ornament file, made here from the same
+      # drawings as the set on the CDN. It goes out with the page.
+      - name: Make the first ornament file of a phone
+        env:
+          QVP_ASSETS_COMMIT: ee8934ad8b082bdfcff5fae385ee2c2bc4564f09
+        run: |
+          mkdir -p dist/assets
+          curl -fsSL --retry 3 "https://github.com/quran-ws/quran-assets/archive/$QVP_ASSETS_COMMIT.tar.gz" | tar -xz -C dist/assets --strip-components=1
+          cargo build -p qvp-convert --release
+          python3 scripts/first-ornaments.py target/release/qvp-convert dist/assets dist/first-1441.qvo
+
       - name: Build the page
         run: |
           # The Hafs font for a word of the Quran outside the page: KFGQPC's, as quran-text ships it.
@@ -147,7 +158,7 @@ jobs:
           # the page. It is turned on only when the privacy text is approved.
           QVP_PAGES_DIR=dist/site-1441 QVP_LETTERS_DIR=dist/site-1441 \
           QVP_PAGES_DIR_1405=dist/site-1405 QVP_LETTERS_DIR_1405=dist/site-1405 QVP_ORNAMENTS_SPLIT_DIR=dist/site-orn \
-          QVP_SVG_DIR=dist/site-svg QVP_FONT_QPC=dist/site-qpc QVP_DATA_ROOT=https://cdn.quran.ws/ \
+          QVP_SVG_DIR=dist/site-svg QVP_FIRST_ORNAMENTS=dist/first-1441.qvo QVP_FONT_QPC=dist/site-qpc QVP_DATA_ROOT=https://cdn.quran.ws/ \
           QVP_FONT_QURAN="$RUNNER_TEMP/hafs.woff2" QVP_DEMO_COPY=1 QVP_DEMO_OUT=dist/site \
             "$RUNNER_TEMP/fonttools/bin/python" web/demo/build.py
           cp -r dist/site web/demo/site/public
@@ -161,7 +172,7 @@ jobs:
           test -f "$public/404.html"
           for m in 1441 1405; do test -f "$public/openings/hafs-kfgqpc-$m-1-0.svg"; done
           # nginx.conf labels these `br` from the request alone, so each must have its copy
-          for f in "$public/app.js" "$public/qvp.js" "$public/qvp_ffi.wasm" "$public"/openings/*.svg; do
+          for f in "$public/app.js" "$public/qvp.js" "$public/qvp_ffi.wasm" "$public/engine/site/v1/first-1441.qvo" "$public"/openings/*.svg; do
             test -s "$f.br" || { echo "::error::no brotli copy of $f"; exit 1; }
           done
           test -f web/demo/site/public/llms.txt

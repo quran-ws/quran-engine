@@ -114,7 +114,7 @@
     slider: ['موضع الحد بين الطبعتين', 'Where one print ends and the other begins'],
     oneOnly: ['هذه الصفحة غير متوفرة في طبعة {} في هذا البناء.', 'This build does not hold this page of the print of {}.'],
     eachPart: ['تخصيص كل جزء', 'Customise each part'],
-    zoomWay: ['طريقة التكبير', 'Way of zooming'], waySteps: ['درجات المحرّك', 'The engine’s steps'], wayFree: ['حر', 'Free'], wayLens: ['عدسة (دون نقل الكلمات)', 'Lens (words stay on their lines)'],
+    zoomWay: ['طريقة التكبير', 'Way of zooming'], waySteps: ['درجات ثابتة', 'Fixed steps'], wayFree: ['حر', 'Free'], wayLens: ['عدسة (دون نقل الكلمات)', 'Lens (words stay on their lines)'],
     fill: ['محاذاة السطور', 'Line alignment'], fillCentre: ['في الوسط', 'Centred'], fillStart: ['من اليمين', 'From the right'], fillBoth: ['ضبط الطرفين', 'Justified'],
     gapsKind: ['المسافات بين الكلمات', 'Gaps between words'], gapsEven: ['متساوية', 'Even'], gapsPrinted: ['كما في الطبعة', 'As printed'],
     breaks: ['توزيع الكلمات على السطور', 'How words fill the lines'], breaksFitted: ['متوازن', 'Fitted'], breaksEven: ['سطور متقاربة', 'Even lines'], breaksGreedy: ['ملء كل سطر', 'Fill each line'],

@@ -76,10 +76,11 @@
     for (const leaf of leaves) {
       const p = leaf.page, v = leaf.view;
       if (!p || !v || leaf.el.hidden) continue;
-      const r = leaf.el.getBoundingClientRect();
+      // the picture may be held larger or smaller by two fingers (zoom.js)
+      const r = leaf.canvas.getBoundingClientRect(), s = r.width / (leaf.canvas.offsetWidth || r.width || 1);
       for (const a of p.hitAreasView()) {
-        const w = p.words[a.word], k = (a.inkX1 - a.inkX0) * v.scale / (w.x1 - w.x0);
-        const y = r.top + v.offsetY + a.inkY0 * v.scale, x = r.left + v.offsetX + a.inkX0 * v.scale;
+        const w = p.words[a.word], k = (a.inkX1 - a.inkX0) * v.scale * s / (w.x1 - w.x0);
+        const y = r.top + (v.offsetY + a.inkY0 * v.scale) * s, x = r.left + (v.offsetX + a.inkX0 * v.scale) * s;
         if (y > -100 && y < innerHeight + 100) out.set(`${leaf.n}/${a.word}`, { leaf, w, k, x, y });
       }
     }
@@ -87,6 +88,7 @@
   }
   // words move to the places the new layout gives them
   function slide(before, leaves, ms = 260) {
+    for (const l of leaves) l.canvas.style.transform = '';
     if (still) return;
     const after = places(leaves), moving = [...after].filter(([key]) => before.has(key)).map(([key, to]) => [before.get(key), to]);
     if (!moving.length) return;
