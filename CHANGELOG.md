@@ -28,6 +28,16 @@ All notable changes to the engine and its packages. The format follows
 - The page views of Android, iOS, Flutter, React Native and web fade the surround out as the text
   grows, and back in as it returns. With reduced motion the change is at once.
 
+- **A 1405 page moves a little with the 1405 lettering.** The lettering arrives with a later data
+  release, not with this version. With it, a dressed page of `hafs-kfgqpc-1405` draws its running
+  heads, side marks and page number in the letters and places of its own print, and they need a
+  different room around the text. The text size changes by up to 1.7 %, and words move by up to
+  18 px on an 800 × 900 screen. To keep the 1.0 layout, name the earlier lettering in the dress
+  spec: `lettering: "hafs-kfgqpc-1441"` (web, Flutter, React Native),
+  `lettering = QvpOrnamentRef.Style("hafs-kfgqpc-1441")` (Android),
+  `lettering: .style("hafs-kfgqpc-1441")` (iOS). The page then lays out as with the earlier set.
+  A 1.0 engine needs no change.
+
 ### Added
 
 - `keep_surround` (`keepSurround`) in the layout spec, and on the page views.
