@@ -334,3 +334,35 @@ html[dir=rtl] .opening h1{text-align:right}
   .dots{gap:2px;flex-wrap:nowrap}
   .dots button{min-width:22px;height:24px;padding:0 4px}
 }
+
+/* the comparison and the platforms' table: it scrolls sideways where the screen is narrow */
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+.cmp{width:100%;min-width:720px;border-collapse:collapse;font-size:13.5px;line-height:1.55}
+.cmp th,.cmp td{padding:8px 12px;text-align:start;vertical-align:top;border-bottom:1px solid var(--line)}
+.cmp tbody tr:last-child>*{border-bottom:0}
+.cmp tbody th{font-weight:600;position:sticky;inset-inline-start:0;background:var(--surface);min-width:9em}
+.cmp td{font-variant-numeric:tabular-nums}
+.cmp td.y{color:var(--accent)}
+.cmp td.h{color:var(--text)}
+.cmp td.n{color:var(--soft)}
+.bench{margin-top:12px}
+.bench select,.how summary{min-height:38px}
+.bench select{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:4px 10px}
+.how{font-size:13px;color:var(--soft);margin-top:8px}
+.how summary{cursor:pointer;display:flex;align-items:center}
+.how ul{max-width:80ch;margin:0;padding-inline-start:20px}
+.bench-stage{position:fixed;top:0;inset-inline-start:0;width:1080px;opacity:.01;pointer-events:none;z-index:-1;direction:rtl;text-align:justify;font-size:46px;line-height:2.1;overflow:hidden;height:100vh}
+.bench-sheet{position:absolute;top:0;left:0;width:100%}
+.seg.wrap{flex-wrap:wrap;justify-content:flex-end;margin-bottom:10px}
+html[dir=rtl] .seg.wrap{justify-content:flex-end}
+.plat{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:880px}
+.platline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.plat code{font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+.sample{margin:0;font:12.5px/1.7 var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;overflow:auto;max-height:420px;text-align:left}
+#abilities:not([hidden]){margin-top:24px;display:flex;flex-direction:column;gap:8px}
+#platforms{padding-bottom:var(--section)}
+
+/* the passage tool */
+.passage{overflow:auto;max-height:52svh;min-width:0}
+.passage canvas{display:block;margin-inline:auto;border-radius:6px}
+#panel input[type=number]{width:5.5em;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:4px 8px;min-height:38px}

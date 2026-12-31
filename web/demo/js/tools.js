@@ -6,7 +6,7 @@
   const { state, set: siteSet, on, t, el, pad, theme } = window.SITE;
   const M = window.MUSHAF, $ = id => document.getElementById(id);
 
-  const TOOLS = ['custom', 'find', 'tajweed', 'zoom', 'hide', 'recite', 'code'];
+  const TOOLS = ['custom', 'find', 'tajweed', 'zoom', 'hide', 'recite', 'passage', 'code'];
   let tool = null;
   const flashed = new Set();
 
@@ -27,6 +27,7 @@
   const panels = {
     custom: box => window.CUSTOM.panel(box),
     find: box => window.FIND.panel(box),
+    passage: box => window.PASSAGE.panel(box),
     async tajweed(box) {
       const names = { 'dar-al-maarifa': ['دار المعرفة', 'Dar al-Maʿrifa'], 'dar-al-maarifa-tahfeez': ['دار المعرفة: التجويد والتحفيظ', 'Dar al-Maʿrifa: tahfeez'], 'lafz-e-noor': ['لفظ نور', 'Lafz-e-Noor'], 'tajweed-quran-16-line': ['مصحف 16 سطرًا', '16-line mushaf'], qurancom: ['Quran.com', 'Quran.com'] };
       box.append(field(t('scheme'), select([['', t('noTajweed')], ...M.SCHEMES.map(s => [s, names[s][state.lang === 'en' ? 1 : 0]])], M.view.tajweed || '', v => M.set({ tajweed: v || null, off: [] }))));
@@ -56,6 +57,7 @@
         M.book.did('hide');
       }));
       if (M.view.hide && M.view.tajweed) box.append(note('hideTajweed'));
+      window.VOICE.panel(box);
     },
     recite(box) { const d = el('div', 'body'); window.RECITE.panel(d); box.append(d); },
     code(box) { codePanel(box); },
@@ -190,6 +192,7 @@
     if (tool !== 'custom') window.CUSTOM.outline(null);
     if (tool !== 'find') window.FIND.stop();
     if (tool !== 'recite') window.RECITE.stop();
+    if (tool !== 'hide') window.VOICE.stop();
     for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.setAttribute('aria-expanded', String(b.dataset.tool === tool));
     window.MOTION.glide($('toolbar'), 'toolbar');
     await draw();

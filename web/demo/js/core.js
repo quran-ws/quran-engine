@@ -172,6 +172,8 @@
   }
 
   window.SITE = {
+    // a module adds its own words
+    words: more => Object.assign(S, more),
     state, set, on, t, apply, el, pad, bytes, file, base, engine, info, loadPage, pagesOf, theme: THEME, query,
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   };

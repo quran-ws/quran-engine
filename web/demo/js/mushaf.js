@@ -16,12 +16,12 @@
     frame: 'own', header: 'own', marker: 'own', head: true, number: true, margin: true,
     lines: [], tint: {}, frameScale: 0, frameGap: 0, bandGap: 0, markScale: 0, labelScale: 0,
     paper: null, ink: null, dots: null, marks: null, waqf: null, band: null, bandMode: 'band',
-    wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null,
+    wordFx: null, letterFx: null, tajweed: null, off: [], zoom: 1, hide: null, q: '', sel: null, passage: null,
   };
   const PARAMS = {
     frame: 'frame', header: 'head', marker: 'mark', head: 'ph', number: 'pn', margin: 'pm', lines: 'lines', tint: 'tint',
     frameScale: 'fs', frameGap: 'fg', bandGap: 'bg', markScale: 'ms', labelScale: 'ls', paper: 'paper', ink: 'ink',
-    dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel',
+    dots: 'dots', marks: 'marks', waqf: 'waqf', band: 'band', bandMode: 'bm', wordFx: 'word', letterFx: 'letter', tajweed: 'tj', off: 'off', zoom: 'z', hide: 'hide', q: 'q', sel: 'sel', passage: 'pa',
   };
   const KINDS = { frame: 'page_frame', header: 'surah_header', marker: 'ayah_mark', margin: 'margin_frame' };
   const flag = v => v !== '0', part = v => (v === 'hide' ? v : hex(v));
@@ -30,10 +30,11 @@
   const write = {
     lines: v => v.join('.'), off: v => v.join('.'), head: v => String(+v), number: v => String(+v), margin: v => String(+v),
     tint: v => Object.entries(v).flatMap(([k, parts]) => Object.entries(parts).map(([n, c]) => `${k}.${n}.${c.slice(1)}`)).join('~'),
-    sel: v => v.join('~'), q: v => v,
+    sel: v => v.join('~'), q: v => v, passage: v => v,
     wordFx: v => `${v.key}.${v.value.replace('#', '')}`, letterFx: v => `${v.key}.${v.index}.${v.value.replace('#', '')}`,
   };
   const read = {
+    passage: v => (/^\d+:\d+-\d+$/.test(v) ? v : null),
     q: v => v.slice(0, 60), sel: v => { const k = v.split('~'); return k.length === 2 && k.every(x => /^\d+:\d+:\d+$/.test(x)) ? k : null; },
     frame: v => v, header: v => v, marker: v => v, head: flag, number: flag, margin: flag,
     lines: v => dotted(v).filter(k => k in KINDS),

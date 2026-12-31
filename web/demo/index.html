@@ -33,7 +33,7 @@
   <button type="button" class="plain" data-toggle="lang"></button>
   <a class="plain gh" href="https://github.com/quran-ws/quran-engine">GitHub</a>
   <nav class="rail" id="rail" data-t-label="sections">
-    <a href="#intro" data-t="navPage"></a><a href="#walk" data-t="walk"></a><a href="#yours" data-t="yoursTitle"></a><a href="#pages" data-t="navWall"></a><a href="#prints" data-t="navTwin"></a>
+    <a href="#intro" data-t="navPage"></a><a href="#walk" data-t="walk"></a><a href="#yours" data-t="yoursTitle"></a><a href="#pages" data-t="navWall"></a><a href="#compare" data-t="navCompare"></a><a href="#prints" data-t="navTwin"></a><a href="#platforms" data-t="navPlatforms"></a>
   </nav>
 </header>
 
@@ -162,6 +162,7 @@
       <button type="button" class="btn" data-tool="zoom" aria-expanded="false" aria-controls="panel" data-t="tool_zoom"></button>
       <button type="button" class="btn" data-tool="hide" aria-expanded="false" aria-controls="panel" data-t="tool_hide"></button>
       <button type="button" class="btn" data-tool="recite" aria-expanded="false" aria-controls="panel" data-t="tool_recite"></button>
+      <button type="button" class="btn" data-tool="passage" aria-expanded="false" aria-controls="panel" data-t="tool_passage"></button>
       <button type="button" class="btn" data-tool="code" aria-expanded="false" aria-controls="panel" data-t="tool_code"></button>
     </div>
     <div class="group"><button type="button" class="plain" id="plainAll" data-t="plainAll"></button></div>
@@ -202,6 +203,16 @@
   <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
 </section>
 
+<section class="scene" id="compare" aria-labelledby="cmpTitle">
+  <div class="head"><h2 id="cmpTitle" data-t="cmpTitle"></h2><p class="lead" data-t="cmpLead"></p></div>
+  <div class="tblwrap" tabindex="0" role="region" data-t-label="cmpTitle"><table class="cmp" id="cmpTable"></table></div>
+  <div class="row bench"><button type="button" class="btn primary" id="cmpRun" data-t="cmpRun"></button>
+    <select id="cmpPages" data-t-label="cmpCount"></select>
+    <span class="fine" id="cmpNote" role="status"></span></div>
+  <p class="fine" id="cmpWhole"></p>
+  <details class="how"><summary data-t="cmpHow"></summary><ul id="cmpHowList"></ul></details>
+</section>
+
 <section class="scene" id="prints">
   <div class="head"><h2 data-t="twinTitle"></h2><p class="lead" data-t="twinLead"></p></div>
   <div class="twin">
@@ -214,6 +225,16 @@
       <p class="row"><button type="button" class="btn" data-code data-t="openCode"></button></p>
     </div>
   </div>
+</section>
+<section class="scene" id="platforms" aria-labelledby="platTitle">
+  <div class="head"><h2 id="platTitle" data-t="platTitle"></h2><p class="lead" data-t="platLead"></p></div>
+  <div class="seg wrap" id="platTabs" role="group" data-t-label="platform" dir="ltr"></div>
+  <div class="plat">
+    <div class="platline" id="platInstall"></div>
+    <pre class="sample" id="platSample" dir="ltr" tabindex="0"></pre>
+    <p class="row" id="platLinks"></p>
+  </div>
+  <div id="abilities" hidden><h3 data-t="abTitle"></h3><div class="tblwrap" tabindex="0" role="region" data-t-label="abTitle"><table class="cmp" id="abTable"></table></div></div>
 </section>
 </main>
 
@@ -234,7 +255,9 @@
 </div>
 
 <script src="qvp.js?v=BUILD"></script>
+<script src="config.js?v=BUILD"></script>
 <script src="snippets.js?v=BUILD"></script>
+<script src="abilities.js?v=BUILD"></script>
 <script src="js/words.js?v=BUILD"></script>
 <script src="js/core.js?v=BUILD"></script>
 <script src="js/page.js?v=BUILD"></script>
@@ -246,10 +269,14 @@
 <script src="js/thumbs.js?v=BUILD"></script>
 <script src="js/custom.js?v=BUILD"></script>
 <script src="js/find.js?v=BUILD"></script>
+<script src="js/passage.js?v=BUILD"></script>
+<script src="js/voice.js?v=BUILD"></script>
 <script src="js/tools.js?v=BUILD"></script>
 <script src="js/walk.js?v=BUILD"></script>
 <script src="js/wall.js?v=BUILD"></script>
 <script src="js/twin.js?v=BUILD"></script>
+<script src="js/compare.js?v=BUILD"></script>
+<script src="js/platforms.js?v=BUILD"></script>
 <script src="js/main.js?v=BUILD"></script>
 </body>
 </html>

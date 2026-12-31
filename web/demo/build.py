@@ -112,6 +112,68 @@ for platform, refs in SNIPPETS.items():
         fenced = snippet(f'{platform}/{ref}')
         code.setdefault({'react-native': 'rn'}.get(platform, platform), {})[ref.split('#')[1]] = fenced.split('\n', 1)[1].rsplit('\n```', 1)[0]
 
+# The comparison's other ways, when the build has them: page SVGs (QVP_SVG_DIR), QPC page fonts
+# (QVP_FONT_QPC, p3.woff2 onwards) and the Hafs font (QVP_FONT_QURAN). Pages 3 to 52 are measured.
+measure = os.path.join(out, 'measure')
+MEASURED_PAGES = range(3, 53)
+have = {'svg': 0, 'qpc': 0, 'hafs': False}
+if os.environ.get('QVP_SVG_DIR'):
+    for n in MEASURED_PAGES:
+        source = os.path.join(os.environ['QVP_SVG_DIR'], f'{n:03d}.svg')
+        if not os.path.exists(source):
+            break
+        put(os.path.abspath(source), measure, f'{n:03d}.svg')
+        have['svg'] += 1
+if os.environ.get('QVP_FONT_QPC'):
+    try:
+        from fontTools.ttLib import TTFont
+        for n in MEASURED_PAGES:
+            source = os.path.join(os.environ['QVP_FONT_QPC'], f'p{n}.woff2')
+            if not os.path.exists(source):
+                break
+            # a page font holds one glyph for each word of its page, in these code points
+            codes = sorted(c for c in TTFont(source).getBestCmap() if 0xE000 <= c <= 0xF8FF or c >= 0xFB50)
+            put(os.path.abspath(source), measure, f'qpc-{n:03d}.woff2')
+            with open(os.path.join(measure, f'qpc-{n:03d}.json'), 'w') as f:
+                json.dump(codes, f)
+            have['qpc'] += 1
+    except ImportError:
+        print('skipped  QVP_FONT_QPC: fontTools is not installed (pip install fonttools brotli)')
+if os.environ.get('QVP_FONT_QURAN'):
+    put(os.path.abspath(os.environ['QVP_FONT_QURAN']), measure, 'hafs.woff2')
+    have['hafs'] = True
+manifest['measure'] = have
+
+# The abilities of each platform, as the tests found them (conformance/abilities.json). The table
+# is shown only when every pair of ability and platform is there and each one either ran or is
+# absent: a pair that was only compiled is not proved, so the whole table waits.
+PLATFORM_IDS = {'web': 'web', 'react-native': 'rn', 'rn': 'rn', 'flutter': 'flutter', 'android': 'android', 'ios': 'ios'}
+abilities = []
+results = os.environ.get('QVP_ABILITIES') or os.path.join(root, 'conformance', 'abilities.json')
+if os.path.exists(results):
+    with open(results, encoding='utf-8') as f:
+        rows = json.load(f)
+    rows = rows['abilities'] if isinstance(rows, dict) else rows
+    table = {}
+    for row in rows:
+        table.setdefault(row['ability'], {})[PLATFORM_IDS[row['platform']]] = [row['state'], row.get('test') or '']
+    waiting = [f'{a}/{p}' for a, row in table.items() for p in set(PLATFORM_IDS.values()) if row.get(p, [None])[0] not in ('ran', 'absent')]
+    if waiting:
+        print(f'skipped  the ability table: {len(waiting)} pairs have no result that ran, {sorted(waiting)[0]} first')
+    else:
+        abilities = list(table.items())
+with open(os.path.join(out, 'abilities.js'), 'w', encoding='utf-8') as f:
+    f.write('window.ABILITIES = ' + json.dumps(abilities, ensure_ascii=False) + ';\n')
+
+# The key of Quran Lab that turns on reciting by voice: a web key, public by design and bound to
+# the origins listed for it. It comes from a file outside the repository (config.example.js) and
+# goes into the build only; without one the site says that the voice is off.
+local = os.path.abspath(os.environ.get('QVP_DEMO_CONFIG') or os.path.join(demo, 'config.local.js'))
+if os.path.exists(local):
+    shutil.copy(local, os.path.join(out, 'config.js'))
+else:
+    open(os.path.join(out, 'config.js'), 'w').close()
+
 own = [os.path.join(demo, 'index.html')] + files(os.path.join(demo, 'css'), '.css') + files(os.path.join(demo, 'js'), '.js') + [os.path.join(web, 'qvp.js')]
 # The scripts carry a digest of this build in their address, so a browser that kept an older
 # script asks for the new one.

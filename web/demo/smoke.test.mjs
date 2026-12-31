@@ -186,6 +186,27 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
     await sleep(600); await p.shot(`${name}-wall`);
     await p.run(`document.getElementById('prints').scrollIntoView();`);
     await p.until(`document.getElementById('twinUpper').dataset.ready && document.getElementById('twinLower').dataset.ready`, 'the two prints');
+    // the comparison measures the engine on this device; each platform has its line and sample
+    // a passage draws with ink, gives its text, and keeps its range in the address; without a key
+    // the voice says that it is off
+    await p.run(`TOOLS.open('passage'); MUSHAF.set({ passage: '2:255-256' })`);
+    await p.until(`PASSAGE.held && PASSAGE.held.numbers.length && document.querySelector('.passage canvas')?.width > 300`, 'the passage');
+    await p.settle();
+    check(await p.run(`const c = document.querySelector('.passage canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] + d[i+1] + d[i+2] < 300) n++; return n > 100 && location.search.includes('pa=') && PASSAGE.text({ surah: 2, from: 255, to: 256 }).length > 100`), `${name}: the passage is blank, has no text or is not in the address`);
+    await p.run(`TOOLS.open('hide')`); await p.until(`document.querySelector('#panel h3')`, 'the voice part');
+    check(await p.run(`return !window.QVP_DEMO && !document.querySelector('[data-voice]') && !window.QuranLab`), `${name}: the voice is on with no key`);
+    await p.run(`TOOLS.open(null)`);
+    await p.run(`document.getElementById('compare').scrollIntoView();`);
+    await p.until(`document.querySelectorAll('#cmpTable tr').length === 11`, 'the comparison');
+    await p.run(`document.getElementById('cmpPages').value = '1'; document.getElementById('cmpRun').click();`);
+    await p.until(`!document.getElementById('cmpRun').disabled`, 'the measure');
+    check(await p.run(`return [...document.querySelectorAll('#cmpTable tbody tr')].slice(-3).every(r => /\\d/.test(r.cells[1].textContent) && /\\d/.test(r.cells[3].textContent))`), `${name}: the measure gives no numbers: ${await p.run(`return document.getElementById('cmpNote').textContent`)}`);
+    await p.shot(`${name}-compare`);
+    await p.run(`document.getElementById('platforms').scrollIntoView();`);
+    await p.until(`document.querySelector('#platSample').textContent`, 'the platforms');
+    const samples = await p.run(`const out = []; for (const b of document.querySelectorAll('#platTabs button')) { b.click(); await new Promise(r => setTimeout(r, 30)); out.push(document.getElementById('platInstall').textContent + document.getElementById('platSample').textContent); } document.querySelector('#platTabs button').click(); return new Set(out).size`);
+    check(samples === 5, `${name}: ${samples} platforms have their own sample`);
+    check(await p.run(`const t = document.getElementById('abilities'); return !!(window.ABILITIES.length) === (getComputedStyle(t).display !== 'none')`), `${name}: the ability table shows with no results`);
     await p.settle(); await p.shot(`${name}-prints`);
     check(await p.run(`return document.documentElement.scrollWidth - innerWidth <= 0`), `${name}: sideways overflow`);
     check(!errors.length, `${name}: console: ${errors.join(' | ')}`);
