@@ -38,6 +38,16 @@
     }, { rootMargin: '-45% 0px -54% 0px' }).observe(section);
   }
 
+  // a row of links wider than the screen fades at the end that has more, so it is seen to scroll
+  const rail = $('rail');
+  const more = () => {
+    const at = Math.abs(rail.scrollLeft), far = rail.scrollWidth - rail.clientWidth;
+    rail.classList.toggle('more-end', far - at > 2); rail.classList.toggle('more-start', at > 2);
+  };
+  rail.addEventListener('scroll', more, { passive: true });
+  const sized = new ResizeObserver(more);
+  for (const e of [rail, ...links]) sized.observe(e);
+
   // the sections below wait for the view, so that the first page comes first
   const started = window.STARTED = {};
   function below() {
