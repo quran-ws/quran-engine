@@ -89,6 +89,12 @@ own key. Git ignores `config.local.js`. Do not commit a key or any file of the m
 asks each reader whether to share a recording with Quran Lab, so the site's privacy policy
 must say so. The model's licence (NPL-1.2) lets nobody charge for a feature that it powers.
 
+## After a deploy
+
+`node web/demo/check-live.mjs` checks the published site: the addresses and section links of the
+site before it, both languages, the files that come from the CDN, the wasm's headers, and that no
+key or model file is there. It only reads.
+
 ## Privacy text for reciting by voice (a draft for the owner)
 
 Read it before the voice is turned on. It is not on the site, and the voice stays off without a key.
