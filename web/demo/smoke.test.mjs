@@ -231,7 +231,7 @@ for (const [w, h, device] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
 
 // ── the customise tool: every part has a setting that shows on the page and goes back ──
 // a number made of the drawn pixels, so that a change of anything changes it
-const PRINT = `[...document.querySelectorAll('#book .leaf:not([hidden])')].map(l=>{const c=l.querySelector('canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<d.length;i+=28)h=(h*31+d[i]+d[i+1]*3+d[i+2]*7+d[i+3]*11)|0;return h+l.style.background}).join()`;
+const PRINT = `[...document.querySelectorAll('#book .leaf:not([hidden])')].map(l=>{const c=l.querySelector('canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<d.length;i+=28)h=(h*31+d[i]+d[i+1]*3+d[i+2]*7+d[i+3]*11)|0;return h+l.style.backgroundColor}).join()`;
 for (const m of ['1441', '1405']) {
   errors.length = 0;
   const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
