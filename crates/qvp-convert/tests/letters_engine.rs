@@ -1363,92 +1363,92 @@ fn a_letter_hit_prefers_ink() {
     if !have_letters() {
         return;
     }
-    let ([ink_points, seams, reflow_points, reflow_seams, lost, counters, counter_skips, on_edge, edge_seams, edge_off], _) = run(
-        "a_letter_hit_prefers_ink",
-        |b, f| {
-            let mut p = load(b, true)?;
-            let ix = index(&p, b);
-            let ink = WordInk::new(&p);
-            let edges = Edges::new(&p);
-            let role = body_roles(&p);
-            let opt = HitOptions::default();
-            let mut c = [0usize; 10];
+    let (
+        [ink_points, seams, reflow_points, reflow_seams, lost, counters, counter_skips, on_edge, edge_seams, edge_off],
+        _,
+    ) = run("a_letter_hit_prefers_ink", |b, f| {
+        let mut p = load(b, true)?;
+        let ix = index(&p, b);
+        let ink = WordInk::new(&p);
+        let edges = Edges::new(&p);
+        let role = body_roles(&p);
+        let opt = HitOptions::default();
+        let mut c = [0usize; 10];
 
-            // (1) and the points of (2): every grid point on ink
-            let mut single = vec![];
-            let mut single_edge = vec![];
-            let (w, h) = (p.width(), p.height());
-            let mut y = 0.0;
-            while y <= h {
-                let mut x = 0.0;
-                while x <= w {
-                    let owners = ink.owners(&p, x, y);
-                    if !owners.is_empty() && edges.near(x, y) {
-                        c[7] += 1;
-                        let hit = p.hit_test_letter(x, y, &opt);
-                        match edge_problem(&p, &ix, &role, &ink, hit.as_ref(), x, y) {
-                            Ok(Some(seam)) => c[8] += seam as usize,
-                            Ok(None) => c[9] += 1,
-                            Err(e) => f.push(format!("printed edge point ({x}, {y}): {e}: letter hit {hit:?}")),
-                        }
-                        if owners.len() == 1 {
-                            single_edge.push((x, y, owners[0]));
-                        }
-                    } else if !owners.is_empty() {
-                        c[0] += 1;
-                        let hit = p.hit_test_letter(x, y, &opt);
-                        let problem = match hit {
-                            None => Err("no hit".to_string()),
-                            Some(h) if !owners.contains(&h.word) => Err(format!("word {}", key(&p, h.word))),
-                            Some(h) => exact_problem(&p, &ix, &role, &h, x, y),
-                        };
-                        match problem {
-                            Ok(seam) => c[1] += seam as usize,
-                            Err(e) => f.push(format!(
-                                "printed ({x}, {y}) on the ink of {:?}: {e}: letter hit {hit:?}, exact word hit {:?}",
-                                owners.iter().map(|&w| key(&p, w)).collect::<Vec<_>>(),
-                                p.hit_test_exact(x, y)
-                            )),
-                        }
-                        if owners.len() == 1 {
-                            single.push((x, y, owners[0]));
-                        }
+        // (1) and the points of (2): every grid point on ink
+        let mut single = vec![];
+        let mut single_edge = vec![];
+        let (w, h) = (p.width(), p.height());
+        let mut y = 0.0;
+        while y <= h {
+            let mut x = 0.0;
+            while x <= w {
+                let owners = ink.owners(&p, x, y);
+                if !owners.is_empty() && edges.near(x, y) {
+                    c[7] += 1;
+                    let hit = p.hit_test_letter(x, y, &opt);
+                    match edge_problem(&p, &ix, &role, &ink, hit.as_ref(), x, y) {
+                        Ok(Some(seam)) => c[8] += seam as usize,
+                        Ok(None) => c[9] += 1,
+                        Err(e) => f.push(format!("printed edge point ({x}, {y}): {e}: letter hit {hit:?}")),
                     }
-                    x += INK_STEP;
+                    if owners.len() == 1 {
+                        single_edge.push((x, y, owners[0]));
+                    }
+                } else if !owners.is_empty() {
+                    c[0] += 1;
+                    let hit = p.hit_test_letter(x, y, &opt);
+                    let problem = match hit {
+                        None => Err("no hit".to_string()),
+                        Some(h) if !owners.contains(&h.word) => Err(format!("word {}", key(&p, h.word))),
+                        Some(h) => exact_problem(&p, &ix, &role, &h, x, y),
+                    };
+                    match problem {
+                        Ok(seam) => c[1] += seam as usize,
+                        Err(e) => f.push(format!(
+                            "printed ({x}, {y}) on the ink of {:?}: {e}: letter hit {hit:?}, exact word hit {:?}",
+                            owners.iter().map(|&w| key(&p, w)).collect::<Vec<_>>(),
+                            p.hit_test_exact(x, y)
+                        )),
+                    }
+                    if owners.len() == 1 {
+                        single.push((x, y, owners[0]));
+                    }
                 }
-                y += INK_STEP;
+                x += INK_STEP;
             }
+            y += INK_STEP;
+        }
 
-            // (2) the reflow
-            let spec = LayoutSpec { reflow: Some(ReflowSpec { zoom: REFLOW_ZOOM, ..Default::default() }), ..PHONE };
-            let l = p.layout(&spec).clone();
-            for &(x, y, w) in &single {
-                let line = p.data().words[w as usize].line_index as usize;
-                let place = l.word_placement(w, line);
-                let (lx, ly) = place.apply(x, y);
-                let (vx, vy) = (l.offset_x + lx * l.scale, l.offset_y + ly * l.scale);
-                // the point the engine works with, after the round trip through the view
-                let (px, py) = place.invert((vx - l.offset_x) / l.scale, (vy - l.offset_y) / l.scale);
-                if !ink.owners(&p, px, py).contains(&w) {
-                    c[4] += 1;
-                    continue;
+        // (2) the reflow
+        let spec = LayoutSpec { reflow: Some(ReflowSpec { zoom: REFLOW_ZOOM, ..Default::default() }), ..PHONE };
+        let l = p.layout(&spec).clone();
+        for &(x, y, w) in &single {
+            let line = p.data().words[w as usize].line_index as usize;
+            let place = l.word_placement(w, line);
+            let (lx, ly) = place.apply(x, y);
+            let (vx, vy) = (l.offset_x + lx * l.scale, l.offset_y + ly * l.scale);
+            // the point the engine works with, after the round trip through the view
+            let (px, py) = place.invert((vx - l.offset_x) / l.scale, (vy - l.offset_y) / l.scale);
+            if !ink.owners(&p, px, py).contains(&w) {
+                c[4] += 1;
+                continue;
+            }
+            c[2] += 1;
+            let hit = p.hit_test_letter_view(vx, vy, &opt);
+            let problem = match hit {
+                None => Err("no hit".to_string()),
+                Some(h) if h.word != w => {
+                    // another word placed over this one: its own ink must hold the point
+                    let line = p.data().words[h.word as usize].line_index as usize;
+                    let (qx, qy) =
+                        l.word_placement(h.word, line).invert((vx - l.offset_x) / l.scale, (vy - l.offset_y) / l.scale);
+                    exact_problem(&p, &ix, &role, &h, qx, qy)
+                        .map_err(|e| format!("word {} over word {}: {e}", key(&p, h.word), key(&p, w)))
                 }
-                c[2] += 1;
-                let hit = p.hit_test_letter_view(vx, vy, &opt);
-                let problem = match hit {
-                    None => Err("no hit".to_string()),
-                    Some(h) if h.word != w => {
-                        // another word placed over this one: its own ink must hold the point
-                        let line = p.data().words[h.word as usize].line_index as usize;
-                        let (qx, qy) = l
-                            .word_placement(h.word, line)
-                            .invert((vx - l.offset_x) / l.scale, (vy - l.offset_y) / l.scale);
-                        exact_problem(&p, &ix, &role, &h, qx, qy)
-                            .map_err(|e| format!("word {} over word {}: {e}", key(&p, h.word), key(&p, w)))
-                    }
-                    Some(h) => exact_problem(&p, &ix, &role, &h, px, py),
-                };
-                match problem {
+                Some(h) => exact_problem(&p, &ix, &role, &h, px, py),
+            };
+            match problem {
                     Ok(seam) => c[3] += seam as usize,
                     Err(e) => f.push(format!(
                         "reflow zoom {REFLOW_ZOOM}: ink of {} at ({x}, {y}), view ({vx}, {vy}): {e}: letter hit {hit:?}, exact view hit {:?}",
@@ -1456,49 +1456,48 @@ fn a_letter_hit_prefers_ink() {
                         p.hit_test_exact_view(vx, vy)
                     )),
                 }
-            }
+        }
 
-            for &(x, y, w) in &single_edge {
-                let line = p.data().words[w as usize].line_index as usize;
-                let (lx, ly) = l.word_placement(w, line).apply(x, y);
-                let (vx, vy) = (l.offset_x + lx * l.scale, l.offset_y + ly * l.scale);
-                let hit = p.hit_test_letter_view(vx, vy, &opt);
-                // in the frame of the word that answers
-                let at = hit.filter(|h| h.is_exact).map_or(w, |h| h.word);
-                let line = p.data().words[at as usize].line_index as usize;
-                let (qx, qy) = l.word_placement(at, line).invert((vx - l.offset_x) / l.scale, (vy - l.offset_y) / l.scale);
-                match edge_problem(&p, &ix, &role, &ink, hit.as_ref(), qx, qy) {
-                    Ok(Some(seam)) => c[8] += seam as usize,
-                    Ok(None) => c[9] += 1,
-                    Err(e) => f.push(format!("reflowed edge point ({x}, {y}), view ({vx}, {vy}): {e}: letter hit {hit:?}")),
-                }
+        for &(x, y, w) in &single_edge {
+            let line = p.data().words[w as usize].line_index as usize;
+            let (lx, ly) = l.word_placement(w, line).apply(x, y);
+            let (vx, vy) = (l.offset_x + lx * l.scale, l.offset_y + ly * l.scale);
+            let hit = p.hit_test_letter_view(vx, vy, &opt);
+            // in the frame of the word that answers
+            let at = hit.filter(|h| h.is_exact).map_or(w, |h| h.word);
+            let line = p.data().words[at as usize].line_index as usize;
+            let (qx, qy) = l.word_placement(at, line).invert((vx - l.offset_x) / l.scale, (vy - l.offset_y) / l.scale);
+            match edge_problem(&p, &ix, &role, &ink, hit.as_ref(), qx, qy) {
+                Ok(Some(seam)) => c[8] += seam as usize,
+                Ok(None) => c[9] += 1,
+                Err(e) => f.push(format!("reflowed edge point ({x}, {y}), view ({vx}, {vy}): {e}: letter hit {hit:?}")),
             }
+        }
 
-            // (3) the counters, in page units
-            for w in 0..p.data().words.len() as u32 {
-                for l in 0..p.letter_count(w) {
-                    for m in p.letter_members(w, l).into_iter().filter(|m| m.is_body) {
-                        for point in counter_points(&p, &ink, m.path) {
-                            let Some((x, y)) = point else {
-                                c[6] += 1;
-                                continue;
-                            };
-                            c[5] += 1;
-                            let hit = p.hit_test_letter(x, y, &opt);
-                            if !hit.is_some_and(|h| !h.is_exact && !h.is_body && h.word == w && h.letter == l) {
-                                f.push(format!(
-                                    "counter of word {} letter {l} body path {} at ({x}, {y}): letter hit {hit:?}",
-                                    key(&p, w),
-                                    m.path
-                                ));
-                            }
+        // (3) the counters, in page units
+        for w in 0..p.data().words.len() as u32 {
+            for l in 0..p.letter_count(w) {
+                for m in p.letter_members(w, l).into_iter().filter(|m| m.is_body) {
+                    for point in counter_points(&p, &ink, m.path) {
+                        let Some((x, y)) = point else {
+                            c[6] += 1;
+                            continue;
+                        };
+                        c[5] += 1;
+                        let hit = p.hit_test_letter(x, y, &opt);
+                        if !hit.is_some_and(|h| !h.is_exact && !h.is_body && h.word == w && h.letter == l) {
+                            f.push(format!(
+                                "counter of word {} letter {l} body path {} at ({x}, {y}): letter hit {hit:?}",
+                                key(&p, w),
+                                m.path
+                            ));
                         }
                     }
                 }
             }
-            Ok(c)
-        },
-    );
+        }
+        Ok(c)
+    });
     println!(
         "totals: {ink_points} printed ink points ({seams} seam hits), {reflow_points} reflowed ink points at zoom {REFLOW_ZOOM} ({reflow_seams} seam hits, {lost} moved off the ink by the view round trip), {counters} counters ({counter_skips} with no clear point), {on_edge} ink points on an edge not totalled (asked printed and reflowed: {edge_seams} seam answers, {edge_off} with no ink)"
     );
@@ -1576,7 +1575,10 @@ fn svg_polygons(d: &str, m: [f64; 6], quant: f64) -> Result<Vec<Vec<(f32, f32)>>
                 for i in 1..=8 {
                     let t = i as f32 / 8.0;
                     let u = 1.0 - t;
-                    cur.push((u * u * a.0 + 2.0 * u * t * c.0 + t * t * b.0, u * u * a.1 + 2.0 * u * t * c.1 + t * t * b.1));
+                    cur.push((
+                        u * u * a.0 + 2.0 * u * t * c.0 + t * t * b.0,
+                        u * u * a.1 + 2.0 * u * t * c.1 + t * t * b.1,
+                    ));
                 }
             }
             PathEl::CurveTo(c, d, p) => {
@@ -1648,7 +1650,11 @@ fn outlines_differ(p: &Page, svg: &str) -> Result<(usize, Vec<String>), String> 
             };
             n += 1;
             if c.attribute("data-text").and_then(|t| t.chars().next()) != Some(info.text) {
-                bad.push(format!("letter {id}: {:?} in the engine, {:?} in the SVG", info.text, c.attribute("data-text")));
+                bad.push(format!(
+                    "letter {id}: {:?} in the engine, {:?} in the SVG",
+                    info.text,
+                    c.attribute("data-text")
+                ));
             }
             // [body, marks]
             let (mut ours, mut theirs): ([Outline; 2], [Outline; 2]) = Default::default();
