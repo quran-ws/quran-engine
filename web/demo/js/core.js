@@ -158,7 +158,7 @@
     return !m ? [] : m.pages === 604 ? Array.from({ length: 604 }, (_, i) => i + 1) : m.pages;
   }
   let engineReady = null;
-  const engine = () => engineReady || (engineReady = bytes('qvp_ffi.wasm').then(b => QvpEngine.init(b)));
+  const engine = () => engineReady || (engineReady = bytes('qvp_ffi.wasm').then(b => QvpEngine.init(b)).catch(e => { window.FAILED?.(e, true); throw e; }));
   // the page files of the last screens, so that going back reads nothing again
   const files = new Map();
   function file(url) {

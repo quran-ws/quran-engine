@@ -157,7 +157,7 @@
       let set = null, tj = null;
       if (spec) {
         try { set = await ornaments(m, spec); if (n <= 2 && spec.pageFrame) await opening(set, m, spec.pageFrame); }
-        catch (e) { console.error(e); refused.push('ornaments'); }
+        catch (e) { console.error(e); window.FAILED?.(e); refused.push('ornaments'); }
       }
       if (view.tajweed) { try { tj = await scheme(m, view.tajweed); } catch (e) { console.error(e); refused.push('tajweed'); } }
       return { spec, set, tj, refused };
@@ -170,7 +170,7 @@
       let page;
       const e = await engine();
       try { page = await loadPage(m, n, { letters: true }); }
-      catch (e) { console.error(e); return { n, failed: true }; }
+      catch (e) { console.error(e); window.FAILED?.(e); return { n, failed: true }; }
       const all = this.assets(m, n);
       const got = wait ? await Promise.race([all, new Promise(r => setTimeout(r, wait))]) : await all;
       return { n, m, e, page, got, later: got ? null : all };

@@ -32,6 +32,31 @@ window.QVP_DATA=QVP_CDN+'qvp/v1.0.0/';
   files.forEach(function(f){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=f;document.head.appendChild(l)});
 })();
 </script>
+<script>
+// The engine is one wasm instance: after a trap in it, or when it does not load, no page can
+// be drawn again. The reader is told, and offered the same page without the other settings.
+(function () {
+  let shown;
+  function failed(err, sure) {
+    if (shown || !(sure || window.WebAssembly && (err instanceof WebAssembly.RuntimeError || err instanceof WebAssembly.CompileError || /qvp_ffi|wasm/i.test(err && err.message)))) return;
+    shown = true;
+    const en = document.documentElement.lang === 'en', box = document.createElement('div'), text = document.createElement('p'), again = document.createElement('button');
+    box.className = 'failed'; box.setAttribute('role', 'alert');
+    text.textContent = en ? 'The page could not be shown.' : 'تعذّر عرض الصفحة.';
+    again.type = 'button'; again.textContent = en ? 'Reload' : 'إعادة التحميل';
+    again.onclick = () => {
+      const now = new URLSearchParams(location.search), keep = new URLSearchParams();
+      for (const k of ['lang', 'theme', 'm', 'page']) if (now.has(k)) keep.set(k, now.get(k));
+      const to = location.pathname + (keep.size ? '?' + keep : '');
+      if (to === location.pathname + location.search) location.reload(); else location.replace(to);
+    };
+    box.append(text, again); (document.body || document.documentElement).append(box); again.focus();
+  }
+  addEventListener('error', e => failed(e.error));
+  addEventListener('unhandledrejection', e => failed(e.reason));
+  window.FAILED = failed;
+})();
+</script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
