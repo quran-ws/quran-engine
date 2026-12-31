@@ -47,6 +47,28 @@ final class QvpPageCacheTests: XCTestCase {
         XCTAssertGreaterThan(configured, 4)
     }
 
+    /// A file that fails once leaves its page with the reason and nothing for ever: `retry`
+    /// reads it again, and the failure goes with the load.
+    @MainActor func testAFailedLoadSaysWhyAndCanBeRetried() async throws {
+        guard #available(macOS 14.0, iOS 17.0, *) else { return }
+        let bytes = try Data(contentsOf: QvpKitTests.pages.appendingPathComponent("042.qvp"))
+        var served: Data? = nil
+        let cache = QvpPageCache(capacity: 4, data: { _ in served })
+        let controller = cache.controller(for: 42)
+        try await waitUntil { cache.failures[42] != nil }
+        XCTAssertEqual(cache.failures[42], .noData(page: 42))
+        served = Data([1, 2, 3])
+        cache.retry(42)
+        try await waitUntil { cache.failures[42] != .noData(page: 42) }
+        guard case .badPage(42, let reason) = cache.failures[42] else { return XCTFail("\(String(describing: cache.failures[42]))") }
+        XCTAssertFalse(reason.isEmpty)
+        served = bytes
+        cache.retry(42)
+        try await waitUntil { cache.page(for: 42) != nil }
+        XCTAssertTrue(cache.failures.isEmpty)
+        XCTAssertNotNil(controller.page)
+    }
+
     /// The ornament set can arrive after the pages: `reconfigure` then dresses pages that are
     /// already on screen, and each is shown at the size its dress gives it.
     @MainActor func testReconfigureFitsAPageThatIsDressedAfterItWasShown() async throws {

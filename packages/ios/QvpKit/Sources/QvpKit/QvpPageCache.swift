@@ -17,6 +17,15 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
+/// Why a page of a ``QvpPageCache`` is not on screen.
+@available(iOS 17.0, macOS 14.0, *)
+public enum QvpPageLoadError: Error, Equatable {
+    /// The `data` closure gave no bytes for the page.
+    case noData(page: Int)
+    /// The bytes are no page the engine reads. `reason` is the engine's own sentence.
+    case badPage(page: Int, reason: String)
+}
+
 /// The pages of a pager: one controller per page number for life, with the page data loaded
 /// on demand and evicted least recently used.
 @available(iOS 17.0, macOS 14.0, *)
@@ -26,6 +35,10 @@ public final class QvpPageCache {
     @ObservationIgnored private var controllers: [Int: QvpCanvasController] = [:]
     @ObservationIgnored private var pages: [Int: QvpPage] = [:]
     @ObservationIgnored private var loads: [Int: Task<Void, Never>] = [:]
+
+    /// The pages whose last load failed, and why: a view shows the error of its page and a
+    /// button that calls ``retry(_:)``. A page leaves it once a load of it succeeds.
+    public private(set) var failures: [Int: QvpPageLoadError] = [:]
     /// LRU order of page numbers, freshest last.
     @ObservationIgnored private var recency: [Int] = []
     /// Where the pager is, once the host has said; nil until then, so nothing is
@@ -70,6 +83,11 @@ public final class QvpPageCache {
         }
         ensureLoaded(pageNumber)
         return controller
+    }
+
+    /// Load a page again after its load failed. A page that is attached or loading is left be.
+    public func retry(_ pageNumber: Int) {
+        ensureLoaded(pageNumber)
     }
 
     /// The live page data for a page number, if currently attached.
@@ -138,7 +156,12 @@ public final class QvpPageCache {
     }
 
     private func performLoad(_ pageNumber: Int) async {
-        guard let bytes = await data(pageNumber), let page = try? QvpPage(bytes: bytes) else { return }
+        guard let bytes = await data(pageNumber) else { return fail(.noData(page: pageNumber), pageNumber) }
+        let page: QvpPage
+        do { page = try QvpPage(bytes: bytes) } catch {
+            return fail(.badPage(page: pageNumber, reason: QvpError.lastReason), pageNumber)
+        }
+        if failures[pageNumber] != nil { failures[pageNumber] = nil }
         // Raced by a concurrent load that landed first: keep the winner.
         guard pages[pageNumber] == nil else { page.close(); return }
         _ = page.buildPaths()
@@ -149,6 +172,12 @@ public final class QvpPageCache {
         controller.page = page
         touch(pageNumber)
         trim()
+    }
+
+    /// Say that a load failed. Written only when it says something new: a view that reads
+    /// `failures` asks for its controller again at every change, and so loads again.
+    private func fail(_ error: QvpPageLoadError, _ pageNumber: Int) {
+        if failures[pageNumber] != error { failures[pageNumber] = error }
     }
 
     /// Most-recently-used order: last element = freshest.

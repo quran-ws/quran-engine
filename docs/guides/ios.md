@@ -356,6 +356,8 @@ controller.cropLeft = box.x0; controller.cropRight = page.width - box.x1   // bo
 let cache = QvpPageCache(data: { n in /* the page's .qvp bytes */ }, configure: { page, controller in /* ink, crop, layout */ })
 QvpPageCanvas(controller: cache.controller(for: n))
 cache.setCurrentPage(n)                   // preload neighbours; cache.reconfigure() after a theme change
+// A load that fails is never silent: show the reason in the page's place, with a button.
+if let why = cache.failures[n] { /* .noData, or .badPage with the engine's sentence */ cache.retry(n) }
 ```
 
 SwiftUI has no `setNeedsDisplay()`, so the mutable surface lives on `QvpCanvasController`
