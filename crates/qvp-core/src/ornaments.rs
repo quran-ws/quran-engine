@@ -231,7 +231,12 @@ impl Ornaments {
     /// The margin frame `index` around a mark.
     pub(crate) fn margin_frame(&self, index: u32, fit: &margin_frame::Fit) -> Option<Arc<Joined>> {
         let f = self.set.ornaments.get(index as usize)?.margin_frame()?;
-        let shape = Shape::MarginFrame { length: fit.length, has_two_caps: fit.has_two_caps, is_round: fit.is_round, is_box: fit.is_box };
+        let shape = Shape::MarginFrame {
+            length: fit.length,
+            has_two_caps: fit.has_two_caps,
+            is_round: fit.is_round,
+            is_box: fit.is_box,
+        };
         Some(self.joined(index, shape, || fit.pieces(f)))
     }
 
@@ -819,8 +824,13 @@ mod tests {
         both.ornaments.swap(0, MARGIN_FRAME as usize);
         let page_frame = both.ornaments.iter().position(|o| o.kind == OrnamentKind::PageFrame).unwrap() as u32;
         let set = Ornaments::new(both);
-        let of =
-            |length: f32| set.margin_frame(0, &margin_frame::Fit { unit: 2.0, length, has_two_caps: false, is_round: false, is_box: false }).unwrap();
+        let of = |length: f32| {
+            set.margin_frame(
+                0,
+                &margin_frame::Fit { unit: 2.0, length, has_two_caps: false, is_round: false, is_box: false },
+            )
+            .unwrap()
+        };
         let first = of(100.0).first;
         for n in 2..40 {
             set.border(page_frame, &fit(2, n)).unwrap();

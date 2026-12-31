@@ -1771,8 +1771,7 @@ mod tests {
         let set = ornaments();
         let mut p = mushaf(3);
         p.dress(&set, &all()).unwrap();
-        let reflowed =
-            LayoutSpec {
+        let reflowed = LayoutSpec {
             reflow: Some(ReflowSpec { zoom: 1.6, ..ReflowSpec::default() }),
             keep_surround: true,
             ..screen(390.0, 844.0)

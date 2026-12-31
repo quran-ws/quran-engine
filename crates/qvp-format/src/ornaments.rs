@@ -1796,7 +1796,11 @@ mod tests {
         assert_eq!(new[..old.len()], old[..]);
         assert!(new.len() > old.len());
         // a set without them reads, and a section of a later kind is stepped over
-        assert!(OrnamentSet::decode(&old).unwrap().ornaments.iter().all(|o| o.margin_frame().is_none_or(|f| f.window.is_none())));
+        assert!(OrnamentSet::decode(&old)
+            .unwrap()
+            .ornaments
+            .iter()
+            .all(|o| o.margin_frame().is_none_or(|f| f.window.is_none())));
         let mut later = new.clone();
         later.extend([200, 0, 3, 1, 2, 3]);
         assert_eq!(OrnamentSet::decode(&later).unwrap(), OrnamentSet::decode(&new).unwrap());
