@@ -43,7 +43,7 @@ All notable changes to the engine and its packages. The format follows
   this version, and the number inside keeps its size and place. To keep the 1.0 size, set
   `ayahMarkScale: 1.5` (C: `ayah_mark_scale = 1.5`). A 1.0 engine keeps drawing it at 1.5.
 - **The running head names what the print names.** A page where two surahs begin named both;
-  the Hafs prints name only al-Infitar on page 587. The names per page come with the lettering,
+  the Hafs prints name only Infitar on page 587. The names per page come with the lettering,
   so they arrive with a later data release. A 1.0 engine keeps naming both.
 
 ### Added

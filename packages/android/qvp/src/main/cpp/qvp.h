@@ -258,8 +258,8 @@ typedef struct { uint32_t color, stroke; QvpStr name; } QvpOrnamentPart;
    and pages 1 and 2 show none, as in print. gap: air between the text and the border beside it, in page units, as close as
    whole repeats of the pattern allow. gap_y: the same above and below the text: 0 = the mushaf's own, negative = none. The mushaf's own is QVP_DEFAULT_BORDER_GAP_Y on a page that states its blank, and gap on one released before 1.0.
    The text a border goes around is the room the whole mushaf draws in, so the border keeps its size and place from page to page. band_gap: how far a surah band stays inside the text column on
-   each side, in page units. ayah_mark_scale: 1 = as tall as the printed ring; 0 = the design's own,
-   QVP_DEFAULT_AYAH_MARK_SCALE_SCAN for a scan and 1 for a font. page_frame_scale: 1 = the printed proportion; the pattern
+   each side, in page units. ayah_mark_scale: 1 = as tall as the printed ring; 0 = the design's own:
+   the size the set states for it, else QVP_DEFAULT_AYAH_MARK_SCALE_SCAN for a scan and 1 for a font. page_frame_scale: 1 = the printed proportion; the pattern
    scales as a whole and nothing is stretched; 0 = the printed proportion, but no more than a narrow screen has room for.
    label_scale: the size of the labels and the margin frames against the print's, 0 = 1; labels inside a border take the
    size of their plaque. line_art: QVP_LINE_ART_* bits; those kinds take the page's ink, or the design's own pen colour on
