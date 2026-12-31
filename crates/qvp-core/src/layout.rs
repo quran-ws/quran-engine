@@ -541,6 +541,7 @@ impl Page {
                 air: pitch * crate::opening::OPENING_BAND_AIR,
             }
         });
+        let band = self.reflow_band(column).filter(|_| bordered);
         let rows = |pitch: f32, top: f32| {
             let shape = crate::reflow::RowSpec {
                 block,
@@ -552,6 +553,8 @@ impl Page {
                 banner_k,
                 title,
                 surah_header_frames: spec.surah_header_frames,
+                band,
+                framed: bordered,
             };
             self.reflow(r, &shape)
         };
@@ -579,7 +582,9 @@ impl Page {
                     // The sides of the border grow by whole repeats, so they end a little under
                     // the last row, and the rows open up to meet them.
                     let ink = flow.y1 - flow.y0;
-                    (around, h) = self.reflowed_surround(&p.around, zoom, ink);
+                    let beside = (flow.x0 + margin_l / zoom).min((page_w - margin_l) / zoom - flow.x1);
+                    let grown = ((r.zoom - 1.0) / (crate::defaults::BORDER_AIR_ZOOM - 1.0)).clamp(0.0, 1.0);
+                    (around, h) = self.reflowed_surround(&p.around, zoom, ink, beside, grown);
                     let gaps = (flow.row_band.len() as f32 - 1.0).max(1.0);
                     spread = ((h - ink) / gaps).clamp(0.0, MOST_SPREAD * pitch);
                     flow = rows(pitch + spread, 0.0);

@@ -53,7 +53,8 @@ All notable changes to the engine and its packages. The format follows
    of their mushaf, the border hugs the writing: the new option `gapY` is 0 by default, which
    means the mushaf's own air. `gapY: 12` (the value of `gap`) gives the same air above the text
    as beside it, but no option puts a border on a 1.0 page file exactly where 0.15.0 put it. To
-   keep that placement, keep the page files you have.
+   keep that placement, keep the page files you have. With `gapY` 0, enlarged text stands as far
+   from the border above and below as beside it; a `gapY` of your own is kept at every size.
 
 4. **Colours and targets are read strictly.** A string that is not a colour or a target is now an
    error. Before, it was read as some other value or selected nothing.
@@ -170,6 +171,9 @@ The other breaking changes, the names among them, are under "Changed".
 - `gapY` in a dress (`gap_y` in `QvpDressSpec`): the air above and below the text. The default, 0,
   takes the mushaf's own: 1 page unit on a page that states its blank. `gap` is the air beside the text. On a
   page released before 1.0 a border stands where the engine of 0.15.0 put it.
+- On enlarged text in a border, the air above and below grows from the printed page's to the air
+  beside the text, measured from the ink, unless `gapY` is set. It is full at zoom 1.3, under the
+  first zoom step. The padding of a layout is outside the border and is not changed by this.
 - The page file states the blank that its mushaf leaves above and below its writing (`blank_top`,
   `blank_bottom`). `qvp-convert batch` writes the two values. An older engine ignores them.
 - The mark `waqf_mamnu` (id 36, category waqf): the pause sign that forbids a stop. An engine before

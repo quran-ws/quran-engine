@@ -194,6 +194,9 @@ pub struct Reflowed {
     /// the page number, which sit on rows of their own above and below the text.
     pub y0: f32,
     pub y1: f32,
+    /// The same from side to side.
+    pub x0: f32,
+    pub x1: f32,
 }
 
 impl Reflowed {
@@ -232,6 +235,11 @@ pub(crate) struct RowSpec {
     pub banner_k: f32,
     /// Whether a row that still reproduces the printed page keeps a native surah frame.
     pub surah_header_frames: bool,
+    /// The band a border page draws behind a surah name: its left and right edges, and how far
+    /// it reaches above and below the middle of the name, in page units.
+    pub band: Option<[f32; 4]>,
+    /// The rows stand inside a border.
+    pub framed: bool,
     /// The surah name of an opening page in a page frame, which keeps the size it has on every
     /// other page and stands with its band in a row of its own.
     pub title: Option<TitleRow>,
@@ -496,6 +504,8 @@ impl Page {
             pitch,
             y0: 0.0,
             y1: 0.0,
+            x0: 0.0,
+            x1: 0.0,
         };
         let as_printed = self.rows_as_printed(&rows, &headers, spec);
         // The printed line positions come back only when the reader asked for no more leading
@@ -558,7 +568,10 @@ impl Page {
             out.row_band = self.row_bands(&headers, &heights, pitch, None).1;
             out.row_baseline = heights.baseline;
         }
-        self.fit_extent(&mut out, shape, printed_y.is_some(), omitted_header_paths);
+        // a border stands the same air from the ink on every side, so it is measured from every
+        // path that is drawn
+        let drawn = shape.framed.then(|| self.drawn_rows(&out, &rows, &headers, &strokes, omitted_header_paths));
+        self.fit_extent(&mut out, shape, printed_y.is_some(), omitted_header_paths, drawn.as_deref());
         out
     }
 
@@ -590,9 +603,22 @@ impl Page {
         out: &Reflowed,
         rows: &[Vec<&Atom>],
         headers: &HashMap<usize, u32>,
-        (stroke_rows, repeat_rows): &(Vec<u32>, Vec<u32>),
+        strokes: &(Vec<u32>, Vec<u32>),
         omitted_header_paths: &[u32],
     ) -> Vec<f32> {
+        let drawn = self.drawn_rows(out, rows, headers, strokes, omitted_header_paths);
+        air::open_rows(self.reflow_prepared().columns.get_or_init(|| air::columns(self)), &drawn)
+    }
+
+    /// Every path each row draws, and where.
+    fn drawn_rows(
+        &self,
+        out: &Reflowed,
+        rows: &[Vec<&Atom>],
+        headers: &HashMap<usize, u32>,
+        (stroke_rows, repeat_rows): &(Vec<u32>, Vec<u32>),
+        omitted_header_paths: &[u32],
+    ) -> Vec<Vec<(u32, Placement)>> {
         let d = self.data();
         let prep = self.reflow_prepared();
         let n_words = d.words.len();
@@ -624,7 +650,7 @@ impl Page {
             let paths = repeat.first_path..repeat.first_path + repeat.n_paths;
             drawn[row as usize].extend(paths.map(|pi| (pi, repeat.placement)));
         }
-        air::open_rows(prep.columns.get_or_init(|| air::columns(self)), &drawn)
+        drawn
     }
 
     /// Move every row, and all that is set on it, down by its shift.
@@ -700,26 +726,38 @@ impl Page {
     /// Measure what was laid out, and move it so the topmost ink sits where the caller asked
     /// the first row to start. `printed_lines` is true when the rows keep the printed line
     /// positions.
-    fn fit_extent(&self, out: &mut Reflowed, shape: &RowSpec, printed_lines: bool, omitted_header_paths: &[u32]) {
+    fn fit_extent(
+        &self,
+        out: &mut Reflowed,
+        shape: &RowSpec,
+        printed_lines: bool,
+        omitted_header_paths: &[u32],
+        drawn: Option<&[Vec<(u32, Placement)>]>,
+    ) {
         let (top, pitch) = (shape.top, shape.pitch);
         let q = self.quant();
         let d = self.data();
         let (mut y0, mut y1) = (f32::INFINITY, f32::NEG_INFINITY);
-        let mut grow = |p: &Placement, a: f32, b: f32| {
-            y0 = y0.min(p.ky * a + p.dy);
-            y1 = y1.max(p.ky * b + p.dy);
+        let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+        let mut grow = |p: &Placement, b: &qvp_format::IBox| {
+            y0 = y0.min(p.ky * b.y0 as f32 / q + p.dy);
+            y1 = y1.max(p.ky * b.y1 as f32 / q + p.dy);
+            x0 = x0.min(p.kx * b.x0 as f32 / q + p.dx);
+            x1 = x1.max(p.kx * b.x1 as f32 / q + p.dx);
         };
+        for &(pi, p) in drawn.into_iter().flatten().flatten() {
+            grow(&p, &d.paths[pi as usize].bbox);
+        }
         for (wi, p) in out.word_place.iter().enumerate() {
-            if out.word_row[wi] != NONE {
-                let b = &d.words[wi].bbox;
-                grow(p, b.y0 as f32 / q, b.y1 as f32 / q);
+            if drawn.is_none() && out.word_row[wi] != NONE {
+                grow(p, &d.words[wi].bbox);
             }
         }
         for (di, p) in out.deco_place.iter().enumerate() {
-            if *p != Placement::IDENTITY && !out.omitted.contains(&(di as u32)) {
+            if drawn.is_none() && *p != Placement::IDENTITY && !out.omitted.contains(&(di as u32)) {
                 let bbox = self.decoration_bbox_without(di, omitted_header_paths);
                 if !bbox.is_empty() {
-                    grow(p, bbox.y0 as f32 / q, bbox.y1 as f32 / q);
+                    grow(p, &bbox);
                 }
             }
         }
@@ -729,6 +767,20 @@ impl Page {
                 let centre = p.apply(0.0, t.center).1;
                 (y0, y1) = (y0.min(centre - t.half), y1.max(centre + t.half));
             }
+        }
+        if let Some([left, right, above, below]) = shape.band {
+            for h in self.surah_headers() {
+                let p = out.deco_place[h.decoration as usize];
+                if p == Placement::IDENTITY || h.title_y1 <= h.title_y0 {
+                    continue;
+                }
+                let centre = p.apply(0.0, (h.title_y0 + h.title_y1) / 2.0).1;
+                (y0, y1) = (y0.min(centre - above), y1.max(centre + below));
+                (x0, x1) = (x0.min(left), x1.max(right));
+            }
+        }
+        if x0.is_finite() {
+            (out.x0, out.x1) = (x0, x1);
         }
         if y0.is_finite() {
             // the print reproduced: the page keeps its own origin, so its top margin survives

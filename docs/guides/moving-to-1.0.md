@@ -45,7 +45,8 @@
    of their mushaf, the border hugs the writing: the new option `gapY` is 0 by default, which
    means the mushaf's own air. `gapY: 12` (the value of `gap`) gives the same air above the text
    as beside it, but no option puts a border on a 1.0 page file exactly where 0.15.0 put it. To
-   keep that placement, keep the page files you have.
+   keep that placement, keep the page files you have. With `gapY` 0, enlarged text stands as far
+   from the border above and below as beside it; a `gapY` of your own is kept at every size.
 
 4. **Colours and targets are read strictly.** A string that is not a colour or a target is now an
    error. Before, it was read as some other value or selected nothing.

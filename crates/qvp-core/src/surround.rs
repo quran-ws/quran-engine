@@ -510,15 +510,31 @@ impl Page {
     /// tall, from the surround `printed` it has at its printed size, and the height its text
     /// box then has. Nothing in it changes size on the screen: the sides grow by whole repeats,
     /// and never get shorter than on the printed page.
-    pub(crate) fn reflowed_surround(&self, printed: &Surround, zoom: f32, ink_h: f32) -> (Surround, f32) {
+    ///
+    /// The air above and below the ink grows to the air beside it: `beside` is how far the ink
+    /// of the rows stays inside the text box on its closer side, and `grown`, 0 to 1, how much
+    /// of the way the reader has come from the printed page to enlarged text. A `gap_y` the
+    /// host names is kept, and so is the border of a page released before 1.0.
+    pub(crate) fn reflowed_surround(
+        &self,
+        printed: &Surround,
+        zoom: f32,
+        ink_h: f32,
+        beside: f32,
+        grown: f32,
+    ) -> (Surround, f32) {
         let mut out = printed.shrunk(zoom);
         let worn = self.dress.as_ref().map(|d| &d.worn);
         let Some(b) = worn.and_then(|w| w.frame()).and_then(|o| o.border()) else { return (out, ink_h) };
         let Some(fit) = &mut out.border else { return (out, ink_h) };
-        // the air above the text stays the air of the printed page; a square border takes the
-        // air beside the text
-        let square = worn.is_some_and(|w| w.spec.gap_y.is_none()) && !self.states_blank();
-        let air = if square { out.line.0 } else { out.line.1 };
+        // a square border takes the air beside the text; any other grows to it from the air of
+        // the printed page, which keeps its own rows
+        let own = worn.is_some_and(|w| w.spec.gap_y.is_none());
+        let air = match (own, self.states_blank()) {
+            (false, _) => out.line.1,
+            (true, false) => out.line.0,
+            (true, true) => out.line.1 + (out.line.0 + beside.max(0.0) - out.line.1).max(0.0) * grown,
+        };
         let gap = air - b.inset * fit.unit;
         let run = border::run_of_at_least(b, (ink_h + 2.0 * gap) / fit.unit + 2.0 * b.inset);
         if run.length > fit.height {
@@ -526,11 +542,9 @@ impl Page {
             fit.height = run.length;
         }
         let h = fit.height * fit.unit - 2.0 * air;
-        if square {
-            out.art[1] += out.line.0 - out.line.1;
-            out.art[3] += out.line.0 - out.line.1;
-            out.line.1 = out.line.0;
-        }
+        out.art[1] += air - out.line.1;
+        out.art[3] += air - out.line.1;
+        out.line.1 = air;
         (out, h)
     }
 }
@@ -798,10 +812,14 @@ mod tests {
                 let l = p.layout(&LayoutSpec { reflow, ..screen(390.0, 844.0) }).clone();
                 assert!(px(&l).iter().zip(px(&printed)).all(|(a, b)| near(*a, b)), "zoom {zoom}: {:?}", px(&l));
                 assert!(height(&l) >= height(&printed), "zoom {zoom}");
-                // the air above the text is that of the printed page; a border on a page that states no
-                // blank takes the air beside the text, as the release before 1.0 did
-                let above = if stated { printed.around.line.1 * printed.scale } else { l.around.line.0 * l.scale };
-                assert!(near(l.around.line.1 * l.scale, above), "zoom {zoom}");
+                // the air above the text is the air beside it: the border's side and what the ink
+                // leaves inside the text box. On a page that states no blank, the border's side
+                // alone, as the release before 1.0 did
+                let (above, side) = (l.around.line.1 * l.scale, l.around.line.0 * l.scale);
+                match stated {
+                    true => assert!(above >= side - 2e-2, "zoom {zoom}: {above} under {side}"),
+                    false => assert!(near(above, side), "zoom {zoom}: {above} beside {side}"),
+                }
                 // every row is inside the box
                 let inside = |(top, bottom): (f32, f32)| {
                     let middle = (top + bottom) / 2.0;

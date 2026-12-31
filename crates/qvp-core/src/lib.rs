@@ -9,6 +9,8 @@ pub mod color;
 pub mod crop;
 pub mod defaults;
 pub mod dress;
+#[cfg(test)]
+mod frame_air;
 pub mod highlight;
 pub mod hit;
 mod json;

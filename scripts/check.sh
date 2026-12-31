@@ -64,6 +64,7 @@ for check in "$@"; do
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test passage_dress
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test malformed
       QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --test dress_fit
+      QVP_REQUIRE_DATA=1 cargo test -p qvp-core --release --lib frame_air
       QVP_REQUIRE_DATA=1 cargo test -p qvp-ffi --release --test abi
       scripts/gen-conformance.sh --check
       cargo run -p qvp-convert --release -- zoom-levels dist/pages crates/qvp-core/src/zoom_table.rs --check

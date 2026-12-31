@@ -65,6 +65,12 @@ border has one size and one place on every page, and no mark touches it. A page 
 neither was released before 1.0: its border takes the air beside the text above and below it too,
 as the engine of 0.15.0 placed it.
 
+**Enlarged text keeps the same air on four sides.** When the reader zooms in and `gapY` is 0, the
+air above and below grows to the air beside the text, measured from the ink of the rows. It grows
+from the printed page's air at zoom 1 and is full at zoom 1.3. A border grows by whole repeats;
+what they leave over is shared equally above and below. A border that lists its sides has a longest
+one, and rows taller than that run on below it.
+
 **The ornament never stretches.** Each side of a border is a whole number of repeats of the
 pattern between two corners. The two directions take one scale, and the second half of a side
 mirrors the first. For each page the engine looks for the counts that keep the pattern close

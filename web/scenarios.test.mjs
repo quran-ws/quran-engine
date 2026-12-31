@@ -340,7 +340,8 @@ console.log(`ok  ${inks.cases.length} ink band scenarios match the engine`)
       assert.ok(after > before, `renderer: page ${i + 1} draws its own border`)
       r.draw(page, view, 1)
       assert.equal(paints(), after, 'renderer: a frame that moves nothing keeps the border')
-      page.free()
+      // without its dress first, so that the allocator has its place free for the next page
+      page.undress(); page.free()
     }
     assert.ok(sameAddress > 0, 'renderer: no page took the address of the one before, so this shows nothing')
   }

@@ -49,7 +49,8 @@ pub struct DressSpec {
     pub gap: f32,
     /// The same above the text and below it. `None` takes the mushaf's own: on a page that
     /// states the blank of its mushaf, [`crate::defaults::BORDER_GAP_Y`]; on a page that states
-    /// none, as released before 1.0, the air beside the text.
+    /// none, as released before 1.0, the air beside the text. On enlarged text, `None` grows to
+    /// the air beside the text, measured from the ink of the rows.
     pub gap_y: Option<f32>,
     /// How far a band stays inside the text column on each side, in page units. At 0 it is as
     /// wide as the text.
@@ -681,7 +682,7 @@ struct Laid {
 
 impl Page {
     /// The placement a path is drawn under: its reflow group, or its printed line.
-    fn placement_of_path(&self, path: u32) -> u32 {
+    pub(crate) fn placement_of_path(&self, path: u32) -> u32 {
         match &self.layout {
             Some(l) if !l.path_group.is_empty() => l.path_group[path as usize],
             _ => self.geom.table[path as usize].line,
@@ -714,6 +715,19 @@ impl Page {
             return f32::INFINITY;
         }
         BAND_FILL * slot_h / title_h
+    }
+
+    /// The band behind a surah name on a reflowed page whose column runs from `column.0` to
+    /// `column.1`: its left and right edges, and how far it reaches above and below the middle
+    /// of the name, in page units. `None` when the page is not dressed in a band.
+    pub(crate) fn reflow_band(&self, column: (f32, f32)) -> Option<[f32; 4]> {
+        let worn = self.dress.as_ref().map(|d| &d.worn)?;
+        let o = worn.ornament(worn.spec.surah_header, OrnamentKind::SurahHeader)?;
+        let (vb, centre) = (o.asset.view_box, o.asset.slot_center().1);
+        let bw = (column.1 - column.0 - 2.0 * worn.spec.band_gap).max(f32::EPSILON);
+        let k = bw / o.asset.width().max(f32::EPSILON);
+        let left = (column.0 + column.1 - bw) / 2.0;
+        Some([left, left + bw, (centre - vb[1]) * k, (vb[1] + vb[3] - centre) * k])
     }
 
     /// The crop a printed layout makes, `(left, right)` in page units: the host's, each 0 or
