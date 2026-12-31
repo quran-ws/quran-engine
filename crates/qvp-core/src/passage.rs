@@ -356,6 +356,8 @@ struct Ring {
     cx: f32,
     cy: f32,
     r: f32,
+    /// Where the design's slot goes: [`Page::numeral_centre`].
+    at: (f32, f32),
     /// The ring's paths: the paths a dress hides.
     paths: Vec<u32>,
     /// The box and bands of the medallion's other paths, the numeral, in the units of its atom.
@@ -1510,7 +1512,8 @@ fn ring(
         Some(rect) => Some((rect, trace(page.geometry(), rest.iter().copied(), baseline, budget)?)),
         None => None,
     };
-    Ok(Some(Ring { cx, cy, r, paths: ring, rest }))
+    let at = page.numeral_centre(deco, (cx, cy));
+    Ok(Some(Ring { cx, cy, r, at, paths: ring, rest }))
 }
 
 /// The design `o` placed on a printed ring, for an atom resized by `k` from its page whose
@@ -1525,7 +1528,7 @@ fn design(
     k: f64,
     baseline: f64,
 ) -> Result<Design, PassageError> {
-    let tf = dress::ayah_mark_tf(o, spec, ring.cx, ring.cy, ring.r);
+    let tf = dress::ayah_mark_tf(o, spec, ring.at.0, ring.at.1, ring.r);
     let mut b = Builder::new(ornaments, spec.line_art);
     b.place(o, pal, &tf, NONE);
     let (reach, half) = dress::ayah_mark_reach(ornaments, o);

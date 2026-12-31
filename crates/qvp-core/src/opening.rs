@@ -93,7 +93,8 @@ impl Page {
         if let Some(o) = worn.ornament(worn.spec.ayah_mark, OrnamentKind::AyahMark) {
             if let Some(mark) = ayah_mark_box(&worn.ornaments, o) {
                 for m in self.ayah_marks().iter().filter(|m| m.r > 0.0) {
-                    let tf = crate::dress::ayah_mark_tf(o, &worn.spec, m.cx, m.cy, m.r);
+                    let (cx, cy) = self.numeral_centre(&self.data().decorations[m.decoration as usize], (m.cx, m.cy));
+                    let tf = crate::dress::ayah_mark_tf(o, &worn.spec, cx, cy, m.r);
                     out[0] = out[0].min(tf.a * mark[0] + tf.e);
                     out[1] = out[1].min(tf.d * mark[1] + tf.f);
                     out[2] = out[2].max(tf.a * mark[2] + tf.e);

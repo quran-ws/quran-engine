@@ -258,6 +258,26 @@ impl Page {
             .collect()
     }
 
+    /// The point a medallion's slot goes on: the centre of the printed numeral, so the numeral
+    /// sits in the design's field as the print centres it, or the ring's centre where the
+    /// medallion has no numeral. A print's ring box need not be centred on its field: that of
+    /// the 1441H Hafs mushaf is centred 1.7 % of its height above its numerals.
+    pub(crate) fn numeral_centre(&self, x: &DecoRec, ring: (f32, f32)) -> (f32, f32) {
+        let d = self.data();
+        let mut b = IBox::EMPTY;
+        for p in x.first_path..x.first_path + x.n_paths as u32 {
+            let pr = &d.paths[p as usize];
+            if pr.kind == PathKind::AyahNumber {
+                b.union(&pr.bbox);
+            }
+        }
+        if b.is_empty() {
+            return ring;
+        }
+        let q = self.quant();
+        ((b.x0 + b.x1) as f32 / 2.0 / q, (b.y0 + b.y1) as f32 / 2.0 / q)
+    }
+
     /// The printed ring of the medallion `x`: its centre and radius in page units, then its
     /// first ring path and its numeral path, or `NONE`. The ring is measured on the box of its
     /// own paths, or on the decoration's box when it has none. A page's dress and a passage's

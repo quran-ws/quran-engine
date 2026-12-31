@@ -648,9 +648,9 @@ fn ayah_mark_scale(o: &Ornament, spec: &DressSpec) -> f32 {
     }
 }
 
-/// Where a medallion goes on a printed ring with centre `(cx, cy)` and radius `r`: as tall as
-/// the ring times the spec's size, its aspect kept, and its slot centre on the ring's centre, so
-/// the numeral sits where the design leaves room for it. A page's dress and a passage's place their medallions with this.
+/// Where a medallion goes on a printed ring of radius `r`: as tall as the ring times the spec's
+/// size, its aspect kept, and its slot centre on `(cx, cy)`, the numeral's centre, so the
+/// numeral sits where the design leaves room for it. A page's dress and a passage's place their medallions with this.
 pub(crate) fn ayah_mark_tf(o: &Ornament, spec: &DressSpec, cx: f32, cy: f32, r: f32) -> Tf {
     let (scx, scy) = o.asset.slot_center();
     let s = 2.0 * r * ayah_mark_scale(o, spec) / o.asset.height().max(f32::EPSILON);
@@ -941,7 +941,8 @@ impl Page {
         let mut half: Option<f32> = None;
         if let Some((o, (x0, x1))) = extent {
             for m in self.ayah_marks().iter().filter(|m| m.r > 0.0) {
-                let tf = ayah_mark_tf(o, spec, m.cx, m.cy, m.r);
+                let (cx, cy) = self.numeral_centre(&self.data().decorations[m.decoration as usize], (m.cx, m.cy));
+                let tf = ayah_mark_tf(o, spec, cx, cy, m.r);
                 let (lo, hi) = (tf.a * x0 + tf.e, tf.a * x1 + tf.e);
                 mark_reach = Some(mark_reach.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
                 half = Some(half.unwrap_or(0.0).max(m.cx - lo).max(hi - m.cx));
@@ -1083,7 +1084,8 @@ impl Page {
                 } else {
                     self.data.decorations[m.decoration as usize].first_path
                 };
-                b.place(o, &pal, &ayah_mark_tf(o, spec, m.cx, m.cy, m.r), self.placement_of_path(path));
+                let (cx, cy) = self.numeral_centre(&self.data().decorations[m.decoration as usize], (m.cx, m.cy));
+                b.place(o, &pal, &ayah_mark_tf(o, spec, cx, cy, m.r), self.placement_of_path(path));
                 n_ayah_marks += 1;
             }
         }
@@ -1555,6 +1557,26 @@ mod tests {
             let [_, y0, _, y1] = draw_box(&p, &p.dress_of().unwrap().draws[0]);
             assert!(near(y1 - y0, tall), "{} at {scale}", y1 - y0);
         }
+    }
+
+    #[test]
+    fn a_medallion_follows_the_printed_numeral() {
+        use qvp_format::{IBox, PathKind};
+        let set = ornaments();
+        let spec = DressSpec { ayah_mark: AYAH_MARK, ..DressSpec::default() };
+        let drawn = |dx: i32, dy: i32| {
+            let mut data = mushaf_page(3, 0);
+            for p in data.paths.iter_mut().filter(|p| p.kind == PathKind::AyahNumber) {
+                p.bbox = IBox { x0: p.bbox.x0 + dx, y0: p.bbox.y0 + dy, x1: p.bbox.x1 + dx, y1: p.bbox.y1 + dy };
+            }
+            let q = f32::from(data.header.quant);
+            let mut p = Page::from_data(data).unwrap();
+            p.dress(&set, &spec).unwrap();
+            (draw_box(&p, &p.dress_of().unwrap().draws[0]), q)
+        };
+        let ([x0, y0, ..], q) = drawn(0, 0);
+        let ([mx0, my0, ..], _) = drawn(30, 50);
+        assert!(near(mx0 - x0, 30.0 / q) && near(my0 - y0, 50.0 / q), "moved {} {}", mx0 - x0, my0 - y0);
     }
 
     #[test]

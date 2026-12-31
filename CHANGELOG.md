@@ -42,6 +42,10 @@ All notable changes to the engine and its packages. The format follows
   ring, where every scanned medallion had 1.5. The size arrives with a later data release, not with
   this version, and the number inside keeps its size and place. To keep the 1.0 size, set
   `ayahMarkScale: 1.5` (C: `ayah_mark_scale = 1.5`). A 1.0 engine keeps drawing it at 1.5.
+- **A dressed medallion follows the printed numeral.** Its slot goes on the numeral's centre,
+  not on the centre of the printed ring's box. In the 1441H Hafs pages that box is centred 1.7 %
+  of its height above the numeral, so the numeral sat low in every medallion. The medallion moves
+  down by that much; the numeral does not move.
 - **The running head names what the print names.** A page where two surahs begin named both;
   the Hafs prints name only Infitar on page 587. The names per page come with the lettering,
   so they arrive with a later data release. A 1.0 engine keeps naming both.
