@@ -54,7 +54,7 @@ A word has two texts of the same letters, and its signs apart from both.
   it in a label or in copied text of an app that does not ship the font. The offsets of the
   letters and of tajweed count in it.
 - `textStandard` is the word in standard Unicode. Use it for labels, lists and copied text.
-- `signs` holds the signs written beside the word. `kind` is `division` (the rub el hizb sign,
+- `signs` holds the signs written beside the word. `kind` is `division` (the division sign,
   written before its word), `waqf`, `sajdah` or `sajdahLine` (written after it); `side` is
   `before` or `after`; `sign` is the character. A saktah sign (U+06DC) at the end of a word is
   a waqf sign; inside a word it is part of the text.

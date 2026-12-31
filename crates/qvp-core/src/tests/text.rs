@@ -27,7 +27,7 @@ fn text_search_selection_citation() {
     assert_eq!(p.recite_map(1, 1, 3), None, "count mismatch → follow whole");
 }
 
-/// The first word of the fixture with a sign of each kind: the rub el hizb before it, and a
+/// The first word of the fixture with a sign of each kind: the division sign before it, and a
 /// waqf sign, the sajdah line and the sajdah sign after it.
 fn signed() -> Page {
     let mut data = page().data().clone();

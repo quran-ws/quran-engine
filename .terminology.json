@@ -51,6 +51,7 @@
     "ayah_markers",
     "data-[a-z-]+",
     "Uthmani mushaf",
+    "UthmanicHafs",
     "word-by-word",
     "Ya-Sin",
     "\\bAl-Baqarah\\b",
@@ -87,6 +88,7 @@
     "'Madd Muttasil'"
   ],
   "_external_names": [
+    "UthmanicHafs — the family name of the KFGQPC font that draws a word's text; the font's own name.",
     "ayah_markers  — the id of the medallion layer in the quran-svg-elements source SVG; a locator in their file, not our name.",
     "data-*        — quran-svg-elements attribute names, quoted from schema/FORMAT.md.",
     "Uthmani mushaf / word-by-word — prose describing the print, where the standard allows the established English.",

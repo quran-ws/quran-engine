@@ -43,7 +43,7 @@ fn short_text_page_data() -> PageData {
     data
 }
 
-/// The letter fixture with signs: a rub el hizb before word 1:1:1, which no path draws; the
+/// The letter fixture with signs: a division sign before word 1:1:1, which no path draws; the
 /// waqf sign of word 1:1:2, drawn by path 5 and so not in its text; and a sajdah line and a
 /// sajdah sign after word 1:2:1.
 fn signed_page_data() -> PageData {
@@ -51,8 +51,8 @@ fn signed_page_data() -> PageData {
     let text: String = data.strings[data.words[1].text as usize].chars().take(3).collect();
     let standard = u16::try_from(data.strings.len()).expect("few strings");
     data.strings.push(text);
-    for word in 0..3 {
-        data.words[word].text_standard = data.words[word].text;
+    for word in data.words.iter_mut().take(3) {
+        word.text_standard = word.text;
     }
     data.words[1].text = standard;
     data.words[1].text_standard = standard;
@@ -1102,7 +1102,7 @@ fn signs_doc(all: &[Fixture]) -> String {
             J::Obj(vec![("word", num(word)), ("index", num(index)), ("red", nums(&red))])
         })
         .collect();
-    let doc = vec![
+    let doc = [
         (
             "note",
             s(concat!(

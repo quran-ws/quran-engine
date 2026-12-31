@@ -195,8 +195,9 @@ impl Page {
         out.extend(all.iter().filter(joins).filter_map(ch));
     }
 
-    /// Text of a word list in reading order, with the mushaf's own line breaks. See
-    /// [`Page::push_word`] for what `standard` and `signs` give.
+    /// Text of a word list in reading order, with the mushaf's own line breaks. `standard` gives
+    /// the standard Unicode text, else the KFGQPC one. With `signs`, the standard text takes the
+    /// waqf and sajdah signs, and the KFGQPC text takes every sign.
     pub fn text_of(&self, words: &[u32], standard: bool, signs: bool, word_sep: &str, line_sep: &str) -> String {
         let mut out = String::new();
         let mut last_line = NONE;
