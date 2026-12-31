@@ -116,6 +116,9 @@ pub const SWIPE_VELOCITY: f32 = 500.0;
 /// never meet: 10 pairs of 68,612 in this mushaf, and the three the print draws as one
 /// (`ٱلرَّحْمَٰنِ ٱلرَّحِيمِ`) overlap by 19 to 26 page units where the next deepest reaches 3.8.
 pub const INTERLOCK_DEPTH: f32 = 0.15;
+/// The least air, in page units, a reflowed or passage row keeps between the ink of two words
+/// that the print does not set touching.
+pub(crate) const WORD_AIR: f32 = 0.5;
 
 /// How many straight pieces a curve is walked as when tracing a word's silhouette.
 pub const CURVE_STEPS: u32 = 8;

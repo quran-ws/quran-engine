@@ -225,7 +225,14 @@ impl Page {
             return prev.x0 - next.x1;
         }
         let air = median * spec.word_gap.max(0.0);
-        match spec.gaps {
+        // Never so near that the ink of one stands on the other's, from any side: the bands of
+        // one height do not see a tail that runs under a dot. A contact the print itself has
+        // on one line stays as printed.
+        let same_line = d.words[prev.word as usize].line_index == d.words[next.word as usize].line_index;
+        let floor = Page::slice_near(&prev.slices, &next.slices, 0.0)
+            .filter(|&near| !(same_line && near <= 0.0))
+            .map_or(f32::NEG_INFINITY, |near| prev.x0 - next.x1 + crate::defaults::WORD_AIR - near);
+        floor.max(match spec.gaps {
             // Leave the same air between the strokes of every pair. Shifting the second
             // word by `t` changes the air and the box gap alike, so the box gap that
             // leaves the wanted air is the printed one moved by the difference.
@@ -247,7 +254,7 @@ impl Page {
                     }
                 }
             }
-        }
+        })
     }
 
     /// Build the row unit for a word: the ink printed with it keeps its printed offset, and
@@ -284,6 +291,8 @@ impl Page {
         let w = &d.words[wi as usize];
         let home = self.line_center(w.line_index as usize);
         let (mut out, mut right, mut drawn) = (Vec::new(), f32::NEG_INFINITY, home);
+        // a sign that comes back goes after the word, and after a sign that stayed beside it
+        let mut left = w.bbox.x0 as f32 / q;
         for &di in decos {
             if !matches!(d.decorations[di as usize].kind, DecoKind::AyahMark | DecoKind::SajdahMark) {
                 continue;
@@ -291,6 +300,7 @@ impl Page {
             let b = self.deco_mark_bbox(di as usize);
             let centre = (b.y0 + b.y1) as f32 / q / 2.0;
             if (centre - home).abs() <= self.line_spacing() / 2.0 {
+                left = left.min(b.x0 as f32 / q);
                 continue;
             }
             let lines = (0..d.lines.len()).map(|li| self.line_center(li));
@@ -298,20 +308,14 @@ impl Page {
             right = right.max(b.x1 as f32 / q);
             out.push(di);
         }
-        (!out.is_empty()).then(|| Wrapped {
-            decos: out,
-            dx: w.bbox.x0 as f32 / q - gap - right,
-            dy: home - drawn,
-            bands: Vec::new(),
-        })
+        (!out.is_empty()).then(|| Wrapped { decos: out, dx: left - gap - right, dy: home - drawn, bands: Vec::new() })
     }
 
     /// The bands of a wrapped sign as they stand once it is back on its word's line.
     fn wrapped_slices(&self, deco: u32, wi: u32, dy: f32) -> Vec<(i16, f32, f32)> {
         let d = self.data();
-        let x = &d.decorations[deco as usize];
         let baseline = self.line_baseline(d.words[wi as usize].line_index as usize);
-        self.trace(x.first_path, x.n_paths as u32, baseline - dy, false)
+        self.deco_trace(deco as usize, Some(baseline - dy))
     }
 
     /// The extent of a row unit and how its decorations travel, without its bands: the

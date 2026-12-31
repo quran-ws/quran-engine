@@ -425,17 +425,34 @@ impl Page {
                 // word, and a band knows the height it reaches at
                 .map(|w| self.trace(w.first_path, w.n_paths as u32, self.line_baseline[w.line_index as usize], false))
                 .collect(),
-            decorations: self
-                .data
-                .decorations
-                .iter()
-                .map(|deco| {
-                    let li = self.geom.table[deco.first_path as usize].line as usize;
-                    let base = self.line_baseline.get(li).copied().unwrap_or(0.0);
-                    self.trace(deco.first_path, deco.n_paths as u32, base, false)
-                })
-                .collect(),
+            decorations: (0..self.data.decorations.len()).map(|di| self.deco_trace(di, None)).collect(),
         })
+    }
+
+    /// The bands of a decoration's own marks, measured from `baseline`, or else from that of
+    /// the line they are printed on. Its sajdah line is not among them: the line stands above
+    /// the words it belongs to, often on another line than the sign, and travels with them.
+    pub(crate) fn deco_trace(&self, deco: usize, baseline: Option<f32>) -> Vec<(i16, f32, f32)> {
+        let k = &self.data.decorations[deco];
+        let mut base = baseline;
+        let mut out: Vec<(i16, f32, f32)> = Vec::new();
+        for pi in k.first_path..k.first_path + k.n_paths as u32 {
+            if self.data.paths[pi as usize].mark == Mark::SajdahLine {
+                continue;
+            }
+            let li = self.geom.table[pi as usize].line as usize;
+            let base = *base.get_or_insert_with(|| self.line_baseline.get(li).copied().unwrap_or(0.0));
+            for (r, x0, x1) in self.trace(pi, 1, base, false) {
+                match out.binary_search_by_key(&r, |e| e.0) {
+                    Ok(i) => {
+                        out[i].1 = out[i].1.min(x0);
+                        out[i].2 = out[i].2.max(x1);
+                    }
+                    Err(i) => out.insert(i, (r, x0, x1)),
+                }
+            }
+        }
+        out
     }
 
     /// The air between the letters of two words placed side by side, in page units: the
@@ -477,6 +494,19 @@ impl Page {
             }
         }
         out
+    }
+
+    /// [`Page::slice_clearance`] with each band also measured against the ones just above and
+    /// below it: how near the ink of one comes to the other from any side, as far as a band.
+    pub(crate) fn slice_near(sa: &[(i16, f32, f32)], sb: &[(i16, f32, f32)], dx: f32) -> Option<f32> {
+        let mut air = f32::INFINITY;
+        for &(r, x0, _) in sa {
+            let from = sb.partition_point(|e| e.0 < r - 1);
+            for e in sb[from..].iter().take_while(|e| e.0 <= r + 1) {
+                air = air.min(x0 - (e.2 + dx));
+            }
+        }
+        air.is_finite().then_some(air)
     }
 
     /// The air between two sets of bands, with the second shifted by `dx`.

@@ -1,12 +1,13 @@
 // Lay out complete ayahs as a standalone passage without loading Wasm.
 import { buildPath } from './lite-path.mjs'
-import { bounds, clearance, median, preparePage, resizedSlices } from './lite-passage-geometry.mjs'
+import { WORD_AIR, bounds, clearance, median, near, preparePage, resizedSlices } from './lite-passage-geometry.mjs'
 
 // written by scripts/gen-defaults.py from the engine's own limits and defaults
 const MAX_SURAH = 114, MAX_AYAH = 286, MAX_WORDS = 4096
 const INK = '#231f20', MAX_STRETCH = 2
 
 const canvas_paths = new WeakMap()
+
 
 /** Lay out and draw a contiguous ayah range from decoded QVP pages. */
 export class QvpPassage {
@@ -58,7 +59,12 @@ export class QvpPassage {
       if (joined) return [natural, false]
       const air = clearance(previous.slices, atom.slices)
       const wanted = (previous.gap + atom.gap) / 2
-      return [air === null ? wanted : natural + wanted - air, true]
+      // never so near that the ink of one stands on the other's, from any side; a contact the
+      // print itself has on one line stays as printed
+      const closest = near(previous.slices, atom.slices)
+      const same_line = previous.page === atom.page && previous.word.lineIndex === atom.word.lineIndex
+      const floor = closest === null || (same_line && closest <= 0) ? -Infinity : natural + WORD_AIR - closest
+      return [Math.max(floor, air === null ? wanted : natural + wanted - air), true]
     })
     this.#gaps = spacing.map(([gap]) => gap)
     this.#open = spacing.map(([, open]) => open)
@@ -148,6 +154,9 @@ export class QvpPassage {
         const { dx, dy, size } = placement
         const box = [atom.word.box[0] * size + dx, atom.word.box[1] * size + dy,
           atom.word.box[2] * size + dx, atom.word.box[3] * size + dy]
+        for (const [end, side] of stroke.ends.entries()) {
+          if (side?.word === index) box[2 * end] += side.past * size
+        }
         const old = spans.get(placement.row)
         spans.set(placement.row, { box: bounds([old?.box, box]), dy, size })
       }

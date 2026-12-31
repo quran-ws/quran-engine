@@ -1258,6 +1258,8 @@ impl Page {
             let groups = reflow::path_groups(self);
             if let Some(prep) = self.reflow_prepared.get_mut() {
                 prep.path_group = std::sync::Arc::clone(&groups);
+                // the pieces are new paths: the rows' columns are measured again
+                prep.forget_columns();
             }
             if let Some(l) = self.layout.as_mut().filter(|l| l.reflow.is_some()) {
                 l.path_group = groups;

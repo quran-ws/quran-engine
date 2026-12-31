@@ -20,6 +20,7 @@
 use crate::dress::{self, Builder, DressSpec, OrnamentDraw, Palette};
 use crate::ornaments::{Ornaments, Outline};
 use crate::reflow::Placement;
+use crate::reflow::ROW_AIR;
 use crate::{defaults, Geometry, Page, NONE};
 use qvp_format::ornaments::{GradientStop, Ornament, OrnamentKind};
 use qvp_format::{DecoKind, DecoRec, IBox, Mark, PathKind, NONE_U16, OP_CLOSE, OP_CUBIC, OP_LINE, OP_MOVE, OP_QUAD};
@@ -45,8 +46,6 @@ const MAX_SURAH: u16 = 114;
 const MAX_AYAH: u16 = 286;
 /// How far above a sajdah line, in page units, the top of a word it marks may reach.
 const SAJDAH_LINE_REACH: f64 = 2.0;
-/// The air kept between the ink of two rows, in page units.
-const ROW_AIR: f64 = 1.0;
 /// How far a row may overrun its width before it counts as too wide, in page units.
 const OVERRUN: f64 = 0.001;
 /// How many times a cut row too narrow for its word and the reserve may shrink the passage.
@@ -461,6 +460,10 @@ struct Stroke {
     path: u32,
     words: Vec<u32>,
     rect: Rect,
+    /// The word at the left end and at the right end that has ink standing in the stroke's
+    /// way, with where the print ends the stroke, measured from that word's box. That end
+    /// keeps its printed place; the other covers its word.
+    ends: [Option<(u32, f64)>; 2],
 }
 
 /// A word of a passage: the page it is from, its measurements, and how much they are resized
@@ -1063,7 +1066,12 @@ impl Passage {
             let mut spans: Vec<(u32, Rect, f64)> = Vec::new();
             for &w in &stroke.words {
                 let Some(&(row, dx, dy, word_rect)) = placed.get(&(*page, w)) else { continue };
-                let rect = moved(word_rect, dx, dy);
+                let mut rect = moved(word_rect, dx, dy);
+                for (end, side) in stroke.ends.iter().enumerate() {
+                    if let Some((_, past)) = side.filter(|s| s.0 == w) {
+                        rect[2 * end] += size * past;
+                    }
+                }
                 match spans.iter_mut().find(|s| s.0 == row) {
                     Some(span) => {
                         span.1 = union(span.1, rect);
@@ -1254,8 +1262,31 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
                     let r = rect(&data.words[wi as usize].bbox);
                     r[0] < line[2] && r[2] > line[0]
                 })
-                .collect();
-            strokes.push(Stroke { path: pi, words, rect: line });
+                .collect::<Vec<_>>();
+            let printed: Vec<Rect> = words.iter().map(|&wi| rect(&data.words[wi as usize].bbox)).collect();
+            let mut ends = [None; 2];
+            for (end, side) in ends.iter_mut().enumerate() {
+                let at = (0..words.len()).min_by(|&a, &b| {
+                    if end == 0 {
+                        printed[a][0].total_cmp(&printed[b][0])
+                    } else {
+                        printed[b][2].total_cmp(&printed[a][2])
+                    }
+                });
+                let Some(at) = at else { continue };
+                let wi = words[at];
+                let baseline = baselines[data.words[wi as usize].line_index as usize];
+                let stroke = trace(geometry, std::iter::once(pi), baseline, &mut budget)?;
+                let (Some(top), Some(bottom)) = (stroke.first(), stroke.last()) else { continue };
+                let air = f64::from(defaults::WORD_AIR);
+                let blocked = word_bands[wi as usize].iter().any(|&(r, x0, x1)| {
+                    r >= top.0 - 1
+                        && r <= bottom.0 + 1
+                        && if end == 0 { x0 < line[0] + air } else { x1 > line[2] - air }
+                });
+                *side = blocked.then(|| (wi, line[2 * end] - printed[at][2 * end]));
+            }
+            strokes.push(Stroke { path: pi, words, rect: line, ends });
         }
         let paths: Vec<u32> = all.filter(|&pi| data.paths[pi as usize].mark != Mark::SajdahLine).collect();
         let Some(sign_rect) = bounds(paths.iter().map(|&pi| rect(&data.paths[pi as usize].bbox))) else { continue };
@@ -1300,16 +1331,18 @@ pub(crate) fn prepare(page: &Page) -> Result<Prepared, PassageError> {
         };
         let owner = owner.ok_or(PassageError::UnattachedSign)?;
         let baseline = baselines[data.words[owner as usize].line_index as usize];
-        // A sign the print draws on the next line goes after its word again. A sajdah sign
-        // moves with the medallion of its ayah, so the two keep their distance.
-        let medallion = data
+        // A sign the print draws on the next line goes after its word again. The medallion and
+        // the sajdah sign of an ayah move as one group, so the two keep their distance.
+        let group: Vec<u32> = data
             .decorations
             .iter()
-            .position(|d| d.kind == DecoKind::AyahMark && d.surah == deco.surah && d.ayah == deco.ayah);
-        let group: Vec<u32> = [Some(di), medallion.filter(|&m| m != di && deco.kind == DecoKind::SajdahMark)]
-            .into_iter()
-            .flatten()
-            .map(|i| i as u32)
+            .enumerate()
+            .filter(|(i, d)| {
+                *i == di
+                    || matches!(d.kind, DecoKind::AyahMark | DecoKind::SajdahMark)
+                        && (d.surah, d.ayah) == (deco.surah, deco.ayah)
+            })
+            .map(|(i, _)| i as u32)
             .collect();
         let shift = page
             .wrapped_marks(owner, &group, gap as f32)
@@ -1677,10 +1710,14 @@ fn spacing(atoms: &[PassageAtom]) -> (Vec<f64>, Vec<bool>) {
                 return (natural, false);
             }
             let wanted = (a.gap + b.gap) / 2.0;
-            match clearance(&a.bands, &b.bands) {
-                Some(air) => (natural + wanted - air, true),
-                None => (wanted, true),
-            }
+            // never so near that the ink of one stands on the other's, from any side; a
+            // contact the print itself has on one line stays as printed
+            let same_line = previous.page == atom.page && a.line == b.line;
+            let floor = near(&a.bands, &b.bands)
+                .filter(|&near| !(same_line && near <= 0.0))
+                .map_or(f64::NEG_INFINITY, |near| natural + f64::from(defaults::WORD_AIR) - near);
+            let gap = clearance(&a.bands, &b.bands).map_or(wanted, |air| natural + wanted - air);
+            (gap.max(floor), true)
         })
         .unzip()
 }
@@ -1902,6 +1939,18 @@ fn clearance(a: &[Band], b: &[Band]) -> Option<f64> {
                 i += 1;
                 j += 1;
             }
+        }
+    }
+    air.is_finite().then_some(air)
+}
+
+/// [`clearance`] with each band also measured against the ones just above and below it.
+fn near(a: &[Band], b: &[Band]) -> Option<f64> {
+    let mut air = f64::INFINITY;
+    for &(band, x0, _) in a {
+        let from = b.partition_point(|e| e.0 < band - 1);
+        for e in b[from..].iter().take_while(|e| e.0 <= band + 1) {
+            air = air.min(x0 - e.2);
         }
     }
     air.is_finite().then_some(air)

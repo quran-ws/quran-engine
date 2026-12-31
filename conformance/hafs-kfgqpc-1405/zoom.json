@@ -22,7 +22,7 @@
   ],
   "pinches": [
     {"mode": "stepped", "start": {"mode": "stepped", "step": 0, "zoom": 1}, "factor": 1.6, "focalX": 195, "focalY": 422,
-     "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "view": {"scale": 1, "offsetX": 0, "offsetY": -227.92792}, "relaid": true, "zoomedAfter": true,
+     "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "view": {"scale": 1, "offsetX": 0, "offsetY": -229.38983}, "relaid": true, "zoomedAfter": true,
      "spec": {"viewportW": 390, "padTop": 24, "surahHeaderFrames": true, "reflowZoom": 1.4359999, "fill": "justified", "wordGap": 1.5, "maxStretch": 3}},
     {"mode": "continuous", "start": {"mode": "continuous", "step": 0, "zoom": 1}, "factor": 1.37, "focalX": 195, "focalY": 422,
      "zoom": {"mode": "continuous", "step": 0, "zoom": 1.37}, "view": {"scale": 1, "offsetX": 0, "offsetY": -150.71796}, "relaid": true, "zoomedAfter": true,
@@ -32,10 +32,10 @@
   "drifts": [
     {"mode": "stepped", "start": {"mode": "stepped", "step": 0, "zoom": 1}, "view": {"scale": 1, "offsetX": 0, "offsetY": 112.637695}, "focalX": 195, "focalY": 422, "frames": [
       {"factor": 1.1, "focalX": 200, "focalY": 410, "zoom": {"mode": "stepped", "step": 0, "zoom": 1}, "relaid": false, "view": {"scale": 1, "offsetX": 0, "offsetY": 112.637695}},
-      {"factor": 1.4, "focalX": 210, "focalY": 380, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -269.92792}},
-      {"factor": 1.7, "focalX": 225, "focalY": 350, "zoom": {"mode": "stepped", "step": 2, "zoom": 1.7969998}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -647.85535}},
-      {"factor": 2.2, "focalX": 240, "focalY": 320, "zoom": {"mode": "stepped", "step": 3, "zoom": 2.188001}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -1117.6934}},
-      {"factor": 2.6, "focalX": 250, "focalY": 300, "zoom": {"mode": "stepped", "step": 3, "zoom": 2.188001}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -1137.6934}}
+      {"factor": 1.4, "focalX": 210, "focalY": 380, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -271.38983}},
+      {"factor": 1.7, "focalX": 225, "focalY": 350, "zoom": {"mode": "stepped", "step": 2, "zoom": 1.7969998}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -649.6846}},
+      {"factor": 2.2, "focalX": 240, "focalY": 320, "zoom": {"mode": "stepped", "step": 3, "zoom": 2.188001}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -1117.6932}},
+      {"factor": 2.6, "focalX": 250, "focalY": 300, "zoom": {"mode": "stepped", "step": 3, "zoom": 2.188001}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -1137.6932}}
     ]},
     {"mode": "magnify", "start": {"mode": "magnify", "step": 0, "zoom": 1}, "view": {"scale": 1, "offsetX": 0, "offsetY": 112.637695}, "focalX": 195, "focalY": 422, "frames": [
       {"factor": 1.1, "focalX": 200, "focalY": 410, "zoom": {"mode": "magnify", "step": 0, "zoom": 1}, "relaid": false, "view": {"scale": 1.1, "offsetX": -14.5, "offsetY": 81.70145}},
@@ -45,9 +45,9 @@
       {"factor": 2.6, "focalX": 250, "focalY": 300, "zoom": {"mode": "magnify", "step": 0, "zoom": 1}, "relaid": false, "view": {"scale": 2.6, "offsetX": -256.99997, "offsetY": -504.34198}}
     ]},
     {"mode": "stepped", "start": {"mode": "stepped", "step": 0, "zoom": 1}, "view": {"scale": 1, "offsetX": 0, "offsetY": 112.637695}, "focalX": 195, "focalY": 422, "frames": [
-      {"factor": 1.2, "focalX": 200, "focalY": 410, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -239.92792}},
-      {"factor": 1.5, "focalX": 205, "focalY": 400, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -249.92792}},
-      {"factor": 1.3, "focalX": 210, "focalY": 390, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -259.92792}},
+      {"factor": 1.2, "focalX": 200, "focalY": 410, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -241.38983}},
+      {"factor": 1.5, "focalX": 205, "focalY": 400, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -251.38983}},
+      {"factor": 1.3, "focalX": 210, "focalY": 390, "zoom": {"mode": "stepped", "step": 1, "zoom": 1.4359999}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": -261.38983}},
       {"factor": 1.1, "focalX": 215, "focalY": 380, "zoom": {"mode": "stepped", "step": 0, "zoom": 1}, "relaid": true, "view": {"scale": 1, "offsetX": 0, "offsetY": 112.637695}},
       {"factor": 1, "focalX": 220, "focalY": 370, "zoom": {"mode": "stepped", "step": 0, "zoom": 1}, "relaid": false, "view": {"scale": 1, "offsetX": 0, "offsetY": 112.637695}}
     ]}

@@ -10,10 +10,11 @@
 //! or header title behind. A surah name or basmalah keeps a row of its own, and text never
 //! flows across it. The printed frame around a surah name belongs to the printed layout only.
 use crate::Page;
-use qvp_format::{DecoKind, Mark};
+use qvp_format::{DecoKind, Mark, NONE_U16};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod air;
 mod atoms;
 mod banner;
 mod breaks;
@@ -21,6 +22,7 @@ mod horizontal;
 mod sajdah;
 mod vertical;
 
+pub(crate) use air::ROW_AIR;
 use atoms::{Atom, Neighbour};
 use sajdah::SajdahLine;
 
@@ -284,6 +286,16 @@ pub(crate) struct Prepared {
     /// The group each path is drawn under on a reflowed page: its word, or its decoration,
     /// or its decoration's sajdah line. Shared with every [`crate::Layout`] made from it.
     pub path_group: Arc<[u32]>,
+    /// The ink of every path, column by column: what the air between two rows is read from.
+    /// Measured the first time rows are placed.
+    columns: std::cell::OnceCell<Vec<air::Columns>>,
+}
+
+impl Prepared {
+    /// Drop what was measured path by path, for a page whose paths changed.
+    pub(crate) fn forget_columns(&mut self) {
+        self.columns = Default::default();
+    }
 }
 
 #[cfg(test)]
@@ -371,6 +383,7 @@ pub(crate) fn prepare(page: &Page) -> Prepared {
         omitted,
         surah_frame_paths: page.surah_name_ornament_paths(),
         path_group,
+        columns: Default::default(),
     }
 }
 
@@ -496,7 +509,7 @@ impl Page {
         // Horizontal placement first: it does not depend on the heights, and the heights need
         // to know which ink of two rows ends up over which.
         let row_dx = self.place_across(&rows, &headers, spec, shape, as_printed.is_some());
-        let heights = self.place_down(&rows, &headers, &row_dx, shape, printed_y.as_deref(), omitted_header_paths);
+        let mut heights = self.place_down(&rows, &headers, &row_dx, shape, printed_y.as_deref(), omitted_header_paths);
         let (centres, bands) = self.row_bands(&headers, &heights, pitch, printed_y.as_deref());
         out.row_band = bands;
         out.as_printed = printed_y.is_some();
@@ -531,14 +544,119 @@ impl Page {
             }
         }
         self.centre_medallions(&mut out, &rows);
-        self.place_sajdah_lines(&mut out);
+        let strokes = self.place_sajdah_lines(&mut out);
         // The running head (surah name and juz) and the page number are printed outside the
         // page's own box: they belong to the sheet, not to the text, and a reflowed page has no
         // sheet. They are left out of the layout and listed in `omitted` so a renderer skips
         // them; a host that wants them draws its own, from `page_number` and the atlas.
         out.omitted.clone_from(&prep.omitted);
+        // The print reproduced keeps its own lines. Any other rows open where their ink would
+        // come too near the ink above.
+        if printed_y.is_none() {
+            let shifts = self.row_air(&out, &rows, &headers, &strokes, omitted_header_paths);
+            self.open_gaps(&mut out, &mut heights, &shifts, &rows, &headers, &strokes);
+            out.row_band = self.row_bands(&headers, &heights, pitch, None).1;
+            out.row_baseline = heights.baseline;
+        }
         self.fit_extent(&mut out, shape, printed_y.is_some(), omitted_header_paths);
         out
+    }
+
+    /// Every decoration's row: the row of the word it is set with, or of the banner it is
+    /// part of; `NONE` for one no row holds.
+    fn deco_rows(&self, rows: &[Vec<&Atom>], headers: &HashMap<usize, u32>) -> Vec<u32> {
+        let d = self.data();
+        let mut out = vec![NONE; d.decorations.len()];
+        for (r, atoms) in rows.iter().enumerate() {
+            for a in atoms {
+                for &di in a.inline_decos.iter().chain(a.margin_decos.iter().map(|(di, _)| di)) {
+                    out[di as usize] = r as u32;
+                }
+            }
+        }
+        for (&r, &li) in headers {
+            for (di, deco) in d.decorations.iter().enumerate() {
+                if deco.line != NONE_U16 && deco.line as u32 == li {
+                    out[di] = r as u32;
+                }
+            }
+        }
+        out
+    }
+
+    /// How far each row has to move down for the ink of no two rows to touch. See [`air`].
+    fn row_air(
+        &self,
+        out: &Reflowed,
+        rows: &[Vec<&Atom>],
+        headers: &HashMap<usize, u32>,
+        (stroke_rows, repeat_rows): &(Vec<u32>, Vec<u32>),
+        omitted_header_paths: &[u32],
+    ) -> Vec<f32> {
+        let d = self.data();
+        let prep = self.reflow_prepared();
+        let n_words = d.words.len();
+        let deco_rows = self.deco_rows(rows, headers);
+        let mut drawn: Vec<Vec<(u32, Placement)>> = vec![Vec::new(); rows.len()];
+        let mut left_out = vec![false; prep.path_group.len()];
+        for &di in &out.omitted {
+            let deco = &d.decorations[di as usize];
+            left_out[deco.first_path as usize..][..deco.n_paths as usize].fill(true);
+        }
+        for &pi in omitted_header_paths {
+            left_out[pi as usize] = true;
+        }
+        for (path, &group) in prep.path_group.iter().enumerate() {
+            let g = group as usize;
+            let (row, place) = if g < n_words {
+                (out.word_row[g], out.word_place[g])
+            } else if g < n_words + d.decorations.len() {
+                (deco_rows[g - n_words], out.deco_place[g - n_words])
+            } else {
+                let di = g - n_words - d.decorations.len();
+                (stroke_rows[di], out.sajdah_line_place[di])
+            };
+            if row != NONE && !left_out[path] {
+                drawn[row as usize].push((path as u32, place));
+            }
+        }
+        for (repeat, &row) in out.repeats.iter().zip(repeat_rows) {
+            let paths = repeat.first_path..repeat.first_path + repeat.n_paths;
+            drawn[row as usize].extend(paths.map(|pi| (pi, repeat.placement)));
+        }
+        air::open_rows(prep.columns.get_or_init(|| air::columns(self)), &drawn)
+    }
+
+    /// Move every row, and all that is set on it, down by its shift.
+    fn open_gaps(
+        &self,
+        out: &mut Reflowed,
+        heights: &mut vertical::RowHeights,
+        shifts: &[f32],
+        rows: &[Vec<&Atom>],
+        headers: &HashMap<usize, u32>,
+        (stroke_rows, repeat_rows): &(Vec<u32>, Vec<u32>),
+    ) {
+        let down = |p: &mut Placement, row: u32| {
+            if row != NONE {
+                p.dy += shifts[row as usize];
+            }
+        };
+        for (p, &row) in out.word_place.iter_mut().zip(&out.word_row) {
+            down(p, row);
+        }
+        for (p, row) in out.deco_place.iter_mut().zip(self.deco_rows(rows, headers)) {
+            down(p, row);
+        }
+        for (p, &row) in out.sajdah_line_place.iter_mut().zip(stroke_rows) {
+            down(p, row);
+        }
+        for (repeat, &row) in out.repeats.iter_mut().zip(repeat_rows) {
+            down(&mut repeat.placement, row);
+        }
+        for (b, &shift) in heights.baseline.iter_mut().zip(shifts) {
+            *b += shift;
+        }
     }
 
     /// The printed line each row holds, when every row holds exactly the words of one printed

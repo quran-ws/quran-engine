@@ -110,6 +110,21 @@ export function clearance(a, b) {
   return Number.isFinite(air) ? air : null
 }
 
+// The least air, in page units, a row keeps between the ink of two words that the print does not
+// set touching (`WORD_AIR` in the core).
+export const WORD_AIR = 0.5
+
+// `clearance` with each slice also measured against the ones just above and below it.
+export function near(a, b) {
+  let air = Infinity
+  let from = 0
+  for (const [row, left] of a) {
+    while (from < b.length && b[from][0] < row - 1) from++
+    for (let j = from; j < b.length && b[j][0] <= row + 1; j++) air = Math.min(air, left - b[j][2])
+  }
+  return Number.isFinite(air) ? air : null
+}
+
 /**
  * Resize slices by k from the baseline and the page's left edge. A resized slice goes into every
  * slice of the shared height that it reaches, so ink is never measured narrower than it is.
@@ -173,7 +188,20 @@ export function preparePage(page) {
         .sort((a, b) => a.box[1] - b.box[1])[0]
       if (!under) throw new Error('Sajdah line has no words')
       const words = line_words[under.lineIndex].filter(word => word.box[0] < box[2] && word.box[2] > box[0])
-      strokes.push({ path: index, words: words.map(word => word.index), box, baseline: baselines[under.lineIndex] })
+      // where an end word has ink standing in the stroke's way at the stroke's own height, that
+      // end keeps its printed place beside the word; the other covers its word
+      const baseline = baselines[under.lineIndex]
+      const stroke = trace([page.paths[index]], baseline, budget)
+      const ends = [0, 1].map(end => {
+        const side = end ? 2 : 0
+        const word = [...words].sort((a, b) => end ? b.box[2] - a.box[2] : a.box[0] - b.box[0])[0]
+        if (!word || !stroke.length) return null
+        const [top, bottom] = [stroke[0][0], stroke.at(-1)[0]]
+        const blocked = word_slices[word.index].some(([row, left, right]) => row >= top - 1 && row <= bottom + 1 &&
+          (end ? right > box[2] - WORD_AIR : left < box[0] + WORD_AIR))
+        return blocked ? { word: word.index, past: box[side] - word.box[side] } : null
+      })
+      strokes.push({ path: index, words: words.map(word => word.index), box, ends, baseline })
     }
     const indices = path_indices.filter(index => page.paths[index].mark !== 31)
     if (!indices.length) continue
@@ -206,7 +234,9 @@ export function preparePage(page) {
     if (wrapped.length) {
       const y = centre(wrapped.at(-1).box)
       dy = home - centres.reduce((best, c) => Math.abs(c - y) < Math.abs(best - y) ? c : best, centres[0])
-      dx = word.box[0] - gap - Math.max(...wrapped.map(d => d.box[2]))
+      // a sign that comes back goes after the word, and after a sign that stayed beside it
+      const stayed = decorations.filter(d => (d.kind === 0 || d.kind === 4) && !wrapped.includes(d))
+      dx = Math.min(word.box[0], ...stayed.map(d => d.box[0])) - gap - Math.max(...wrapped.map(d => d.box[2]))
     }
     for (const d of decorations) {
       const moved = wrapped.includes(d)
