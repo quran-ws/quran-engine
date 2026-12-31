@@ -85,7 +85,7 @@
       for (const [y] of DATA) {
         const p = el('p', 'links');
         p.append(el('span', '', t('ornOf', y)));
-        for (const kind of ['all', 'page-frames', 'surah-headers', 'ayah-markers', 'margin-frames', 'labels']) {
+        for (const kind of ['all', 'page-frames', 'surah-headers', 'ayah-markers', 'margin-frames', 'opening-frames', 'labels']) {
           const bytes = have.get(`hafs-kfgqpc-${y}/${kind}`);
           if (bytes) p.append(link(`${window.QVP_ORN}hafs-kfgqpc-${y}/${kind}.qvo`, `${t('orn_' + kind)} ${ltr(Math.max(1, Math.round(bytes / 1000)) + ' KB')}`));
         }

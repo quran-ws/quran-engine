@@ -12,9 +12,8 @@ Inputs: web/qvp.js, web/qvp_ffi.wasm (cargo build for wasm32, then copy), and fo
   page files     QVP_PAGES_DIR      (dist/pages)        QVP_PAGES_DIR_1405   (dist/hafs-kfgqpc-1405/pages)
   letter layers  QVP_LETTERS_DIR    (dist/letters)      QVP_LETTERS_DIR_1405 (dist/hafs-kfgqpc-1405/letters)
 
-A pages directory holds NNN.qvp, atlas.qva, ornaments.qvo and, for the decorated
-frame of pages 1 and 2, opening/opening-<style>.qvo. QVP_ORNAMENTS_DIR names a directory whose
-ornaments.qvo and opening-*.qvo serve both mushafs in their place. The tajweed schemes come from
+A pages directory holds NNN.qvp and atlas.qva. The ornaments are a release of their own
+(QVP_ORNAMENTS_SPLIT_DIR, below). The tajweed schemes come from
 dist/tajweed/ (scripts/sync-tajweed.sh; a folder for each mushaf from release 0.6.0), or from
 QVP_TAJWEED_DIR. A mushaf with no pages is left out, and the page says so.
 
@@ -31,7 +30,6 @@ from snippets import snippet
 env = lambda name, default: os.path.abspath(os.environ.get(name) or default)
 out = env('QVP_DEMO_OUT', os.path.join(dist, 'demo'))
 tajweed_dir = env('QVP_TAJWEED_DIR', os.path.join(dist, 'tajweed'))
-ornaments_dir = os.environ.get('QVP_ORNAMENTS_DIR')
 copy = bool(os.environ.get('QVP_DEMO_COPY'))
 # the published site reads the page data and the tajweed schemes from here, and holds no copy
 CDN = os.environ.get('QVP_DATA_ROOT', '')
@@ -73,12 +71,6 @@ for mushaf, (pages, letters) in SOURCES.items():
         continue
     for f in files(pages, '.qvp', '.qva') + files(letters, '.qvl'):
         put(f, data)
-    orn = ornaments_dir or pages
-    for f in files(orn, '.qvo'):
-        name = os.path.basename(f)
-        put(f, os.path.join(data, 'opening') if name.startswith('opening-') else data)
-    for f in files(os.path.join(orn, 'opening'), '.qvo'):
-        put(f, os.path.join(data, 'opening'))
     # before release 0.6.0 the schemes of 1441 are at the top of the folder
     schemes = os.path.join(tajweed_dir, mushaf)
     if not os.path.isdir(schemes) and mushaf.endswith('1441'):

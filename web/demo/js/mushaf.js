@@ -91,7 +91,7 @@
   }
   function hold(m, names) {
     const s = sets.get(m) || sets.set(m, { set: null, has: new Set(), turn: Promise.resolve() }).get(m);
-    const held = n => s.has.has(n) || s.has.has(n.replace(/[^/]+$/, 'all'));
+    const held = n => s.has.has(n) || (!n.endsWith('/opening-frames') && s.has.has(n.replace(/[^/]+$/, 'all')));
     const coming = names.filter(n => !held(n)).map(n => [n, sheet(n)]);
     const run = s.turn.then(async () => {
       for (const [n, b] of coming) {
@@ -116,13 +116,10 @@
   }
   const atlas = m => once(atlases, m, async () => (await engine()).loadAtlas(await file(base(m) + 'atlas.qva')));
   const scheme = (m, s) => once(schemes, m + '/' + s, async () => (await engine()).loadTajweed(await file(`${window.QVP_CDN || ''}tajweed/v0.6.0/${id(m)}/${s}.qtd`)));
-  // the decorated frame of pages 1 and 2 is a file of its own, read when it is first worn
-  const openings = new WeakMap();
-  async function opening(set, m, style) {
-    if (!/^hafs-kfgqpc-14(05|41)$/.test(style)) return;
-    const of = openings.get(set) || openings.set(set, new Map()).get(set);
-    await once(of, m + style, async () => set.add(await file(`${base(m)}opening/opening-${style}.qvo`))).catch(() => {});
-  }
+  // The decorated frames of pages 1 and 2 are one more file of the prints that have them,
+  // read when such a frame is first worn there. A mushaf's `all` file does not hold them.
+  const OPENINGS = ['hafs-kfgqpc-1405', 'hafs-kfgqpc-1414', 'hafs-kfgqpc-1441'];
+  const opening = async (m, style) => { if (OPENINGS.includes(style)) await hold(m, [`${style}/opening-frames`]).catch(() => {}); };
   // the names the engine takes for each kind: 'own' is the mushaf's own, '' is the printed one
   const worn = k => { const v = view[k]; return v === 'own' ? id(site.mushaf) : v; };
   // The head of a page and its margin words are published for the mushaf of 1441 only.
@@ -191,7 +188,7 @@
       const spec = dressSpec(this.book.spread), refused = [];
       let set = null, tj = null;
       if (spec) {
-        try { set = await ornaments(m, spec); if (n <= 2 && spec.pageFrame) await opening(set, m, spec.pageFrame); }
+        try { set = await ornaments(m, spec); if (n <= 2) await opening(m, spec.pageFrame); }
         catch (e) { console.error(e); window.FAILED?.(e); refused.push('ornaments'); }
       }
       if (view.tajweed) { try { tj = await scheme(m, view.tajweed); } catch (e) { console.error(e); refused.push('tajweed'); } }
