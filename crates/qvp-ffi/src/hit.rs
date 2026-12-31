@@ -54,6 +54,7 @@ fn hx(h: Hit) -> QvpHit {
         path: h.path,
         decoration: h.decoration,
         line: h.line,
+        sign: h.sign,
         distance: h.distance,
         is_exact: h.is_exact as u8,
     }
@@ -98,6 +99,7 @@ fn letter_hit(h: LetterHit) -> QvpLetterHit {
         path: h.path,
         at: h.at,
         line: h.line,
+        sign: h.sign,
         distance: h.distance,
         mark: h.mark as u8,
         is_exact: h.is_exact as u8,

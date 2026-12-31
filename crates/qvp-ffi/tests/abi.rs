@@ -34,22 +34,24 @@ fn abi_end_to_end() {
         // the same page of each mushaf: the two drawings differ by one path
         let paths = if is_1405() { 1161 } else { 1162 };
         assert_eq!((info.n_words, info.n_paths, info.n_lines), (150, paths, 15));
-        // word + forms
+        // word, its standard text and its signs
         let mut w = std::mem::zeroed::<QvpWordInfo>();
         assert_eq!(qvp_word_info(page, 0, &mut w), 1);
         assert_eq!(w.surah, 2);
         let mut f = QvpStr { ptr: std::ptr::null(), len: 0 };
-        assert_eq!(qvp_word_form(page, 0, 4, &mut f), 1);
+        assert_eq!(qvp_word_text_standard(page, 0, &mut f), 1);
         assert!(!s(&f).is_empty());
+        assert_eq!(qvp_word_text_standard(page, 150, &mut f), 0, "no word 150");
+        assert_eq!(qvp_word_signs(page, 150, std::ptr::null_mut(), 0), 0);
         // search + text
         let q = "الله";
         let mut m = [QvpMatch { word: 0, index: 0, is_loose_match: 0 }; 64];
-        let n = qvp_search(page, q.as_ptr(), q.len() as u32, 4, 0, 1, 1, 0, m.as_mut_ptr(), 64);
+        let n = qvp_search(page, q.as_ptr(), q.len() as u32, 0, 1, 1, 0, m.as_mut_ptr(), 64);
         assert!(n > 0 && n < 64, "{n}");
         let mut t = QvpStr { ptr: std::ptr::null(), len: 0 };
         let tg =
             QvpTarget { target: 3, a: w.surah as u32, b: w.ayah as u32, c: 0, words: std::ptr::null(), n_words: 0 };
-        qvp_text(page, &tg, 0, b" ".as_ptr(), 1, b"\n".as_ptr(), 1, &mut t);
+        qvp_text(page, &tg, 1, 1, b" ".as_ptr(), 1, b"\n".as_ptr(), 1, &mut t);
         assert!(s(&t).contains(' '));
         // gap-aware hit at the centre of word 0's line but between words: always resolves
         let mut hx = std::mem::zeroed::<QvpHit>();
@@ -1221,10 +1223,10 @@ fn letters_page_data() -> PageData {
         line_index: line,
         ayah_index: ayah - 1,
         text: i,
-        rasm_imlai: i,
-        qpc: i,
-        rasm: i,
+        text_standard: i,
         search: i,
+        first_sign: 0,
+        n_signs: 0,
         first_path,
         n_paths,
         bbox,
@@ -1257,6 +1259,7 @@ fn letters_page_data() -> PageData {
         ],
         ayahs: vec![ayah(1, 0, 2, l1), ayah(2, 2, 1, w2)],
         words: vec![word(0, 1, 1, 0, 0, 3, w0), word(1, 1, 2, 0, 3, 3, w1), word(2, 2, 1, 1, 6, 2, w2)],
+        signs: vec![],
         paths,
         decorations: vec![],
         glyphs: vec![],
@@ -1407,20 +1410,21 @@ fn letters_over_the_abi() {
         offset_of!(QvpLetterMember, _pad),
     ];
     assert_eq!(member_offsets, [0, 4, 8, 9, 10, 11]);
-    assert_eq!(size_of::<QvpLetterHit>(), 28);
+    assert_eq!(size_of::<QvpLetterHit>(), 32);
     let hit_offsets = [
         offset_of!(QvpLetterHit, word),
         offset_of!(QvpLetterHit, letter),
         offset_of!(QvpLetterHit, path),
         offset_of!(QvpLetterHit, at),
         offset_of!(QvpLetterHit, line),
+        offset_of!(QvpLetterHit, sign),
         offset_of!(QvpLetterHit, distance),
         offset_of!(QvpLetterHit, mark),
         offset_of!(QvpLetterHit, is_exact),
         offset_of!(QvpLetterHit, is_body),
         offset_of!(QvpLetterHit, _pad),
     ];
-    assert_eq!(hit_offsets, [0, 4, 8, 12, 16, 20, 24, 25, 26, 27]);
+    assert_eq!(hit_offsets, [0, 4, 8, 12, 16, 20, 24, 28, 29, 30, 31]);
     let query_offsets = [
         offset_of!(QvpLetterQuery, scope),
         offset_of!(QvpLetterQuery, text),
@@ -1451,8 +1455,8 @@ fn letters_over_the_abi() {
         assert_eq!(qvp_letter_count(p, 0), 0);
         assert_eq!(qvp_letter_info(p, 0, 0, &mut li), 0);
         assert_eq!(qvp_letter_members(p, 0, 0, std::ptr::null_mut(), 0), 0);
-        assert_eq!(qvp_path_letter(p, 8, &mut letter, &mut at), 0);
-        assert_eq!(qvp_path_letter(p, 1, &mut letter, &mut at), 0);
+        assert_eq!(qvp_path_letter(p, 8, &mut letter, &mut at, std::ptr::null_mut()), 0);
+        assert_eq!(qvp_path_letter(p, 1, &mut letter, &mut at, std::ptr::null_mut()), 0);
         assert_eq!((letter, at), (7, 7), "a 0 answer writes nothing");
         assert_eq!(qvp_letter_at_offset(p, 1, 1, &mut letter), 0);
         let any = QvpLetterQuery { scope: page_target(), text: 0, mark: 0, part: 0, _pad: [0; 2] };
@@ -1541,15 +1545,23 @@ fn letters_over_the_abi() {
         assert_eq!(qvp_letter_members(p, 0, 5, members.as_mut_ptr(), 4), 0);
 
         // ── a path's letter, an offset's letter ──
-        assert_eq!(qvp_path_letter(p, 5, &mut letter, &mut at), 1, "a word-level mark");
+        assert_eq!(qvp_path_letter(p, 5, &mut letter, &mut at, std::ptr::null_mut()), 1, "a word-level mark");
         assert_eq!((letter, at), (QVP_NONE, 3));
-        assert_eq!(qvp_path_letter(p, 9, &mut letter, &mut at), 1, "a piece");
+        assert_eq!(qvp_path_letter(p, 9, &mut letter, &mut at, std::ptr::null_mut()), 1, "a piece");
         assert_eq!((letter, at), (1, 2));
-        assert_eq!(qvp_path_letter(p, 2, &mut letter, &mut at), 1, "a mark of a letter");
+        assert_eq!(qvp_path_letter(p, 2, &mut letter, &mut at, std::ptr::null_mut()), 1, "a mark of a letter");
         assert_eq!((letter, at), (0, 1));
-        assert_eq!(qvp_path_letter(p, 0, &mut letter, &mut at), 0, "a cut path has no letter of its own");
-        assert_eq!(qvp_path_letter(p, 10, &mut letter, &mut at), 0, "past the table");
-        assert_eq!(qvp_path_letter(p, 3, std::ptr::null_mut(), std::ptr::null_mut()), 1, "NULL outs are allowed");
+        assert_eq!(
+            qvp_path_letter(p, 0, &mut letter, &mut at, std::ptr::null_mut()),
+            0,
+            "a cut path has no letter of its own"
+        );
+        assert_eq!(qvp_path_letter(p, 10, &mut letter, &mut at, std::ptr::null_mut()), 0, "past the table");
+        assert_eq!(
+            qvp_path_letter(p, 3, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()),
+            1,
+            "NULL outs are allowed"
+        );
         assert_eq!(qvp_letter_at_offset(p, 1, 1, &mut letter), 1, "the tatweel the lam draws");
         assert_eq!(letter, 0);
         assert_eq!(qvp_letter_at_offset(p, 0, 1, &mut letter), 1, "the ba's fathah");
@@ -1562,7 +1574,7 @@ fn letters_over_the_abi() {
         assert_eq!(qvp_style_add(p, 0, &sel(SEL_LETTER, 0, 0, 3), RED, 0), 0, "part 3 is no part");
         assert_eq!(qvp_style_add(p, 0, &sel(SEL_LETTER, 0, 0, 256), RED, 0), 0, "part 256 is no part");
         assert_eq!(qvp_style_add(p, 0, &sel(SEL_WORD_CHARS, 0, 2, 1), RED, 0), 0, "from after to");
-        assert_eq!(qvp_style_add(p, 0, &sel(20, 0, 0, 0), RED, 0), 0, "no selector 20");
+        assert_eq!(qvp_style_add(p, 0, &sel(21, 0, 0, 0), RED, 0), 0, "no selector 21");
         assert_eq!(qvp_style_hide(p, &sel(SEL_LETTER, 0, 0, 3)), 0);
         let checks: [(QvpSelector, &[u32]); 6] = [
             (sel(SEL_LETTER, 0, 0, 1), &[1, 8]),   // the ba's own ink: body and dot
@@ -1677,7 +1689,7 @@ fn letters_over_the_abi() {
         assert_eq!(qvp_letter_count(null, 0), 0);
         assert_eq!(qvp_letter_info(null, 0, 0, &mut li), 0);
         assert_eq!(qvp_letter_members(null, 0, 0, std::ptr::null_mut(), 0), 0);
-        assert_eq!(qvp_path_letter(null, 0, &mut letter, &mut at), 0);
+        assert_eq!(qvp_path_letter(null, 0, &mut letter, &mut at, std::ptr::null_mut()), 0);
         assert_eq!(qvp_letter_at_offset(null, 0, 0, &mut letter), 0);
         assert_eq!(qvp_find_letters(null, &any, std::ptr::null_mut(), 0), 0);
         assert_eq!(qvp_hit_test_letter(null, 0.0, 0.0, std::ptr::null(), &mut hit), 0);

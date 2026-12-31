@@ -102,6 +102,8 @@ pub struct QvpHit {
     pub path: u32,
     pub decoration: u32,
     pub line: u32,
+    /// the index among `word`'s signs that `path` draws, `QVP_NONE` when it draws none
+    pub sign: u32,
     pub distance: f32,
     pub is_exact: u8,
 }
@@ -294,7 +296,19 @@ pub struct QvpLetterMember {
     pub _pad: u8,
 }
 
-/// The letter under a point (`qvp_hit_test_letter`). 28 bytes, no implicit padding.
+/// A sign of a word (`qvp_word_signs`).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct QvpSign {
+    /// `QVP_SIGN_*`
+    pub kind: u8,
+    /// `QVP_SIGN_BEFORE` or `QVP_SIGN_AFTER`
+    pub side: u8,
+    /// the sign's code point
+    pub sign: u16,
+}
+
+/// The letter under a point (`qvp_hit_test_letter`). 32 bytes, no implicit padding.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct QvpLetterHit {
@@ -303,6 +317,7 @@ pub struct QvpLetterHit {
     pub path: u32,
     pub at: u32,
     pub line: u32,
+    pub sign: u32,
     pub distance: f32,
     pub mark: u8,
     pub is_exact: u8,
@@ -336,7 +351,7 @@ const _: () = {
     use std::mem::size_of;
     assert!(size_of::<QvpLetterInfo>() == 52);
     assert!(size_of::<QvpLetterMember>() == 12);
-    assert!(size_of::<QvpLetterHit>() == 28);
+    assert!(size_of::<QvpLetterHit>() == 32);
     assert!(size_of::<QvpLetterQuery>() == size_of::<QvpTarget>() + 8);
     assert!(size_of::<QvpTarget>() == if cfg!(target_pointer_width = "64") { 32 } else { 24 });
 };

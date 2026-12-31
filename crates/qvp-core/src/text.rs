@@ -121,12 +121,7 @@ pub struct SearchOptions {
 
 impl Default for SearchOptions {
     fn default() -> Self {
-        SearchOptions {
-            mode: SearchMode::Includes,
-            normalize: true,
-            loose: true,
-            limit: usize::MAX,
-        }
+        SearchOptions { mode: SearchMode::Includes, normalize: true, loose: true, limit: usize::MAX }
     }
 }
 
@@ -175,9 +170,10 @@ impl Page {
     /// words, such as a sajdah line, answers with the first of them.
     pub fn path_sign(&self, path: u32) -> Option<(u32, u8)> {
         self.data().words.iter().enumerate().find_map(|(wi, _)| {
-            let i = self.word_signs(wi as u32).iter().position(|s| {
-                path >= s.first_path && path - s.first_path < s.n_paths as u32
-            })?;
+            let i = self
+                .word_signs(wi as u32)
+                .iter()
+                .position(|s| path >= s.first_path && path - s.first_path < s.n_paths as u32)?;
             Some((wi as u32, i as u8))
         })
     }

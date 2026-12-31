@@ -7,9 +7,9 @@
 //! word: the geometry decides which. The pieces are new geometry, quantised as the page
 //! is. Nothing is repaired: a path that does not fit is an error that names its word.
 
-use crate::words_index::SIGN_ATTR;
 use crate::affine::Affine;
 use crate::svg2qvp::parse_d;
+use crate::words_index::SIGN_ATTR;
 use qvp_format::letters::{LetterData, LetterRec, MemberPath, MemberRec, PieceRec, WordMarkRec, NO_AT};
 use qvp_format::{Cmd, PageData, PathKind, SignKind, PF_EVENODD};
 use roxmltree::{Document, Node};
@@ -33,11 +33,7 @@ const CLEAR_FACTOR: f64 = 4.0;
 /// `letters_svg`: the page from the letters archive. `words_svg`: the same page from the words
 /// archive. `page`: the `PageData` built from `words_svg`, with the texts and signs of the
 /// words index (`attach_index`).
-pub fn convert_letters(
-    letters_svg: &str,
-    words_svg: &str,
-    page: &PageData,
-) -> Result<LettersConverted, String> {
+pub fn convert_letters(letters_svg: &str, words_svg: &str, page: &PageData) -> Result<LettersConverted, String> {
     let pg = page.header.page;
     let ldoc = Document::parse(letters_svg).map_err(|e| format!("page {pg}: letters page: xml: {e}"))?;
     let wdoc = Document::parse(words_svg).map_err(|e| format!("page {pg}: words page: xml: {e}"))?;
@@ -203,14 +199,7 @@ struct Cut {
 
 impl Builder<'_> {
     #[allow(clippy::too_many_arguments)]
-    fn word(
-        &mut self,
-        w: usize,
-        lword: Node,
-        ltf: Affine,
-        wword: Node,
-        wtf: Affine,
-    ) -> Result<(), String> {
+    fn word(&mut self, w: usize, lword: Node, ltf: Affine, wword: Node, wtf: Affine) -> Result<(), String> {
         let (pg, wk) = (self.page.header.page, key(wword));
         let err = |s: String| format!("page {pg}: word {wk}: {s}");
         let rec = &self.page.words[w];
@@ -533,9 +522,7 @@ impl Outline {
 mod tests {
     use super::*;
     use qvp_format::letters::{MemberPath, MemberRec, NO_AT};
-    use qvp_format::{Cmd, PathKind};
-
-    const ROSETTE: &str = "\u{06DE}\u{00A0}";
+    use qvp_format::{Cmd, PathKind, SignRec};
 
     /// A page of one line and one ayah. `words` gives each word's key and its children.
     fn page_svg(words: &[(&str, &str)]) -> String {
@@ -572,25 +559,35 @@ mod tests {
         format!(r#"<g class="letter" data-text="{text}" data-index="{index}" data-at="{at}">{inner}</g>"#)
     }
 
-    /// Convert the words page, then build the layer. One word per entry of `qpc`.
-    fn build(
-        letters: &[(&str, &str)],
-        words: &[(&str, &str)],
-        qpc: &[&str],
-        letters_qpc: &[&str],
-    ) -> Result<LettersConverted, String> {
-        build_svg(&page_svg(letters), &page_svg(words), qpc, letters_qpc)
+    /// Convert the words page, then build the layer. One word per entry of `texts`.
+    fn build(letters: &[(&str, &str)], words: &[(&str, &str)], texts: &[&str]) -> Result<LettersConverted, String> {
+        build_svg(&page_svg(letters), &page_svg(words), texts)
     }
 
-    fn build_svg(
-        letters_svg: &str,
-        words_svg: &str,
-        qpc: &[&str],
-        letters_qpc: &[&str],
-    ) -> Result<LettersConverted, String> {
-        let page = crate::convert(words_svg).expect("the words page converts").page;
-        let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        convert_letters(letters_svg, words_svg, &page, &own(qpc), &own(letters_qpc))
+    fn build_svg(letters_svg: &str, words_svg: &str, texts: &[&str]) -> Result<LettersConverted, String> {
+        let page = page_of(words_svg, texts, words_svg.contains("division-mark"));
+        convert_letters(letters_svg, words_svg, &page)
+    }
+
+    /// The data of a words page whose words have these texts; with `division`, the first word
+    /// has a division sign.
+    fn page_of(words_svg: &str, texts: &[&str], division: bool) -> PageData {
+        let mut page = crate::convert(words_svg).expect("the words page converts").page;
+        for (w, text) in texts.iter().enumerate() {
+            page.words[w].text = u16::try_from(page.strings.len()).unwrap();
+            page.strings.push(text.to_string());
+        }
+        if division {
+            page.signs.push(SignRec {
+                kind: SignKind::Division,
+                before: true,
+                sign: 0x06de,
+                first_path: 0,
+                n_paths: 1,
+            });
+            page.words[0].n_signs = 1;
+        }
+        page
     }
 
     fn rect(x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<Cmd> {
@@ -619,7 +616,7 @@ mod tests {
         let (m1, m2) = ("M0 12H5V14H0Z", "M10 12H15V14H10Z");
         let words = format!("{}{}{}", body(BODY), mark(m1, None), mark(m2, None));
         let letters = letter(0, "ب", "0", &format!("{}{}{}", mark(m2, Some(2)), body(BODY), mark(m1, Some(1))));
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَّ"], &["بَّ"]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَّ"]).unwrap();
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let d = &out.data;
         assert_eq!((d.page, d.quant, d.n_page_paths, d.n_page_words), (3, 100, 3, 1));
@@ -642,7 +639,7 @@ mod tests {
             let d = if i % 2 == 0 { CUTS[i / 2] } else { other_cuts[i / 2] };
             letters.push_str(&letter(i, &"ابتثجح".chars().nth(i).unwrap().to_string(), &i.to_string(), &piece(d)));
         }
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["ابتثجح"], &["ابتثجح"]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["ابتثجح"]).unwrap();
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let d = &out.data;
         let sources: Vec<u32> = d.pieces.iter().map(|p| p.source).collect();
@@ -671,7 +668,7 @@ mod tests {
             letter(2, "ت", "2", &format!("{}{}", piece(ring_cuts[3]), piece(square_cuts[1]))),
         ]
         .concat();
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["ابت"], &["ابت"]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["ابت"]).unwrap();
         let d = &out.data;
         let sources: Vec<u32> = d.pieces.iter().map(|p| p.source).collect();
         assert_eq!(sources, vec![0, 0, 0, 0, 1, 1]);
@@ -691,7 +688,7 @@ mod tests {
             letter(1, "ب", "1", &format!("{}{}", piece("M11 1H19V9H11Z"), piece("M21 1H29V9H21Z"))),
         ]
         .concat();
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["اب"], &["اب"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["اب"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("letter 0: path 0: a cut piece that fits two bodies"), "{e}");
     }
 
@@ -703,7 +700,7 @@ mod tests {
             letter(2, "ت", "2", &piece("M50 50H60V60H50Z")),
         ]
         .concat();
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["ابت"], &["ابت"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["ابت"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("letter 2: path 0: a cut piece that fits no body"), "{e}");
     }
 
@@ -712,27 +709,27 @@ mod tests {
         let other = "M40 0H70V10H40Z";
         let words = format!("{}{}", body(BODY), body(other));
         let letters = letter(0, "ا", "0", &body(BODY));
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["ا"], &["ا"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["ا"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("no piece"), "{e}");
     }
 
     /// A word page with a rosette before its word, and the letters page that holds it.
-    fn rosette_pages(letters_qpc: &str) -> (String, String, String) {
+    fn rosette_pages() -> (String, String) {
         let rosette = "M1 30H5V34H1Z";
         let deco = format!(
             r#"<g class="division-mark" data-mark="hizb" data-ayah-key="2:6" data-hizb="1"><path data-kind="mark" data-mark="hizb" data-standalone="1" d="{rosette}"/></g>"#
         );
         let words_svg = page_svg_with(&[("2:6:1", &format!("{}{}", body(BODY), mark("M0 12H5V14H0Z", None)))], &deco);
         let letters_word = format!(
-            r#"<g class="division-mark" data-mark="hizb" data-ayah-key="2:6"><path data-at="0" data-kind="mark" data-mark="hizb" d="{rosette}"/></g>{}"#,
-            letter(0, "و", "2", &format!("{}{}", body(BODY), mark("M0 12H5V14H0Z", Some(3))))
+            r#"<g class="division-mark" data-mark="hizb" data-ayah-key="2:6"><path data-sign="0" data-kind="mark" data-mark="hizb" d="{rosette}"/></g>{}"#,
+            letter(0, "و", "0", &format!("{}{}", body(BODY), mark("M0 12H5V14H0Z", Some(1))))
         );
-        (page_svg(&[("2:6:1", &letters_word)]), words_svg, letters_qpc.to_string())
+        (page_svg(&[("2:6:1", &letters_word)]), words_svg)
     }
 
     #[test]
-    fn a_rosette_is_dropped_and_offsets_shift() {
-        let (letters_svg, words_svg, lq) = rosette_pages(&format!("{ROSETTE}وَ"));
+    fn a_rosette_is_dropped() {
+        let (letters_svg, words_svg) = rosette_pages();
         // As on pages 17 and 144, the rosette group has a transform of its own.
         let group = r#"<g class="division-mark" data-mark="hizb" data-ayah-key="2:6">"#;
         let letters_svg = letters_svg.replacen(
@@ -740,7 +737,7 @@ mod tests {
             r#"<g class="division-mark" data-mark="hizb" data-ayah-key="2:6" transform="translate(1 -2)">"#,
             1,
         );
-        let out = build_svg(&letters_svg, &words_svg, &["وَ"], &[&lq]).unwrap();
+        let out = build_svg(&letters_svg, &words_svg, &["وَ"]).unwrap();
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let d = &out.data;
         // The page holds the rosette as a decoration, as path 0, before the word's two paths.
@@ -749,21 +746,43 @@ mod tests {
         assert_eq!(d.members, vec![page_member(1, 0, true), page_member(2, 1, false)]);
         assert!(d.word_marks.is_empty());
         // A transform on the rosette's path is still an error.
-        let moved = letters_svg.replacen(r#"<path data-at="0""#, r#"<path transform="translate(1 0)" data-at="0""#, 1);
-        let e = build_svg(&moved, &words_svg, &["وَ"], &[&lq]).err().unwrap();
+        let moved =
+            letters_svg.replacen(r#"<path data-sign="0""#, r#"<path transform="translate(1 0)" data-sign="0""#, 1);
+        let e = build_svg(&moved, &words_svg, &["وَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("a transform on <path> inside the word"), "{e}");
     }
 
     #[test]
-    fn a_rosette_without_the_prefix_is_an_error() {
-        let (letters_svg, words_svg, _) = rosette_pages("");
-        let e = build_svg(&letters_svg, &words_svg, &["وَ"], &["وَ"]).err().unwrap();
+    fn a_rosette_and_a_division_sign_go_together() {
+        let (letters_svg, words_svg) = rosette_pages();
+        let page = page_of(&words_svg, &["وَ"], false);
+        let e = convert_letters(&letters_svg, &words_svg, &page).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("rosette"), "{e}");
-        // and the prefix without a rosette
-        let letters = letter(0, "و", "2", &body(BODY));
-        let e =
-            build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["وَ"], &[&format!("{ROSETTE}وَ")]).err().unwrap();
+        // and the division sign without a rosette
+        let letters = letter(0, "و", "0", &body(BODY));
+        let words_svg = page_svg(&[("2:6:1", &body(BODY))]);
+        let page = page_of(&words_svg, &["وَ"], true);
+        let e = convert_letters(&page_svg(&[("2:6:1", &letters)]), &words_svg, &page).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("rosette"), "{e}");
+    }
+
+    #[test]
+    fn a_drawn_sign_has_no_offset() {
+        let (letters_svg, words_svg) = rosette_pages();
+        let m = "M0 40H5V44H0Z";
+        let words = format!("{}{}", body(BODY), mark(m, None));
+        let signed = |attrs: &str| {
+            format!(
+                r#"{}<path {attrs} data-kind="mark" data-mark="waqf_lazim" d="{m}"/>"#,
+                letter(0, "و", "0", &body(BODY))
+            )
+        };
+        let out = build(&[("2:6:1", &signed(r#"data-sign="0""#))], &[("2:6:1", &words)], &["وَ"]).unwrap();
+        assert_eq!(out.data.word_marks.iter().map(|w| w.at).collect::<Vec<_>>(), vec![NO_AT]);
+        let both = signed(r#"data-sign="0" data-at="1""#);
+        let e = build(&[("2:6:1", &both)], &[("2:6:1", &words)], &["وَ"]).err().unwrap();
+        assert!(e.contains("a drawn sign with a data-at"), "{e}");
+        assert!(build_svg(&letters_svg, &words_svg, &["وَ"]).is_ok());
     }
 
     #[test]
@@ -775,7 +794,7 @@ mod tests {
             letter(1, "ٰ", "1", &format!(r#"<path data-kind="body" data-mark="omitted_alif" d="{alif}"/>"#)),
         ]
         .concat();
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["هٰ"], &["هٰ"]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["هٰ"]).unwrap();
         let d = &out.data;
         assert_eq!(d.members, vec![page_member(0, 0, true), page_member(1, 1, true)]);
         assert_eq!((d.letters[1].at, d.letters[1].text), (1, '\u{0670}'));
@@ -792,7 +811,7 @@ mod tests {
             letter(1, "ج", "4", &format!("{}{}", piece(CUTS[1]), piece(CUTS[2]))),
         ]
         .concat();
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &[qpc], &[qpc]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &[qpc]).unwrap();
         let l = &out.data.letters;
         assert_eq!((l[0].at, l[0].text, l[0].more_at.clone()), (0, 'ل', vec![3]));
         assert_eq!((l[1].at, l[1].text, l[1].more_at.clone()), (4, 'ج', vec![]));
@@ -803,7 +822,7 @@ mod tests {
         let (m1, m2) = ("M0 12H5V14H0Z", "M10 12H15V14H10Z");
         let words = format!("{}{}{}", mark(m1, None), body(BODY), mark(m2, None));
         let letters = format!("{}{}{}", letter(0, "ب", "0", &body(BODY)), mark(m2, None), mark(m1, Some(1)));
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"], &["بَ"]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"]).unwrap();
         let w = &out.data.word_marks;
         assert_eq!(w.len(), 2);
         assert_eq!((w[0].word, w[0].path, w[0].at), (0, 2, NO_AT));
@@ -814,18 +833,18 @@ mod tests {
     #[test]
     fn a_letter_whose_text_is_not_at_its_offset_is_an_error() {
         let letters = letter(0, "ت", "0", &body(BODY));
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["بَ"], &["بَ"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["بَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("offset"), "{e}");
         // an offset past the end of the text
         let letters = letter(0, "ب", "0 5", &body(BODY));
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["بَ"], &["بَ"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["بَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("offset"), "{e}");
     }
 
     #[test]
     fn different_word_keys_are_an_error() {
         let letters = letter(0, "ب", "0", &body(BODY));
-        let e = build(&[("2:6:2", &letters)], &[("2:6:1", &body(BODY))], &["بَ"], &["بَ"]).err().unwrap();
+        let e = build(&[("2:6:2", &letters)], &[("2:6:1", &body(BODY))], &["بَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("2:6:2"), "{e}");
     }
 
@@ -833,7 +852,7 @@ mod tests {
     fn a_word_with_two_paths_of_one_outline_is_an_error() {
         let words = format!("{}{}", body(BODY), mark(BODY, None));
         let letters = letter(0, "ب", "0", &format!("{}{}", body(BODY), mark(BODY, Some(1))));
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"], &["بَ"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("same d"), "{e}");
     }
 
@@ -848,7 +867,7 @@ mod tests {
             letter(1, "ب", "1", &piece("M-10 -10H40V-5H-10Z")),
         ]
         .concat();
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["اب"], &["اب"]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["اب"]).unwrap();
         let sources: Vec<u32> = out.data.pieces.iter().map(|p| p.source).collect();
         assert_eq!(sources, vec![0, 0, 1]);
         // Both bodies take the first two pieces: the tiebreak, not the fill test, decides.
@@ -866,10 +885,10 @@ mod tests {
         let d = "M0 0H40V40H0ZM10 10H30V30H10Z";
         let letters = letter(0, "ا", "0", &piece("M15 15H25V25H15Z"));
         let nonzero = format!(r#"<path data-kind="body" d="{d}"/>"#);
-        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &nonzero)], &["ا"], &["ا"]).unwrap();
+        let out = build(&[("2:6:1", &letters)], &[("2:6:1", &nonzero)], &["ا"]).unwrap();
         assert_eq!(out.data.pieces.len(), 1);
         let evenodd = format!(r#"<path data-kind="body" fill-rule="evenodd" d="{d}"/>"#);
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &evenodd)], &["ا"], &["ا"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &evenodd)], &["ا"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("a cut piece that fits no body"), "{e}");
     }
 
@@ -878,12 +897,12 @@ mod tests {
         let shifted = r#"<g class="letter" data-text="ب" data-index="0" data-at="0" transform="translate(1 0)">"#;
         let letters = letter(0, "ب", "0", &body(BODY))
             .replace(r#"<g class="letter" data-text="ب" data-index="0" data-at="0">"#, shifted);
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["بَ"], &["بَ"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &body(BODY))], &["بَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("a transform on <g> inside the word in the letters page"), "{e}");
         // and on a path of the words page
         let words = format!(r#"<path data-kind="body" transform="translate(1 0)" d="{BODY}"/>"#);
         let letters = letter(0, "ب", "0", &body(BODY));
-        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"], &["بَ"]).err().unwrap();
+        let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("a transform on <path> inside the word in the words page"), "{e}");
     }
 
@@ -893,13 +912,13 @@ mod tests {
         let line = r#"<g class="line" data-line="1">"#;
         let letters_svg = page_svg(&[("2:6:1", &letters)])
             .replace(line, r#"<g class="line" data-line="1" transform="translate(1 0)">"#);
-        let e = build_svg(&letters_svg, &page_svg(&[("2:6:1", &body(BODY))]), &["بَ"], &["بَ"]).err().unwrap();
+        let e = build_svg(&letters_svg, &page_svg(&[("2:6:1", &body(BODY))]), &["بَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("the transform above the word differs"), "{e}");
     }
 
     #[test]
     fn a_rosette_that_is_not_the_first_child_is_an_error() {
-        let (letters_svg, words_svg, lq) = rosette_pages(&format!("{ROSETTE}وَ"));
+        let (letters_svg, words_svg) = rosette_pages();
         // Move the rosette group after the letter.
         let start = letters_svg.find(r#"<g class="division-mark""#).unwrap();
         let end = letters_svg[start..].find("</g>").unwrap() + start + 4;
@@ -909,13 +928,13 @@ mod tests {
             &format!("{rosette}</g></g></g></svg>"),
             1,
         );
-        let e = build_svg(&moved, &words_svg, &["وَ"], &[&lq]).err().unwrap();
+        let e = build_svg(&moved, &words_svg, &["وَ"]).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("a rosette that is not the first child"), "{e}");
     }
 
     #[test]
     fn a_rosette_group_must_hold_one_hizb_path() {
-        let (letters_svg, words_svg, lq) = rosette_pages(&format!("{ROSETTE}وَ"));
+        let (letters_svg, words_svg) = rosette_pages();
         // a path that is not a hizb mark, and a second path
         let not_hizb = letters_svg.replacen(r#"data-mark="hizb" d="#, r#"data-mark="sajdah" d="#, 1);
         let two = letters_svg.replacen(
@@ -925,7 +944,7 @@ mod tests {
         );
         for svg in [not_hizb, two] {
             assert_ne!(svg, letters_svg);
-            let e = build_svg(&svg, &words_svg, &["وَ"], &[&lq]).err().unwrap();
+            let e = build_svg(&svg, &words_svg, &["وَ"]).err().unwrap();
             assert!(e.contains("2:6:1") && e.contains("exactly one hizb path"), "{e}");
         }
     }
@@ -941,7 +960,7 @@ mod tests {
             (letter(0, "ب", "0", &format!("{}{}", body(BODY), mark(m, Some(65535)))), "data-at 65535 is out of range"),
         ];
         for (letters, what) in cases {
-            let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"], &["بَ"]).err().unwrap();
+            let e = build(&[("2:6:1", &letters)], &[("2:6:1", &words)], &["بَ"]).err().unwrap();
             assert!(e.contains("2:6:1") && e.contains(what), "{e}");
         }
     }
@@ -951,9 +970,10 @@ mod tests {
         let letters = letter(0, "ب", "0", &body(BODY));
         let words_svg = page_svg(&[("2:6:1", &body(BODY))]);
         let other = crate::convert(&page_svg(&[("2:6:1", "")])).unwrap().page;
-        let own = |v: &str| vec![v.to_string()];
-        let e =
-            convert_letters(&page_svg(&[("2:6:1", &letters)]), &words_svg, &other, &own("بَ"), &own("بَ")).err().unwrap();
+        let mut other = other;
+        other.words[0].text = 0;
+        other.strings = vec!["بَ".to_owned()];
+        let e = convert_letters(&page_svg(&[("2:6:1", &letters)]), &words_svg, &other).err().unwrap();
         assert!(e.contains("2:6:1") && e.contains("the words page has 1 paths"), "{e}");
     }
 }

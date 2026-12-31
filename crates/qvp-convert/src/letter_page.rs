@@ -2,9 +2,9 @@
 //! letter layer of one page from the two archives and their indexes, and write the layers
 //! of a set of pages to a directory.
 
+use crate::attach_index;
 use crate::convert;
 use crate::json::Json;
-use crate::attach_index;
 use crate::letters::convert_letters;
 use qvp_format::letters::{decode_letters, encode_letters, LetterData};
 use qvp_format::PageData;
@@ -41,7 +41,8 @@ fn read_index(path: &Path) -> Result<(HashMap<String, String>, Option<u64>), Str
     let mut texts = HashMap::with_capacity(words.len());
     for w in words {
         let key = w.get("word_key").and_then(Json::str).ok_or_else(|| format!("{at}: a word_key is not a string"))?;
-        let text = w.get("text").and_then(Json::str).ok_or_else(|| format!("{at}: word {key}: text is not a string"))?;
+        let text =
+            w.get("text").and_then(Json::str).ok_or_else(|| format!("{at}: word {key}: text is not a string"))?;
         if texts.insert(key.to_owned(), text.to_owned()).is_some() {
             return Err(format!("{at}: word {key} is in the index twice"));
         }
@@ -77,15 +78,17 @@ pub fn letter_page(
         let want = &c.page.strings[c.page.words[w].text as usize];
         match lix.get(key) {
             Some(text) if text == want => {}
-            Some(text) => return Err(format!("word {key}: the letters index writes {text:?}, the words index {want:?}")),
+            Some(text) => {
+                return Err(format!("word {key}: the letters index writes {text:?}, the words index {want:?}"))
+            }
             None => return Err(format!("word {key}: not in {}", letters_index.display())),
         }
     }
 
     // `convert_letters` starts most errors with the page; the caller names it once.
     let prefix = format!("page {pg}: ");
-    let lc = convert_letters(&lsvg, &wsvg, &c.page)
-        .map_err(|e| e.strip_prefix(&prefix).map(str::to_owned).unwrap_or(e))?;
+    let lc =
+        convert_letters(&lsvg, &wsvg, &c.page).map_err(|e| e.strip_prefix(&prefix).map(str::to_owned).unwrap_or(e))?;
     let mut warnings = c.report.warnings;
     warnings.extend(lc.warnings);
     // The header takes the digest of the page file that `batch` writes for this page.

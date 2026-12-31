@@ -234,16 +234,23 @@ fn a_second_attach_replaces_the_first() {
     assert_eq!(p.draw_revision(), 3);
 }
 
+/// The letter fixture with another text for word 1:1:2, which changes which offsets of the
+/// layer lie inside the text.
+fn page_with_text(text: &str) -> Page {
+    let mut data = letters_page_data();
+    data.words[1].text = u16::try_from(data.strings.len()).unwrap();
+    data.strings.push(text.to_owned());
+    Page::from_data(data).unwrap()
+}
+
 #[test]
-fn a_short_qpc_drops_the_offset() {
-    let mut p = letters_page();
-    assert_eq!(p.attach_words_json(r#"{"1:1:2": {"qpc": "لـه"}}"#.as_bytes()), Some(1));
+fn a_short_text_drops_the_offset() {
+    let mut p = page_with_text("لـه");
+    p.attach_letters(&layer_bytes()).unwrap();
     assert_eq!(p.path_letter(5), Some((NONE, NONE)));
     assert_eq!(p.letter_at_offset(1, 2), Some(1));
     assert_eq!(p.letter_at_offset(1, 1), Some(0), "the tatweel is inside the text");
-    // the same with the sidecar attached first
-    let mut q = page_without_layer();
-    q.attach_words_json(r#"{"1:1:2": {"qpc": "ل"}}"#.as_bytes()).unwrap();
+    let mut q = page_with_text("ل");
     q.attach_letters(&layer_bytes()).unwrap();
     assert_eq!(q.path_letter(5), Some((NONE, NONE)));
     assert_eq!(q.letter_info(1, 1).unwrap().at, NONE, "a letter past the text has no offset");
@@ -251,25 +258,18 @@ fn a_short_qpc_drops_the_offset() {
     assert_eq!(q.letter_info(1, 0).unwrap().more_at, vec![NONE]);
     assert_eq!(q.letter_at_offset(1, 1), None);
     assert_eq!(q.letter_at_offset(1, 0), Some(0));
-    // a longer text later brings the offsets back
-    q.attach_words_json(r#"{"1:1:2": {"qpc": "لـهۖ"}}"#.as_bytes()).unwrap();
-    assert_eq!(q.path_letter(5), Some((NONE, 3)));
-    assert_eq!(q.letter_at_offset(1, 1), Some(0));
 }
 
 #[test]
-fn without_qpc_offsets_are_used_as_stored() {
+fn without_text_offsets_are_used_as_stored() {
     let mut data = letters_page_data();
     for w in &mut data.words {
-        w.qpc = NONE_U16;
+        w.text = NONE_U16;
     }
     let mut p = Page::from_data(data).unwrap();
     p.attach_letters(&layer_bytes()).unwrap();
     assert_eq!(p.path_letter(5), Some((NONE, 3)));
     assert_eq!(p.letter_at_offset(1, 1), Some(0));
-    // a sidecar with other forms only leaves them unchecked
-    p.attach_words_json(r#"{"1:1:2": {"search": "له"}}"#.as_bytes()).unwrap();
-    assert_eq!(p.path_letter(5), Some((NONE, 3)));
 }
 
 #[test]
@@ -808,25 +808,14 @@ fn a_word_mark_is_no_letters() {
 }
 
 #[test]
-fn a_short_qpc_hides_offsets_from_a_range() {
-    // the sidecar before the layer and after it
-    for before in [true, false] {
-        let mut p = page_without_layer();
-        let json = r#"{"1:1:2": {"qpc": "ل"}}"#.as_bytes();
-        if before {
-            p.attach_words_json(json).unwrap();
-        }
-        p.attach_letters(&layer_bytes()).unwrap();
-        p.style(Selector::WordChars(1, 0, 5), Paint::new(RED));
-        p.style(Selector::Letter(1, 1, LetterPart::All), Paint::new(RED));
-        if !before {
-            assert_eq!(reds(&mut p), vec![3, 4, 5], "unchecked before the sidecar");
-            p.attach_words_json(json).unwrap();
-        }
-        // the lam at 0 stays; its tatweel (1), the ha (2) and the waqf sign (3) are past the
-        // text. The ha keeps its index, so the letter selector still takes it
-        assert_eq!(reds(&mut p), vec![3, 4], "sidecar first: {before}");
-    }
+fn a_short_text_hides_offsets_from_a_range() {
+    let mut p = page_with_text("ل");
+    p.attach_letters(&layer_bytes()).unwrap();
+    p.style(Selector::WordChars(1, 0, 5), Paint::new(RED));
+    p.style(Selector::Letter(1, 1, LetterPart::All), Paint::new(RED));
+    // the lam at 0 stays; its tatweel (1), the ha (2) and the waqf sign (3) are past the
+    // text. The ha keeps its index, so the letter selector still takes it
+    assert_eq!(reds(&mut p), vec![3, 4]);
 }
 
 #[test]
@@ -1406,7 +1395,18 @@ fn letter_at(p: &Page, x: f32, y: f32) -> Option<LetterHit> {
 /// Every body of these fixtures has no mark and every other member has one, so `is_body`
 /// follows from `mark` here.
 fn exact(word: u32, letter: u32, path: u32, at: u32, mark: Mark, line: u32) -> LetterHit {
-    LetterHit { word, letter, path, at, line, distance: 0.0, mark, is_exact: true, is_body: mark == Mark::None }
+    LetterHit {
+        word,
+        letter,
+        path,
+        at,
+        line,
+        sign: NONE,
+        distance: 0.0,
+        mark,
+        is_exact: true,
+        is_body: mark == Mark::None,
+    }
 }
 
 /// A grid of points over the fixture page and past its edges, in page units.
@@ -1520,6 +1520,7 @@ fn between_words_the_nearest_letter() {
             path: 9,
             at: 2,
             line: 0,
+            sign: NONE,
             distance: 4.0,
             mark: Mark::None,
             is_exact: false,
@@ -1857,8 +1858,8 @@ fn the_old_hit_test_is_unchanged() {
 
 #[test]
 fn an_offset_past_the_text_is_reported_as_none() {
-    let mut p = letters_page();
-    p.attach_words_json(r#"{"1:1:2": {"qpc": "ل"}}"#.as_bytes()).unwrap();
+    let mut p = page_with_text("ل");
+    p.attach_letters(&layer_bytes()).unwrap();
     // the ha (offset 2) and the waqf sign (offset 3) are past the text
     assert_eq!(letter_at(&p, 15.0, 15.0), Some(exact(1, 1, 4, NONE, Mark::None, 0)));
     assert_eq!(letter_at(&p, 15.0, 5.0), Some(exact(1, NONE, 5, NONE, Mark::WaqfJaizWaslAwla, 0)));

@@ -111,7 +111,13 @@ pub unsafe extern "C" fn qvp_letter_members(
 /// word-level mark, whose letter is `QVP_NONE`. 0 for a cut path, a path with no letter role,
 /// a path past the table, or no layer; the outs are then left as they were.
 #[no_mangle]
-pub unsafe extern "C" fn qvp_path_letter(page: *const Page, path: u32, out_letter: *mut u32, out_at: *mut u32) -> i32 {
+pub unsafe extern "C" fn qvp_path_letter(
+    page: *const Page,
+    path: u32,
+    out_letter: *mut u32,
+    out_at: *mut u32,
+    out_sign: *mut u32,
+) -> i32 {
     guard(|| {
         if page.is_null() {
             return 0;
@@ -122,6 +128,9 @@ pub unsafe extern "C" fn qvp_path_letter(page: *const Page, path: u32, out_lette
         }
         if !out_at.is_null() {
             *out_at = at;
+        }
+        if !out_sign.is_null() {
+            *out_sign = (*page).path_sign(path).map_or(NONE, |s| s.1 as u32);
         }
         1
     })

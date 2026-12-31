@@ -64,7 +64,12 @@ pub fn parse(json: &[u8]) -> Result<HashMap<String, IndexWord>, String> {
                     Ok(IndexSign { kind, before, sign })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            let word = IndexWord { text: need("text")?, text_standard: need("text_standard")?, search: need("search")?, signs };
+            let word = IndexWord {
+                text: need("text")?,
+                text_standard: need("text_standard")?,
+                search: need("search")?,
+                signs,
+            };
             Ok((key, word))
         })
         .collect()

@@ -67,6 +67,7 @@ pub(super) fn vector_page() -> PageData {
         },
         lines: vec![],
         ayahs: vec![],
+        signs: vec![],
         words: vec![WordRec { first_path: 0, n_paths: 3, ..WordRec::default() }],
         paths,
         decorations: vec![],

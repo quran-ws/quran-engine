@@ -71,7 +71,8 @@ pub use style::{
 pub use tajweed::{Tajweed, TajweedClass, TajweedInfo, TajweedLegendEntry};
 pub use target::Target;
 pub use text::{
-    fold, is_mark, loose_key, normalize_query, search_key, search_variants, strip_marks, Match, SearchMode, SearchOptions,
+    fold, is_mark, loose_key, normalize_query, search_key, search_variants, strip_marks, Match, SearchMode,
+    SearchOptions,
 };
 pub use view::{swipe_direction, swipe_pages, InkBand, View};
 pub use zoom::{Sideways, Zoom, ZoomChange, ZoomMode};

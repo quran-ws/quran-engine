@@ -1986,6 +1986,7 @@ mod tests {
                 rubu_al_hizb: 0,
                 bbox: line,
             }],
+            signs: vec![],
             words: (0..3).map(word).collect(),
             decorations: vec![
                 DecoRec {

@@ -83,16 +83,46 @@ pub unsafe extern "C" fn qvp_word_info(page: *const Page, index: u32, out: *mut 
         1
     })
 }
-/// form: 0 rasm_uthmani, 1 rasm_imlai, 2 qpc, 3 rasm, 4 search
+/// The word in standard Unicode, without signs. 0 for no such word.
 #[no_mangle]
-pub unsafe extern "C" fn qvp_word_form(page: *const Page, index: u32, form: u8, out: *mut QvpStr) -> i32 {
+pub unsafe extern "C" fn qvp_word_text_standard(page: *const Page, index: u32, out: *mut QvpStr) -> i32 {
     guard(|| {
         let p = &*page;
         if index as usize >= p.data().words.len() {
             return 0;
         }
-        let t = p.word_form(index, Form::from_u8(form));
+        let t = p.word_text_standard(index);
         *out = QvpStr { ptr: t.as_ptr(), len: t.len() as u32 };
+        1
+    })
+}
+/// The signs of a word in printed order; the return is their number.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_word_signs(page: *const Page, index: u32, out: *mut QvpSign, cap: u32) -> u32 {
+    guard(|| {
+        let p = &*page;
+        if index as usize >= p.data().words.len() {
+            return 0;
+        }
+        fill_with(
+            out,
+            cap,
+            p.word_signs(index).iter().map(|s| QvpSign { kind: s.kind as u8, side: !s.before as u8, sign: s.sign }),
+        )
+    })
+}
+/// The word and sign a path draws: 1, or 0 for a path that draws no sign, the outs then left as
+/// they were.
+#[no_mangle]
+pub unsafe extern "C" fn qvp_path_sign(page: *const Page, path: u32, out_word: *mut u32, out_index: *mut u32) -> i32 {
+    guard(|| {
+        let Some((word, index)) = (*page).path_sign(path) else { return 0 };
+        if !out_word.is_null() {
+            *out_word = word;
+        }
+        if !out_index.is_null() {
+            *out_index = index as u32;
+        }
         1
     })
 }

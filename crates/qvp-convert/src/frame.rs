@@ -40,9 +40,9 @@ mod tests {
                 PathRec { kind, mark, family, flags: 0, ox: 0, oy: 0, op_off: 0, op_len: 0, bbox }
             })
             .collect();
-        let (lines, ayahs, words, decorations) = (vec![], vec![], vec![], vec![]);
+        let (lines, ayahs, words, signs, decorations) = (vec![], vec![], vec![], vec![], vec![]);
         let (glyphs, insts, ops, strings) = (vec![], vec![], vec![], vec![]);
-        PageData { header, lines, ayahs, words, paths, decorations, glyphs, insts, ops, strings }
+        PageData { header, lines, ayahs, words, signs, paths, decorations, glyphs, insts, ops, strings }
     }
 
     #[test]

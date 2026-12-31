@@ -145,6 +145,8 @@ pub struct LetterHit {
     pub at: u32,
     /// The word's printed line index, as `Hit::line`.
     pub line: u32,
+    /// The index among `word`'s signs that `path` draws, `NONE` when it draws none.
+    pub sign: u32,
     /// How far the point is from the letter's box, in page units. 0 on an exact hit, and 0
     /// on a near hit inside the box but off the ink.
     pub distance: f32,
@@ -944,6 +946,7 @@ impl Page {
             path: self.body_members(lt, g).next().unwrap_or(NONE),
             at: offset(lt.checked(w, l.at)),
             line: self.data.words.get(w as usize).map_or(NONE, |r| r.line_index as u32),
+            sign: NONE,
             distance,
             mark: Mark::None,
             is_exact: false,
@@ -991,6 +994,7 @@ impl Page {
             path: ink.path,
             at: offset(m.at),
             line: self.data.words.get(ink.word as usize).map_or(NONE, |w| w.line_index as u32),
+            sign: self.path_sign(ink.path).filter(|s| s.0 == m.word).map_or(NONE, |s| s.1 as u32),
             distance: 0.0,
             mark: c.mark,
             is_exact: true,

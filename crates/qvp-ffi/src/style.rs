@@ -14,7 +14,7 @@ pub unsafe extern "C" fn qvp_style_add(
     rgba: u32,
     transition_ms: u32,
 ) -> u32 {
-    guard(|| match selector(sel) {
+    guard(|| match selector(&*page, sel) {
         Some(s) => (*page).style_in(layer, s, Paint::fade(rgba, transition_ms)),
         None => 0,
     })
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn qvp_style_default_color(page: *mut Page, rgba: u32) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn qvp_style_hide(page: *mut Page, sel: *const QvpSelector) -> u32 {
-    guard(|| match selector(sel) {
+    guard(|| match selector(&*page, sel) {
         Some(s) => (*page).hide(s),
         None => 0,
     })

@@ -79,6 +79,7 @@ fn sample_page() -> PageData {
         },
         lines: vec![],
         ayahs: vec![],
+        signs: vec![],
         words: vec![word(0, 3), word(3, 3)],
         paths,
         decorations: vec![],
@@ -521,7 +522,7 @@ fn the_page_digest_covers_what_the_layer_depends_on_and_nothing_else() {
     // not in it: the box, the strings, a word's text, a path's box and origin
     assert_eq!(digest(|p| p.header.width = 1.0), d);
     assert_eq!(digest(|p| p.strings.push("x".into())), d);
-    assert_eq!(digest(|p| p.words[0].qpc = 0), d);
+    assert_eq!(digest(|p| p.words[0].text = 0), d);
     assert_eq!(digest(|p| p.paths[1].bbox.x0 -= 1), d);
     // in it: a word's path run, a path's kind or mark, the order of the paths
     assert_ne!(digest(|p| p.words[1].n_paths = 2), d);

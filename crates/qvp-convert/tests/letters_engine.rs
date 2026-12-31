@@ -2,7 +2,7 @@
 //! in memory from `pages/` and `pages-letters/`, loads them into the engine, and checks what
 //! the letter feature rests on: the attach, the letter selectors, the swap of a cut path for
 //! its pieces, the letter hit test on ink, on seams and in counters, printed and reflowed,
-//! and the offsets against the `qpc` text.
+//! and the offsets against the words' `text`.
 //!
 //! No data release carries a layer, and `dist/pages` is built from another source release
 //! than `pages-letters/`. So the test never pairs `dist/` files: it builds both files here.
@@ -18,7 +18,6 @@
 //! fewer things fails too.
 
 use qvp_convert::letter_page::{letter_page, LetterPage};
-use qvp_convert::{convert, merge_words_index, words_json};
 use qvp_core::{
     Draw, HitOptions, LayoutSpec, LetterHit, LetterMember, LetterPart, Page, Paint, Passage, PassageDraw, PassageSpec,
     ReflowSpec, Selector, NONE,
@@ -155,10 +154,8 @@ fn layer_bytes(lp: &LetterPage) -> Vec<u8> {
 struct Built {
     qvp: Vec<u8>,
     layer: Vec<u8>,
-    /// The words sidecar, as `batch` writes `NNN.words.json`.
-    words: Vec<u8>,
-    /// The `qpc` text of each word key.
-    qpc: HashMap<String, String>,
+    /// The `text` of each word key.
+    texts: HashMap<String, String>,
     n_letters: usize,
     /// Per piece: the page path it is cut from.
     piece_source: Vec<u32>,
@@ -181,16 +178,12 @@ fn build(page: &str) -> Result<Built, String> {
     )
     .map_err(|e| format!("page {page}: {e}"))?;
 
-    // the sidecar as `batch` writes it: the page's own forms, filled from the words index
-    let svg = std::fs::read_to_string(&words_svg).map_err(|e| format!("page {page}: {e}"))?;
-    let mut c = convert(&svg).map_err(|e| format!("page {page}: {e}"))?;
-    let index = std::fs::read(&words_index).map_err(|e| format!("page {page}: {e}"))?;
-    let mut warnings = vec![];
-    merge_words_index(&mut c.words_text, &index, &mut warnings);
-    if !warnings.is_empty() {
-        return Err(format!("page {page}: words index: {warnings:?}"));
-    }
-    let qpc = c.words_text.iter().map(|w| (w.word_key.clone(), w.qpc.clone())).collect();
+    let p = &lp.page;
+    let texts = p
+        .words
+        .iter()
+        .map(|w| (format!("{}:{}:{}", w.surah, w.ayah, w.word), p.strings[w.text as usize].clone()))
+        .collect();
 
     let d = &lp.data;
     let stored_at = d
@@ -204,8 +197,7 @@ fn build(page: &str) -> Result<Built, String> {
     Ok(Built {
         qvp: qvp_format::encode(&lp.page),
         layer: layer_bytes(&lp),
-        words: words_json(&c.words_text).into_bytes(),
-        qpc,
+        texts,
         n_letters: d.letters.len(),
         piece_source: d.pieces.iter().map(|p| p.source).collect(),
         stored_at,
@@ -224,10 +216,9 @@ fn built() -> &'static Vec<(String, Result<Built, String>)> {
     })
 }
 
-/// The page with its words sidecar, and with its layer when `layer` is true.
+/// The page, with its layer when `layer` is true.
 fn load(b: &Built, layer: bool) -> Result<Page, String> {
     let mut p = Page::load(&b.qvp).map_err(|e| format!("load: {e:?}"))?;
-    p.attach_words_json(&b.words).ok_or("the words sidecar does not parse")?;
     if layer {
         p.attach_letters(&b.layer).map_err(|e| format!("attach_letters: {e:?}"))?;
     }
@@ -478,7 +469,7 @@ fn attaching_changes_no_drawing() {
     }
 }
 
-/// With the words sidecar, every offset the layer stores passes the text check: each
+/// Every offset the layer stores passes the text check: each
 /// letter's own offset, its `more_at`, every member's and every word mark's. The character
 /// at a letter's offset is the letter's own.
 #[test]
@@ -491,9 +482,9 @@ fn every_offset_fits_its_text() {
         let mut g = 0usize;
         for w in 0..p.data().words.len() as u32 {
             let k = key(&p, w);
-            let text: Vec<char> = b.qpc.get(&k).map(|t| t.chars().collect()).unwrap_or_default();
+            let text: Vec<char> = b.texts.get(&k).map(|t| t.chars().collect()).unwrap_or_default();
             if text.is_empty() {
-                f.push(format!("word {k}: the sidecar has no qpc text"));
+                f.push(format!("word {k}: the word has no text"));
             }
             for l in 0..p.letter_count(w) {
                 let Some(info) = p.letter_info(w, l) else {
@@ -504,7 +495,7 @@ fn every_offset_fits_its_text() {
                     f.push(format!("word {k} letter {l}: its offset fails the text check"));
                 } else if text.get(info.at as usize) != Some(&info.text) {
                     f.push(format!(
-                        "word {k} letter {l}: the letter is {:?}, the qpc text has {:?} at {}",
+                        "word {k} letter {l}: the letter is {:?}, the text has {:?} at {}",
                         info.text,
                         text.get(info.at as usize),
                         info.at
@@ -538,7 +529,7 @@ fn every_offset_fits_its_text() {
         }
         Ok([g])
     });
-    println!("totals: {letters} letters read against their qpc text");
+    println!("totals: {letters} letters read against their word's text");
     if all_pages() {
         assert_eq!(letters, ALL_LETTERS, "letters over all pages");
     }

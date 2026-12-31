@@ -51,8 +51,7 @@ pub fn attach_index(c: &mut Converted, json: &[u8]) -> Result<(), String> {
                 page.strings.len() as u16 - 1
             })
         };
-        let (text, text_standard, search) =
-            (intern(&entry.text), intern(&entry.text_standard), intern(&entry.search));
+        let (text, text_standard, search) = (intern(&entry.text), intern(&entry.text_standard), intern(&entry.search));
         let first_sign = page.signs.len() as u16;
         for (i, s) in entry.signs.iter().enumerate() {
             let paths = drawn.remove(&(key.as_str(), i as u8)).unwrap_or_default();

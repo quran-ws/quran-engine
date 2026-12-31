@@ -27,7 +27,7 @@ pub(crate) unsafe fn target(t: *const QvpTarget) -> Target {
     found.unwrap_or(Target::Words(vec![]))
 }
 
-pub(crate) unsafe fn selector(s: *const QvpSelector) -> Option<Selector> {
+pub(crate) unsafe fn selector(page: &Page, s: *const QvpSelector) -> Option<Selector> {
     let s = &*s;
     Some(match s.selector {
         0 => Selector::Page,
@@ -54,6 +54,8 @@ pub(crate) unsafe fn selector(s: *const QvpSelector) -> Option<Selector> {
         // Both ends are in. An offset past 0xFFFE clamps to it, since 0xFFFF is "no offset".
         19 if s.b > s.c => return None,
         19 => Selector::WordChars(s.a, s.b.min(0xFFFE) as u16, s.c.min(0xFFFE) as u16),
+        // a sign of a word: (word, index among its signs)
+        20 => page.word_sign(s.a, u8::try_from(s.b).ok()?),
         _ => return None,
     })
 }
