@@ -3,7 +3,7 @@
 // its points, and the inked word again. The points are read from the SVG the engine exports.
 (function () {
   'use strict';
-  const { CanvasRenderer } = window.QVP;
+  const { CanvasRenderer, Sel } = window.QVP;
   const { state, t, el, loadPage } = window.SITE;
   const M = window.MUSHAF;
   const LETTERS = ['#c62828', '#1a63b8', '#137a4b', '#a5610a', '#7b3fa0'];
@@ -96,15 +96,22 @@
       const edge = { x0: first.x0 - room, y0: first.y0 - room, x1: first.x1 + room, y1: first.y1 + room, line: w.line };
       const whole = { x: 0, y: 0 };
       this.views = [[whole.x, whole.y, L.contentW, L.contentH], box(line, 4, 8), box(ayah, 4, 6), box([w], 5, 5), box([w], 3, 3), box([{ ...edge, y1: edge.y1 + (edge.y1 - edge.y0) * .18 }], 0, 0), box([w], 9, 9)];
-      const svg = p.cropSvg(`${w.surah}:${w.ayah}:${w.word}`, { pad: 0, keepAyahMarks: false }) || '';
+      const key = `${w.surah}:${w.ayah}:${w.word}`, drawn = () => p.cropSvg(key, { pad: 0, keepAyahMarks: false }) || '';
       this.shape = { paths: [], on: [], off: [], handles: [] };
-      for (const [, d] of svg.matchAll(/ d="([^"]+)"/g)) { this.shape.paths.push(new Path2D(d)); points(d, this.shape); }
-      // only the points of that letter are shown: the rest of the outline stays faint
-      const inside = (x, y) => x >= edge.x0 && x <= edge.x1 && y >= edge.y0 && y <= edge.y1;
-      this.shape.on = this.shape.on.filter(([x, y]) => inside(x, y));
-      this.shape.off = this.shape.off.filter(([x, y]) => inside(x, y));
-      this.shape.handles = this.shape.handles.filter(([x0, y0, x1, y1]) => inside(x0, y0) && inside(x1, y1));
-      this.edge = edge;
+      for (const [, d] of drawn().matchAll(/ d="([^"]+)"/g)) { this.shape.paths.push(new Path2D(d)); points(d, this.shape); }
+      // the letter's own shapes, its piece of a joined body among them: a letter given a colour
+      // of its own is exported as its own paths
+      const handle = p.style(Sel.letter(this.word, this.big, 'all'), '#010203', { layer: window.QVP.LAYER.TOP });
+      const own = new Path2D();
+      for (const [, attrs] of drawn().matchAll(/<path([^>]*)>/g)) if (attrs.includes('fill="#010203"')) own.addPath(new Path2D(/ d="([^"]+)"/.exec(attrs)[1]));
+      p.removeStyle(handle);
+      this.own = own;
+      // only the points on the letter's own edge: on a joined body they end where it is cut
+      const probe = document.createElement('canvas').getContext('2d'); probe.lineWidth = .12;
+      const mine = (x, y) => probe.isPointInStroke(own, x, y);
+      this.shape.on = this.shape.on.filter(([x, y]) => mine(x, y));
+      this.shape.handles = this.shape.handles.filter(([x, y]) => mine(x, y));
+      this.shape.off = this.shape.handles.map(h => [h[2], h[3]]);
       this.paths = p.buildPaths();
       this.letters = letters.map((_, i) => p.letterMembers(this.word, i).map(v => v.path));
     }
@@ -162,8 +169,9 @@
         const px = dpr / unit, { paths, on, off, handles } = this.shape;
         ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * px;
         for (const d of paths) { ctx.globalAlpha = edge * .06; ctx.fill(d); ctx.globalAlpha = edge * .25; ctx.stroke(d); }
-        ctx.save(); ctx.beginPath(); ctx.rect(this.edge.x0, this.edge.y0, this.edge.x1 - this.edge.x0, this.edge.y1 - this.edge.y0); ctx.clip();
-        for (const d of paths) { ctx.globalAlpha = edge; ctx.stroke(d); }
+        // the edge in full is the letter's own: the word's outline, seen through the letter
+        ctx.save(); ctx.clip(this.own); ctx.globalAlpha = edge; ctx.lineWidth = 3 * px;
+        for (const d of paths) ctx.stroke(d);
         ctx.restore(); ctx.globalAlpha = edge;
         ctx.strokeStyle = '#1a63b8'; ctx.lineWidth = px;
         ctx.beginPath(); for (const [x0, y0, x1, y1] of handles) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); } ctx.stroke();
