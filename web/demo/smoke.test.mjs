@@ -238,10 +238,10 @@ for (const m of ['1441', '1405']) {
   await p.run(`document.querySelector('[data-tool=custom]').click();`); await sleep(1500);
   const print = async () => { await sleep(350); return p.run(`return ${PRINT}`); };
   const plain = await print();
-  // a change for each part; the labels of a page are published for 1441 only
+  // a change for each part
   const changes = { frame: { frame: '' }, header: { bandGap: 8 }, marker: { marker: 'font-003-regular' }, paper: { paper: '#f3e7cf' }, ink: { ink: '#3b2a14' },
     highlight: { band: '#3366cc' }, word: 'hide', letter: '#c02020', dots: { dots: 'hide' }, marks: { marks: '#c02020' }, waqf: { waqf: 'hide' },
-    ...(m === '1441' ? { head: { head: false }, number: { number: false }, margin: { margin: false } } : {}) };
+    head: { head: false }, number: { number: false }, margin: { margin: false } };
   for (const [part, change] of Object.entries(changes)) {
     await p.run(`await CUSTOM.choose('${part}');`);
     if (part === 'header') await p.run(`await MUSHAF.book.show(604);`);
@@ -271,7 +271,7 @@ for (const m of ['1441', '1405']) {
   const found = await p.run(`const seen = new Set(), l = MUSHAF.book.leaves.find(x => x.n === MUSHAF.view.page);
     for (let y = 4; y < l.el.clientHeight; y += 9) for (let x = 4; x < l.el.clientWidth; x += 9) { CUSTOM.parts.hover(l, x, y); const tag = l.el.querySelector('.partbox span'); if (tag) seen.add(tag.textContent); }
     return [...seen]`);
-  check(found.length >= (m === '1441' ? 10 : 6), `custom ${m}: only ${found} can be touched`);
+  check(found.length >= 10, `custom ${m}: only ${found} can be touched`);
   await p.run(`CUSTOM.outline('marker');`); await p.shot(`outline-${m}`);
   check(!errors.length, `custom ${m}: console: ${errors.join(' | ')}`);
   console.log('done custom', m);
@@ -304,13 +304,64 @@ for (const m of ['1441', '1405']) {
   await p.close();
 }
 
+// ── the switch between the two mushafs, above the page ──
+for (const [w, h] of [[1440, 900], [390, 844]]) for (const lang of ['ar', 'en']) {
+  errors.length = 0;
+  const name = `switch ${w} ${lang}`;
+  const p = await open(`index.html?lang=${lang}`, w, h);
+  await p.until(ready, 'the first view'); await sleep(1500);
+  const at = () => p.run(`const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join() };
+    const pair = [...document.querySelectorAll('#mswitch [role=radio]')], r = document.getElementById('mswitch').getBoundingClientRect();
+    return { seen: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight, tall: Math.min(...pair.map(b => b.offsetHeight)), checked: pair.find(b => b.getAttribute('aria-checked') === 'true')?.dataset.mushaf, stops: pair.filter(b => b.tabIndex === 0).length,
+      m: SITE.state.mushaf, pages: MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).map(l => l.n).join(), of: [...new Set(MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).map(l => l.m))].join(), step: WALK.at, zoom: MUSHAF.view.zoom, history: history.length, y: Math.round(scrollY),
+      layout: [document.getElementById('stagebox'), ...document.querySelectorAll('.leaf:not([hidden])')].map(box).join(' ') }`);
+  const first = await at();
+  check(first.seen && first.tall >= 44 && first.checked === first.m && first.stops === 1, `${name}: the switch is not in the first screen, or not marked ${JSON.stringify(first)}`);
+  await p.shot(`switch-${w}-${lang}-a`);
+  // through a change every frame shows one mushaf only, each page in its own frame
+  const change = async act => {
+    // what the step before asked for has arrived
+    await p.until(`MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).every(l => l.spec?.pageFrame === (MUSHAF.view.frame === 'own' ? MUSHAF.id(l.m) : MUSHAF.view.frame))`, 'the frame of the step');
+    await p.run(`window.mixed = []; const look = () => { const on = MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page); const bad = new Set(on.map(l => l.m)).size > 1 || on.some(l => l.spec?.pageFrame !== (MUSHAF.view.frame === 'own' ? MUSHAF.id(l.m) : MUSHAF.view.frame)); if (bad) mixed.push(on.map(l => l.m + ':' + l.spec?.pageFrame).join(' ')); window.watching = requestAnimationFrame(look); }; look();`);
+    await act();
+    await p.until(`MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page).every(l => l.m === SITE.state.mushaf)`, 'the other mushaf'); await sleep(600);
+    const bad = await p.run(`cancelAnimationFrame(window.watching); return mixed.slice(0, 3)`);
+    check(!bad.length, `${name}: page and frame did not come together: ${bad.join(' | ')}`);
+    return at();
+  };
+  const click = m => () => p.run(`document.querySelector('#mswitch [data-mushaf="${m}"]').click();`);
+  for (const where of ['intro', 'step', 'zoomed']) {
+    if (where === 'step') { await p.run(`WALK.go(3);`); await p.until(`WALK.at === 3`, 'a step'); await sleep(1200); }
+    if (where === 'zoomed') { await p.run(`WALK.go(8);`); await p.until(`WALK.at === 8`, 'the tools'); await p.run(`await MUSHAF.set({ zoom: 1.6 });`); await sleep(900); }
+    const was = await at();
+    const to = await change(click(was.m === '1441' ? '1405' : '1441'));
+    check(to.seen && to.m !== was.m && to.checked === to.m && to.of === to.m, `${name} ${where}: the mushaf did not change ${JSON.stringify(to)}`);
+    for (const k of ['pages', 'step', 'zoom', 'history', 'y', 'layout']) check(to[k] === was[k], `${name} ${where}: ${k} changed from ${was[k]} to ${to[k]}`);
+    if (where === 'intro') await p.shot(`switch-${w}-${lang}-b`);
+    const back = await change(async () => { await p.run(`document.querySelector('#mswitch [aria-checked=true]').focus();`); await p.key('ArrowRight'); });
+    check(back.m === was.m && back.checked === back.m, `${name} ${where}: an arrow does not take the other mushaf back`);
+    check(await p.run(`return document.activeElement.dataset.mushaf === SITE.state.mushaf`), `${name} ${where}: the focus did not follow the choice`);
+  }
+  check(!errors.length, `${name}: console: ${errors.join(' | ')}`);
+  console.log('done', name);
+  await p.close();
+}
+// the address follows the choice, also after a step back in the history
+{
+  const p = await open('index.html?m=1441&page=41', 1440, 900);
+  await p.until(ready, 'the first view'); await p.settle();
+  await p.run(`location.hash = 'pages'; await new Promise(r => setTimeout(r, 300)); document.querySelector('#mswitch [data-mushaf="1405"]').click(); await new Promise(r => setTimeout(r, 900)); history.back();`); await sleep(900);
+  check(await p.run(`return SITE.state.mushaf === '1405' && location.search.includes('m=1405')`), `switch: a step back leaves ${await p.run(`return location.search`)}`);
+  await p.close();
+}
+
 // every 50 px from 320 to 1600, in both languages
 for (const lang of ['ar', 'en']) {
   const p = await open(`index.html?lang=${lang}`, 1600, 900);
   await p.until(ready, 'the first view');
   for (let w = 320; w <= 1600; w += 50) {
     await p.size(w, 900); await p.settle();
-    const r = await p.run(`const top=document.querySelector('.top'); return { over: document.documentElement.scrollWidth - innerWidth, tall: [...top.querySelectorAll('a,button,.seg')].filter(e=>e.offsetParent && e.getBoundingClientRect().height>52).length }`);
+    const r = await p.run(`const top=document.querySelector('.top'); return { over: document.documentElement.scrollWidth - innerWidth, tall: [...top.querySelectorAll('a,button')].filter(e=>e.offsetParent && e.getBoundingClientRect().height>52).length }`);
     check(r.over <= 0 && !r.tall, `${lang} ${w}px: overflow ${r.over}, wrapped entries ${r.tall}`);
     if ([320, 820, 1120].includes(w)) await p.shot(`w${w}-${lang}`);
   }

@@ -68,13 +68,12 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fustat:wght@600..800&family=IBM+Plex+Mono&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/theme.css?v=BUILD">
 <link rel="stylesheet" href="css/site.css?v=BUILD">
-<noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-set],.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>
+<noscript><style>.opening{min-height:0;padding:24px 0}.step,.step.tall{min-height:0;height:auto}.step .card{position:static;max-height:none}.step .act,.step .how,.step .nav,.stagecol,.dock,.opening .row,.opening button,.yours,#pages,#prints,#rail,.top [data-toggle]{display:none!important}.home{display:block}</style></noscript>
 </head>
 <body>
 <a class="skip" href="#main" data-t="skipMain">الانتقال إلى المحتوى</a>
 <header class="top">
   <a class="brand" href="#intro">Quran Engine</a>
-  <div class="seg" role="group" data-t-label="mushaf"><span data-t="mushaf">مصحف المدينة</span><button type="button" data-set="mushaf:1405" data-t="y1405">1405 هـ</button><button type="button" data-set="mushaf:1441" data-t="y1441">1441 هـ</button></div>
   <button type="button" class="plain" data-toggle="theme">داكن</button>
   <button type="button" class="plain" data-toggle="lang" lang="en">English</button>
   <a class="plain gh" href="https://github.com/quran-ws/quran-engine">GitHub</a>
@@ -93,6 +92,7 @@ window.QVP_ORN=QVP_CDN+'qvp/v1.1.0/ornaments/';
 </section>
 <div class="stagecol" id="stagecol">
   <nav class="dots" id="dots" data-t-label="walk"></nav>
+  <div class="mswitch" id="mswitch" role="radiogroup" aria-labelledby="mswitchLabel"><span id="mswitchLabel" data-t="msLabel">المصحف</span><span class="two"><button type="button" role="radio" data-mushaf="1441" data-t-label="y1441">1441</button><button type="button" role="radio" data-mushaf="1405" data-t-label="y1405">1405</button></span></div>
   <div class="stagebox" id="stagebox">
     <div class="book" id="book"><div class="leaf mpage framed"></div><div class="leaf mpage framed"></div></div>
     <div class="pen" id="pen" hidden></div>

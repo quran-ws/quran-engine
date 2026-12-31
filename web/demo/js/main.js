@@ -101,11 +101,17 @@
   Promise.all(['1405', '1441'].map(pagesOf)).then(held => ['1405', '1441'].forEach((m, i) => {
     if (held[i].length) return;
     if (state.mushaf === m) set('mushaf', m === '1405' ? '1441' : '1405');
-    document.querySelector(`[data-set="mushaf:${m}"]`).disabled = true;
+    document.querySelector(`[data-mushaf="${m}"]`).disabled = true;
     const line = () => { $('say').textContent = t('noMushaf', m); }; line(); on('lang', line);
   })).then(run);
-  // the line under the chosen mushaf in the bar
-  const seg = () => window.MOTION.glide(document.querySelector('.top .seg'), 'seg');
-  on('mushaf', () => requestAnimationFrame(seg)); on('lang', () => requestAnimationFrame(seg)); addEventListener('resize', seg);
-  document.fonts?.ready.then(seg); seg();
+  // The mushaf, above the page: a pair of radio buttons. Any arrow takes the other one, and the
+  // other one's pages are read as soon as the pointer or the focus reaches it.
+  const pair = $('mswitch'), other = () => pair.querySelector('[data-mushaf][aria-checked=false]:not(:disabled)');
+  pair.addEventListener('click', e => { const b = e.target.closest('[data-mushaf]'); if (b) set('mushaf', b.dataset.mushaf); });
+  pair.addEventListener('keydown', e => {
+    if (!/^Arrow/.test(e.key)) return;
+    e.preventDefault();
+    const b = other(); if (b) { set('mushaf', b.dataset.mushaf); b.focus(); }
+  });
+  for (const type of ['pointerover', 'pointerdown', 'focusin']) pair.addEventListener(type, () => { const b = other(); if (b) window.MUSHAF?.warm(b.dataset.mushaf); });
 })();

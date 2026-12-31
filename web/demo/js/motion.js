@@ -111,20 +111,5 @@
     });
   }
 
-  // a short line that slides under the chosen button of a row, from where it was
-  const spots = new Map();
-  function glide(box, key) {
-    if (!box) return;
-    const on = box.querySelector('[aria-pressed=true], [aria-expanded=true]');
-    let mark = box.querySelector(':scope>.marker');
-    if (!mark) { mark = document.createElement('i'); mark.className = 'marker'; mark.setAttribute('aria-hidden', 'true'); box.append(mark); box.classList.add('marked'); }
-    if (!on || !on.offsetWidth) { mark.hidden = true; spots.delete(key); return; }
-    const b = box.getBoundingClientRect(), r = on.getBoundingClientRect(), to = { x: r.left - b.left, y: r.bottom - b.top + 1, w: r.width };
-    const put = v => { mark.style.transform = `translate(${v.x}px,${v.y}px)`; mark.style.width = v.w + 'px'; };
-    mark.hidden = false; mark.style.transition = 'none'; put(spots.get(key) || to);
-    void mark.offsetWidth;
-    mark.style.transition = ''; put(to); spots.set(key, to);
-  }
-
-  window.MOTION = { still, fade, places, slide, write, glide };
+  window.MOTION = { still, fade, places, slide, write };
 })();

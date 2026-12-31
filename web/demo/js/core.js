@@ -26,6 +26,12 @@
     for (const fn of listeners[k] || []) fn(v);
   }
 
+  // a step back in the history can bring an address written before the mushaf was changed
+  addEventListener('popstate', () => {
+    const u = new URL(location.href);
+    if (u.searchParams.has('m') && u.searchParams.get('m') !== state.mushaf) { u.searchParams.set('m', state.mushaf); history.replaceState(null, '', u); }
+  });
+
   // strings: [Arabic, English]
   const S = {
     sides: ['يسار الخط طبعة 1405، ويمينه طبعة 1441.', 'Left of the line: the print of 1405. Right of it: the print of 1441.'],
@@ -79,7 +85,7 @@
     title: ['محرّك عرض صفحات المصحف', 'A rendering engine for mushaf pages'],
     lead: ['مكتبة مفتوحة المصدر ترسم صفحة المصحف كما طُبعت، وتتيح للتطبيق التعامل مع كل كلمة وحرف وعلامة فيها.',
       'An open-source library that draws a mushaf page as printed, and lets an app act on every word, letter and mark.'],
-    mushaf: ['مصحف المدينة', 'Madinah mushaf'], y1405: ['1405 هـ', '1405 AH'], y1441: ['1441 هـ', '1441 AH'],
+    msLabel: ['المصحف', 'Mushaf'], mushaf: ['مصحف المدينة', 'Madinah mushaf'], y1405: ['1405 هـ', '1405 AH'], y1441: ['1441 هـ', '1441 AH'],
     m1405: ['طبعة 1405 هـ', 'Print of 1405 AH'], m1441: ['طبعة 1441 هـ', 'Print of 1441 AH'],
     dark: ['داكن', 'Dark'], light: ['فاتح', 'Light'],
     navIntro: ['من الصفحة إلى الحرف', 'Page to letter'], navWall: ['604 صفحات', '604 pages'], navTwin: ['الطبعتان', 'Two prints'],
@@ -137,6 +143,8 @@
     for (const e of document.querySelectorAll('[data-t-label]')) e.setAttribute('aria-label', t(e.dataset.tLabel));
     for (const e of document.querySelectorAll('[data-set]')) { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', String(state[k] === v)); }
     for (const e of document.querySelectorAll('[data-toggle=lang]')) { e.textContent = state.lang === 'en' ? 'العربية' : 'English'; e.lang = state.lang === 'en' ? 'ar' : 'en'; }
+    // one of the two mushafs is always chosen, and the tab key stops at that one
+    for (const e of document.querySelectorAll('[data-mushaf]')) { const is = e.dataset.mushaf === state.mushaf; e.setAttribute('aria-checked', String(is)); e.tabIndex = is ? 0 : -1; }
     for (const e of document.querySelectorAll('[data-toggle=theme]')) e.textContent = t(state.theme === 'dark' ? 'light' : 'dark');
   }
   document.addEventListener('click', e => {

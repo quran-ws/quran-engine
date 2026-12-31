@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const { CanvasRenderer, T, Sel, LAYER, QvpEngine } = window.QVP;
-  const { state: site, set: siteSet, on, el, loadPage, pagesOf, engine, base, file, bytes, theme, query, reduced } = window.SITE;
+  const { state: site, set: siteSet, on, el, pad, loadPage, pagesOf, engine, base, file, bytes, theme, query, reduced } = window.SITE;
 
   const id = m => 'hafs-kfgqpc-' + m;
   const num = (v, lo, hi, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : d);
@@ -137,22 +137,22 @@
   const OPENINGS = ['hafs-kfgqpc-1405', 'hafs-kfgqpc-1414', 'hafs-kfgqpc-1441'];
   const opening = async (m, style) => { if (OPENINGS.includes(style)) await hold(m, [`${style}/opening-frames`]); };
   // the names the engine takes for each kind: 'own' is the mushaf's own, '' is the printed one
-  const worn = k => { const v = view[k]; return v === 'own' ? id(site.mushaf) : v; };
+  const worn = (k, m = site.mushaf) => { const v = view[k]; return v === 'own' ? id(m) : v; };
   // the head of a page, its number and its margin words
   const LABELS = ['surah_name', 'juz', 'page_number', 'margin_mark'];
   // In the hand of the border, but a page of one print of al-Madinah never wears the other's
   // writing: a mushaf of 1405 keeps its own in any border, and none lends it its own.
   const hand = (m, frame) => (m === '1405' || !frame || frame === id('1405') ? id(m) : frame);
   const wants = { surah_name: 'head', juz: 'head', page_number: 'number', margin_mark: 'margin' };
-  function dressSpec(spread) {
-    const frame = worn('frame'), header = worn('header'), marker = worn('marker');
+  function dressSpec(spread, m = site.mushaf) {
+    const frame = worn('frame', m), header = worn('header', m), marker = worn('marker', m);
     const labels = LABELS.filter(l => view[wants[l]]);
     if (!frame && !header && !marker && !labels.length) return null;
     const spec = {};
     if (frame) spec.pageFrame = frame;
     if (header) spec.surahHeader = header;
     if (marker) spec.ayahMark = marker;
-    if (labels.length) { spec.labels = labels; spec.lettering = hand(site.mushaf, frame); spec.marginFrame = frame || id(site.mushaf); }
+    if (labels.length) { spec.labels = labels; spec.lettering = hand(m, frame); spec.marginFrame = frame || id(m); }
     if (frame && view.frameScale) spec.pageFrameScale = view.frameScale;
     if (frame && view.frameGap) spec.gap = view.frameGap;
     if (header && view.bandGap) spec.bandGap = view.bandGap;
@@ -673,6 +673,17 @@
   }
 
   let book = null;
+  // what mushaf m needs for the pages that stand open, read ahead of the choice
+  const warmed = new Set();
+  function warm(m) {
+    if (!book || warmed.has(m)) return;
+    warmed.add(m);
+    const spec = dressSpec(book.spread, m), lost = () => warmed.delete(m);
+    for (const l of book.leaves) if (l.n) for (const ext of ['.qvp', '.qvl']) file(base(m) + pad(l.n) + ext).catch(lost);
+    if (spec) ornaments(m, spec).catch(lost);
+    if (view.tajweed) scheme(m, view.tajweed).catch(lost);
+  }
+
   async function set(patch) {
     const keys = Object.keys(patch).filter(k => JSON.stringify(view[k]) !== JSON.stringify(patch[k]));
     if (!keys.length) return;
@@ -706,7 +717,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
+    view, set, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),
