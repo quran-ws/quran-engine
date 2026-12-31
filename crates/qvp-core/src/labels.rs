@@ -1171,6 +1171,47 @@ mod tests {
         assert!(near(room(9, NONE).0, (8.0 + 34.4 + 1.0) * unit));
     }
 
+    /// The round window of a juz is no wider than the straight one, so a set that has it gives
+    /// the text of a dressed page the size that a set without it gives.
+    #[test]
+    fn a_frame_with_a_round_window_leaves_the_text_of_a_dressed_page_its_size() {
+        // words that fit the circle of the window, and words that do not
+        for height in [16.0, 40.0] {
+            let set = |windowed: bool| {
+                let mut raw = ornament_set();
+                if let Extra::Lettering(l) = &mut raw.ornaments[LETTERING as usize].extra {
+                    l.marks.iter_mut().filter(|m| m.kind == MarkKind::Juz).for_each(|m| m.words_size[1] = height);
+                }
+                if let Extra::MarginFrame(f) = &mut raw.ornaments[MARGIN_FRAME as usize].extra {
+                    f.window = windowed.then(|| {
+                        Box::new(MarginWindow {
+                            join: 32.0,
+                            end: 32.0,
+                            ring_place: [13.0, 20.0],
+                            ring_length: 100.0,
+                            is_paired: false,
+                            cap2: f.cap,
+                            ring: f.cap,
+                        })
+                    });
+                }
+                Arc::new(Ornaments::new(raw))
+            };
+            let (plain, windowed) = (set(false), set(true));
+            // a quarter, a hizb and a juz
+            for quarter in [6, 5, 9] {
+                let text = |set: &Arc<Ornaments>| {
+                    let mut p = Page::from_data(mushaf_page(24, quarter)).unwrap();
+                    let spec = DressSpec { margin_frame: MARGIN_FRAME, ..labelled(PAGE_FRAME, LABELS_ALL) };
+                    p.dress(set, &spec).unwrap();
+                    let l = p.layout(&screen(390.0, 844.0)).clone();
+                    (l.scale, l.fit_scale, l.around.room)
+                };
+                assert_eq!(text(&windowed), text(&plain), "words {height} high, quarter {quarter}");
+            }
+        }
+    }
+
     #[test]
     fn a_label_the_set_does_not_draw_still_has_its_place() {
         use PageLabelKind::*;
