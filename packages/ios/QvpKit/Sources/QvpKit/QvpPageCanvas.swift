@@ -58,6 +58,9 @@ public final class QvpCanvasController {
     public var bannerZoom: Float = 0 { didSet { guard oldValue != bannerZoom else { return }; relayout() } }
     /// Draw source-native frames around surah names on the printed page.
     public var surahHeaderFrames = true { didSet { guard oldValue != surahHeaderFrames else { return }; relayout() } }
+    /// Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+    /// page leaves them out, fading as the text grows, and the text takes the whole width.
+    public var keepSurround = false { didSet { guard oldValue != keepSurround else { return }; relayout() } }
     /// How the rows of a reflowed page fill the width: centred (the default), justified or
     /// ragged. The printed page keeps the print's own lines, so it only matters once the
     /// reader zooms in.
@@ -250,6 +253,8 @@ public final class QvpCanvasController {
     private(set) var revision = 0
     /// Cached base-ink layer. A plain class so draw-time rebuilds don't re-enter observation.
     @ObservationIgnored private let cache = BaseCache()
+    /// The fade of the surround of an enlarged page.
+    @ObservationIgnored let surround = QvpSurroundStage()
     /// The dress's ornament layer, one image per slot like `cache`.
     @ObservationIgnored let ornaments = QvpOrnamentRaster()
     @ObservationIgnored private var bounds = CGSize.zero
@@ -348,7 +353,8 @@ public final class QvpCanvasController {
     }
     /// `animating` = the engine reports a transition in flight now. True when it changed.
     private func syncAnimating() -> Bool {
-        let moving = page.map { $0.isOpen && $0.tick(now() * 1000) } ?? false
+        let ticking = page.map { $0.isOpen && $0.tick(now() * 1000) } ?? false
+        let moving = ticking || surround.fade.running(now() * 1000)
         guard moving != animating else { return false }
         animating = moving
         return true
@@ -371,7 +377,7 @@ public final class QvpCanvasController {
                              // zoom 0 is the printed page; the fill waits there for the pinch
                              // that reflows it, which the engine lays out inside the call
                              reflow: QvpReflowSpec(zoom: 0, fill: reflowFill, maxStretch: reflowMaxStretch),
-                             bannerZoom: bannerZoom, surahHeaderFrames: surahHeaderFrames)
+                             bannerZoom: bannerZoom, surahHeaderFrames: surahHeaderFrames, keepSurround: keepSurround)
     }
     /// The spec in force: the knobs above with the reader's zoom control folded in.
     public var layoutSpec: QvpLayoutSpec {
@@ -412,7 +418,7 @@ public final class QvpCanvasController {
                                  padLeft: base.padLeft, padRight: base.padRight,
                                  lineSpacing: base.lineSpacing, fillHeight: base.fillHeight,
                                  cropLeft: base.cropLeft, cropRight: base.cropRight, bannerZoom: base.bannerZoom,
-                                 surahHeaderFrames: base.surahHeaderFrames)
+                                 surahHeaderFrames: base.surahHeaderFrames, keepSurround: base.keepSurround)
         return CGFloat(p.layoutPrintedHeight(spec))
     }
     /// Recompute the engine layout for the current size / knobs.
@@ -760,7 +766,10 @@ public final class QvpCanvasController {
         if p.currentLayout == nil { relayout() }
         guard let l = p.currentLayout else { return }
         let inputs = frameInputs(p, frame: frame)
-        let moving = inputs.moving
+        // the surround of an enlarged page leaves or comes back, the text growing about the middle
+        // of the view
+        let fade = surround.frame(p, layout: l, size: bounds, viewScale: viewScale, at: transform(.identity), nowMs: now() * 1000)
+        let moving = inputs.moving || fade != nil
         let paths = p.buildPaths()
         let styled = inputs.styled
         let styledSet = inputs.styledSet
@@ -785,8 +794,20 @@ public final class QvpCanvasController {
             ctx.fill(Path(p.paperRect(l, scale: viewScale, ox: viewOx, oy: viewOy)),
                      with: .color(color(paper)))
         }
+        // during a fade the surround goes behind, and everything of the text over it, as one layer
+        let centre = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
+        var text = ctx
+        if let fade {
+            ctx.withCGContext { surround.paintSurround(fade, in: $0, centre: centre) }
+            text.opacity = fade.ink
+            text.concatenate(qvpScale(fade.grown, about: centre))
+        }
+        text.drawLayer { layer in
+        let ctx = layer
         // the ornament layer, behind everything but the paper, under the ink's own transform
-        if W > 0, bandPx > 0,
+        if fade != nil {
+            ctx.withCGContext { p.paintOrnaments(in: $0, withSurround: false) { self.transform($0) } }
+        } else if W > 0, bandPx > 0,
            let layer = ornaments.image(p, slot: slot, key: "\(viewScale)|\(viewOx)|\(top)", width: W, height: bandPx, scale: displayScale,
                                        transform: { self.transform($0, offsetY: -top) }) {
             ctx.draw(Image(decorative: layer, scale: displayScale),
@@ -851,6 +872,7 @@ public final class QvpCanvasController {
         }
         drawBoxes(ctx, inputs.masks)
         lastOverlayMs = (now() - t1) * 1000; lastOverlayPaths = styled.count; lastBands = bands.count
+        }
         if moving != animating {
             // Ask the engine again at the hop rather than trusting this frame: a transition begun
             // in between must not be paused by a stale "finished".

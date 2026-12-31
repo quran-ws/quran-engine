@@ -556,9 +556,11 @@ extension QvpPage {
     /// Paint the ornament layer into `c`, behind the ink. `transform` is the renderer's own
     /// transform for one placement: each draw goes under the placement its page ink goes under,
     /// and the border and the labels go under the identity placement.
-    func paintOrnaments(in c: CGContext, transform: (QvpPlacement) -> CGAffineTransform) {
+    /// With `withSurround` false the draws with no placement, the border and the labels, are
+    /// left out: a fading renderer draws those on their own.
+    func paintOrnaments(in c: CGContext, withSurround: Bool = true, transform: (QvpPlacement) -> CGAffineTransform) {
         let places = layoutPlacements()
-        for d in dressDrawList() {
+        for d in dressDrawList() where withSurround || d.placement != nil {
             c.saveGState()
             c.concatenate(transform(d.placement.map { $0 < places.count ? places[$0] : .identity } ?? .identity))
             d.paint(in: c)

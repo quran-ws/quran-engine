@@ -34,6 +34,9 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     public var fillHeight = false { didSet { relayout() } }
     /// Draw source-native frames around surah names on the printed page.
     public var surahHeaderFrames = true { didSet { guard oldValue != surahHeaderFrames else { return }; relayout() } }
+    /// Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+    /// page leaves them out, fading as the text grows, and the text takes the whole width.
+    public var keepSurround = false { didSet { guard oldValue != keepSurround else { return }; relayout() } }
     /// How the words are broken onto rows as the reader zooms in.
     public var reflowBreaks: QvpBreaks = .fitted { didSet { guard oldValue != reflowBreaks else { return }; relayout() } }
     /// Paper behind the page content (nil = transparent).
@@ -368,7 +371,7 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     /// `layoutLineSpacingToFill`, `layoutWastedFraction` and `layoutPrintedHeight` measure it.
     public var baseSpec: QvpLayoutSpec {
         QvpLayoutSpec(viewportW: Float(bounds.width), viewportH: Float(bounds.height), padTop: Float(padTop), padBottom: Float(padBottom), padLeft: Float(padSide), padRight: Float(padSide), lineSpacing: lineSpacing, fillHeight: fillHeight,
-                      reflow: QvpReflowSpec(zoom: 0, breaks: reflowBreaks), surahHeaderFrames: surahHeaderFrames)
+                      reflow: QvpReflowSpec(zoom: 0, breaks: reflowBreaks), surahHeaderFrames: surahHeaderFrames, keepSurround: keepSurround)
     }
     /// The spec in force: the knobs above with the reader's zoom control folded in.
     public var layoutSpec: QvpLayoutSpec {
@@ -632,13 +635,14 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         let moving = p.tick(CACurrentMediaTime() * 1000)
         // a page whose colours are still moving is drawn again on every frame, which is what a
         // fade is, so it is never taken from what was kept
+        surroundFading = false
         guard let (key, image) = renderInk(p, zoom, offsetY: viewOy, reuse: !moving) else { return }
         base = image; baseKey = key
         CATransaction.begin(); CATransaction.setDisableActions(true)
         contentLayer.contents = image
         contentLayer.contentsScale = window?.screen.scale ?? contentScaleFactor
         CATransaction.commit()
-        setAnimating(moving)
+        setAnimating(moving || surroundFading)
     }
 
     /// Draw one page's ink, or hand back what was drawn before. `offsetY` is where the reader
@@ -673,7 +677,11 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         // dress revision another instance can wear another border: key both on the instance too.
         let instance = p.lettersAttached || dress != nil ? "@\(p.serial)" : ""
         let key = "\(p.pageNo)\(instance)|\(viewScale)|\(viewOx)|\(top)|\(ink)|\(l.lineSpacing)|\(l.scale)|\(l.offsetX)|\(hasher.finalize())|\(W)x\(bandPx)|\(z.zoom)|\(l.rows)|\(dress?.revision ?? -1)|\(drawRevision)"
-        if reuse, let kept = cachedInk(key) { return (key, kept) }
+        // only the page in hand fades: its surround leaves or comes back as the reader enlarges it
+        let fade = p !== page ? nil : surround.frame(p, layout: l, size: bounds.size, viewScale: viewScale,
+                                                     at: transform(.identity, offsetY: offsetY, layout: l), nowMs: CACurrentMediaTime() * 1000)
+        if fade != nil { surroundFading = true }
+        if reuse, fade == nil, let kept = cachedInk(key) { return (key, kept) }
 
         let t0 = CACurrentMediaTime()
         let cs = CGColorSpaceCreateDeviceRGB()
@@ -688,12 +696,26 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
             bc.setFillColor(paper.cgColor)
             bc.fill(p.paperRect(l, scale: viewScale, ox: viewOx, oy: off))
         }
+        // during a fade the surround goes behind, and the text, grown about the middle of the
+        // view, over it
+        if let fade {
+            // the middle of the view, in the band's own points
+            let centre = CGPoint(x: bounds.width / 2, y: bounds.height / 2 - offsetY - top)
+            bc.saveGState()
+            bc.translateBy(x: 0, y: -offsetY - top)
+            surround.paintSurround(fade, in: bc, centre: CGPoint(x: centre.x, y: bounds.height / 2))
+            bc.restoreGState()
+            bc.saveGState()
+            bc.setAlpha(fade.ink)
+            bc.beginTransparencyLayer(auxiliaryInfo: nil)
+            bc.concatenate(qvpScale(fade.grown, about: centre))
+        }
         // where a placement of this page goes in the band
         let at = { (q: QvpPlacement) in self.transform(q, offsetY: off, layout: l) }
         // the ornament layer, behind everything but the paper. Only the page in hand is drawn
         // over and over, so only its layer is kept as an image.
-        if dress != nil, p !== page {
-            p.paintOrnaments(in: bc, transform: at)
+        if dress != nil, p !== page || fade != nil {
+            p.paintOrnaments(in: bc, withSurround: fade == nil, transform: at)
         } else if dress != nil, let layer = ornaments.image(p, key: "\(viewScale)|\(viewOx)|\(top)", width: W, height: bandPx, scale: scale, transform: at) {
             bc.saveGState()
             bc.translateBy(x: 0, y: CGFloat(bandPx) / scale); bc.scaleBy(x: 1, y: -1)
@@ -729,9 +751,11 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
         if cur >= 0 { bc.restoreGState() }
         drawBoxes(bc, masks, offsetY: off)
         lastOverlayMs = (CACurrentMediaTime() - t1) * 1000; lastOverlayPaths = styled.count; lastBands = bands.count
+        if fade != nil { bc.endTransparencyLayer(); bc.restoreGState() }
 
         guard let image = bc.makeImage() else { return nil }
-        keepInk(key, image)
+        // a frame of a fade is of one moment: it is not kept
+        if fade == nil { keepInk(key, image) }
         return (key, image)
     }
 
@@ -748,6 +772,10 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
     }
 
     private func paths(_ p: QvpPage) -> [CGPath] { p.buildPaths() }
+
+    /// The fade of the surround of an enlarged page, and whether the frame in hand is one of it.
+    private let surround = QvpSurroundStage()
+    private var surroundFading = false
 
     /// The dress's ornament layer, drawn once per dress revision, view transform and band.
     private let ornaments = QvpOrnamentRaster()

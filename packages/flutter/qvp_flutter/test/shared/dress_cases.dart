@@ -208,7 +208,7 @@ void dressCases(FutureOr<DressFixture> Function() load) {
 
   test('dressed pages match the engine (conformance/scenarios/dress.json)', () {
     final cases = (json['cases'] as List).cast<Map<String, dynamic>>();
-    expect(cases.length, 9);
+    expect(cases.length, 10);
     final ink = page.defaultInk;
     for (final c in cases) {
       final tag = c['name'] as String;
