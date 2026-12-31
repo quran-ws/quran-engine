@@ -66,7 +66,7 @@
   // the sections below wait for the view, so that the first page comes first
   const started = window.STARTED = {};
   function below() {
-    window.MOTION.enter(document.querySelectorAll('main > section:not(.opening, .walk, .yours) .head, main > section .tblwrap, #dlList, #dlData'));
+    window.MOTION.enter(document.querySelectorAll('main > section:not(.opening, .walk, .yours) .head, main > section .tblwrap, #dlList'));
     for (const [id, start] of Object.entries(window.SCENES)) {
       new IntersectionObserver((es, o) => {
         if (!es[0].isIntersecting || started[id]) return;

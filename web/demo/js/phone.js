@@ -113,7 +113,6 @@
     const opening = $('intro'), yours = $('yours');
     menu();
     sheet.append($('walk'), yours);
-    $('platforms').querySelector('.head').after(installBox());
     draggable($('panel'));
     sheetMoves(app, $('panel'));
     let at = -1;
