@@ -5,7 +5,7 @@ import React
 /// What the module's query queue reads of one view: the page in view, its word records and how
 /// it loaded, behind one lock. It holds no UIKit object, so a query that outlives the view
 /// releases nothing UIKit off the main thread. The main thread writes it where the page is
-/// replaced, closed or given a words sidecar or a letter layer. Each write waits for the queries
+/// replaced, closed or given a letter layer. Each write waits for the queries
 /// in progress.
 ///
 /// A page with a letter layer is different. Its draw list and draw revision bring the engine's
@@ -66,16 +66,13 @@ final class QvpRnPageState {
             return ok
         }
     }
-    /// Attach a words sidecar. Queries in progress finish first, and the word records built
-    /// before it are dropped, since the forms they hold have changed.
-    func attachWords(_ p: QvpPage, _ json: String) -> Int { write { let n = p.attachWords(json); wordTable = nil; return n } }
     /// Close the page in view, after the queries in progress.
     func close() { write { page?.close(); page = nil; lettersOn = nil; wordTable = nil } }
     /// How the page in view loaded: milliseconds and bytes.
     var load: (ms: Double, bytes: Int) { read { _, ms, bytes in (ms, bytes) } }
 
     private let wordsLock = NSLock()
-    /// The word records of `p`, built on first use and kept until the page changes or takes a sidecar.
+    /// The word records of `p`, built on first use and kept until the page changes.
     func words(_ p: QvpPage) -> QvpRnWords {
         wordsLock.lock(); defer { wordsLock.unlock() }
         if let w = wordTable, w.page === p { return w }
@@ -103,8 +100,6 @@ final class QvpRnPageView: UIView {
     let state = QvpRnPageState()
     /// The word records of `p`, built once per page.
     func words(_ p: QvpPage) -> QvpRnWords { state.words(p) }
-    /// Attach a words sidecar to the page in view.
-    func attachWords(_ p: QvpPage, _ json: String) -> Int { state.attachWords(p, json) }
     /// Attach a letter layer to the page in view: true when the engine took it. The view draws
     /// the pieces next frame.
     func attachLetters(_ p: QvpPage, _ bytes: Data) -> Bool {
@@ -183,7 +178,6 @@ final class QvpRnPageView: UIView {
     // ── props (set by the manager; `commit` applies a batch in one pass) ──
     @objc var pageUri: String? { didSet { changed() } }
     @objc var pageBase64: String? { didSet { changed() } }
-    @objc var wordsUri: String? { didSet { changed() } }
     @objc var lettersUri: String? { didSet { changed() } }
     @objc var padTop: CGFloat = 0 { didSet { inner.padTop = padTop; layoutDirty = true; changed() } }
     @objc var padBottom: CGFloat = 0 { didSet { inner.padBottom = padBottom; layoutDirty = true; changed() } }
@@ -322,12 +316,7 @@ final class QvpRnPageView: UIView {
             let t0 = CFAbsoluteTimeGetCurrent()
             do { p = try QvpPage(bytes: bytes) } catch { throw QvpRnError("not a QVP page: \(key.prefix(64)) (QvpError.\(error))") }
             ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
-            // No query sees the page before the swap below, so the sidecar needs no lock.
-            if let w = wordsUri {
-                do { _ = p.attachWords(try QvpRnBytes.read(w)) } catch { NSLog("QvpRn: words sidecar: %@", "\(error)") }
-            }
-            // The letter layer after the sidecar, as the sidecar's offsets check the layer's. No
-            // query sees the page yet, so the layer needs no lock either.
+            // No query sees the page before the swap below, so the letter layer needs no lock.
             letters = lettersUri.map { uri in letterLayer(uri) { p.attachLetters($0) } } ?? false
             appliedLetters = lettersUri
         } catch {
@@ -336,7 +325,7 @@ final class QvpRnPageView: UIView {
         }
         swap(p, loadMs: ms, bytes: bytes.count, letters: letters)
         layoutDirty = true
-        emit(onPageLoad, QvpRnMarshal.pageInfo(p, words(p).forms).merging(["loadMs": ms, "bytes": bytes.count, "uri": pageUri]) { a, _ in a })
+        emit(onPageLoad, QvpRnMarshal.pageInfo(p).merging(["loadMs": ms, "bytes": bytes.count, "uri": pageUri]) { a, _ in a })
     }
     /// Put `p` in view and close the old page, with no query reading either.
     private func swap(_ p: QvpPage?, loadMs: Double = 0, bytes: Int = 0, letters: Bool = false) {
@@ -348,7 +337,7 @@ final class QvpRnPageView: UIView {
     }
 
     /// Read the layer `uri` names and `attach` it: true when the engine took it. A layer that does
-    /// not load or that the engine refuses is logged, as a words sidecar is.
+    /// not load or that the engine refuses is logged.
     private func letterLayer(_ uri: String, _ attach: (Data) -> Bool) -> Bool {
         let bytes: Data
         do { bytes = try QvpRnBytes.read(uri) } catch { NSLog("QvpRn: letter layer %@: %@", uri, "\(error)"); return false }

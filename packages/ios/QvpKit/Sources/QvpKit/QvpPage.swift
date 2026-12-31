@@ -142,29 +142,45 @@ public final class QvpPage {
 
     // ── words / text ──
     public func wordKey(_ i: Int) -> String { words[i].wordKey }
-    /// The text of word `i` in `form`, or "" when the page has no such word or form.
-    public func wordForm(_ i: Int, _ form: Form = .rasmUthmani) -> String { var s = QvpStr(); return qvp_word_form(p, UInt32(truncatingIfNeeded: i), UInt8(truncatingIfNeeded: form.rawValue), &s) != 0 ? s.string : "" }
+    /// The word alone as quran-text writes it, in the encoding of the KFGQPC font: it draws right
+    /// only with that font. The offsets of letters and tajweed count in it. "" for no such word.
+    public func wordText(_ i: Int) -> String { let k = Int(UInt32(truncatingIfNeeded: i)); return words.indices.contains(k) ? words[k].text : "" }
+    /// The word in standard Unicode, without signs: for labels and copying. "" for no such word.
+    public func wordTextStandard(_ i: Int) -> String { var s = QvpStr(); return qvp_word_text_standard(p, UInt32(truncatingIfNeeded: i), &s) != 0 ? s.string : "" }
+    /// The signs written beside a word, in printed order.
+    public func wordSigns(_ i: Int) -> [QvpSign] {
+        let v: [QvpFFI.QvpSign] = collect(8) { o, c in qvp_word_signs(p, UInt32(truncatingIfNeeded: i), o, c) }
+        return v.compactMap { g in
+            guard let kind = QvpSignKind(rawValue: Int(g.kind)), let side = QvpSignSide(rawValue: Int(g.side)), let c = Unicode.Scalar(g.sign) else { return nil }
+            return QvpSign(kind: kind, side: side, sign: String(Character(c)))
+        }
+    }
+    /// The sign path `i` draws, or nil.
+    public func pathSign(_ i: Int) -> QvpPathSign? {
+        var w: UInt32 = 0, n: UInt32 = 0
+        return qvp_path_sign(p, UInt32(truncatingIfNeeded: i), &w, &n) != 0 ? QvpPathSign(word: Int(w), index: Int(n)) : nil
+    }
     /// The index of the word `surah:ayah:word` on this page, or -1.
     public func findWord(_ surah: Int, _ ayah: Int, _ word: Int) -> Int { Int(qvp_find_word(p, UInt32(clamping: surah), UInt32(clamping: ayah), UInt32(clamping: word))) }
     public func target(_ s: String) -> Target { Target.parse(s, page: self) }
     public func targetWords(_ t: Target) -> [Int] { t.withC { tp in collect(512) { o, c in qvp_target_words(p, tp, o, c) } }.map { Int($0) } }
     public func targetWords(_ s: String) -> [Int] { targetWords(target(s)) }
     public func targetWords(_ ws: [Int]) -> [Int] { targetWords(Target.words(ws)) }
-    public func text(_ t: Target, form: Form = .rasmUthmani, wordSep: String = " ", lineSep: String = "\n") -> String {
-        withBytes(wordSep) { wp, wn in withBytes(lineSep) { lp, ln in t.withC { tp in var s = QvpStr(); qvp_text(p, tp, UInt8(truncatingIfNeeded: form.rawValue), wp, wn, lp, ln, &s); return s.string } } }
+    /// The text of a target. `standard` takes the words in standard Unicode, false their `text`,
+    /// which needs the KFGQPC font. `signs` adds the signs: with `standard`, the waqf and sajdah
+    /// signs; without it, every sign.
+    public func text(_ t: Target, standard: Bool = true, signs: Bool = true, wordSep: String = " ", lineSep: String = "\n") -> String {
+        withBytes(wordSep) { wp, wn in withBytes(lineSep) { lp, ln in t.withC { tp in var s = QvpStr(); qvp_text(p, tp, standard ? 1 : 0, signs ? 1 : 0, wp, wn, lp, ln, &s); return s.string } } }
     }
-    public func text(_ s: String = "page", form: Form = .rasmUthmani, wordSep: String = " ", lineSep: String = "\n") -> String { text(target(s), form: form, wordSep: wordSep, lineSep: lineSep) }
-    public func search(_ query: String, form: Form = .search, mode: SearchMode = .includes, normalize: Bool = true, looseMatch: Bool = true, limit: Int = 0) -> [QvpMatch] {
-        let v: [QvpFFI.QvpMatch] = withBytes(query) { qp, qn in collect(256) { o, c in qvp_search(p, qp, qn, UInt8(truncatingIfNeeded: form.rawValue), UInt8(truncatingIfNeeded: mode.rawValue), normalize ? 1 : 0, looseMatch ? 1 : 0, UInt32(truncatingIfNeeded: limit), o, c) } }
+    public func text(_ s: String = "page", standard: Bool = true, signs: Bool = true, wordSep: String = " ", lineSep: String = "\n") -> String {
+        text(target(s), standard: standard, signs: signs, wordSep: wordSep, lineSep: lineSep)
+    }
+    public func search(_ query: String, mode: SearchMode = .includes, normalize: Bool = true, looseMatch: Bool = true, limit: Int = 0) -> [QvpMatch] {
+        let v: [QvpFFI.QvpMatch] = withBytes(query) { qp, qn in collect(256) { o, c in qvp_search(p, qp, qn, UInt8(truncatingIfNeeded: mode.rawValue), normalize ? 1 : 0, looseMatch ? 1 : 0, UInt32(truncatingIfNeeded: limit), o, c) } }
         return v.map { m in let w = Int(m.word); return QvpMatch(word: w, index: Int(m.index), isLooseMatch: m.is_loose_match != 0, wordKey: wordKey(w), text: words[w].text) }
     }
     /// A citation such as `2:255-257, 3:1` for a word list.
     public func citation(_ ws: [Int]) -> String { ws.map { UInt32(truncatingIfNeeded: $0) }.withUnsafeBufferPointer { b in var s = QvpStr(); qvp_citation(p, b.baseAddress, UInt32(truncatingIfNeeded: b.count), &s); return s.string } }
-    /// Attach a words sidecar ({"s:a:w": {"rasm_imlai","qpc","rasm","search"}}); returns words updated, -1 on bad JSON.
-    public func attachWords(_ json: Data) -> Int { json.withUnsafeBytes { Int(qvp_attach_words(p, $0.bindMemory(to: UInt8.self).baseAddress, UInt32(truncatingIfNeeded: $0.count))) } }
-    public func attachWords(_ json: String) -> Int { attachWords(Data(json.utf8)) }
-    /// True when the page has the text of `form` for its words.
-    public func hasForm(_ form: Form) -> Bool { qvp_has_form(p, UInt8(truncatingIfNeeded: form.rawValue)) != 0 }
 
     // ── letters ──
     /// Attach the page's letter layer (`NNN.qvl`). The engine copies the bytes. The pieces of the
@@ -216,12 +232,12 @@ public final class QvpPage {
     /// The letter and the offset that path `i` draws, in the path's word. `letter` is -1 for a
     /// word-level mark, and `at` is -1 when the path has no offset. Nil for a cut path, a path
     /// with no letter role, a path past the table, or a page with no layer.
-    public func pathLetter(_ i: Int) -> (letter: Int, at: Int)? {
-        var l: UInt32 = 0, a: UInt32 = 0
-        guard qvp_path_letter(p, UInt32(truncatingIfNeeded: i), &l, &a) != 0 else { return nil }
-        return (index(l), index(a))
+    public func pathLetter(_ i: Int) -> (letter: Int, at: Int, sign: Int)? {
+        var l: UInt32 = 0, a: UInt32 = 0, g: UInt32 = 0
+        guard qvp_path_letter(p, UInt32(truncatingIfNeeded: i), &l, &a, &g) != 0 else { return nil }
+        return (index(l), index(a), index(g))
     }
-    /// The letter of word `w` that draws the character at qpc offset `at`, or holds a mark at it.
+    /// The letter of word `w` that draws the character at offset `at` of its `text`, or holds a mark at it.
     /// Nil when no letter has it.
     public func letterAtOffset(_ w: Int, _ at: Int) -> Int? {
         var l: UInt32 = 0
@@ -276,7 +292,7 @@ public final class QvpPage {
     public func ayahLabel(_ i: Int) -> String { var s = QvpStr(); qvp_ayah_label(p, UInt32(truncatingIfNeeded: i), &s); return s.string }
 
     // ── hit testing ──
-    private func hit(_ ok: Int32, _ v: QvpFFI.QvpHit) -> QvpHit? { ok != 0 ? QvpHit(word: index(v.word), path: index(v.path), decoration: index(v.decoration), line: index(v.line), distance: v.distance, isExact: v.is_exact != 0) : nil }
+    private func hit(_ ok: Int32, _ v: QvpFFI.QvpHit) -> QvpHit? { ok != 0 ? QvpHit(word: index(v.word), path: index(v.path), decoration: index(v.decoration), line: index(v.line), sign: index(v.sign), distance: v.distance, isExact: v.is_exact != 0) : nil }
     /// Exact hit, page units: the outline under the point, else the box of a word or a decoration.
     public func hitTestExact(_ x: Float, _ y: Float) -> QvpHit? { var v = QvpFFI.QvpHit(); return hit(qvp_hit_test_exact(p, x, y, &v), v) }
     /// Exact hit, viewport px through the current layout.
@@ -291,7 +307,7 @@ public final class QvpPage {
         return hit(qvp_hit_test_view(p, viewX, viewY, &opt, &v), v)
     }
     private func letterHit(_ ok: Int32, _ v: QvpFFI.QvpLetterHit) -> QvpLetterHit? {
-        ok != 0 ? QvpLetterHit(word: index(v.word), letter: index(v.letter), path: index(v.path), at: index(v.at), line: index(v.line), distance: v.distance,
+        ok != 0 ? QvpLetterHit(word: index(v.word), letter: index(v.letter), path: index(v.path), at: index(v.at), line: index(v.line), sign: index(v.sign), distance: v.distance,
                                mark: Int(v.mark), isExact: v.is_exact != 0, isBody: v.is_body != 0) : nil
     }
     /// The letter or the mark under a point, page units. On ink, the hit is exact and in the
@@ -507,8 +523,10 @@ public final class QvpPage {
         return ok != 0 ? QvpPlacement(dx: v[0], dy: v[1], kx: v[2], ky: v[3]) : nil
     }
     public func selection() -> [Int] { collect(512) { o, c in qvp_selection(p, o, c) }.map { (w: UInt32) in Int(w) } }
-    /// The text of the selection in `form`, with its citation when asked.
-    public func selectionText(_ form: Form = .rasmUthmani, includeCitation: Bool = false) -> String { var s = QvpStr(); qvp_selection_text(p, UInt8(truncatingIfNeeded: form.rawValue), includeCitation ? 1 : 0, &s); return s.string }
+    /// The text of the selection, as `text` takes it, with its citation when asked.
+    public func selectionText(standard: Bool = true, signs: Bool = true, citation: Bool = false) -> String {
+        var s = QvpStr(); qvp_selection_text(p, standard ? 1 : 0, signs ? 1 : 0, citation ? 1 : 0, &s); return s.string
+    }
 
     // ── memorisation ──
     /// Mask the words a target resolves to.

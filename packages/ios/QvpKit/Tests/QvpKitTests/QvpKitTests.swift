@@ -1,5 +1,5 @@
 // Same assertions as packages/flutter/qvp_flutter/test/qvp_flutter_test.dart, over the Swift wrapper.
-// Data: <repo>/dist/pages/042.qvp, 042.words.json, atlas.qva
+// Data: <repo>/dist/pages/042.qvp, atlas.qva
 // (`cargo run -p qvp-convert --release -- batch pages dist/pages`).
 // Run: `swift test` (macOS slice) or `xcodebuild test -scheme QvpKit -destination 'platform=iOS Simulator,name=iPhone 17'`.
 import XCTest
@@ -156,7 +156,7 @@ final class QvpKitTests: XCTestCase {
         XCTAssertFalse(page.ayahMarks().isEmpty)
         XCTAssertEqual(page.lineBands().count, 15)
         XCTAssertEqual(page.hitAreas().count, 147)
-        XCTAssertTrue(page.text("page").contains(w0.text))
+        XCTAssertTrue(page.text("page").contains(page.wordTextStandard(0)))
     }
 
     func testSearchAllah7() {
@@ -177,14 +177,20 @@ final class QvpKitTests: XCTestCase {
         XCTAssertFalse(page.text("2:255").isEmpty)
     }
 
-    func testAttachWordsSidecar() throws {
-        let url = Self.pages.appendingPathComponent("042.words.json")
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: url.path), "no sidecar")
-        XCTAssertGreaterThanOrEqual(page.attachWords(try Data(contentsOf: url)), 0)
-        XCTAssertEqual(page.attachWords("not json"), -1)
-        XCTAssertTrue(page.hasForm(.rasmImlai))
-        XCTAssertFalse(page.wordForm(0, .rasmImlai).isEmpty)
-        XCTAssertFalse(page.wordForm(0, .search).isEmpty)
+    func testWordTextsAndSigns() {
+        for i in 0..<page.nWords {
+            XCTAssertFalse(page.wordText(i).isEmpty)
+            XCTAssertFalse(page.wordTextStandard(i).isEmpty)
+            // a sign is in neither text of the word, and only in the joined text
+            // by code point: a sign joins the letter before it into one Character
+            for g in page.wordSigns(i) {
+                let sign = g.sign.unicodeScalars.first!
+                XCTAssertTrue(page.text(.word(i), standard: false).unicodeScalars.contains(sign))
+                XCTAssertNotEqual(page.text(.word(i), standard: false, signs: false).unicodeScalars.last, sign)
+            }
+        }
+        XCTAssertEqual(page.text(.word(0), signs: false), page.wordTextStandard(0))
+        XCTAssertEqual(page.text(.word(0), standard: false, signs: false), page.wordText(0))
     }
 
     func testHitTestEx() {
@@ -318,7 +324,7 @@ final class QvpKitTests: XCTestCase {
     func testSelection() {
         page.select(0, 3)
         XCTAssertEqual(page.selection(), [0, 1, 2, 3])
-        XCTAssertTrue(page.selectionText(.rasmUthmani, includeCitation: true).contains(":"))
+        XCTAssertTrue(page.selectionText(citation: true).contains(":"))
         page.clearSelection()
         XCTAssertTrue(page.selection().isEmpty)
     }

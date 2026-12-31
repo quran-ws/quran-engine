@@ -284,7 +284,7 @@ struct SearchSheet: View {
                                 Text(r.wordKey).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 if r.isLooseMatch { Text("≈").foregroundStyle(.secondary) }
                                 Spacer()
-                                Text(r.text).font(.title3)
+                                Text(m.page?.wordTextStandard(r.word) ?? "").font(.title3)
                             }
                         }.tint(.primary)
                     }

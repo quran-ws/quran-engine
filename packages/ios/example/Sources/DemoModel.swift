@@ -237,7 +237,6 @@ final class DemoModel: ObservableObject {
         guard let p = try? QvpPage(bytes: bytes) else { return nil }
         _ = p.buildPaths()
         let ms = (CACurrentMediaTime() - t0) * 1000
-        if let words = file("\(name).words", "json") { _ = p.attachWords(words) }
         // the letter layer is optional: with none, or one the engine refuses, the letter controls are disabled
         let hasLetters = file(name, "qvl").map { p.attachLetters($0) } ?? false
         p.setDefaultColor(themeSpec.ink)

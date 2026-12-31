@@ -56,19 +56,65 @@ final class QvpLettersTests: XCTestCase {
         guard let o = v as? [String: Any] else { return QvpHitOptions() }
         return QvpHitOptions(maxDistance: float(o["maxDistance"]), gapBias: float(o["gapBias"]), preferExact: o["preferExact"] as! Bool)
     }
-    /// A fresh page for one case: the fixture's page, its layer, the words sidecar when asked,
-    /// the layout when named, then a tick at 0.
+    /// A fresh page for one case: the fixture's page, its layer, the layout when named, then a tick at 0.
     private func start(_ j: [String: Any], _ c: [String: Any], layout: String?) throws -> QvpPage {
         let fx = fixture(j, c["fixture"] as! String)
         let p = try QvpPage(bytes: fixtureBytes(fx["page"] as! String))
         XCTAssertTrue(p.attachLetters(try fixtureBytes(fx["letters"] as! String)), "\(c["name"]!): attach")
-        if c["words"] as? Bool ?? false { XCTAssertGreaterThanOrEqual(p.attachWords(j["words"] as! String), 0) }
         if let layout { p.layout(spec(j, layout)) }
         _ = p.tick(0)
         return p
     }
     private func red(_ p: QvpPage, _ rgba: UInt32) -> [Int] { p.colors().enumerated().filter { $0.element == rgba }.map(\.offset) }
     private func drawList(_ p: QvpPage) -> [[Int]] { p.layoutDrawList().map { [$0.path, $0.placement] } }
+
+    /// conformance/scenarios/signs.json: the texts of a word, its signs and the text of a target.
+    func testSignScenariosMatchTheEngine() throws {
+        let url = Self.conformance.appendingPathComponent("scenarios/signs.json")
+        let j = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let fx = j["fixture"] as! [String: Any]
+        let p = try QvpPage(bytes: fixtureBytes(fx["page"] as! String)); defer { p.close() }
+        XCTAssertTrue(p.attachLetters(try fixtureBytes(fx["letters"] as! String)))
+        let words = j["words"] as! [[String: Any]]
+        let kinds = ["division": QvpSignKind.division, "waqf": .waqf, "sajdah": .sajdah, "sajdahLine": .sajdahLine]
+        let sides = ["before": QvpSignSide.before, "after": .after]
+        for (i, w) in words.enumerated() {
+            XCTAssertEqual(p.wordText(i), w["text"] as! String)
+            XCTAssertEqual(p.wordTextStandard(i), w["textStandard"] as! String)
+            let want = (w["signs"] as! [[String: Any]]).map {
+                QvpSign(kind: kinds[$0["kind"] as! String]!, side: sides[$0["side"] as! String]!, sign: String(Character(Unicode.Scalar(int($0["sign"]))!)))
+            }
+            XCTAssertEqual(p.wordSigns(i), want)
+        }
+        XCTAssertEqual(p.wordSigns(words.count), [])
+        for (path, want) in (j["pathSigns"] as! [Any]).enumerated() {
+            let w = want as? [NSNumber]
+            XCTAssertEqual(p.pathSign(path), w.map { QvpPathSign(word: $0[0].intValue, index: $0[1].intValue) }, "pathSign \(path)")
+        }
+        let all = Target.words(Array(words.indices))
+        for t in j["texts"] as! [[String: Any]] {
+            let standard = t["standard"] as! Bool, signs = t["signs"] as! Bool
+            let value = (t["value"] as! String).replacingOccurrences(of: "|", with: "\n")
+            XCTAssertEqual(p.text(all, standard: standard, signs: signs), value)
+            p.select(0, words.count - 1)
+            XCTAssertEqual(p.selectionText(standard: standard, signs: signs), value)
+            XCTAssertEqual(p.selectionText(standard: standard, signs: signs, citation: true), "\(value) (\(p.citation(p.selection())))")
+        }
+        let hit = j["hit"] as! [String: Any]
+        let x = float(hit["x"]), y = float(hit["y"])
+        let h = try XCTUnwrap(p.hitTest(x, y))
+        XCTAssertEqual([h.word, h.path, h.sign], [int(hit["word"]), int(hit["path"]), int(hit["sign"])])
+        let l = try XCTUnwrap(p.hitTestLetter(x, y))
+        XCTAssertEqual([l.word, l.letter, l.at, l.sign], [int(hit["letterWord"]), int(hit["letter"]), int(hit["letterAt"]), int(hit["letterSign"])])
+        let rgba = u32(j["red"])
+        for s in j["selectors"] as! [[String: Any]] {
+            let handle = p.style(.wordSign(int(s["word"]), int(s["index"])), rgba)
+            _ = p.tick(0)
+            XCTAssertEqual(red(p, rgba), (s["red"] as! [NSNumber]).map(\.intValue))
+            p.removeStyle(handle)
+            _ = p.tick(0)
+        }
+    }
 
     // ── comparing answers ──
     private func sameMembers(_ got: [QvpLetterMember], _ want: Any?, _ tag: String) {
@@ -97,15 +143,15 @@ final class QvpLettersTests: XCTestCase {
     private func sameHit(_ got: QvpLetterHit?, _ want: Any?, _ tolerance: Double, _ tag: String) {
         guard let w = want as? [String: Any] else { return XCTAssertNil(got, "\(tag): got a hit, engine says none") }
         guard let got else { return XCTFail("\(tag): got no hit") }
-        XCTAssertEqual([got.word, got.letter, got.path, got.at, got.line],
-                       [int(w["word"]), int(w["letter"]), int(w["path"]), int(w["at"]), int(w["line"])], tag)
+        XCTAssertEqual([got.word, got.letter, got.path, got.at, got.line, got.sign],
+                       [int(w["word"]), int(w["letter"]), int(w["path"]), int(w["at"]), int(w["line"]), int(w["sign"])], tag)
         close(got.distance, w["distance"], tolerance, "\(tag) distance")
         XCTAssertEqual(got.markName, w["mark"] as! String, "\(tag) mark")
         XCTAssertEqual([got.isExact, got.isBody], [w["isExact"] as! Bool, w["isBody"] as! Bool], "\(tag) isExact, isBody")
     }
-    private func samePathLetter(_ got: (letter: Int, at: Int)?, _ want: Any?, _ tag: String) {
-        guard let w = want as? [String: Any] else { return XCTAssertNil(got.map { [$0.letter, $0.at] }, tag) }
-        XCTAssertEqual(got.map { [$0.letter, $0.at] }, [int(w["letter"]), int(w["at"])], tag)
+    private func samePathLetter(_ got: (letter: Int, at: Int, sign: Int)?, _ want: Any?, _ tag: String) {
+        guard let w = want as? [String: Any] else { return XCTAssertNil(got.map { [$0.letter, $0.at, $0.sign] }, tag) }
+        XCTAssertEqual(got.map { [$0.letter, $0.at, $0.sign] }, [int(w["letter"]), int(w["at"]), int(w["sign"])], tag)
     }
 
     // ── the replay ──
@@ -214,7 +260,6 @@ final class QvpLettersTests: XCTestCase {
             let bytes = try fixtureBytes(fixture(j, s["letters"] as! String)["letters"] as! String)
             XCTAssertEqual(p.attachLetters(bytes) ? 0 : -1, int(s["result"]), tag)
         case "attachBytes": XCTAssertEqual(p.attachLetters(hexBytes(s["hex"] as! String)) ? 0 : -1, int(s["result"]), tag)
-        case "attachWords": XCTAssertEqual(p.attachWords(j["words"] as! String), int(s["result"]), tag)
         case "layout": p.layout(spec(j, s["spec"] as! String))
         case "style":
             let h = p.style(selector(s["selector"]), u32(s["rgba"]), transitionMs: int(s["ms"]))

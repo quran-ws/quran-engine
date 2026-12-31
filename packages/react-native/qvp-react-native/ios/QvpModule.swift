@@ -134,7 +134,7 @@ final class QvpModule: NSObject {
 
     // ── page facts ──
     @objc func info(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        readPage(tag, resolve, reject) { s, p, ms, bytes in QvpRnMarshal.pageInfo(p, s.words(p).forms).merging(["loadMs": ms, "bytes": bytes]) { a, _ in a } }
+        readPage(tag, resolve, reject) { s, p, ms, bytes in QvpRnMarshal.pageInfo(p).merging(["loadMs": ms, "bytes": bytes]) { a, _ in a } }
     }
     @objc func words(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         readPage(tag, resolve, reject) { s, p, _, _ in s.words(p).all() }
@@ -157,14 +157,17 @@ final class QvpModule: NSObject {
     @objc func targetWords(_ tag: NSNumber, target: Any?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         readPage(tag, resolve, reject) { _, p, _, _ in p.targetWords(QvpRnMarshal.target(target, p)) }
     }
-    @objc func wordForm(_ tag: NSNumber, index: NSNumber, form: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        readPage(tag, resolve, reject) { _, p, _, _ in p.wordForm(index.intValue, QvpRnMarshal.form(form)) }
+    @objc func wordText(_ tag: NSNumber, index: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        readPage(tag, resolve, reject) { _, p, _, _ in p.wordText(index.intValue) }
     }
-    @objc func hasForm(_ tag: NSNumber, form: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        readPage(tag, resolve, reject) { _, p, _, _ in p.hasForm(QvpRnMarshal.form(form)) }
+    @objc func wordTextStandard(_ tag: NSNumber, index: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        readPage(tag, resolve, reject) { _, p, _, _ in p.wordTextStandard(index.intValue) }
     }
-    @objc func attachWords(_ tag: NSNumber, json: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        inOrder(tag, resolve, reject) { v, p in v.attachWords(p, json) }
+    @objc func wordSigns(_ tag: NSNumber, index: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        readPage(tag, resolve, reject) { _, p, _, _ in p.wordSigns(index.intValue).map { QvpRnMarshal.sign($0) } }
+    }
+    @objc func pathSign(_ tag: NSNumber, path: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        readPage(tag, resolve, reject) { _, p, _, _ in p.pathSign(path.intValue).map { QvpRnMarshal.pathSign($0) } }
     }
 
     // ── letters: the optional letter layer (NNN.qvl) ──
@@ -264,13 +267,13 @@ final class QvpModule: NSObject {
     @objc func text(_ tag: NSNumber, target: Any?, opts: NSDictionary?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         let o = opt(opts)
         readPage(tag, resolve, reject) { _, p, _, _ in
-            p.text(QvpRnMarshal.target(target, p), form: QvpRnMarshal.form(o["form"]), wordSep: QvpRnMarshal.str(o["wordSep"]) ?? " ", lineSep: QvpRnMarshal.str(o["lineSep"]) ?? "\n")
+            p.text(QvpRnMarshal.target(target, p), standard: !QvpRnMarshal.isFalse(o["standard"]), signs: !QvpRnMarshal.isFalse(o["signs"]), wordSep: QvpRnMarshal.str(o["wordSep"]) ?? " ", lineSep: QvpRnMarshal.str(o["lineSep"]) ?? "\n")
         }
     }
     @objc func search(_ tag: NSNumber, query: String, opts: NSDictionary?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         let o = opt(opts)
         readPage(tag, resolve, reject) { _, p, _, _ in
-            p.search(query, form: QvpRnMarshal.form(o["form"], .search), mode: QvpRnMarshal.searchMode(o["mode"]), normalize: !QvpRnMarshal.isFalse(o["normalize"]),
+            p.search(query, mode: QvpRnMarshal.searchMode(o["mode"]), normalize: !QvpRnMarshal.isFalse(o["normalize"]),
                      looseMatch: !QvpRnMarshal.isFalse(o["looseMatch"]), limit: QvpRnMarshal.num(o["limit"]) ?? 0).map { QvpRnMarshal.match($0) }
         }
     }
@@ -361,8 +364,11 @@ final class QvpModule: NSObject {
     @objc func selection(_ tag: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         withPage(tag, resolve, reject) { _, p in QvpRnMarshal.selection(p) }
     }
-    @objc func selectionText(_ tag: NSNumber, form: String?, includeCitation: Bool, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        withPage(tag, resolve, reject) { _, p in p.selectionText(QvpRnMarshal.form(form), includeCitation: includeCitation) }
+    @objc func selectionText(_ tag: NSNumber, opts: NSDictionary?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        let o = opt(opts)
+        withPage(tag, resolve, reject) { _, p in
+            p.selectionText(standard: !QvpRnMarshal.isFalse(o["standard"]), signs: !QvpRnMarshal.isFalse(o["signs"]), citation: (o["citation"] as? Bool) == true)
+        }
     }
 
     // ── memorisation (stepwise calls; the `mask` and `reveal` props hold the declarative part) ──

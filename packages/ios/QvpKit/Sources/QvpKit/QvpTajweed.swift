@@ -131,7 +131,7 @@ extension QvpPage {
         return Int(qvp_style_add_tajweed(p, Int32(truncatingIfNeeded: layer), tajweed.p, c, rgba ?? 0,
                                          UInt32(truncatingIfNeeded: transitionMs)))
     }
-    /// The class of `tajweed` that colours qpc character `at` of word `word`, or nil. With
+    /// The class of `tajweed` that colours character `at` of the `text` of word `word`, or nil. With
     /// `letterAt` on a view: the class of the letter under a finger.
     public func tajweedClassAt(_ tajweed: QvpTajweed, word: Int, at: Int) -> Int? {
         guard word >= 0, at >= 0 else { return nil }

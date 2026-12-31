@@ -41,7 +41,20 @@ public enum QvpLetterPart {
     public static let ALL = 0, BODY_AND_DOTS = 1, MARKS = 2
 }
 
-public enum Form: Int { case rasmUthmani = 0, rasmImlai, qpc, rasm, search }
+/// What a sign written beside a word is (QVP_SIGN_*), in the order of the codes.
+public enum QvpSignKind: Int, CaseIterable { case division = 0, waqf, sajdah, sajdahLine }
+/// On which side of its word a sign is written.
+public enum QvpSignSide: Int, CaseIterable { case before = 0, after }
+/// A sign written beside a word (`QvpPage.wordSigns`); `sign` is its character.
+public struct QvpSign: Equatable {
+    public let kind: QvpSignKind, side: QvpSignSide, sign: String
+    public init(kind: QvpSignKind, side: QvpSignSide, sign: String) { self.kind = kind; self.side = side; self.sign = sign }
+}
+/// The sign a path draws (`QvpPage.pathSign`): `index` as `QvpPage.wordSigns` counts them.
+public struct QvpPathSign: Equatable {
+    public let word: Int, index: Int
+    public init(word: Int, index: Int) { self.word = word; self.index = index }
+}
 public enum SearchMode: Int { case includes = 0, exact, prefix }
 public enum HighlightMode: Int { case ink = 0, band, both }
 public enum BandHeight: Int { case lineSpacing = 0, ink }
@@ -232,7 +245,9 @@ public struct Selector {
     public static func letterMarkNamed(_ w: Int, _ letter: Int, _ mark: String) -> Selector { Selector(18, w, letter, markId(mark)) }
     /// Each member of a letter whose path has this mark, by its id.
     public static func letterMarkNamed(_ w: Int, _ letter: Int, _ id: Int) -> Selector { Selector(18, w, letter, id) }
-    /// The ink of the qpc characters of word `w` from offset `first` to offset `last`, both
+    /// The paths that draw sign `index` of word `w`, as `QvpPage.wordSigns` counts them.
+    public static func wordSign(_ w: Int, _ index: Int) -> Selector { Selector(20, w, index) }
+    /// The ink of the characters of the `text` of word `w` from offset `first` to offset `last`, both
     /// included, a word-level mark included. `first` above `last` is a bad selector.
     public static func wordChars(_ w: Int, _ first: Int, _ last: Int) -> Selector { Selector(19, w, first, last) }
 }
@@ -354,12 +369,12 @@ public struct QvpDecoration: Equatable {
     public let text: String, firstPath: Int, nPaths: Int
 }
 /// The one hit shape for every hit test; the exact variants report distance 0. `isExact` is true only when the point is inside an outline. Indices are -1 when absent.
-public struct QvpHit: Equatable { public let word: Int, path: Int, decoration: Int, line: Int, distance: Float, isExact: Bool }
+public struct QvpHit: Equatable { public let word: Int, path: Int, decoration: Int, line: Int, sign: Int, distance: Float, isExact: Bool }
 /// One path of a letter (`QvpPage.letterMembers`): a page path, or a piece cut from an outline
 /// that joins letters, at an index past the page's own paths. Draw it with the page's geometry
 /// and colours, as any other path.
 public struct QvpLetterMember: Equatable {
-    /// The path index. `at` is its qpc code-point offset, -1 when none: a body and its dots carry
+    /// The path index. `at` is its code-point offset in the word's `text`, -1 when none: a body and its dots carry
     /// the letter's. `mark` is the mark id of the path, 0 for body ink.
     public let path: Int, at: Int, mark: Int
     /// True for a body member of the letter, and for a piece cut from a joined outline.
@@ -369,7 +384,7 @@ public struct QvpLetterMember: Equatable {
 }
 /// One letter of a word (`QvpPage.letter`, `QvpPage.letters`).
 public struct QvpLetter: Equatable {
-    /// The word, the letter's index in it, and the letter's qpc code-point offset (-1 when none).
+    /// The word, the letter's index in it, and the letter's code-point offset in the word's `text` (-1 when none).
     public let word: Int, index: Int, at: Int
     /// The letter's character, as a code point.
     public let codePoint: UInt32
@@ -396,8 +411,9 @@ public struct QvpLetter: Equatable {
 /// on ink and in a letter's counter, else the distance to the letter's box. `mark` is the mark id
 /// of the path hit. `isBody` is true when the path is a body member of its letter.
 public struct QvpLetterHit: Equatable {
-    /// The word, the letter's index in it, the path hit, its offset and the word's line.
-    public let word: Int, letter: Int, path: Int, at: Int, line: Int
+    /// The word, the letter's index in it, the path hit, its offset, the word's line and the
+    /// index among the word's signs that the path draws.
+    public let word: Int, letter: Int, path: Int, at: Int, line: Int, sign: Int
     /// The distance to the letter's box, page units.
     public let distance: Float
     /// The mark id of the path hit. 0 for body ink and a near hit.
