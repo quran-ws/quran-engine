@@ -231,7 +231,7 @@ impl Ornaments {
     /// The margin frame `index` around a mark.
     pub(crate) fn margin_frame(&self, index: u32, fit: &margin_frame::Fit) -> Option<Arc<Joined>> {
         let f = self.set.ornaments.get(index as usize)?.margin_frame()?;
-        let shape = Shape::MarginFrame { length: fit.length, has_two_caps: fit.has_two_caps, is_round: fit.is_round };
+        let shape = Shape::MarginFrame { length: fit.length, has_two_caps: fit.has_two_caps, is_round: fit.is_round, is_box: fit.is_box };
         Some(self.joined(index, shape, || fit.pieces(f)))
     }
 
@@ -273,7 +273,7 @@ impl From<OrnamentSet> for Ornaments {
 #[derive(Clone, Debug, PartialEq)]
 enum Shape {
     Border(Sides),
-    MarginFrame { length: f32, has_two_caps: bool, is_round: bool },
+    MarginFrame { length: f32, has_two_caps: bool, is_round: bool, is_box: bool },
 }
 
 /// One layer of a joined ornament: what all its pieces draw at one height of the stack in one
@@ -776,7 +776,7 @@ mod tests {
     fn a_margin_frame_is_one_outline_for_each_layer() {
         let set = Ornaments::new(ornament_set());
         for (has_two_caps, length) in [(false, 100.0), (true, 104.0)] {
-            let fit = margin_frame::Fit { unit: 1.0, length, has_two_caps, is_round: false };
+            let fit = margin_frame::Fit { unit: 1.0, length, has_two_caps, is_round: false, is_box: false };
             let worn = [set.margin_frame(MARGIN_FRAME, &fit).unwrap()];
             let layers = &worn[0].layers;
             // the solid shape under the roof, the ground, the shade and the pen line
@@ -820,7 +820,7 @@ mod tests {
         let page_frame = both.ornaments.iter().position(|o| o.kind == OrnamentKind::PageFrame).unwrap() as u32;
         let set = Ornaments::new(both);
         let of =
-            |length: f32| set.margin_frame(0, &margin_frame::Fit { unit: 2.0, length, has_two_caps: false, is_round: false }).unwrap();
+            |length: f32| set.margin_frame(0, &margin_frame::Fit { unit: 2.0, length, has_two_caps: false, is_round: false, is_box: false }).unwrap();
         let first = of(100.0).first;
         for n in 2..40 {
             set.border(page_frame, &fit(2, n)).unwrap();

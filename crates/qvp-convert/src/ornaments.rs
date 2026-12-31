@@ -25,6 +25,15 @@ use qvp_format::Cmd;
 use std::collections::HashMap;
 use std::path::Path;
 
+/// The margin frames whose print sets a saktah in a box with no ornament. The catalogue does
+/// not say it: it was read from page 293 of the print.
+const SAKTAH_BOXED: [&str; 1] = ["hafs-kfgqpc-1405"];
+
+/// The bits of [`MarginFrame::boxed`] for the frame of `style`.
+fn boxed_marks(style: &str) -> u16 {
+    u16::from(SAKTAH_BOXED.contains(&style)) << MarkKind::Saktah as u16
+}
+
 /// The pieces of a page border and of a margin frame are drawn to two decimals.
 const SLICE_QUANT: u16 = 100;
 /// The steps a traced drawing of an opening frame is read in, before it is thinned.
@@ -340,6 +349,7 @@ impl Builder<'_> {
             foot: self.piece(s, "foot", palette)?,
             line_layers: line_layers(s),
             window: self.window(s, palette)?,
+            boxed: boxed_marks(rec.s("style")),
         };
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         Ok((SLICE_QUANT, printed_asset(rec), Extra::MarginFrame(Box::new(frame))))

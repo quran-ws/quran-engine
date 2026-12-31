@@ -23,8 +23,8 @@ pub(crate) struct Asked {
     /// The size of the words. (0, 0) when the host writes them.
     words: [f32; 2],
     has_two_caps: bool,
-    /// The mark that begins a juz, which a print may set in a round window.
-    is_juz: bool,
+    /// What the mark is: a print may set a juz in a round window, and a saktah in a box.
+    kind: MarkKind,
 }
 
 impl Asked {
@@ -38,9 +38,9 @@ impl Asked {
                 size: [m.width, m.height],
                 words: m.words_size,
                 has_two_caps: m.has_two_caps,
-                is_juz: kind == MarkKind::Juz,
+                kind,
             },
-            None => Asked { size: printed, words: [0.0; 2], has_two_caps: is_tall, is_juz: kind == MarkKind::Juz },
+            None => Asked { size: printed, words: [0.0; 2], has_two_caps: is_tall, kind },
         }
     }
 }
@@ -55,6 +55,8 @@ pub(crate) struct Fit {
     pub has_two_caps: bool,
     /// The round window between two caps, at its printed length.
     pub is_round: bool,
+    /// A box with no ornament: the foot at both ends.
+    pub is_box: bool,
 }
 
 /// The second caps of a frame that has its own for two ends.
@@ -72,13 +74,20 @@ fn round(f: &MarginFrame) -> Option<&MarginWindow> {
 pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
     let [half, ..] = f.text;
     let has_two_caps = asked.has_two_caps;
-    if let Some(w) = round(f).filter(|_| asked.is_juz && has_two_caps) {
+    if f.boxed & (1 << asked.kind as u16) != 0 {
+        // as high as its words: the box has no printed height of its own
+        let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
+        let length = (2.0 * f.foot_length).max(asked.words[1] / unit + 2.0 * f.text[2]);
+        return (unit > 0.0 && unit.is_finite() && length.is_finite())
+            .then_some(Fit { unit, length, has_two_caps: false, is_round: false, is_box: true });
+    }
+    if let Some(w) = round(f).filter(|_| asked.kind == MarkKind::Juz && has_two_caps) {
         // the round window keeps its printed length; only the scale grows with the words
         let [ring_half, ring_height] = w.ring_place;
         let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * ring_half)).max(asked.words[1] / ring_height);
         let length = w.ring_length;
         return (unit > 0.0 && unit.is_finite() && length.is_finite())
-            .then_some(Fit { unit, length, has_two_caps, is_round: true });
+            .then_some(Fit { unit, length, has_two_caps, is_round: true, is_box: false });
     }
     let top = above(f, has_two_caps);
     let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
@@ -86,7 +95,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
     let around_words = top + asked.words[1] / unit + below(f, has_two_caps);
     let length = shortest.max(asked.size[1] / unit).max(around_words);
     (unit > 0.0 && unit.is_finite() && length.is_finite())
-        .then_some(Fit { unit, length, has_two_caps, is_round: false })
+        .then_some(Fit { unit, length, has_two_caps, is_round: false, is_box: false })
 }
 
 /// How far the words stay off the tip of the cap.
@@ -138,8 +147,10 @@ impl Fit {
             let y = (self.length - height) / 2.0;
             return [middle - half, y, middle + half, y + height].map(|v| v * self.unit);
         }
-        let ([half, ..], top) = (f.text, above(f, self.has_two_caps));
-        [middle - half, top, middle + half, self.length - below(f, self.has_two_caps)].map(|v| v * self.unit)
+        let [half, _, foot] = f.text;
+        let (top, bottom) =
+            if self.is_box { (foot, foot) } else { (above(f, self.has_two_caps), below(f, self.has_two_caps)) };
+        [middle - half, top, middle + half, self.length - bottom].map(|v| v * self.unit)
     }
 
     /// Where the words of `mark` go in the frame, measured the same way. They stand halfway down
@@ -156,6 +167,13 @@ impl Fit {
     pub fn pieces(&self, f: &MarginFrame) -> Vec<(Outlines, Tf)> {
         let last = last_length(f, self.has_two_caps);
         let down = |y: f32, by: f32| Tf { d: by, f: y, ..Tf::IDENTITY };
+        if self.is_box {
+            let run = self.length - 2.0 * f.foot_length;
+            let mut out = vec![(f.foot, down(f.foot_length, -1.0))];
+            out.extend((run > 0.0).then(|| (f.bar, down(f.foot_length, run / BAR_LENGTH))));
+            out.push((f.foot, down(self.length - f.foot_length, 1.0)));
+            return out;
+        }
         // A frame with two ends may have caps of its own, and they may be drawn mirrored.
         let pair = f.window.as_deref().filter(|w| self.has_two_caps && (w.cap2.count > 0 || self.is_round));
         if let Some(w) = pair {
@@ -199,7 +217,7 @@ mod tests {
         MarginFrame { width: 137.3, cap_length: 196.21, foot_length: 17.95, text, ..MarginFrame::default() }
     }
     fn asked(size: [f32; 2], words: [f32; 2], has_two_caps: bool) -> Asked {
-        Asked { size, words, has_two_caps, is_juz: false }
+        Asked { size, words, has_two_caps, kind: MarkKind::Sajdah }
     }
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-3
@@ -268,7 +286,10 @@ mod tests {
             window: Some(Box::new(window)),
             ..MarginFrame::default()
         };
-        let asked = |is_juz, has_two_caps| Asked { size: [34.4, 0.0], words: [22.0, 18.0], has_two_caps, is_juz };
+        let asked = |is_juz, has_two_caps| {
+            let kind = if is_juz { MarkKind::Juz } else { MarkKind::Hizb };
+            Asked { size: [34.4, 0.0], words: [22.0, 18.0], has_two_caps, kind }
+        };
         // a juz: two caps with the round window between them, at the printed length
         let juz = around(&f, &asked(true, true)).unwrap();
         assert!(juz.is_round && juz.length == 1646.803);
@@ -278,7 +299,8 @@ mod tests {
         let [_, y0, _, y1] = juz.place(&f);
         assert!(near(y0 + y1, juz.length * juz.unit) && near(y1 - y0, 298.08 * juz.unit));
         // a hizb: the same caps, straight lines from where they leave them, and words between
-        let hizb = around(&f, &Asked { size: [34.4, 0.0], words: [22.0, 40.0], has_two_caps: true, is_juz: false }).unwrap();
+        let kind = MarkKind::Hizb;
+        let hizb = around(&f, &Asked { size: [34.4, 0.0], words: [22.0, 40.0], has_two_caps: true, kind }).unwrap();
         let [_, (_, bar), _] = hizb.pieces(&f)[..] else { panic!() };
         assert!(!hizb.is_round && near(bar.f, 636.152) && near(bar.f + bar.d * BAR_LENGTH, hizb.length - 636.152));
         assert!(near(hizb.place(&f)[1], 667.948 * hizb.unit));
@@ -286,6 +308,14 @@ mod tests {
         let quarter = around(&f, &asked(false, false)).unwrap();
         let [(cap, tf), _, (_, foot)] = quarter.pieces(&f)[..] else { panic!() };
         assert_eq!((cap, tf, foot.a), (f.cap, Tf::IDENTITY, 1.0));
+        // a mark its print boxes: the foot at both ends, as high as the words, and no cap
+        let boxed = MarginFrame { boxed: 1 << MarkKind::Saktah as u16, ..f.clone() };
+        let saktah = around(&boxed, &Asked { words: [22.0, 30.0], kind: MarkKind::Saktah, ..asked(false, false) }).unwrap();
+        let [(top, upper), (_, bar), (bottom, lower)] = saktah.pieces(&boxed)[..] else { panic!() };
+        assert_eq!((top, bottom, upper.d, lower.d), (f.foot, f.foot, -1.0, 1.0));
+        assert!(near(upper.f, f.foot_length) && near(bar.f, f.foot_length) && near(lower.f + f.foot_length, saktah.length));
+        let [_, y0, _, y1] = saktah.place(&boxed);
+        assert!(near(y1 - y0, 30.0) && near(y0, f.text[2] * saktah.unit));
     }
 
     #[test]

@@ -23,6 +23,12 @@ All notable changes to the engine and its packages. The format follows
 - The round and the rounded windows of the side marks of the Hafs mushaf of 1405 AH. They come
   with ornament sets built by the 1.1 converter. A 1.0 engine loads such a set and draws it as
   before, and 1.1 reads the earlier sets.
+- The saktah marks of that mushaf stand in a plain box, as its print has them.
+
+### Fixed
+
+- The digits of a page number stand on one baseline when their boxes differ in height, as the
+  zero of the 1405 lettering does.
 
 ## [1.0.1] - 2026-12-31
 

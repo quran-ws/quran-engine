@@ -415,6 +415,9 @@ pub struct MarginFrame {
     /// The windows of a frame with two ends, where a print has drawings of its own for them.
     /// New in 1.1: it travels in a section at the end of the file, which 1.0 does not read.
     pub window: Option<Box<MarginWindow>>,
+    /// The marks its print sets in a box with no ornament, one bit a [`MarkKind`]: the foot
+    /// closes the box at both ends. New in 1.1, in a section like `window`.
+    pub boxed: u16,
 }
 
 /// What a margin frame with two ends is drawn from, where its print does not close it with two
@@ -1022,10 +1025,21 @@ impl OrnamentSet {
 /// 1.0 reads nothing after the outlines, so a set with sections still loads there. A reader
 /// skips a kind it does not know.
 const SECTION_MARGIN_WINDOW: u8 = 1;
+/// The marks of a margin frame that stand in a box: a varint of bits.
+const SECTION_MARGIN_BOXED: u8 = 2;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
-        let Some(w) = orn.margin_frame().and_then(|f| f.window.as_deref()) else { continue };
+        let Some(f) = orn.margin_frame() else { continue };
+        if f.boxed != 0 {
+            let mut record = Vec::new();
+            write_varint(&mut record, f.boxed as u32);
+            o.push(SECTION_MARGIN_BOXED);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        let Some(w) = f.window.as_deref() else { continue };
         let mut record = Vec::new();
         put_floats(&mut record, &[w.join, w.end, w.ring_place[0], w.ring_place[1], w.ring_length]);
         record.push(w.is_paired as u8);
@@ -1044,6 +1058,13 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
         let at = read_varint(b, &mut pos)? as usize;
         let n = read_varint(b, &mut pos)? as usize;
         let end = pos.checked_add(n).filter(|&end| end <= b.len()).ok_or(Error::Truncated("ornament section"))?;
+        if kind == SECTION_MARGIN_BOXED {
+            let bits = read_varint(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::MarginFrame(f)) => f.boxed = bits as u16,
+                _ => return Err(Error::Corrupt("ornament section of no margin frame")),
+            }
+        }
         if kind == SECTION_MARGIN_WINDOW {
             let (record, mut p) = (&b[pos..end], 0);
             let [join, edge, half, height, ring_length] = get_floats::<5>(record, &mut p)?;
@@ -1310,7 +1331,7 @@ fn get_margin_frame(b: &[u8], pos: &mut usize) -> Result<MarginFrame, Error> {
     if !sound {
         return Err(Error::Corrupt("ornament margin frame lengths"));
     }
-    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers, window: None })
+    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers, window: None, boxed: 0 })
 }
 
 fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
@@ -1754,6 +1775,7 @@ mod tests {
                 cap2: edge,
                 ring: corner,
             })),
+            boxed: 1 << MarkKind::Saktah as u16,
         }));
         a.ornaments.push(margin);
         a
@@ -1761,12 +1783,12 @@ mod tests {
 
     #[test]
     fn a_window_travels_after_the_outlines_where_1_0_does_not_read() {
-        let a = sample();
+        let a = whole();
         let new = a.encode();
         let mut plain = a.clone();
         for o in &mut plain.ornaments {
             if let Extra::MarginFrame(f) = &mut o.extra {
-                f.window = None;
+                (f.window, f.boxed) = (None, 0);
             }
         }
         let old = plain.encode();
@@ -1780,9 +1802,9 @@ mod tests {
         assert_eq!(OrnamentSet::decode(&later).unwrap(), OrnamentSet::decode(&new).unwrap());
         assert!(OrnamentSet::decode(&new[..new.len() - 1]).is_err(), "a section cut short");
         // joined to another set, a window keeps its outlines
-        let mut joined = sample();
+        let mut joined = whole();
         let by = joined.paths.len() as u32;
-        joined.append(sample()).unwrap();
+        joined.append(whole()).unwrap();
         let window = |i: usize, s: &OrnamentSet| s.ornaments[i].margin_frame().and_then(|f| f.window.clone()).unwrap();
         let at = a.ornaments.iter().position(|o| o.margin_frame().is_some()).unwrap();
         assert_eq!(window(at + a.ornaments.len(), &joined).cap2.first, window(at, &a).cap2.first + by);
@@ -1859,6 +1881,9 @@ mod tests {
         for n in 0..bytes.len() {
             match OrnamentSet::decode(&bytes[..n]) {
                 Err(Error::Truncated(_) | Error::Corrupt(_) | Error::BadMagic) => {}
+                // The sections follow all that 1.0 reads, so a cut between two of them leaves a
+                // whole set without the later ones: the very bytes that set is written as.
+                Ok(set) if set.encode() == bytes[..n] => {}
                 other => panic!("{n} of {} bytes: {other:?}", bytes.len()),
             }
         }

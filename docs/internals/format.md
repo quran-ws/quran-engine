@@ -273,6 +273,9 @@ height of the round window, and its printed length, then a u8 that says whether 
 mirrored left to right, then the outlines of `cap2` and of `ring`. Outlines of count 0 are pieces
 the print does not have.
 
+Kind 2 is a varint of bits, one for each kind of mark (`MarkKind`) that the frame's print sets in a
+plain box: the foot at both ends of the bar, and no cap.
+
 The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc operation.
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.
 
