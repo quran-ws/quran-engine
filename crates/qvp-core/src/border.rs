@@ -1021,6 +1021,23 @@ mod tests {
     }
 
     #[test]
+    fn the_side_pieces_go_on_the_left_and_right_and_nowhere_else() {
+        let piece = |first| Outlines { first, count: 1 };
+        let units = Units { edge_side: piece(7), joint_side: piece(8), ..Units::default() };
+        let b = Border { edge: piece(1), joint: piece(2), units: Some(units), ..plain() };
+        let mut seen = [vec![], vec![]];
+        for (p, tf) in around(&b, &PAGE).pieces(&b).into_iter().skip(4) {
+            // a piece of the left or right side is turned: its length runs down the page
+            seen[usize::from(tf.a == 0.0)].push(p.first);
+        }
+        for s in &mut seen {
+            s.sort_unstable();
+            s.dedup();
+        }
+        assert_eq!(seen, [[1, 2], [7, 8]]);
+    }
+
+    #[test]
     fn a_page_too_small_for_the_design_still_gets_a_border() {
         let mut deep = plain();
         deep.inset = 400.0;

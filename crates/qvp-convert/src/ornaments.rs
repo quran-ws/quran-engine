@@ -1587,10 +1587,11 @@ mod tests {
     fn border(slices: &str, drawn: &[&str]) -> Catalogue {
         let mut c = Catalogue::new();
         let mut files = vec![];
-        for name in ["corner", "joint", "edge", "edge-short", "plaque", "plaque-bar"] {
+        for name in ["corner", "joint", "edge", "edge-short", "plaque", "plaque-bar", "edge-side", "joint-side"] {
             let needed = match name {
                 "edge-short" => slices.contains("repeat_short"),
                 "plaque" | "plaque-bar" => slices.contains(r##""plaque":{"##),
+                "edge-side" | "joint-side" => false,
                 _ => true,
             };
             if !needed && !drawn.contains(&name) {
@@ -1627,6 +1628,21 @@ mod tests {
         assert_eq!((b.line_layers.as_slice(), b.plaque.is_none(), b.lettering.as_str()), ([1].as_slice(), true, ""));
         // the blue covers more of an edge than the pink, and a grey or a solid shape is no ground
         assert_eq!(o.parts[b.ground as usize].name, "c2");
+    }
+
+    #[test]
+    fn a_frame_keeps_the_side_pieces_apart_from_those_of_the_top() {
+        let mut c = border(PLAIN, &["corner", "joint", "edge"]);
+        // told apart by their outlines: two for the edge of the sides, three for their joint
+        c.svg("edge-side.svg", 40.0, 10.0, &DOT.repeat(2));
+        c.svg("joint-side.svg", 40.0, 10.0, &DOT.repeat(3));
+        let sided = r##""files":{"edge-side":"edge-side.svg","joint-side":"joint-side.svg","##;
+        c.assets[0] = c.assets[0].replace(r##""files":{"##, sided);
+        let (set, report) = c.build();
+        assert_eq!(report.warnings, NO_WARNING);
+        let b = set.ornaments[0].border().unwrap();
+        let u = b.units.as_ref().unwrap();
+        assert_eq!([b.edge.count, b.joint.count, u.edge_side.count, u.joint_side.count], [7, 1, 2, 3]);
     }
 
     #[test]
