@@ -875,8 +875,8 @@ fn dress_over_the_abi() {
         assert!(di.view_box[3] > printed_h, "{printed_h} -> {}", di.view_box[3]);
         assert!((lay.content_h - tall.viewport_h).abs() < 0.05, "{}", lay.content_h);
 
-        // three surahs begin on the page: their names and numbers, then the juz and the page
-        // number. The set has no drawing for surah 114.
+        // three surahs begin on the page: their names, then the juz and the page number. Inside a
+        // print's frame no surah number is drawn. The set has no drawing for surah 114.
         let n = qvp_dress_labels(page, std::ptr::null_mut(), 0);
         assert_eq!(n, di.n_labels);
         let mut labels: Vec<QvpPageLabel> = (0..n).map(|_| std::mem::zeroed()).collect();
@@ -886,11 +886,8 @@ fn dress_over_the_abi() {
             said,
             [
                 (0, 112, 0, 1),
-                (1, 112, 0, 1),
                 (0, 113, 0, 1),
-                (1, 113, 0, 1),
                 (0, 114, 0, 0),
-                (1, 114, 0, 1),
                 (2, 30, 2, 1),
                 (4, 604, 1, 1)
             ]
