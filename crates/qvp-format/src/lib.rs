@@ -491,7 +491,8 @@ pub struct MarkHands {
     /// The id of the mushaf, the style its side mark has in an ornament set.
     pub print: String,
     /// One byte for each side mark of the page from the top, a saktah's box left out:
-    /// [`HAND_UPPER`] and [`HAND_LOWER`]. Empty where the print mirrors none of them.
+    /// [`HAND_UPPER`] and [`HAND_LOWER`] for the ornaments mirrored from the design's drawing,
+    /// none of them for those drawn as it. Empty where the page states nothing.
     pub marks: Vec<u8>,
 }
 
@@ -1114,8 +1115,10 @@ mod tests {
         let mut cut = plain.clone();
         cut.extend_from_slice(b"\x02\x02\x09m");
         assert_eq!(decode(&cut).unwrap_err(), Error::Truncated("mark hands"));
-        // nothing mirrored is nothing said
+        // "as drawn" is said too; only a page with nothing to say has no record
         p.mark_hands.marks = vec![0, 0];
+        assert_eq!(decode(&encode(&p)).unwrap(), p);
+        p.mark_hands = MarkHands::default();
         assert_eq!(encode(&p), plain);
     }
 

@@ -362,7 +362,7 @@ pub fn encode(p: &PageData) -> Vec<u8> {
         o.extend_from_slice(p.riwayah.as_bytes());
     }
     let hands = &p.mark_hands;
-    if hands.marks.iter().any(|&m| m != 0) {
+    if !hands.marks.is_empty() {
         let mut record = Vec::new();
         write_varint(&mut record, hands.print.len() as u32);
         record.extend_from_slice(hands.print.as_bytes());

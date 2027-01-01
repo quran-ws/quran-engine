@@ -237,7 +237,7 @@ impl Page {
             }
         }
         for (n, &hand) in out.iter_mut().filter(|n| n.kind != MarkKind::Saktah).zip(&d.mark_hands.marks) {
-            n.hand = hand;
+            n.hand = Some(hand);
         }
         out
     }
@@ -277,13 +277,13 @@ struct Noted {
     with_sajdah: bool,
     ayah: (u16, u16),
     word: u32,
-    /// The mark's byte of the page's [`qvp_format::MarkHands`].
-    hand: u8,
+    /// The mark's byte of the page's [`qvp_format::MarkHands`], where the page states them.
+    hand: Option<u8>,
 }
 
 impl Default for Noted {
     fn default() -> Noted {
-        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE, hand: 0 }
+        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE, hand: None }
     }
 }
 
@@ -852,7 +852,7 @@ impl Labelled<'_> {
                 continue;
             };
             let mut mark = self.mark_box(note.kind, drawing);
-            // A print's mirrored ornaments are a fact of its printed page and of its own side
+            // A print's hands are a fact of its printed page and of its own side
             // mark: rows of our own, and another print's ornament, are drawn as they are.
             let own = self.margin_frame.as_ref().is_some_and(|f| f.ornament.style == self.page.data().mark_hands.print);
             if let Some(fit) =
@@ -1282,6 +1282,9 @@ mod tests {
         assert_ne!(hands[0].0, hands[1].0, "each end has its own");
         assert_eq!(worn(9, "another-print", HAND_UPPER | HAND_LOWER, printed()).0, plain.0);
         assert_eq!(worn(9, &own, HAND_UPPER, rows()).0, worn(9, &own, 0, rows()).0);
+        // as many draws, so a stated "not mirrored" is a hand too, and differs from no statement
+        // only where the design mirrors a pair of ends
+        assert_eq!(worn(9, &own, 0, printed()).1, plain.1);
         // a quarter has no ornament below its words
         assert_eq!(worn(6, &own, HAND_LOWER, printed()).0, worn(6, &own, 0, printed()).0);
         assert_ne!(worn(6, &own, HAND_UPPER, printed()).0, worn(6, &own, 0, printed()).0);

@@ -54,8 +54,10 @@ pub(crate) struct Fit {
     pub round: Option<[f32; 2]>,
     /// A box with no ornament: the foot at both ends.
     pub is_box: bool,
-    /// The ornaments drawn mirrored left to right, [`HAND_UPPER`] and [`HAND_LOWER`].
-    pub hand: u8,
+    /// The ornaments' hands where the print states them: [`HAND_UPPER`] and [`HAND_LOWER`] for
+    /// those it mirrors left to right from the design's drawing, the others as drawn. `None`
+    /// leaves the frame as the design puts it together.
+    pub hand: Option<u8>,
 }
 
 /// The second caps of a frame that has its own for two ends.
@@ -83,7 +85,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
             has_two_caps: false,
             round: None,
             is_box: true,
-            hand: 0,
+            hand: None,
         });
     }
     let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
@@ -98,7 +100,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
                 has_two_caps,
                 round: Some(window),
                 is_box: false,
-                hand: 0,
+                hand: None,
             });
         }
     }
@@ -112,7 +114,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
         has_two_caps,
         round: None,
         is_box: false,
-        hand: 0,
+        hand: None,
     })
 }
 
@@ -195,11 +197,13 @@ impl Fit {
     /// Every piece of the frame and where it goes, from the tip of the cap.
     pub fn pieces(&self, f: &MarginFrame) -> Vec<(Outlines, Tf)> {
         let mut out = self.as_drawn(f);
-        // the design stands on its axis, so to mirror a piece is to turn its scale over
+        let Some(hand) = self.hand.filter(|_| !self.is_box) else { return out };
+        // The design stands on its axis, so the sign of a piece's scale is its hand. A stated
+        // hand is counted from the drawing, not from a pair of ends the design may mirror.
         let ends = [(HAND_UPPER, Some(0)), (HAND_LOWER, out.len().checked_sub(1).filter(|_| self.has_two_caps))];
-        for (hand, at) in ends {
-            if let Some((_, tf)) = at.filter(|_| self.hand & hand != 0 && !self.is_box).and_then(|i| out.get_mut(i)) {
-                tf.a = -tf.a;
+        for (bit, at) in ends {
+            if let Some((_, tf)) = at.and_then(|i| out.get_mut(i)) {
+                tf.a = if hand & bit != 0 { -tf.a.abs() } else { tf.a.abs() };
             }
         }
         out
@@ -357,6 +361,15 @@ mod tests {
             hizb.round.is_none() && near(bar.f, 636.152) && near(bar.f + bar.d * BAR_LENGTH, hizb.length - 636.152)
         );
         assert!(near(hizb.place(&f)[1], 667.948 * hizb.unit));
+        // a stated hand is counted from the drawing, whatever the design does with its pair
+        let ends = |hand| {
+            let [(_, top), _, (_, bottom)] = Fit { hand, ..juz }.pieces(&f)[..] else { panic!() };
+            (top.a, bottom.a)
+        };
+        assert_eq!(ends(None), (-1.0, -1.0));
+        assert_eq!(ends(Some(0)), (1.0, 1.0));
+        assert_eq!(ends(Some(HAND_UPPER)), (-1.0, 1.0));
+        assert_eq!(ends(Some(HAND_UPPER | HAND_LOWER)), (-1.0, -1.0));
         // one end: the single cap and the foot, as before
         let quarter = around(&f, &asked(false, false)).unwrap();
         let [(cap, tf), _, (_, foot)] = quarter.pieces(&f)[..] else { panic!() };

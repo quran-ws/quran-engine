@@ -279,7 +279,7 @@ impl From<OrnamentSet> for Ornaments {
 #[derive(Clone, Debug, PartialEq)]
 enum Shape {
     Border(Sides),
-    MarginFrame { length: f32, has_two_caps: bool, is_round: bool, is_box: bool, hand: u8 },
+    MarginFrame { length: f32, has_two_caps: bool, is_round: bool, is_box: bool, hand: Option<u8> },
 }
 
 /// One layer of a joined ornament: what all its pieces draw at one height of the stack in one
@@ -784,7 +784,7 @@ mod tests {
     fn a_margin_frame_is_one_outline_for_each_layer() {
         let set = Ornaments::new(ornament_set());
         for (has_two_caps, length) in [(false, 100.0), (true, 104.0)] {
-            let fit = margin_frame::Fit { unit: 1.0, length, has_two_caps, round: None, is_box: false, hand: 0 };
+            let fit = margin_frame::Fit { unit: 1.0, length, has_two_caps, round: None, is_box: false, hand: None };
             let worn = [set.margin_frame(MARGIN_FRAME, &fit).unwrap()];
             let layers = &worn[0].layers;
             // the solid shape under the roof, the ground, the shade and the pen line
@@ -830,7 +830,7 @@ mod tests {
         let of = |length: f32| {
             set.margin_frame(
                 0,
-                &margin_frame::Fit { unit: 2.0, length, has_two_caps: false, round: None, is_box: false, hand: 0 },
+                &margin_frame::Fit { unit: 2.0, length, has_two_caps: false, round: None, is_box: false, hand: None },
             )
             .unwrap()
         };
