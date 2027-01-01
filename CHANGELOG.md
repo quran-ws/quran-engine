@@ -51,9 +51,9 @@ All notable changes to the engine and its packages. The format follows
 - **A page in the frame of its own print is drawn as printed.** Where a set states where a frame
   stands on the pages of its mushaf, such a page shows the print's counts of repeats, the frame
   and the surah header have the print's places around the text, and the whole page scales as one
-  piece; `fill_height` centres it and adds no leading. Enlarged text, another mushaf's page, other
-  air around the text, another `page_frame_scale` or `line_spacing` take the counts that fit, as
-  before. The sets of `hafs-kfgqpc-1405` and `hafs-kfgqpc-1441` state it; it arrives with a later
+  piece. A layout with `fill_height` still fills its box, with the counts that fit; so do enlarged
+  text, another mushaf's page, other air around the text and another `page_frame_scale` or
+  `line_spacing`. The sets of `hafs-kfgqpc-1405` and `hafs-kfgqpc-1441` state it; it arrives with a later
   data release, and a 1.0 engine draws as before. In the 1405H mushaf the frame around this
   engine's text is about 1 % taller against its width than the print's own, because the text block
   is; no letter is changed.

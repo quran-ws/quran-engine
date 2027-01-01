@@ -279,8 +279,8 @@ impl Page {
 
     /// The frame of this page's own print, and the text box that stands in the middle of it.
     /// `None` when the page is not of that frame's mushaf, or the host asks for something the
-    /// print has not: other air, another size of frame, or leading between the lines. Such a
-    /// page takes the counts that fit it.
+    /// print has not: a page that fills its box, other air, another size of frame, or leading
+    /// between the lines. Such a page takes the counts that fit it.
     fn own_print(&self, spec: &LayoutSpec) -> Option<(Fit, TextBox)> {
         let dress = &self.dress.as_ref()?.worn;
         let b = dress.frame()?.border()?;
@@ -291,6 +291,7 @@ impl Page {
             && worn.gap_y.is_none()
             && (worn.page_frame_scale <= 0.0 || worn.page_frame_scale == 1.0)
             && spec.line_spacing == 1.0
+            && !spec.fill_height
             && spec.reflow.is_none_or(|r| r.zoom <= 1.0 + 1e-4);
         let (d, quant) = (self.data(), self.quant());
         let same = |a: f32, b: f32| (a - b).abs() < 0.006;
@@ -530,12 +531,11 @@ impl Page {
                 (scale, if fills { (avail_h / scale).max(floor) } else { fixed }, Surround::default())
             }
             Some(s) => {
-                let filled = match (&own, fills) {
-                    (None, true) => s.filling(text.width, floor - trim, avail_h / avail_w),
-                    _ => None,
+                let filled = match fills {
+                    true => s.filling(text.width, floor - trim, avail_h / avail_w),
+                    false => None,
                 };
-                // the print's own page keeps its shape in the middle of a box it is to fill
-                let filled_box = filled.is_some() || (fills && own.is_some());
+                let filled_box = filled.is_some();
                 let (mut around, h) = match &own {
                     Some((fit, text)) => {
                         let h = ph - text.head - text.foot;
@@ -748,20 +748,21 @@ mod tests {
             let sides = &l.around.border.as_ref().unwrap().sides;
             (sides.top.len(), sides.upright.len()) == (top, side)
         };
-        for fill_height in [false, true] {
-            for (w, h) in [(320.0, 640.0), (390.0, 844.0), (1280.0, 800.0)] {
-                let (p, l) = dressed(10.0, LayoutSpec { fill_height, ..screen(w, h) }, DressSpec::default());
-                assert!(shows(&l), "{w}x{h} {fill_height}");
-                // the drawing takes the box the print has it in, and the band its width
-                let art = l.around.art;
-                assert!(near(l.laid_width + art[0] + art[2], 378.0), "{art:?}");
-                assert!(near(l.laid_height + art[1] + art[3], 554.0), "{art:?}");
-                assert!(near(l.laid_left - art[0], -16.0), "{art:?}");
-                assert!(near(l.column.1 - l.column.0, 300.0), "{:?}", l.column);
-                // no leading: the lines stand to each other as in print
-                assert!(l.line_dy.windows(2).all(|d| near(d[0], d[1])), "{:?}", l.line_dy);
-                assert!(p.dress_of().unwrap().n_frame_repeats as usize == 2 * (top + side));
-            }
+        // a box to be filled is filled as ever, with the counts that fit it
+        let filled = LayoutSpec { fill_height: true, ..screen(390.0, 844.0) };
+        assert!(!shows(&dressed(10.0, filled, DressSpec::default()).1));
+        for (w, h) in [(320.0, 640.0), (390.0, 844.0), (1280.0, 800.0)] {
+            let (p, l) = dressed(10.0, screen(w, h), DressSpec::default());
+            assert!(shows(&l), "{w}x{h}");
+            // the drawing takes the box the print has it in, and the band its width
+            let art = l.around.art;
+            assert!(near(l.laid_width + art[0] + art[2], 378.0), "{art:?}");
+            assert!(near(l.laid_height + art[1] + art[3], 554.0), "{art:?}");
+            assert!(near(l.laid_left - art[0], -16.0), "{art:?}");
+            assert!(near(l.column.1 - l.column.0, 300.0), "{:?}", l.column);
+            // no leading: the lines stand to each other as in print
+            assert!(l.line_dy.windows(2).all(|d| near(d[0], d[1])), "{:?}", l.line_dy);
+            assert!(p.dress_of().unwrap().n_frame_repeats as usize == 2 * (top + side));
         }
         // a page of another mushaf, other air, another size of frame or leading takes what fits
         let another = dressed(11.0, screen(390.0, 844.0), DressSpec::default()).1;
