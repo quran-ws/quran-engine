@@ -273,6 +273,7 @@ fn page_frame(set: &mut OrnamentSet, style: &str, with_plaques: bool) -> Ornamen
         lettering: "test".into(),
         own_lettering: String::new(),
         tall: 0.0,
+        printed: None,
         units: None,
     };
     ornament(OrnamentKind::PageFrame, style, Lineage::Scan, q, Asset::default(), Extra::Border(Box::new(border)))

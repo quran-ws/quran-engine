@@ -126,6 +126,9 @@ pub(crate) struct TextBox {
     pub head: f32,
     /// The same below its last row.
     pub foot: f32,
+    /// The width of a surah band where the print of this page states it, and 0 for the text
+    /// column.
+    pub band: f32,
 }
 
 /// A printed layout before its lines are placed: how big the page is drawn, how much leading
@@ -249,7 +252,7 @@ impl Page {
     fn bordered_text(&self) -> TextBox {
         let width = self.column_width();
         let (head, foot) = self.row_blanks();
-        TextBox { left: self.column_centre() - width / 2.0, width, head, foot }
+        TextBox { left: self.column_centre() - width / 2.0, width, head, foot, band: 0.0 }
     }
 
     /// True when the page states the blank of its mushaf. A page released before 1.0 states
@@ -272,6 +275,54 @@ impl Page {
         ink.fold((stated(d.header.blank_top), stated(d.header.blank_bottom)), |(top, bottom), p| {
             (top.min(p.bbox.y0 as f32 / q), bottom.min(h - p.bbox.y1 as f32 / q))
         })
+    }
+
+    /// The frame of this page's own print, and the text box that stands in the middle of it.
+    /// `None` when the page is not of that frame's mushaf, or the host asks for something the
+    /// print has not: other air, another size of frame, or leading between the lines. Such a
+    /// page takes the counts that fit it.
+    fn own_print(&self, spec: &LayoutSpec) -> Option<(Fit, TextBox)> {
+        let dress = &self.dress.as_ref()?.worn;
+        let b = dress.frame()?.border()?;
+        let printed = b.printed.as_deref()?;
+        let place = printed.place.as_ref()?;
+        let worn = &dress.spec;
+        let as_printed = worn.gap == crate::DressSpec::default().gap
+            && worn.gap_y.is_none()
+            && (worn.page_frame_scale <= 0.0 || worn.page_frame_scale == 1.0)
+            && spec.line_spacing == 1.0
+            && spec.reflow.is_none_or(|r| r.zoom <= 1.0 + 1e-4);
+        let (d, quant) = (self.data(), self.quant());
+        let same = |a: f32, b: f32| (a - b).abs() < 0.006;
+        let of_this_mushaf = same(self.width(), place.size[0])
+            && same(self.height(), place.size[1])
+            && same(f32::from(d.header.blank_top) / quant, place.blank[0])
+            && same(f32::from(d.header.blank_bottom) / quant, place.blank[1]);
+        // the two opening pages are set in a frame of their own
+        if !as_printed || !of_this_mushaf || self.is_opening_page() {
+            return None;
+        }
+        let [x, y, w, h] = if self.is_right_page() { place.right } else { place.left };
+        let sides = border::Sides::printed(printed);
+        let width = border::side_length(b, &sides.top, false);
+        let height = border::side_length(b, &sides.upright, true);
+        let mut fit = Fit { sides, unit: 1.0, width, height, tall: 1.0 };
+        let [left, top, right, bottom] = fit.outsets(b);
+        // the whole drawing takes the box the print has it in
+        fit.unit = w / (width + left + right);
+        fit.tall = h / ((height + top + bottom) * fit.unit);
+        let centre = (x + left * fit.unit + fit.width * fit.unit / 2.0, y + h / 2.0);
+        let middle = centre.1 + (top - bottom) * fit.unit * fit.tall / 2.0;
+        let head = f32::from(d.header.blank_top) / quant;
+        let column = self.column_width();
+        let text = TextBox {
+            left: centre.0 - column / 2.0,
+            width: column,
+            head,
+            foot: head + self.height() - 2.0 * middle,
+            band: place.band,
+        };
+        Some((fit, text))
     }
 
     /// What this page's dress asks for around the text, drawn `content_w` px wide. `None`
@@ -385,6 +436,11 @@ impl Page {
     /// The left and right edges of a surah band on the printed lines, in page units: the text
     /// column, held inside the text box and centred where the print centres its titles.
     pub(crate) fn printed_column(&self, text: &TextBox) -> (f32, f32) {
+        // a band of a stated width stands in the middle of its frame, as the text box does
+        if text.band > 0.0 {
+            let centre = text.left + text.width / 2.0;
+            return (centre - text.band / 2.0, centre + text.band / 2.0);
+        }
         let centre = self.column_centre();
         let half = (self.column_width() / 2.0).min(centre - text.left).min(text.left + text.width - centre);
         (centre - half.max(0.5), centre + half.max(0.5))
@@ -446,17 +502,22 @@ impl Page {
             false => self.line_spacing(),
         };
         // the lines at the printed spacing, the least a page is laid out at
-        let floor = if on_grid { nominal * natural } else { ph };
         let setting = self.setting(avail_w);
+        // a page in the frame of its own print is that print, scaled as one piece
+        let own = self.own_print(spec);
+        let on_grid = on_grid && own.is_none();
+        let floor = if on_grid { nominal * natural } else { ph };
         let text = match setting.as_ref().is_some_and(|s| s.border.is_some()) {
+            _ if own.is_some() => own.as_ref().map_or_else(|| self.bordered_text(), |o| o.1),
             true => self.bordered_text(),
             false => {
                 let (left, right) = self.dressed_crop(spec.crop_left, spec.crop_right);
-                TextBox { left, width: (self.width() - left - right).max(1.0), head: 0.0, foot: 0.0 }
+                TextBox { left, width: (self.width() - left - right).max(1.0), head: 0.0, foot: 0.0, band: 0.0 }
             }
         };
         let trim = text.head + text.foot;
         let delta_of = |block_h: f32| match on_grid {
+            _ if own.is_some() => 0.0,
             true => (block_h / nominal - natural).max(0.0),
             false => ((block_h - ph) / (nominal - 1.0)).max(0.0),
         };
@@ -469,12 +530,19 @@ impl Page {
                 (scale, if fills { (avail_h / scale).max(floor) } else { fixed }, Surround::default())
             }
             Some(s) => {
-                let filled = match fills {
-                    true => s.filling(text.width, floor - trim, avail_h / avail_w),
-                    false => None,
+                let filled = match (&own, fills) {
+                    (None, true) => s.filling(text.width, floor - trim, avail_h / avail_w),
+                    _ => None,
                 };
-                let filled_box = filled.is_some();
-                let (mut around, h) = filled.unwrap_or_else(|| (s.around(text.width, fixed - trim), fixed - trim));
+                // the print's own page keeps its shape in the middle of a box it is to fill
+                let filled_box = filled.is_some() || (fills && own.is_some());
+                let (mut around, h) = match &own {
+                    Some((fit, text)) => {
+                        let h = ph - text.head - text.foot;
+                        (s.with(Some(fit.clone()), text.width, h), h)
+                    }
+                    None => filled.unwrap_or_else(|| (s.around(text.width, fixed - trim), fixed - trim)),
+                };
                 let [left, top, right, bottom] = around.margin();
                 let (wide, tall) = (text.width + left + right, h + top + bottom);
                 // A page as tall as its box leaves some of the width free. The side without a
@@ -593,7 +661,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{mushaf, mushaf_page, ornaments, COLUMN_CENTRE, COLUMN_W};
     use crate::{DressSpec, ReflowSpec, LABELS_ALL, LABELS_MARGIN_MARK};
-    use qvp_format::ornaments::Extra;
+    use qvp_format::ornaments::{Extra, PrintedFrame, PrintedPlace, Step};
     use qvp_format::testing::{ornament_set, PAGE_FRAME, PLAQUED_FRAME};
 
     fn near(a: f32, b: f32) -> bool {
@@ -647,6 +715,63 @@ mod tests {
         // a box the frame fills stays filled
         let (filled, tall_filled) = (laid(0.0, true), laid(1.1, true));
         assert!((tall_filled.2 / filled.2 - 1.0).abs() < 0.04, "{filled:?} {tall_filled:?}");
+    }
+
+    #[test]
+    fn a_printed_page_shows_the_counts_of_its_own_print() {
+        // a frame of 3 repeats across and 11 down: not what would be picked for this page
+        let (top, side) = (3, 11);
+        let dressed = |blank: f32, spec: LayoutSpec, knobs: DressSpec| {
+            let mut set = ornament_set();
+            let Extra::Border(b) = &mut set.ornaments[PAGE_FRAME as usize].extra else { panic!() };
+            b.printed = Some(Box::new(PrintedFrame {
+                top: vec![Step::Edge; top],
+                bottom: vec![Step::Edge; top],
+                side: vec![Step::Edge; side],
+                place: Some(PrintedPlace {
+                    size: [345.0, 550.0],
+                    blank: [blank, blank],
+                    right: [-16.0, -2.0, 378.0, 554.0],
+                    left: [-15.0, -2.0, 378.0, 554.0],
+                    band: 300.0,
+                }),
+            }));
+            let mut data = mushaf_page(3, 0);
+            (data.header.blank_top, data.header.blank_bottom) = (1000, 1000);
+            let mut p = Page::from_data(data).unwrap();
+            let set = std::sync::Arc::new(crate::Ornaments::new(set));
+            p.dress(&set, &DressSpec { page_frame: PAGE_FRAME, ..knobs }).unwrap();
+            let l = p.layout(&spec).clone();
+            (p, l)
+        };
+        let shows = |l: &crate::Layout| {
+            let sides = &l.around.border.as_ref().unwrap().sides;
+            (sides.top.len(), sides.upright.len()) == (top, side)
+        };
+        for fill_height in [false, true] {
+            for (w, h) in [(320.0, 640.0), (390.0, 844.0), (1280.0, 800.0)] {
+                let (p, l) = dressed(10.0, LayoutSpec { fill_height, ..screen(w, h) }, DressSpec::default());
+                assert!(shows(&l), "{w}x{h} {fill_height}");
+                // the drawing takes the box the print has it in, and the band its width
+                let art = l.around.art;
+                assert!(near(l.laid_width + art[0] + art[2], 378.0), "{art:?}");
+                assert!(near(l.laid_height + art[1] + art[3], 554.0), "{art:?}");
+                assert!(near(l.laid_left - art[0], -16.0), "{art:?}");
+                assert!(near(l.column.1 - l.column.0, 300.0), "{:?}", l.column);
+                // no leading: the lines stand to each other as in print
+                assert!(l.line_dy.windows(2).all(|d| near(d[0], d[1])), "{:?}", l.line_dy);
+                assert!(p.dress_of().unwrap().n_frame_repeats as usize == 2 * (top + side));
+            }
+        }
+        // a page of another mushaf, other air, another size of frame or leading takes what fits
+        let another = dressed(11.0, screen(390.0, 844.0), DressSpec::default()).1;
+        assert!(!shows(&another));
+        let wide = DressSpec { gap: DressSpec::default().gap + 4.0, ..DressSpec::default() };
+        assert!(!shows(&dressed(10.0, screen(390.0, 844.0), wide).1));
+        let small = DressSpec { page_frame_scale: 0.6, ..DressSpec::default() };
+        assert!(!shows(&dressed(10.0, screen(390.0, 844.0), small).1));
+        let leaded = LayoutSpec { line_spacing: 1.2, ..screen(390.0, 844.0) };
+        assert!(!shows(&dressed(10.0, leaded, DressSpec::default()).1));
     }
 
     #[test]

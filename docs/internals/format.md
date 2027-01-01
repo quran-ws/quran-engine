@@ -304,6 +304,14 @@ Kind 9 is one f32 on a border: how much taller than its pieces the print's frame
 are drawn that much taller. The converter takes it from the frame's `viewBox`, for a frame of one
 run of edges; without the section it is 1.
 
+Kind 12 gives a border the sides its own print has, and where the print has the frame. It holds
+the links of the top side, of the bottom one and of an upright one, each a count and then the links
+as in `rows`; a u8 that says whether a place follows; and the place as f32s: the width and height
+of a page, the blank above its first row and below its last, `x`, `y`, width and height of the
+frame's drawing on a right page, the same on a left one, and the width of the surah header (0 for
+the text column), all in page units. A page with that size and those blanks is a page of the
+frame's mushaf.
+
 Kind 10 gives a lettering other drawings of names for some pages: a count, then per drawing a
 label record, a count of page runs, and each run as its first and last page, varints. A page that
 none of a name's drawings lists takes the one among the labels.

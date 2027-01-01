@@ -283,8 +283,38 @@ pub struct Border {
     /// The pieces are drawn that much taller; 0 stands for 1. New in 1.1, in a section at the end
     /// of the file.
     pub tall: f32,
+    /// The sides as the print has them on its own pages. New in 1.1, in a section at the end
+    /// of the file.
+    pub printed: Option<Box<PrintedFrame>>,
     /// The pieces of its own that a design has besides these. Most designs have none.
     pub units: Option<Units>,
+}
+
+/// A frame as its own mushaf prints it: the links of its sides, and where it stands around the
+/// text.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PrintedFrame {
+    /// The links of the top side and of the bottom one, from left to right.
+    pub top: Vec<Step>,
+    pub bottom: Vec<Step>,
+    /// The links of each upright side, from the top down.
+    pub side: Vec<Step>,
+    /// Where the frame stands on the pages of its mushaf, `None` where nobody measured it.
+    pub place: Option<PrintedPlace>,
+}
+
+/// Where a printed frame stands, in page units. A page belongs to the mushaf when it has this
+/// size and states this blank above its first row and below its last.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PrintedPlace {
+    /// Width and height of a page.
+    pub size: [f32; 2],
+    pub blank: [f32; 2],
+    /// `x, y, width, height` of the frame's whole drawing on a right page, and on a left one.
+    pub right: [f32; 4],
+    pub left: [f32; 4],
+    /// The width of the surah header, or 0 for the width of the text column.
+    pub band: f32,
 }
 
 impl Border {
@@ -1133,6 +1163,8 @@ const SECTION_RING_SCALE: u8 = 7;
 const SECTION_HEAD_PAGES: u8 = 8;
 /// A frame's height against its pieces: a float, [`Border::tall`].
 const SECTION_TALL: u8 = 9;
+/// A frame as its mushaf prints it, [`Border::printed`].
+const SECTION_PRINTED: u8 = 12;
 /// Names drawn otherwise on some pages: [`Lettering::variants`].
 const SECTION_VARIANTS: u8 = 10;
 /// The places of the names on shared pages: [`Lettering::name_places`].
@@ -1219,6 +1251,22 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
             let mut record = Vec::new();
             put_floats(&mut record, &[orn.ring_scale]);
             o.push(SECTION_RING_SCALE);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if let Some(p) = orn.border().and_then(|b| b.printed.as_deref()) {
+            let mut record = Vec::new();
+            for side in [&p.top, &p.bottom, &p.side] {
+                put_steps(&mut record, side);
+            }
+            record.push(p.place.is_some() as u8);
+            if let Some(at) = &p.place {
+                for values in [&at.size[..], &at.blank, &at.right, &at.left, &[at.band]] {
+                    put_floats(&mut record, values);
+                }
+            }
+            o.push(SECTION_PRINTED);
             write_varint(o, i as u32);
             write_varint(o, record.len() as u32);
             o.extend_from_slice(&record);
@@ -1345,6 +1393,27 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                 Some(Extra::Border(f)) => f.tall = tall,
                 _ => return Err(Error::Corrupt("ornament section of no border")),
             }
+        }
+        if kind == SECTION_PRINTED {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(Extra::Border(f)) = ornaments.get_mut(at).map(|o| &mut o.extra) else {
+                return Err(Error::Corrupt("ornament section of no border"));
+            };
+            let units = f.units.as_ref().map_or(0, |u| u.units.len());
+            let mut side = || get_steps(record, &mut p, units);
+            let (top, bottom, side) = (side()?, side()?, side()?);
+            let place = match get_u8(record, &mut p)? {
+                0 => None,
+                _ => {
+                    let size = get_floats::<2>(record, &mut p)?;
+                    let blank = get_floats::<2>(record, &mut p)?;
+                    let right = get_floats::<4>(record, &mut p)?;
+                    let left = get_floats::<4>(record, &mut p)?;
+                    let [band] = get_floats::<1>(record, &mut p)?;
+                    Some(PrintedPlace { size, blank, right, left, band })
+                }
+            };
+            f.printed = Some(Box::new(PrintedFrame { top, bottom, side, place }));
         }
         if kind == SECTION_MARGIN_WINDOW {
             let (record, mut p) = (&b[pos..end], 0);
@@ -1594,6 +1663,7 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
         lettering,
         own_lettering: String::new(),
         tall: 0.0,
+        printed: None,
     })
 }
 
@@ -1985,6 +2055,31 @@ mod tests {
         assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
     }
 
+    #[test]
+    fn the_print_s_own_frame_travels_in_a_section_of_its_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let b = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Border(b) => Some(b),
+            _ => None,
+        });
+        b.unwrap().printed = Some(Box::new(PrintedFrame {
+            top: vec![Step::Edge, Step::EdgeShort, Step::Plaque(397.5)],
+            bottom: vec![Step::Edge],
+            side: vec![Step::Edge; 27],
+            place: Some(PrintedPlace {
+                size: [345.0, 550.0],
+                blank: [17.87, 17.87],
+                right: [-16.39, -1.792, 378.95, 554.389],
+                left: [-16.162, -1.458, 378.494, 553.721],
+                band: 319.5,
+            }),
+        }));
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
     fn sample() -> OrnamentSet {
         let mut set = OrnamentSet::default();
         square(&mut set, PathPaint { part: 1, ..Default::default() });
@@ -2070,6 +2165,7 @@ mod tests {
             lettering: "mushaf-hafs-1441".into(),
             own_lettering: String::new(),
             tall: 0.0,
+            printed: None,
             units: Some(Units {
                 units: vec![
                     Unit { outlines: edge, length: 287.0, out: 47.9, ..Unit::default() },

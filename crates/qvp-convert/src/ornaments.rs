@@ -323,6 +323,7 @@ impl Builder<'_> {
             lettering: lettering.unwrap_or_default(),
             own_lettering: String::new(),
             tall: 0.0,
+            printed: None,
             units: None,
         };
         // upright sides drawn apart from the top
@@ -347,6 +348,7 @@ impl Builder<'_> {
             });
         }
         border.tall = tall(rec, s, &border);
+        border.printed = Some(Box::new(printed_frame(s, names.as_ref())?));
         // what the assets say of a frame and nothing reads would be drawn wrong without a sign
         for key in s.get("files").and_then(Json::obj).into_iter().flatten().map(|f| f.0.as_str()) {
             if !read.contains(key) {
@@ -848,7 +850,7 @@ fn parts_of(rec: &Json) -> Vec<Part> {
 const WIDEST_MARK: f32 = 0.875;
 
 /// The keys of `slices` that a frame is put together from.
-const SLICES: [&str; 14] = [
+const SLICES: [&str; 15] = [
     "files",
     "axis",
     "repeat",
@@ -858,6 +860,7 @@ const SLICES: [&str; 14] = [
     "inset",
     "outset",
     "printed",
+    "printed_page",
     "plaque",
     "run",
     "lengths",
@@ -1054,6 +1057,35 @@ fn length(slices: &Json, key: &str) -> Result<f32, String> {
 /// The filled layers that line art keeps.
 fn line_layers(slices: &Json) -> Vec<u16> {
     slices.path("solid.line").map(|l| l.arr()).unwrap_or(&[]).iter().filter_map(whole).collect()
+}
+
+/// The sides as the print has them, and where the print has the frame on its pages.
+fn printed_frame(slices: &Json, names: Option<&Names>) -> Result<PrintedFrame, String> {
+    let side = |key: &str| -> Result<Vec<Step>, String> {
+        let stated = slices.path(&format!("printed.{key}")).ok_or_else(|| format!("slices has no printed.{key}"))?;
+        if let Some(count) = stated.num() {
+            return Ok(vec![Step::Edge; count as usize]);
+        }
+        let none = Names(Vec::new());
+        stated.arr().iter().map(|l| border_units::printed_step(l, names.unwrap_or(&none))).collect()
+    };
+    let place = match slices.get("printed_page") {
+        None => None,
+        Some(p) => {
+            fn values<const N: usize>(p: &Json, key: &str) -> Result<[f32; N], String> {
+                let all: Vec<f32> = p.get(key).map(|v| v.arr()).unwrap_or(&[]).iter().filter_map(float).collect();
+                all.try_into().map_err(|_| format!("slices.printed_page.{key} is not {N} numbers"))
+            }
+            Some(PrintedPlace {
+                size: values(p, "size")?,
+                blank: values(p, "blank")?,
+                right: values(p, "right")?,
+                left: values(p, "left")?,
+                band: p.f("band").unwrap_or(0.0) as f32,
+            })
+        }
+    };
+    Ok(PrintedFrame { top: side("top")?, bottom: side("bottom")?, side: side("side")?, place })
 }
 
 /// The height of a frame's finished drawing against its pieces put together at the printed
@@ -1608,6 +1640,23 @@ mod tests {
         };
         assert_eq!(tall(60.0 * sliced), 0.0, "a drawing of the pieces' own shape states nothing");
         assert!((tall(60.0 * sliced * 1.01) - 1.01).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_page_frame_keeps_the_print_s_counts_and_place() {
+        let read = |slices: &str| {
+            let set = border(slices, &["corner", "joint", "edge"]).build().0;
+            set.ornaments[0].border().unwrap().printed.clone().unwrap()
+        };
+        let counts = read(PLAIN);
+        assert_eq!((counts.top.len(), counts.side.len(), counts.bottom.len()), (4, 7, 4));
+        assert!(counts.place.is_none(), "nothing is stated of where the print has it");
+        let stated = format!(
+            r##"{PLAIN},"printed_page":{{"size":[345,550],"blank":[4,2],"right":[-26,-25,391,600],"left":[-24,-25,391,600],"band":319.5}}"##
+        );
+        let at = read(&stated).place.unwrap();
+        assert_eq!((at.size, at.blank, at.band), ([345.0, 550.0], [4.0, 2.0], 319.5));
+        assert_eq!((at.right[0], at.left[0]), (-26.0, -24.0));
     }
 
     #[test]

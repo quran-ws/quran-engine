@@ -16,7 +16,7 @@
 //! Lengths are in units of the design: along a side from the page's corner, and into the
 //! page, both from the outer line. A length in page units says so.
 use crate::dress::Tf;
-use qvp_format::ornaments::{Border, Outlines, Step, Unit, Units, BAR_LENGTH};
+use qvp_format::ornaments::{Border, Outlines, PrintedFrame, Step, Unit, Units, BAR_LENGTH};
 
 /// One link of a side, between its two corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -420,6 +420,13 @@ impl Best {
                 }
             }
         }
+    }
+}
+
+impl Sides {
+    /// The sides of a frame as its print has them.
+    pub fn printed(p: &PrintedFrame) -> Sides {
+        Sides { top: links_of(&p.top), bottom: links_of(&p.bottom), upright: links_of(&p.side) }
     }
 }
 

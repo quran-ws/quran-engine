@@ -48,9 +48,18 @@ All notable changes to the engine and its packages. The format follows
   and 604 of `hafs-kfgqpc-1405`, each name stands at the place the print gives it, and a page takes
   the drawing of a name that lists it. Both come with the lettering of a later data release. A 1.0
   engine reads those sets and places the names as before.
+- **A page in the frame of its own print is drawn as printed.** Where a set states where a frame
+  stands on the pages of its mushaf, such a page shows the print's counts of repeats, the frame
+  and the surah header have the print's places around the text, and the whole page scales as one
+  piece; `fill_height` centres it and adds no leading. Enlarged text, another mushaf's page, other
+  air around the text, another `page_frame_scale` or `line_spacing` take the counts that fit, as
+  before. The sets of `hafs-kfgqpc-1405` and `hafs-kfgqpc-1441` state it; it arrives with a later
+  data release, and a 1.0 engine draws as before. In the 1405H mushaf the frame around this
+  engine's text is about 1 % taller against its width than the print's own, because the text block
+  is; no letter is changed.
 - **A page frame takes the height its drawing states.** The converter compares the frame's
-  `viewBox`, which is the print's frame, with its pieces put together at the printed counts, and
-  the border's pieces are drawn that much taller or shorter. The count of repeats is still the one that fits the text. The text does not move. With the drawings of
+  `viewBox` with its pieces put together at the printed counts, and the border's pieces are drawn
+  that much taller or shorter wherever the counts are chosen to fit. With the drawings of
   `hafs-kfgqpc-1405` that the converter was written against, the frame is 0.34 % shorter than its
   pieces make it, and the green one 0.54 % shorter. It arrives with a later data release. A 1.0
   engine draws the pieces as before.
