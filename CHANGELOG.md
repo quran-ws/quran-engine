@@ -42,6 +42,8 @@ All notable changes to the engine and its packages. The format follows
   ring, where every scanned medallion had 1.5. The size arrives with a later data release, not with
   this version, and the number inside keeps its size and place. To keep the 1.0 size, set
   `ayahMarkScale: 1.5` (C: `ayah_mark_scale = 1.5`). A 1.0 engine keeps drawing it at 1.5.
+- **The 1441 ayah medallion is 9 % smaller.** It is 1.36 times the printed ring, as its print
+  has it, and arrives with the same data release. The same option keeps the old size.
 - **A dressed medallion follows the printed numeral.** Its slot goes on the numeral's centre,
   not on the centre of the printed ring's box. In the 1441H Hafs pages that box is centred 1.7 %
   of its height above the numeral, so the numeral sat low in every medallion. The medallion moves
