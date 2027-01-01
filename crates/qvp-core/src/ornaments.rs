@@ -746,7 +746,7 @@ mod tests {
     fn fit(across: usize, down: usize) -> Fit {
         let side = |n: usize| vec![Link::Edge; n];
         let sides = Sides { top: side(across), bottom: side(across), upright: side(down) };
-        Fit { sides, unit: 1.0, width: 20.0 + 20.0 * across as f32, height: 20.0 + 20.0 * down as f32 }
+        Fit { sides, unit: 1.0, width: 20.0 + 20.0 * across as f32, height: 20.0 + 20.0 * down as f32, tall: 1.0 }
     }
 
     #[test]

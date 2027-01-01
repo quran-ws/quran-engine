@@ -636,7 +636,8 @@ impl Labelled<'_> {
     ) {
         let (top, bottom) = fit.plaques(border);
         let (x, y) = (self.text[0] - self.around.line.0, self.text[1] - self.around.line.1);
-        let at = |p: [f32; 4]| [x + p[0] * fit.unit, y + p[1] * fit.unit, x + p[2] * fit.unit, y + p[3] * fit.unit];
+        let (unit, down) = (fit.unit, fit.unit * fit.tall);
+        let at = |p: [f32; 4]| [x + p[0] * unit, y + p[1] * down, x + p[2] * unit, y + p[3] * down];
         let fits = |line: &Line, place: [f32; 4]| {
             let (w, h) = (place[2] - place[0], place[3] - place[1]);
             (h / PLAQUE_LINES).min(PLAQUE_FILL * w / line.width.max(f32::EPSILON))

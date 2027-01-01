@@ -170,7 +170,7 @@ impl Setting<'_> {
     fn with(&self, fit: Option<Fit>, w: f32, h: f32) -> Surround {
         let (line, art) = match (&fit, self.border) {
             (Some(fit), Some(b)) => {
-                let line = ((fit.width * fit.unit - w) / 2.0, (fit.height * fit.unit - h) / 2.0);
+                let line = ((fit.width * fit.unit - w) / 2.0, (fit.height * fit.unit * fit.tall - h) / 2.0);
                 let out = fit.outsets(b);
                 (line, [line.0 + out[0], line.1 + out[1], line.0 + out[2], line.1 + out[3]])
             }
@@ -194,7 +194,7 @@ impl Setting<'_> {
         };
         let space = Space { shape, above, below, beside: self.mark };
         let fit = border::filling(b, &self.text(w, least_h), &space)?;
-        let h = (fit.height - 2.0 * b.inset) * fit.unit
+        let h = (fit.height - 2.0 * b.inset) * fit.unit * fit.tall
             - match self.square {
                 true => (fit.width - 2.0 * b.inset) * fit.unit - w,
                 false => 2.0 * self.gap_y.max(self.least.1),
@@ -547,13 +547,14 @@ impl Page {
             // as much as beside the ink, more or less than the printed page has
             (true, true) => out.line.1 + (out.line.0 + beside - out.line.1) * grown,
         };
-        let gap = air - b.inset * fit.unit;
-        let run = border::run_of_at_least(b, (ink_h + 2.0 * gap) / fit.unit + 2.0 * b.inset);
+        let down = fit.unit * fit.tall;
+        let gap = air - b.inset * down;
+        let run = border::run_of_at_least(b, (ink_h + 2.0 * gap) / down + 2.0 * b.inset);
         if run.length > fit.height {
             fit.sides.upright = run.links(b, true);
             fit.height = run.length;
         }
-        let h = fit.height * fit.unit - 2.0 * air;
+        let h = fit.height * down - 2.0 * air;
         out.art[1] += air - out.line.1;
         out.art[3] += air - out.line.1;
         out.line.1 = air;
@@ -619,6 +620,33 @@ mod tests {
         // the column off the sheet: this one is 100 units wide with its words on the left
         let (page, ..) = crate::fixtures::page_with_surah_frame(false);
         assert!(near(page.column_centre(), 45.0), "{}", page.column_centre());
+    }
+
+    #[test]
+    fn a_frame_that_states_its_height_is_drawn_that_tall() {
+        let laid = |tall: f32, fill_height: bool| {
+            let mut set = ornament_set();
+            let Extra::Border(b) = &mut set.ornaments[PAGE_FRAME as usize].extra else { panic!() };
+            b.tall = tall;
+            let (inset, outset) = (b.inset, b.outset);
+            let mut p = Page::from_data(mushaf_page(3, 0)).unwrap();
+            let set = std::sync::Arc::new(crate::Ornaments::new(set));
+            p.dress(&set, &DressSpec { page_frame: PAGE_FRAME, ..DressSpec::default() }).unwrap();
+            let l = p.layout(&LayoutSpec { fill_height, ..screen(390.0, 844.0) }).clone();
+            let fit = l.around.border.clone().unwrap();
+            let y = fit.unit * if tall > 0.0 { tall } else { 1.0 };
+            // the height of the text, and how far the drawing stands out above it
+            let text = fit.height * y - 2.0 * l.around.line.1;
+            assert!(near(l.around.art[1], l.around.line.1 + outset * y), "{:?}", l.around.art);
+            let air = l.around.line.1 - inset * y;
+            (text, air, l.content_h / l.content_w)
+        };
+        // a printed page: the text is the same, and the frame still has air above and below it
+        let (printed, taller) = (laid(0.0, false), laid(1.1, false));
+        assert!(near(printed.0, taller.0) && taller.1 >= 0.0, "{printed:?} {taller:?}");
+        // a box the frame fills stays filled
+        let (filled, tall_filled) = (laid(0.0, true), laid(1.1, true));
+        assert!((tall_filled.2 / filled.2 - 1.0).abs() < 0.04, "{filled:?} {tall_filled:?}");
     }
 
     #[test]

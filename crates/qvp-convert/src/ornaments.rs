@@ -322,6 +322,7 @@ impl Builder<'_> {
             ground: 0,
             lettering: lettering.unwrap_or_default(),
             own_lettering: String::new(),
+            tall: 0.0,
             units: None,
         };
         // upright sides drawn apart from the top
@@ -345,6 +346,7 @@ impl Builder<'_> {
                 bar: piece("plaque-bar")?,
             });
         }
+        border.tall = tall(rec, s, &border);
         // what the assets say of a frame and nothing reads would be drawn wrong without a sign
         for key in s.get("files").and_then(Json::obj).into_iter().flatten().map(|f| f.0.as_str()) {
             if !read.contains(key) {
@@ -1040,6 +1042,23 @@ fn line_layers(slices: &Json) -> Vec<u16> {
     slices.path("solid.line").map(|l| l.arr()).unwrap_or(&[]).iter().filter_map(whole).collect()
 }
 
+/// The height of a frame's finished drawing against its pieces put together at the printed
+/// counts, 0 where they agree. Only a frame of one run of edges states the two counts.
+fn tall(rec: &Json, slices: &Json, border: &Border) -> f32 {
+    let count = |side: &str| slices.path(&format!("printed.{side}")).and_then(Json::num);
+    let (Some(top), Some(side), None, None) = (count("top"), count("side"), &border.units, &border.plaque) else {
+        return 0.0;
+    };
+    let across = |n: f64| 2.0 * (border.axis + border.outset) + n as f32 * border.repeat;
+    let [_, _, width, height] = printed_asset(rec).view_box;
+    let tall = (height / width) / (across(side) / across(top));
+    if tall.is_finite() && (tall - 1.0).abs() > 1e-3 {
+        tall
+    } else {
+        0.0
+    }
+}
+
 /// The box of the printed ornament. Its pieces are the drawing, so it has no outlines.
 fn printed_asset(rec: &Json) -> Asset {
     let view_box = rec.s("viewBox").split_whitespace().filter_map(|v| v.parse().ok()).collect::<Vec<f32>>();
@@ -1562,6 +1581,19 @@ mod tests {
         assert_eq!((b.line_layers.as_slice(), b.plaque.is_none(), b.lettering.as_str()), ([1].as_slice(), true, ""));
         // the blue covers more of an edge than the pink, and a grey or a solid shape is no ground
         assert_eq!(o.parts[b.ground as usize].name, "c2");
+    }
+
+    #[test]
+    fn a_frame_drawn_taller_than_its_pieces_says_so() {
+        // two corners, seven repeats and the reach over the outer line, down against across
+        let sliced = (2.0 * 22.0 + 7.0 * 40.0) / (2.0 * 22.0 + 4.0 * 40.0);
+        let tall = |height: f32| {
+            let mut c = border(PLAIN, &["corner", "joint", "edge"]);
+            c.assets[0] = c.assets[0].replace("0 0 60 100", &format!("0 0 60 {height}"));
+            c.build().0.ornaments[0].border().unwrap().tall
+        };
+        assert_eq!(tall(60.0 * sliced), 0.0, "a drawing of the pieces' own shape states nothing");
+        assert!((tall(60.0 * sliced * 1.01) - 1.01).abs() < 1e-4);
     }
 
     #[test]

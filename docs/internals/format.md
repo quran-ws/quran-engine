@@ -300,6 +300,10 @@ then for each run the surah, the first page and the last page, each a varint. A 
 names those surahs; a surah the page does not have is left out, so a lettering worn on another
 mushaf's pages falls back to the engine's rule, as does a page no run covers.
 
+Kind 9 is one f32 on a border: how much taller than its pieces the print's frame is. The pieces
+are drawn that much taller. The converter takes it from the frame's `viewBox`, for a frame of one
+run of edges; without the section it is 1.
+
 A lettering's running head can have a negative inset. The name then reaches out past the border by
 that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.
 

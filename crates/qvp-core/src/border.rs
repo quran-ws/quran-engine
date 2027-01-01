@@ -83,6 +83,8 @@ pub(crate) struct Fit {
     /// Outer line to outer line.
     pub width: f32,
     pub height: f32,
+    /// [`Border::height_scale`]: a length down the frame is that much more than across it.
+    pub tall: f32,
 }
 
 /// The text a border goes around, in page units, and what the page asks of the border.
@@ -430,6 +432,7 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
     let (gap, gap_y) = (text.gap.max(text.least.0), text.gap_y.max(text.least.1));
     let (want_w, want_h) = (text.w + 2.0 * gap, text.h + 2.0 * gap_y);
     let air = |opening: f32, size: f32, unit: f32| (opening * unit - size) / 2.0;
+    let tall = b.height_scale();
     // The price is a sum of squares that are all straight in the unit, once a logarithm close
     // to 0 is taken as a difference, so the best unit has a formula.
     let unit_for = |across: Option<f32>, down: f32| -> f32 {
@@ -461,8 +464,8 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
     };
     let mut best = Best::new();
     let across = runs(b, REACH * want_w / text.unit + band);
-    for upright in uprights(b, REACH * want_h / text.unit + band) {
-        let down = upright.length - band;
+    for upright in uprights(b, REACH * want_h / text.unit / tall + band) {
+        let down = (upright.length - band) * tall;
         if down <= 0.0 {
             continue;
         }
@@ -470,7 +473,7 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
             best.consider(price(unit, x, air(down, text.h, unit)), || {
                 let (extra, top, bottom) = rows(b, width, plain, plaques)?;
                 let sides = Sides { top, bottom, upright: upright.links(b, true) };
-                Some((extra, Fit { sides, unit, width, height: upright.length }))
+                Some((extra, Fit { sides, unit, width, height: upright.length, tall }))
             })
         };
         if plaques.0 > 0 && plaques.1 > 0 {
@@ -499,14 +502,15 @@ pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
     let beside = 2.0 * b.outset;
     let mut best = Best::new();
     let across = runs(b, REACH * want_w / text.unit + band);
-    let tallest = REACH * space.shape * (want_w + (band + beside) * text.unit + space.beside) / text.unit;
+    let y = b.height_scale();
+    let tallest = REACH * space.shape * (want_w + (band + beside) * text.unit + space.beside) / text.unit / y;
     for upright in uprights(b, tallest) {
         let mut consider = |unit: f32, width: f32, plain: &Run| {
-            if unit > BIGGEST * text.unit || (upright.length - band) * unit - 2.0 * gap_y < text.h {
+            if unit > BIGGEST * text.unit || (upright.length - band) * y * unit - 2.0 * gap_y < text.h {
                 return;
             }
             let wide = (width + beside) * unit + space.beside;
-            let tall = (upright.length + over + under) * unit + space.above + space.below;
+            let tall = (upright.length + over + under) * y * unit + space.above + space.below;
             let shape = tall / wide / space.shape;
             let blank = 1.0 - shape.min(1.0 / shape);
             if shape > 1.0 && blank > BLANK_BESIDE {
@@ -516,13 +520,13 @@ pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
             best.consider(price, || {
                 let (extra, top, bottom) = rows(b, width, plain, plaques)?;
                 let sides = Sides { top, bottom, upright: upright.links(b, true) };
-                Some((extra, Fit { sides, unit, width, height: upright.length }))
+                Some((extra, Fit { sides, unit, width, height: upright.length, tall: y }))
             })
         };
         if plaques.0 > 0 && plaques.1 > 0 {
             // Both rows take any length, so one unit fills the box to its edges.
             let left = space.shape * (want_w + space.beside) - space.above - space.below;
-            let unit = left / (upright.length + over + under - space.shape * (band + beside));
+            let unit = left / ((upright.length + over + under) * y - space.shape * (band + beside));
             if unit.is_finite() && unit > 0.0 {
                 consider(unit, want_w / unit + band, &upright);
             }
@@ -546,10 +550,12 @@ fn smallest(b: &Border, text: &Text) -> Fit {
     let none = Run { length: 2.0 * b.axis + b.repeat, count: 1, short: 0, listed: None, more: 0 };
     let across = runs(b, 0.0).last().copied().unwrap_or(none);
     let upright = uprights(b, 0.0).last().copied().unwrap_or(none);
-    let opening = (across.length.min(upright.length) - 2.0 * b.inset).max(across.length * 0.1);
+    let tall = b.height_scale();
+    let down = (upright.length - 2.0 * b.inset) * tall;
+    let opening = (across.length - 2.0 * b.inset).min(down).max(across.length * 0.1);
     let unit = (text.w + 2.0 * text.gap).max(text.h + 2.0 * text.gap_y).max(1.0) / opening;
     let sides = Sides { top: across.links(b, false), bottom: across.bottom(b), upright: upright.links(b, true) };
-    Fit { sides, unit, width: across.length, height: upright.length }
+    Fit { sides, unit, width: across.length, height: upright.length, tall }
 }
 
 impl Fit {
@@ -557,7 +563,8 @@ impl Fit {
     /// bottom.
     pub fn outsets(&self, b: &Border) -> [f32; 4] {
         let side = outset(b, &self.sides.upright) * self.unit;
-        [side, outset(b, &self.sides.top) * self.unit, side, outset(b, &self.sides.bottom) * self.unit]
+        let down = self.unit * self.tall;
+        [side, outset(b, &self.sides.top) * down, side, outset(b, &self.sides.bottom) * down]
     }
 
     /// Every piece of the border and where it goes, in units of the design from the corner

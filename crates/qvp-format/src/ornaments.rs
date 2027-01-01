@@ -279,8 +279,23 @@ pub struct Border {
     /// The lettering of this border's own print, where [`Border::lettering`] keeps another for
     /// readers of 1.0; empty otherwise. New in 1.1, in a section at the end of the file.
     pub own_lettering: String,
+    /// The height of the print's frame against its pieces put together at the printed counts.
+    /// The pieces are drawn that much taller; 0 stands for 1. New in 1.1, in a section at the end
+    /// of the file.
+    pub tall: f32,
     /// The pieces of its own that a design has besides these. Most designs have none.
     pub units: Option<Units>,
+}
+
+impl Border {
+    /// How much taller than its pieces the frame is drawn: [`Border::tall`], or 1.
+    pub fn height_scale(&self) -> f32 {
+        if self.tall > 0.0 {
+            self.tall
+        } else {
+            1.0
+        }
+    }
 }
 
 /// One link of a side, between its two corners, as a file names it.
@@ -1079,6 +1094,8 @@ const SECTION_RING_SCALE: u8 = 7;
 /// The pages on which a lettering's running head names each surah: a count, then for each run
 /// its surah, first page and last page.
 const SECTION_HEAD_PAGES: u8 = 8;
+/// A frame's height against its pieces: a float, [`Border::tall`].
+const SECTION_TALL: u8 = 9;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
@@ -1132,6 +1149,14 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
             let mut record = Vec::new();
             put_floats(&mut record, &[orn.ring_scale]);
             o.push(SECTION_RING_SCALE);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if let Some(b) = orn.border().filter(|b| b.tall > 0.0) {
+            let mut record = Vec::new();
+            put_floats(&mut record, &[b.tall]);
+            o.push(SECTION_TALL);
             write_varint(o, i as u32);
             write_varint(o, record.len() as u32);
             o.extend_from_slice(&record);
@@ -1219,6 +1244,13 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
             match ornaments.get_mut(at) {
                 Some(o) if o.kind == OrnamentKind::AyahMark => o.ring_scale = scale,
                 _ => return Err(Error::Corrupt("ornament section of no medallion")),
+            }
+        }
+        if kind == SECTION_TALL {
+            let [tall] = get_floats::<1>(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.tall = tall,
+                _ => return Err(Error::Corrupt("ornament section of no border")),
             }
         }
         if kind == SECTION_MARGIN_WINDOW {
@@ -1468,6 +1500,7 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
         ground,
         lettering,
         own_lettering: String::new(),
+        tall: 0.0,
     })
 }
 
@@ -1826,6 +1859,20 @@ mod tests {
         assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
     }
 
+    #[test]
+    fn a_frames_height_travels_in_a_section_of_its_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let b = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Border(b) => Some(b),
+            _ => None,
+        });
+        b.unwrap().tall = 1.0101;
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
     fn sample() -> OrnamentSet {
         let mut set = OrnamentSet::default();
         square(&mut set, PathPaint { part: 1, ..Default::default() });
@@ -1910,6 +1957,7 @@ mod tests {
             ground: 1,
             lettering: "mushaf-hafs-1441".into(),
             own_lettering: String::new(),
+            tall: 0.0,
             units: Some(Units {
                 units: vec![
                     Unit { outlines: edge, length: 287.0, out: 47.9, ..Unit::default() },

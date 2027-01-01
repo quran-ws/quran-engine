@@ -1031,7 +1031,7 @@ impl Page {
         if let (Some(o), Some(fit), None) = (worn.frame(), fit, art) {
             if let Some(joined) = ornaments.border(spec.page_frame, fit) {
                 let (x, y) = (left - around.line.0, top - around.line.1);
-                let tf = Tf { a: fit.unit, b: 0.0, c: 0.0, d: fit.unit, e: x, f: y };
+                let tf = Tf { a: fit.unit, b: 0.0, c: 0.0, d: fit.unit * fit.tall, e: x, f: y };
                 b.joined(joined, o, &palette(o, spec.page_frame, spec, Some(worn.ink)), &tf);
                 let sides = &fit.sides;
                 n_frame_repeats = (sides.top.len() + sides.bottom.len() + 2 * sides.upright.len()) as u32;
