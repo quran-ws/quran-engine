@@ -50,7 +50,7 @@ All notable changes to the engine and its packages. The format follows
   engine reads those sets and places the names as before.
 - **A page frame takes the height its drawing states.** The converter compares the frame's
   `viewBox`, which is the print's frame, with its pieces put together at the printed counts, and
-  the border is drawn at the `viewBox` height. The text does not move. With the drawings of
+  the border's pieces are drawn that much taller or shorter. The count of repeats is still the one that fits the text. The text does not move. With the drawings of
   `hafs-kfgqpc-1405` that the converter was written against, the frame is 0.34 % shorter than its
   pieces make it, and the green one 0.54 % shorter. It arrives with a later data release. A 1.0
   engine draws the pieces as before.
