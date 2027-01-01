@@ -273,7 +273,18 @@ impl Page {
             Some(l) => drawing(l, &note).map(|m| (note, Some(m))),
             None => Some((note, None)),
         };
-        self.margin_marks().into_iter().filter_map(of).collect()
+        let has =
+            |l: &Lettering, kind, with_sajdah| l.marks.iter().any(|m| m.kind == kind && m.with_sajdah == with_sajdah);
+        // A print with no one drawing for a division and a sajdah sets the sajdah in a box of
+        // its own below, as the Madinah mushaf of 1405 AH does at three quarters. The page's
+        // mark hand stays with the division.
+        let apart = |note: Noted| {
+            let two = note.with_sajdah
+                && lettering.is_some_and(|l| !has(l, note.kind, true) && has(l, MarkKind::Sajdah, false));
+            let sajdah = two.then(|| Noted { word: note.word, ..Noted::default() });
+            [Some(Noted { with_sajdah: note.with_sajdah && !two, ..note }), sajdah].into_iter().flatten()
+        };
+        self.margin_marks().into_iter().flat_map(apart).filter_map(of).collect()
     }
 
     /// True when this page has a mark in its margin that is in `lettering`.
@@ -1384,6 +1395,34 @@ mod tests {
                 assert_eq!(of(riwayah, quarter, None), want, "{riwayah} quarter {quarter}");
             }
         }
+    }
+
+    /// The fixture's lettering has one drawing for a quarter with a sajdah, and none for three
+    /// quarters with one.
+    #[test]
+    fn a_sajdah_its_print_draws_in_no_one_box_with_the_division_has_its_own() {
+        let set = ornaments();
+        let said_of = |quarter: u16| {
+            let mut data = mushaf_page(23, quarter);
+            let word = data.ayahs.iter().find(|a| a.rubu_al_hizb == quarter).unwrap().first_word;
+            let line = data.words[word as usize].line_index;
+            let d = data.decorations.iter_mut().find(|d| d.kind == qvp_format::DecoKind::AyahMark).unwrap();
+            d.line = line;
+            data.paths[d.first_path as usize].mark = Mark::SajdahMark;
+            let mut p = Page::from_data(data).unwrap();
+            assert_eq!(p.n_ornamented_marks(), 1, "the page's record counts the mark once");
+            p.dress(&set, &labelled(PAGE_FRAME, LABELS_MARGIN_MARK)).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            p.dress_labels().iter().map(|l| (l.number, l.place)).collect::<Vec<_>>()
+        };
+        let one = said_of(6);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].0, MarkKind::RubuAlHizb as u32);
+        let two = said_of(8);
+        assert_eq!(two.len(), 2, "{two:?}");
+        assert_eq!(two[0].0, MarkKind::ThalathatArbaAlHizb as u32);
+        assert_eq!(two[1].0, MarkKind::Sajdah as u32);
+        assert!(two[1].1[1] > two[0].1[3], "the sajdah stands below the division: {two:?}");
     }
 
     #[test]
