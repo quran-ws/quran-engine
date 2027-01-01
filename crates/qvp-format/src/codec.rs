@@ -329,7 +329,7 @@ pub fn encode(p: &PageData) -> Vec<u8> {
         strings.extend_from_slice(b);
     }
 
-    // ── the records, and their list at the end of the last section ──
+    // ── the records: strings that begin with a zero byte, after the page's own ──
     let mut records: Vec<(u8, Vec<u8>)> = Vec::new();
     if !p.riwayah.is_empty() {
         records.push((PAGE_RECORD_RIWAYAH, p.riwayah.as_bytes().to_vec()));
@@ -342,9 +342,10 @@ pub fn encode(p: &PageData) -> Vec<u8> {
         record.extend_from_slice(&hands.marks);
         records.push((PAGE_RECORD_MARK_HANDS, record));
     }
-    if !records.is_empty() {
-        vi(&mut strings, records.len() as u32);
-        strings.extend(records.iter().map(|r| r.0));
+    for (kind, record) in &records {
+        vi(&mut strings, record.len() as u32 + 2);
+        strings.extend_from_slice(&[0, *kind]);
+        strings.extend_from_slice(record);
     }
 
     // ── header ──
@@ -363,7 +364,7 @@ pub fn encode(p: &PageData) -> Vec<u8> {
     u16v(&mut o, p.words.len() as u16);
     u16v(&mut o, p.decorations.len() as u16);
     o.extend_from_slice(&(p.paths.len() as u32).to_le_bytes());
-    u16v(&mut o, p.strings.len() as u16);
+    u16v(&mut o, (p.strings.len() + records.len()) as u16);
     u16v(&mut o, p.glyphs.len() as u16);
     u16v(&mut o, p.insts.len() as u16);
     u16v(&mut o, p.header.blank_bottom);
@@ -373,11 +374,6 @@ pub fn encode(p: &PageData) -> Vec<u8> {
     assert_eq!(o.len(), HEADER_LEN, "v2 header length");
     for s in [&t, &opbits, &zs, &xs, &ys, &strings] {
         o.extend_from_slice(s);
-    }
-    for (kind, record) in records {
-        o.push(kind);
-        write_varint(&mut o, record.len() as u32);
-        o.extend_from_slice(&record);
     }
     o
 }
@@ -794,37 +790,27 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
 
     let mut sr = Rd { b, pos: o_str };
     let mut strings = Vec::with_capacity(n_strings);
+    let mut riwayah = String::new();
+    let mut mark_hands = MarkHands::default();
+    let mut records = false;
     for _ in 0..n_strings {
         let len = sr.vi("string")? as usize;
         let end = sr.pos.checked_add(len).ok_or(Error::Truncated("string"))?;
         let s = b.get(sr.pos..end).ok_or(Error::Truncated("string"))?;
         sr.pos = end;
-        strings.push(String::from_utf8_lossy(s).into_owned());
-    }
-    // What is left of the last section lists the records that follow it. A 1.0 file has nothing
-    // left, and a 1.0 reader does not look.
-    let mut listed: &[u8] = &[];
-    if sr.pos < at {
-        let n = sr.vi("record list")? as usize;
-        listed = b.get(sr.pos..at).filter(|l| l.len() == n).ok_or(Error::Corrupt("record list"))?;
-    }
-
-    // `at` is the end of the last section
-    let mut riwayah = String::new();
-    let mut mark_hands = MarkHands::default();
-    let mut rr = Rd { b, pos: at };
-    let mut found = Vec::new();
-    while rr.pos < b.len() {
-        let kind = rr.u8("record")?;
-        found.push(kind);
-        let len = rr.vi("record")? as usize;
-        let end = rr.pos.checked_add(len).ok_or(Error::Truncated("record"))?;
-        let record = b.get(rr.pos..end).ok_or(Error::Truncated("record"))?;
-        rr.pos = end;
-        if kind == PAGE_RECORD_RIWAYAH {
+        let [0, kind, record @ ..] = s else {
+            // the tables point at strings by their place, so no string may follow a record
+            if records {
+                return Err(Error::Corrupt("record"));
+            }
+            strings.push(String::from_utf8_lossy(s).into_owned());
+            continue;
+        };
+        records = true;
+        if *kind == PAGE_RECORD_RIWAYAH {
             riwayah = String::from_utf8_lossy(record).into_owned();
         }
-        if kind == PAGE_RECORD_MARK_HANDS {
+        if *kind == PAGE_RECORD_MARK_HANDS {
             let mut r = Rd { b: record, pos: 0 };
             let n = r.vi("mark hands")? as usize;
             let print = record.get(r.pos..r.pos.saturating_add(n)).ok_or(Error::Truncated("mark hands"))?;
@@ -832,9 +818,9 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
                 MarkHands { print: String::from_utf8_lossy(print).into_owned(), marks: record[r.pos + n..].to_vec() };
         }
     }
-
-    if !found.starts_with(listed) {
-        return Err(Error::Truncated("record"));
+    // the header states every byte of the file; `at` is the end of the last section
+    if at != b.len() {
+        return Err(Error::Corrupt("length"));
     }
 
     Ok(PageData {
