@@ -433,6 +433,6 @@ mod tests {
             let fit = around(&f, &Asked::of(kind, None)).unwrap();
             assert!(fit.has_two_caps == has_two_caps && near(fit.size(&f)[1], height), "{kind:?}: {fit:?}");
         }
-        assert_eq!(widest(&f, None), MARK_SIZE[0]);
+        assert_eq!(widest(std::iter::once(&f), None), MARK_SIZE[0]);
     }
 }
