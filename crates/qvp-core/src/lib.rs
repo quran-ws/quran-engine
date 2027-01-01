@@ -210,7 +210,7 @@ impl Page {
         let (path_word, path_deco) = load::path_owners(&data);
         let line_centre = load::line_centres(&data);
         let line_spacing = load::line_spacing(&data, &line_centre);
-        let path_line = load::path_lines(&data, &path_word, &path_deco, &line_centre);
+        let path_line = load::path_lines(&data, &path_word, &path_deco, &line_centre, line_spacing);
         let path_ctx = load::path_contexts(&data, &path_word, &path_deco, &path_line);
         let geom = load::flatten(&data, &path_word, &path_line, &path_ctx);
         let line_words = load::line_words(&data);
