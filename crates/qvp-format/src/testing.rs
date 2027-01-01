@@ -276,6 +276,7 @@ fn page_frame(set: &mut OrnamentSet, style: &str, with_plaques: bool) -> Ornamen
         tall: 0.0,
         printed: None,
         units: None,
+        left_mirrored: false,
     };
     ornament(OrnamentKind::PageFrame, style, Lineage::Scan, q, Asset::default(), Extra::Border(Box::new(border)))
 }

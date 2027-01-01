@@ -335,6 +335,7 @@ impl Builder<'_> {
             tall: 0.0,
             printed: None,
             units: None,
+            left_mirrored: false,
         };
         // upright sides drawn apart from the top
         let own_sides = ["axis_side", "repeat_side"].iter().any(|k| s.get(k).is_some())
@@ -377,6 +378,16 @@ impl Builder<'_> {
         }
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         border.ground = ground_of(&self.set, &border, &palette.parts);
+        // stated of the right page's frame alone: there is no word for the other way round
+        border.left_mirrored = match s.get("left_page").map(|v| v.str()) {
+            None => false,
+            Some(Some("mirrored")) => true,
+            Some(_) => return Err("slices.left_page: only \"mirrored\" is known".into()),
+        };
+        // its places for names would move with it, and the writing does not mirror
+        if border.left_mirrored && border.has_label_places() {
+            return Err("slices.left_page: a frame with places for names is not mirrored".into());
+        }
         Ok((SLICE_QUANT, printed_asset(rec), Extra::Border(Box::new(border))))
     }
 
@@ -969,7 +980,7 @@ fn parts_of(rec: &Json) -> Vec<Part> {
 const WIDEST_MARK: f32 = 0.875;
 
 /// The keys of `slices` that a frame is put together from.
-const SLICES: [&str; 16] = [
+const SLICES: [&str; 17] = [
     "files",
     "axis",
     "repeat",
@@ -981,6 +992,7 @@ const SLICES: [&str; 16] = [
     "printed",
     "printed_page",
     "turned",
+    "left_page",
     "plaque",
     "run",
     "lengths",
@@ -1931,6 +1943,21 @@ mod tests {
         let at = read(&stated).place.unwrap();
         assert_eq!((at.size, at.blank, at.band), ([345.0, 550.0], [4.0, 2.0], 319.5));
         assert_eq!((at.right[0], at.left[0]), (-26.0, -24.0));
+    }
+
+    /// A frame is drawn as its right page; the one thing to say of the left is that it mirrors.
+    #[test]
+    fn a_page_frame_says_that_its_left_pages_mirror_it() {
+        let build = |slices: &str| {
+            let built = border(slices, &["corner", "joint", "edge"]).build_with(&BuildOptions::default());
+            built.map(|(set, _)| set.ornaments[0].border().unwrap().left_mirrored)
+        };
+        assert_eq!(build(PLAIN), Ok(false));
+        assert_eq!(build(&format!(r##"{PLAIN},"left_page":"mirrored""##)), Ok(true));
+        for wrong in [r##""same""##, r##""mirrored-right""##, "true"] {
+            let error = build(&format!(r##"{PLAIN},"left_page":{wrong}"##)).unwrap_err();
+            assert!(error.contains("slices.left_page"), "{wrong}: {error}");
+        }
     }
 
     #[test]

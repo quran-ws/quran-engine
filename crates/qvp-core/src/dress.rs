@@ -1046,7 +1046,12 @@ impl Page {
         if let (Some(o), Some(fit), None) = (worn.frame(), fit, art) {
             if let Some(joined) = ornaments.border(spec.page_frame, fit) {
                 let (x, y) = (left - around.line.0, top - around.line.1);
-                let tf = Tf { a: fit.unit, b: 0.0, c: 0.0, d: fit.unit * fit.tall, e: x, f: y };
+                let mut tf = Tf { a: fit.unit, b: 0.0, c: 0.0, d: fit.unit * fit.tall, e: x, f: y };
+                // The number of the page says which side of the opening it is, not where a host
+                // shows it. The frame's art alone mirrors, never the writing.
+                if o.border().is_some_and(|b| b.left_mirrored) && self.data().header.page.is_multiple_of(2) {
+                    (tf.a, tf.e) = (-fit.unit, x + fit.width * fit.unit);
+                }
                 b.joined(joined, o, &palette(o, spec.page_frame, spec, Some(worn.ink)), &tf);
                 let sides = &fit.sides;
                 n_frame_repeats = (sides.top.len() + sides.bottom.len() + 2 * sides.upright.len()) as u32;
@@ -1220,6 +1225,41 @@ mod tests {
     }
 
     /// A frame may name the lettering of its own print beside the one 1.0 takes.
+    /// A left page, one of an even number, carries the mirror image of the right page's frame:
+    /// the frame's art and nothing else.
+    #[test]
+    fn a_mirrored_frame_is_mirrored_on_left_pages_and_nothing_else_is() {
+        let worn = |page: u16, mirrored: bool| {
+            let mut raw = ornament_set();
+            if let Extra::Border(b) = &mut raw.ornaments[PAGE_FRAME as usize].extra {
+                b.left_mirrored = mirrored;
+            }
+            let mut p = mushaf(page);
+            let spec = DressSpec { labels: LABELS_ALL, ..unlabelled() };
+            p.dress(&Arc::new(Ornaments::new(raw)), &spec).unwrap().clone()
+        };
+        // what the frame draws that a plain one does not, and the other way round
+        let (plain, mirrored) = (worn(6, false), worn(6, true));
+        assert_eq!(plain.draws.len(), mirrored.draws.len());
+        let frame = |d: &Dress| of_kind(d, OrnamentKind::PageFrame);
+        // the middle line of the frame, the same for every one of its draws
+        let (a, z) = (frame(&plain), frame(&mirrored));
+        let middle = (a[0].transform[4] + z[0].transform[4]) / 2.0;
+        assert!(!a.is_empty());
+        for (a, z) in a.iter().zip(&z) {
+            let [sa, sd] = [a.transform, z.transform];
+            assert!(near(sd[0], -sa[0]) && near(sd[3], sa[3]) && near(sd[5], sa[5]), "{sa:?} {sd:?}");
+            assert!(near(sd[4], 2.0 * middle - sa[4]), "one line for all: {sa:?} {sd:?}");
+        }
+        let rest = |d: &Dress| {
+            let other = d.draws.iter().filter(|t| t.flags & 0xff != OrnamentKind::PageFrame as u32);
+            other.map(|t| (t.outline, t.transform)).collect::<Vec<_>>()
+        };
+        assert_eq!(rest(&plain), rest(&mirrored), "no writing and no other ornament moves");
+        // a right page is the same either way
+        assert_eq!(frame(&worn(5, false)), frame(&worn(5, true)));
+    }
+
     #[test]
     fn a_frame_s_own_lettering_comes_before_the_one_1_0_takes() {
         let taken = |own: bool| {

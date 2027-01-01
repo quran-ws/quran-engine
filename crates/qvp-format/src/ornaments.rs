@@ -288,6 +288,9 @@ pub struct Border {
     pub printed: Option<Box<PrintedFrame>>,
     /// The pieces of its own that a design has besides these. Most designs have none.
     pub units: Option<Units>,
+    /// On the left pages, those of an even page number, the whole frame is the mirror image of
+    /// what it is on the right ones. New in 1.1, in a section at the end of the file.
+    pub left_mirrored: bool,
 }
 
 /// A frame as its own mushaf prints it: the links of its sides, and where it stands around the
@@ -1222,6 +1225,8 @@ const SECTION_RIWAYAH_NAMES: u8 = 14;
 /// The edges a printed frame turns, [`PrintedFrame::turned`]: for the top, right, bottom and left
 /// side a count and then the positions. It stands after the frame's [`SECTION_PRINTED`].
 const SECTION_TURNED: u8 = 15;
+/// A frame whose left pages carry its mirror image, [`Border::left_mirrored`]: an empty record.
+const SECTION_LEFT_MIRRORED: u8 = 16;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
@@ -1374,6 +1379,11 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
             write_varint(o, record.len() as u32);
             o.extend_from_slice(&record);
         }
+        if orn.border().is_some_and(|b| b.left_mirrored) {
+            o.push(SECTION_LEFT_MIRRORED);
+            write_varint(o, i as u32);
+            write_varint(o, 0);
+        }
         let Some(f) = orn.margin_frame() else { continue };
         if f.boxed != 0 {
             let mut record = Vec::new();
@@ -1515,6 +1525,12 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                 inks.push((part as u16, read_varint(record, &mut p)?));
             }
             o.opening_inks = inks;
+        }
+        if kind == SECTION_LEFT_MIRRORED {
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.left_mirrored = true,
+                _ => return Err(Error::Corrupt("ornament section of no border")),
+            }
         }
         if kind == SECTION_TALL {
             let [tall] = get_floats::<1>(&b[pos..end], &mut 0)?;
@@ -1821,6 +1837,7 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
         own_lettering: String::new(),
         tall: 0.0,
         printed: None,
+        left_mirrored: false,
     })
 }
 
@@ -2258,7 +2275,9 @@ mod tests {
             Extra::Border(b) => Some(b),
             _ => None,
         });
-        b.unwrap().printed = Some(Box::new(PrintedFrame {
+        let b = b.unwrap();
+        b.left_mirrored = true;
+        b.printed = Some(Box::new(PrintedFrame {
             turned: Turned { top: vec![1], right: vec![0, 300], bottom: Vec::new(), left: vec![2] },
             top: vec![Step::Edge, Step::EdgeShort, Step::Plaque(397.5)],
             bottom: vec![Step::Edge],
@@ -2387,6 +2406,7 @@ mod tests {
                 }],
                 sides: vec![vec![Step::Unit(1)], vec![]],
             }),
+            left_mirrored: false,
         }));
         a.ornaments.push(frame);
         let mut labels = a.ornaments[0].clone();

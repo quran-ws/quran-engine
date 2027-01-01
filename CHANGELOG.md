@@ -8,6 +8,11 @@ All notable changes to the engine and its packages. The format follows
 
 ### Running heads and frames
 
+- **Correction: the frame of a left page mirrors where its print's does.** On the pages of an even
+  number, the frames of `hafs-kfgqpc-1441`, `hafs-kfgqpc-1443-premium`, `duri-kfgqpc-1443` and
+  `susi-kfgqpc-1437` are the mirror image of the right page's, as printed. Before, both pages had
+  the right page's frame. The writing does not move. This needs an ornament set that says so.
+
 - **The names follow the text.** A page that states a riwayah takes the surah and juz names of its
   running head and plaques as that riwayah writes them, whatever frame it wears. A page that states
   none, like those of `data-v1.1.0`, takes the Hafs writing. Before, the frame's print decided.

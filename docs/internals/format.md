@@ -342,6 +342,10 @@ a count and then the positions, varints, over the links of that side of kind 12,
 before it. A listed edge is drawn the other way round along its side, on a side that has the
 print's own links. At other counts, and for a 1.0 engine, the sides are plain.
 
+Kind 16 says that a border's print mirrors its frame on left pages, and holds nothing. A page of
+an even number draws the whole frame mirrored about its vertical middle line, and everything else
+as it is. The frame's other records are those of a right page. A 1.0 engine draws both the same.
+
 A lettering's running head can have a negative inset. The name then reaches out past the border by
 that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.
 
