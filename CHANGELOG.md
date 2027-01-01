@@ -6,6 +6,10 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2027-01-01
+
+This release has one fix. The calls are those of 1.0.0.
+
 ### Fixed
 
 - A medallion that the print draws at the start of the next line, as the mushaf of 1405 AH does,

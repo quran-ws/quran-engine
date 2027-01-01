@@ -107,7 +107,7 @@ AlonePainter letterAlone(QvpPage page, int w, int letter) {
 
 ```yaml
 dependencies:
-  qvp_flutter: ^1.0.1
+  qvp_flutter: ^1.0.2
 ```
 
 The pub.dev package supports Android, iOS, macOS, Windows, Linux, and Web.
