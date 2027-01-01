@@ -383,6 +383,8 @@ fn lettering(set: &mut OrnamentSet) -> Ornament {
     let place = HeadPlace { on_right: false, inset: 5.0, baseline: 7.0, gap: 14.0 };
     let extra = Extra::Lettering(Box::new(Lettering {
         head_pages: Vec::new(),
+        variants: Vec::new(),
+        name_places: Vec::new(),
         border_width: 290.0,
         surah: place,
         division: HeadPlace { on_right: true, gap: 0.0, ..place },

@@ -44,10 +44,16 @@ All notable changes to the engine and its packages. The format follows
   `ayahMarkScale: 1.5` (C: `ayah_mark_scale = 1.5`). A 1.0 engine keeps drawing it at 1.5.
 - **The 1441 ayah medallion is 9 % smaller.** It is 1.36 times the printed ring, as its print
   has it, and arrives with the same data release. The same option keeps the old size.
+- **The running head sets names where the print has them.** On a page with several surahs, as 603
+  and 604 of `hafs-kfgqpc-1405`, each name stands at the place the print gives it, and a page takes
+  the drawing of a name that lists it. Both come with the lettering of a later data release. A 1.0
+  engine reads those sets and places the names as before.
 - **A page frame takes the height its drawing states.** The converter compares the frame's
-  `viewBox` with its pieces put together at the printed counts, and the border is drawn that much
-  taller or shorter. The text does not move. It arrives with a later data release. A 1.0 engine
-  draws the pieces as before.
+  `viewBox`, which is the print's frame, with its pieces put together at the printed counts, and
+  the border is drawn at the `viewBox` height. The text does not move. With the drawings of
+  `hafs-kfgqpc-1405` that the converter was written against, the frame is 0.34 % shorter than its
+  pieces make it, and the green one 0.54 % shorter. It arrives with a later data release. A 1.0
+  engine draws the pieces as before.
 - **A dressed medallion follows the printed numeral.** Its slot goes on the numeral's centre,
   not on the centre of the printed ring's box. In the 1441H Hafs pages that box is centred 1.7 %
   of its height above the numeral, so the numeral sat low in every medallion. The medallion moves

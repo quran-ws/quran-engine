@@ -427,9 +427,10 @@ impl Labelled<'_> {
     fn name(&self, kind: PageLabelKind, of: LabelKind, number: u16, in_head: bool) -> Set {
         let base =
             Set { kind, number: number as u32, x: 0.0, width: 0.0, ink: [0.0; 2], up: 0.0, down: 0.0, glyphs: vec![] };
-        let drawing = self.lettering.and_then(|l| match in_head && of == LabelKind::Surah {
-            true => l.head_surah(number),
-            false => l.label(of, number),
+        let page = self.page.data().header.page;
+        let drawing = self.lettering.and_then(|l| {
+            let head = (in_head && of == LabelKind::Surah).then(|| l.head_surahs.iter().find(|h| h.number == number));
+            head.flatten().or_else(|| l.variant(of, number, page)).or_else(|| l.label(of, number))
         });
         match drawing {
             Some(l) => Set {
@@ -614,8 +615,12 @@ impl Labelled<'_> {
             _ => {
                 let has_numbers = self.has(LABELS_SURAH_NUMBER);
                 let surahs = self.head_surahs();
-                let [left, right] = self.sides(&surahs, has_numbers, true);
-                self.outside(b, left, right, number, &mut out);
+                let [mut left, mut right] = self.sides(&surahs, has_numbers, true);
+                let placed = self.placed_names(&surahs, has_numbers);
+                if !placed.is_empty() {
+                    *(if self.surah_on_right() { &mut right } else { &mut left }) = Line::default();
+                }
+                self.outside(b, left, right, placed, number, &mut out);
             }
         }
         if self.has(LABELS_MARGIN_MARK) {
@@ -659,8 +664,32 @@ impl Labelled<'_> {
         }
     }
 
+    /// The surah names of a head, each with the place its print gives it on this page; none
+    /// unless the border is worn, the names are alone and the print has a place for each.
+    fn placed_names(&self, surahs: &[u16], has_numbers: bool) -> Vec<(Line, f32)> {
+        let page = self.page.data().header.page;
+        let places = |l: &Lettering| {
+            let one = |&n: &u16| {
+                let mut line = Line::default();
+                line.push(0.0, self.name(PageLabelKind::SurahName, LabelKind::Surah, n, true));
+                Some((line, l.name_place(n, page)? / l.border_width))
+            };
+            surahs.iter().map(one).collect::<Option<Vec<_>>>()
+        };
+        let wanted = self.around.border.is_some() && self.has(LABELS_SURAH_NAME) && !has_numbers;
+        self.lettering.filter(|_| wanted).and_then(places).unwrap_or_default()
+    }
+
     /// Above and below the border, or the text of a page with none.
-    fn outside(&self, b: &mut Builder, left: Line, right: Line, number: Option<Line>, out: &mut Vec<PageLabel>) {
+    fn outside(
+        &self,
+        b: &mut Builder,
+        left: Line,
+        right: Line,
+        placed: Vec<(Line, f32)>,
+        number: Option<Line>,
+        out: &mut Vec<PageLabel>,
+    ) {
         let [x, y, w, h] = self.text;
         let (art, room, unit) = (self.around.art, self.around.room, self.around.label_unit);
         let (top, bottom) = (y - art[1], y + h + art[3]);
@@ -714,6 +743,13 @@ impl Labelled<'_> {
                 _ => ([middle, rows[0], x1, rows[1]], x1),
             };
             self.draw(b, &line, Spot { place, side, x, baseline, unit: unit_across }, out);
+        }
+        // the print's places are shares of the frame's width, from its right edge
+        let (edge, across) = (x + w + art[2], w + art[0] + art[2]);
+        for (line, share) in placed {
+            let (middle, half) = (edge - share * across, line.width * unit / 2.0);
+            let place = [middle - half, rows[0], middle + half, rows[1]];
+            self.draw(b, &line, Spot { place, side: LabelSide::Center, x: middle, baseline, unit }, out);
         }
         if let Some(line) = number {
             let middle = x + w / 2.0;
@@ -867,6 +903,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{mushaf, mushaf_page, ornaments};
     use crate::{DressSpec, LayoutSpec, Ornaments, ReflowSpec};
+    use qvp_format::ornaments::{LabelVariant, NamePlace};
     use qvp_format::testing::{ornament_set, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME};
     use std::sync::Arc;
 
@@ -1056,6 +1093,35 @@ mod tests {
         // pages of another mushaf, or a surah this page does not have, leave the rule
         assert_eq!(named(vec![HeadPages { surah: one as u16, first: page + 1, last: page + 2 }]), rule);
         assert_eq!(named(vec![HeadPages { surah: 50, first: page, last: page }]), rule);
+    }
+
+    #[test]
+    fn a_page_takes_the_drawing_and_the_places_its_print_has_for_it() {
+        let page = mushaf(5).page_number();
+        let laid = |variant_page: u16, places: &[(u16, f32)]| {
+            let mut set = ornament_set();
+            let Extra::Lettering(l) = &mut set.ornaments[LETTERING as usize].extra else { panic!() };
+            let mut label = l.label(LabelKind::Surah, 3).unwrap().clone();
+            label.width *= 2.0;
+            label.ink[1] *= 2.0;
+            l.variants = vec![LabelVariant { label, pages: vec![(variant_page, variant_page)] }];
+            let of = |&(surah, centre): &(u16, f32)| NamePlace { surah, page, centre };
+            l.name_places = places.iter().map(of).collect();
+            let width = l.border_width;
+            let mut p = mushaf(5);
+            p.dress(&Arc::new(Ornaments::new(set)), &labelled(PAGE_FRAME, LABELS_SURAH_NAME)).unwrap();
+            let l = p.layout(&screen(390.0, 844.0)).clone();
+            let name = found(&p, PageLabelKind::SurahName);
+            let frame = l.around.line.0 * 2.0 + mushaf(5).width();
+            (name.ink[2] - name.ink[0], (name.ink[0] + name.ink[2]) / 2.0, frame, width)
+        };
+        let (plain, other_page, here) = (laid(page + 1, &[]), laid(page + 1, &[]), laid(page, &[]));
+        assert!(near(plain.0, other_page.0) && here.0 > 1.5 * plain.0, "{plain:?} {here:?}");
+        // a fifth and two fifths of the lettering's border from the right
+        let (near_right, further) =
+            (laid(page + 1, &[(3, plain.3 / 5.0)]), laid(page + 1, &[(3, 2.0 * plain.3 / 5.0)]));
+        let moved = near_right.1 - further.1;
+        assert!(moved > 0.18 * near_right.2 && moved < 0.25 * near_right.2, "{moved} of {}", near_right.2);
     }
 
     #[test]

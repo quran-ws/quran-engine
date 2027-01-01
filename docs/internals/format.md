@@ -304,6 +304,15 @@ Kind 9 is one f32 on a border: how much taller than its pieces the print's frame
 are drawn that much taller. The converter takes it from the frame's `viewBox`, for a frame of one
 run of edges; without the section it is 1.
 
+Kind 10 gives a lettering other drawings of names for some pages: a count, then per drawing a
+label record, a count of page runs, and each run as its first and last page, varints. A page that
+none of a name's drawings lists takes the one among the labels.
+
+Kind 11 gives a lettering the places of the surah names in the head of a page with several: a
+count, then per place the surah and the page as varints and one f32, from the outer right edge of
+the page frame to the middle of the name, in the lettering's units. The places are used when each
+surah of the head has one.
+
 A lettering's running head can have a negative inset. The name then reaches out past the border by
 that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.
 

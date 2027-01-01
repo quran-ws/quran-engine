@@ -636,6 +636,31 @@ pub struct Lettering {
     /// The pages of its mushaf on which the running head names each surah, as the print does.
     /// Empty when nobody noted them. New in 1.1, in a section like [`Lettering::mark_down`].
     pub head_pages: Vec<HeadPages>,
+    /// Other drawings of a surah's or a juz's name, each for the pages its print sets it on. A
+    /// page that none of them lists takes the one in [`Lettering::labels`], and so does a 1.0
+    /// engine everywhere. New in 1.1, in a section.
+    pub variants: Vec<LabelVariant>,
+    /// Where the print has each surah name in the head of a page with several. New in 1.1, in a
+    /// section.
+    pub name_places: Vec<NamePlace>,
+}
+
+/// A drawing of a name that a print sets on some of its pages only.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabelVariant {
+    pub label: Label,
+    /// Runs of pages, first and last of each.
+    pub pages: Vec<(u16, u16)>,
+}
+
+/// Where the print has a surah's name in the head of one page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NamePlace {
+    pub surah: u16,
+    pub page: u16,
+    /// From the outer right edge of the page frame to the middle of the name, in the
+    /// lettering's units.
+    pub centre: f32,
 }
 
 /// A run of pages whose running head names a surah.
@@ -647,6 +672,18 @@ pub struct HeadPages {
 }
 
 impl Lettering {
+    /// The drawing of a name on this page, where it is not the one of [`Lettering::labels`].
+    pub fn variant(&self, kind: LabelKind, number: u16, page: u16) -> Option<&Label> {
+        let of = |v: &&LabelVariant| v.label.kind == kind && v.label.number == number;
+        let here = |v: &&LabelVariant| v.pages.iter().any(|&(first, last)| (first..=last).contains(&page));
+        self.variants.iter().filter(of).find(here).map(|v| &v.label)
+    }
+
+    /// Where the print has this surah's name in the head of this page.
+    pub fn name_place(&self, surah: u16, page: u16) -> Option<f32> {
+        self.name_places.iter().find(|p| (p.surah, p.page) == (surah, page)).map(|p| p.centre)
+    }
+
     /// The label of `kind` with this number.
     pub fn label(&self, kind: LabelKind, number: u16) -> Option<&Label> {
         self.labels.iter().find(|l| l.kind == kind && l.number == number)
@@ -1096,6 +1133,10 @@ const SECTION_RING_SCALE: u8 = 7;
 const SECTION_HEAD_PAGES: u8 = 8;
 /// A frame's height against its pieces: a float, [`Border::tall`].
 const SECTION_TALL: u8 = 9;
+/// Names drawn otherwise on some pages: [`Lettering::variants`].
+const SECTION_VARIANTS: u8 = 10;
+/// The places of the names on shared pages: [`Lettering::name_places`].
+const SECTION_NAME_PLACES: u8 = 11;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
@@ -1110,6 +1151,35 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
                     put_label(&mut record, a);
                 }
                 o.push(kind);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if !l.variants.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.variants.len() as u32);
+                for v in &l.variants {
+                    put_label(&mut record, &v.label);
+                    write_varint(&mut record, v.pages.len() as u32);
+                    for &(first, last) in &v.pages {
+                        write_varint(&mut record, first as u32);
+                        write_varint(&mut record, last as u32);
+                    }
+                }
+                o.push(SECTION_VARIANTS);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if !l.name_places.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.name_places.len() as u32);
+                for p in &l.name_places {
+                    write_varint(&mut record, p.surah as u32);
+                    write_varint(&mut record, p.page as u32);
+                    put_floats(&mut record, &[p.centre]);
+                }
+                o.push(SECTION_NAME_PLACES);
                 write_varint(o, i as u32);
                 write_varint(o, record.len() as u32);
                 o.extend_from_slice(&record);
@@ -1222,6 +1292,29 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
             match ornaments.get_mut(at).map(|o| &mut o.extra) {
                 Some(Extra::Lettering(l)) => l.mark_down = down,
                 _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_VARIANTS || kind == SECTION_NAME_PLACES {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(Extra::Lettering(l)) = ornaments.get_mut(at).map(|o| &mut o.extra) else {
+                return Err(Error::Corrupt("ornament section of no lettering"));
+            };
+            let page = |p: &mut usize| {
+                u16::try_from(read_varint(record, p)?).map_err(|_| Error::Corrupt("ornament page number"))
+            };
+            for _ in 0..read_varint(record, &mut p)? {
+                if kind == SECTION_VARIANTS {
+                    let label = get_label(record, &mut p)?;
+                    let mut pages = Vec::new();
+                    for _ in 0..read_varint(record, &mut p)? {
+                        pages.push((page(&mut p)?, page(&mut p)?));
+                    }
+                    l.variants.push(LabelVariant { label, pages });
+                } else {
+                    let (surah, page) = (page(&mut p)?, page(&mut p)?);
+                    let [centre] = get_floats::<1>(record, &mut p)?;
+                    l.name_places.push(NamePlace { surah, page, centre });
+                }
             }
         }
         if kind == SECTION_HEAD_PAGES {
@@ -1589,6 +1682,8 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
     }
     Ok(Lettering {
         head_pages: Vec::new(),
+        variants: Vec::new(),
+        name_places: Vec::new(),
         border_width,
         surah,
         division,
@@ -1860,6 +1955,23 @@ mod tests {
     }
 
     #[test]
+    fn a_name_s_other_drawings_and_places_travel_in_sections_of_their_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let l = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        let l = l.unwrap();
+        let label = l.labels[0].clone();
+        l.variants = vec![LabelVariant { label, pages: vec![(193, 193), (529, 530)] }];
+        l.name_places = vec![NamePlace { surah: 110, page: 603, centre: 334.4 }];
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
+    #[test]
     fn a_frames_height_travels_in_a_section_of_its_own() {
         let mut set = crate::testing::ornament_set();
         let plain = set.encode();
@@ -1989,6 +2101,8 @@ mod tests {
         labels.asset = Asset::default();
         labels.extra = Extra::Lettering(Box::new(Lettering {
             head_pages: Vec::new(),
+            variants: Vec::new(),
+            name_places: Vec::new(),
             border_width: 293.23,
             surah: HeadPlace { on_right: false, inset: 5.45, baseline: 7.17, gap: 13.61 },
             division: HeadPlace { on_right: true, inset: 5.45, baseline: 7.17, gap: 0.0 },

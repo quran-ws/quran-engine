@@ -521,6 +521,8 @@ impl Builder<'_> {
             mark_digits: Vec::new(),
             head_surahs: Vec::new(),
             head_pages: Vec::new(),
+            variants: Vec::new(),
+            name_places: Vec::new(),
             labels: Vec::new(),
             marks: Vec::new(),
         };
@@ -561,16 +563,28 @@ impl Builder<'_> {
                         {
                             *v *= k;
                         }
+                        let mut pages = Vec::new();
+                        for run in l.get("pages").map(|p| p.arr()).unwrap_or(&[]) {
+                            pages.push(run.str().and_then(page_run).ok_or_else(|| format!("{file}: bad pages"))?);
+                        }
                         if kind == LabelKind::Surah {
-                            let pages = l.get("pages").map(|p| p.arr()).unwrap_or(&[]);
-                            for run in pages {
-                                let run = run.str().and_then(page_run).ok_or_else(|| format!("{file}: bad pages"))?;
-                                out.head_pages.push(HeadPages { surah: label.number, first: run.0, last: run.1 });
+                            let of = |&(first, last): &(u16, u16)| HeadPages { surah: label.number, first, last };
+                            out.head_pages.extend(pages.iter().map(of));
+                            for (page, centre) in l.get("places").and_then(Json::obj).into_iter().flatten() {
+                                let (Ok(page), Some(centre)) = (page.parse(), float(centre)) else {
+                                    return Err(format!("{file}: bad places"));
+                                };
+                                out.name_places.push(NamePlace { surah: label.number, page, centre });
                             }
                         }
-                        match is_head {
-                            true => out.head_surahs.push(label),
-                            false => out.labels.push(label),
+                        // a second drawing of a name is for the pages it lists, after the first
+                        let named = matches!(kind, LabelKind::Surah | LabelKind::Juz | LabelKind::Hizb);
+                        if is_head {
+                            out.head_surahs.push(label);
+                        } else if named && out.label(kind, label.number).is_some() {
+                            out.variants.push(LabelVariant { label, pages });
+                        } else {
+                            out.labels.push(label);
                         }
                     }
                 }
@@ -1888,6 +1902,22 @@ mod tests {
         let ornament = &set.ornaments[set.find(OrnamentKind::Lettering, "mushaf-other").unwrap()];
         assert_eq!(ornament.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["ink", "medallion"]);
         assert_eq!(set.paths[digit.outlines.first as usize].part, INK);
+    }
+
+    #[test]
+    fn a_second_drawing_of_a_name_is_kept_for_the_pages_it_lists_with_the_name_s_places() {
+        let c = labels();
+        let index = c.dir.join("labels/pages-running-heads.json");
+        let heads = std::fs::read_to_string(&index).unwrap();
+        let second = r##"{"of":"surah","number":2,"file":"surah-002.svg","view_box":[50,13.6],"baseline":10.7,
+ "pages":["7","9-10"],"places":{"7":120.5}},{"of":"basmalah","##;
+        std::fs::write(&index, heads.replacen(r##"{"of":"basmalah","##, second, 1)).unwrap();
+        let (set, _) = c.build();
+        let l = lettering(&set, PAGE_LETTERING);
+        assert_eq!(l.label(LabelKind::Surah, 2).unwrap().width, 45.2);
+        assert_eq!(l.variant(LabelKind::Surah, 2, 9).map(|v| v.width), Some(50.0));
+        assert_eq!((l.variant(LabelKind::Surah, 2, 8), l.name_place(2, 7)), (None, Some(120.5)));
+        assert_eq!(l.labels.iter().filter(|x| x.kind == LabelKind::Surah).count(), 1, "1.0 sees one");
     }
 
     #[test]
