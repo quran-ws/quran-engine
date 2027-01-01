@@ -61,7 +61,14 @@ The sections follow the header back to back, in this order: tables, opcodes, clo
 indices, x deltas, y deltas, strings.
 
 After the last section come records, each a u8 kind, a varint length and that many bytes. A
-reader skips a kind it does not know, and engine 1.0 reads none of them. Kind 1 is the riwayah of
+reader skips a kind it does not know, and engine 1.0 reads none of them.
+
+A file with records lists them at the end of the last section, after the last string: their count
+as a varint, then the kind of each, in the order they follow. The list is inside the length the
+header gives the section, so a file cut anywhere is an error: a cut section, or a listed record
+that is not there. Engine 1.0 reads the strings the header counts and does not look further. A
+file without the list, as engine 1.0 wrote it, opens as before. Letter files need no list: their
+header states every byte, and a longer or shorter file is refused. Kind 1 is the riwayah of
 the page's text as UTF-8, the first part of its mushaf's id (`hafs`, `duri`). `qvp-convert batch`
 takes it from the `edition` of the page's words index and stops where there is none.
 

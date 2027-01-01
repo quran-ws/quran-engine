@@ -329,6 +329,24 @@ pub fn encode(p: &PageData) -> Vec<u8> {
         strings.extend_from_slice(b);
     }
 
+    // ── the records, and their list at the end of the last section ──
+    let mut records: Vec<(u8, Vec<u8>)> = Vec::new();
+    if !p.riwayah.is_empty() {
+        records.push((PAGE_RECORD_RIWAYAH, p.riwayah.as_bytes().to_vec()));
+    }
+    let hands = &p.mark_hands;
+    if !hands.marks.is_empty() {
+        let mut record = Vec::new();
+        write_varint(&mut record, hands.print.len() as u32);
+        record.extend_from_slice(hands.print.as_bytes());
+        record.extend_from_slice(&hands.marks);
+        records.push((PAGE_RECORD_MARK_HANDS, record));
+    }
+    if !records.is_empty() {
+        vi(&mut strings, records.len() as u32);
+        strings.extend(records.iter().map(|r| r.0));
+    }
+
     // ── header ──
     let mut o =
         Vec::with_capacity(HEADER_LEN + t.len() + opbits.len() + zs.len() + xs.len() + ys.len() + strings.len());
@@ -356,18 +374,8 @@ pub fn encode(p: &PageData) -> Vec<u8> {
     for s in [&t, &opbits, &zs, &xs, &ys, &strings] {
         o.extend_from_slice(s);
     }
-    if !p.riwayah.is_empty() {
-        o.push(PAGE_RECORD_RIWAYAH);
-        write_varint(&mut o, p.riwayah.len() as u32);
-        o.extend_from_slice(p.riwayah.as_bytes());
-    }
-    let hands = &p.mark_hands;
-    if !hands.marks.is_empty() {
-        let mut record = Vec::new();
-        write_varint(&mut record, hands.print.len() as u32);
-        record.extend_from_slice(hands.print.as_bytes());
-        record.extend_from_slice(&hands.marks);
-        o.push(PAGE_RECORD_MARK_HANDS);
+    for (kind, record) in records {
+        o.push(kind);
         write_varint(&mut o, record.len() as u32);
         o.extend_from_slice(&record);
     }
@@ -793,13 +801,22 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
         sr.pos = end;
         strings.push(String::from_utf8_lossy(s).into_owned());
     }
+    // What is left of the last section lists the records that follow it. A 1.0 file has nothing
+    // left, and a 1.0 reader does not look.
+    let mut listed: &[u8] = &[];
+    if sr.pos < at {
+        let n = sr.vi("record list")? as usize;
+        listed = b.get(sr.pos..at).filter(|l| l.len() == n).ok_or(Error::Corrupt("record list"))?;
+    }
 
     // `at` is the end of the last section
     let mut riwayah = String::new();
     let mut mark_hands = MarkHands::default();
     let mut rr = Rd { b, pos: at };
+    let mut found = Vec::new();
     while rr.pos < b.len() {
         let kind = rr.u8("record")?;
+        found.push(kind);
         let len = rr.vi("record")? as usize;
         let end = rr.pos.checked_add(len).ok_or(Error::Truncated("record"))?;
         let record = b.get(rr.pos..end).ok_or(Error::Truncated("record"))?;
@@ -814,6 +831,10 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
             mark_hands =
                 MarkHands { print: String::from_utf8_lossy(print).into_owned(), marks: record[r.pos + n..].to_vec() };
         }
+    }
+
+    if !found.starts_with(listed) {
+        return Err(Error::Truncated("record"));
     }
 
     Ok(PageData {
