@@ -87,30 +87,48 @@ pub(crate) fn line_spacing(data: &PageData, line_centre: &[f32]) -> f32 {
     }
 }
 
-/// The line every path is laid out with, indexed by path.
-pub(crate) fn path_lines(data: &PageData, path_word: &[u32], path_deco: &[u32], line_centre: &[f32]) -> Vec<u32> {
-    let q = data.header.quant as f32;
-    let nearest_line = |y: f32| -> u32 {
-        let mut best = 0usize;
-        let mut bd = f32::MAX;
-        for (i, c) in line_centre.iter().enumerate() {
-            let dd = (c - y).abs();
-            if dd < bd {
-                bd = dd;
-                best = i;
-            }
+/// The line whose centre is nearest to the height `y`, in page units.
+fn nearest_line(line_centre: &[f32], y: f32) -> usize {
+    let mut best = 0usize;
+    let mut bd = f32::MAX;
+    for (i, c) in line_centre.iter().enumerate() {
+        let dd = (c - y).abs();
+        if dd < bd {
+            bd = dd;
+            best = i;
         }
-        best as u32
-    };
+    }
+    best
+}
+
+/// The line that a sign closing a word is drawn on, when it is not drawn beside the word: its
+/// centre `y` is more than half a line spacing from the word's line, `home`. The print of
+/// 1405 AH starts a line with the medallion of the ayah that ended the line above.
+pub(crate) fn wrapped_line(line_centre: &[f32], line_spacing: f32, home: usize, y: f32) -> Option<usize> {
+    ((y - line_centre[home]).abs() > line_spacing / 2.0).then(|| nearest_line(line_centre, y))
+}
+
+/// The line every path is laid out with, indexed by path.
+pub(crate) fn path_lines(
+    data: &PageData,
+    path_word: &[u32],
+    path_deco: &[u32],
+    line_centre: &[f32],
+    line_spacing: f32,
+) -> Vec<u32> {
+    let q = data.header.quant as f32;
+    let centre_of = |d: &DecoRec| (d.bbox.y0 + d.bbox.y1) as f32 / 2.0 / q;
     // An ayah mark is stored without a line: the exporter keeps the marks outside the
-    // line groups. It takes the line of the last word of the ayah it closes, so it
-    // moves with that line under layout. Anything else without a line snaps to the
-    // nearest line centre.
+    // line groups. It takes the line it is drawn on, so it moves with that line under
+    // layout: the line of the last word of the ayah it closes, or the next line when the
+    // print starts that one with the mark. Anything else without a line snaps to the nearest
+    // line centre.
     let mut deco_line = vec![NONE; data.decorations.len()];
     for a in data.ayahs.iter().filter(|a| a.fragment == a.fragments && a.n_words > 0) {
         let di = a.ayah_mark_decoration as usize;
-        if di < data.decorations.len() {
-            deco_line[di] = data.words[(a.first_word + a.n_words - 1) as usize].line_index as u32;
+        if let Some(d) = data.decorations.get(di) {
+            let home = data.words[(a.first_word + a.n_words - 1) as usize].line_index as usize;
+            deco_line[di] = wrapped_line(line_centre, line_spacing, home, centre_of(d)).unwrap_or(home) as u32;
         }
     }
     let mut path_line = vec![0u32; data.paths.len()];
@@ -134,7 +152,7 @@ pub(crate) fn path_lines(data: &PageData, path_word: &[u32], path_deco: &[u32], 
             } else if deco_line[path_deco[i] as usize] != NONE {
                 deco_line[path_deco[i] as usize]
             } else {
-                nearest_line((d.bbox.y0 + d.bbox.y1) as f32 / 2.0 / q)
+                nearest_line(line_centre, centre_of(d)) as u32
             }
         } else {
             0

@@ -29,6 +29,13 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 - A page or passage that did not load is no longer remembered as loaded, so a file that fails once
   does not leave the view empty. `retryLoad` on a page view reads it again.
 
+## [1.0.2] - 2027-01-01
+
+- A medallion that the print draws at the start of the next line, as the mushaf of 1405 AH does,
+  stays beside that line when the lines move apart (`fillHeight`, `lineSpacing`). Before, it moved
+  with the line above and stood between the two. 566 ayahs on 350 pages of `hafs-kfgqpc-1405` have
+  such a medallion. No page of `hafs-kfgqpc-1441` changes, and no page file changes.
+
 ## [1.0.1] - 2026-12-31
 
 - No change in this package. The version follows the engine.

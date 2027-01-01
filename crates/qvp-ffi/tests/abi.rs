@@ -1270,6 +1270,8 @@ fn letters_page_data() -> PageData {
         insts: vec![],
         ops,
         strings: ["بَل", "لـهۖ", "و"].iter().map(|s| s.to_string()).collect(),
+        riwayah: String::new(),
+        mark_hands: Default::default(),
     }
 }
 

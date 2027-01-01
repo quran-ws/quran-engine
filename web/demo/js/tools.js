@@ -165,6 +165,11 @@
       p.removeStyle(h);
       lights(c, leaf, p, word, i);
     }
+    if (p.noLetters) {
+      const note = el('p', 'note loadfail', t('lettersFail'));
+      note.setAttribute('role', 'alert');
+      $('lvletters').append(note);
+    }
     $('lvletters').children[held]?.focus({ preventScroll: true });
   }
 

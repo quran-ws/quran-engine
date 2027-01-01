@@ -6,6 +6,25 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+### Running heads and frames
+
+- **Side marks as the 1405 print draws them.** Some of its marks have a mirrored ornament, each end
+  of a juz or hizb mark on its own. Its page files now say which, and the engine mirrors them on
+  the printed layout under that print's own side mark. `qvp-convert` takes the list as
+  `--mark-hands`.
+- **Correction: the frame of a left page mirrors where its print's does.** On the pages of an even
+  number, the frames of `hafs-kfgqpc-1441`, `hafs-kfgqpc-1443-premium`, `duri-kfgqpc-1443` and
+  `susi-kfgqpc-1437` are the mirror image of the right page's, as printed. Before, both pages had
+  the right page's frame. The writing does not move. This needs an ornament set that says so.
+
+- **The names follow the text.** A page that states a riwayah takes the surah and juz names of its
+  running head and plaques as that riwayah writes them, whatever frame it wears. A page that states
+  none, like those of `data-v1.1.0`, takes the Hafs writing. Before, the frame's print decided.
+- **A printed frame turns the rings its print turns.** At the print's own counts, the edges that
+  the ornament set lists are drawn the other way round.
+- **`data-v1.2.0`: each page file states its riwayah,** in a record after the last section. Engine
+  1.0 reads the file as before.
+
 ### Data
 
 - **`data-v1.2.0`: the letters of `hafs-kfgqpc-1405` follow quran-svg-elements v5.0.1.** A haa in
@@ -74,6 +93,11 @@ All notable changes to the engine and its packages. The format follows
 ### Added
 
 - `keep_surround` (`keepSurround`) in the layout spec, and on the page views.
+- A medallion takes the inks of its print's opening pages inside the decorated frame of those
+  pages, where an ornament set states them (the catalogue's `opening`). A colour that the host gives
+  wins. A 1.0 engine loads such a set and draws the medallion as on the other pages.
+- A label layout can list a set with a few names of its own before the set it shares. The converter
+  takes each name from the first set that has it.
 - A print's own places for what stands around its text. An ornament set can set the side marks
   lower or higher, and a running head past the border. The converter reads them from the label
   layout: `margin_mark.down`, a negative `ink_inset`, and factors on the drawings
@@ -107,6 +131,17 @@ All notable changes to the engine and its packages. The format follows
   again.
 - Flutter web: a file that the server refuses is an error that names it and its status, and the
   next address is tried.
+
+## [1.0.2] - 2027-01-01
+
+This release has one fix. The calls are those of 1.0.0.
+
+### Fixed
+
+- A medallion that the print draws at the start of the next line, as the mushaf of 1405 AH does,
+  stays beside that line when the lines move apart (`fillHeight`, `lineSpacing`). Before, it moved
+  with the line above and stood between the two. 566 ayahs on 350 pages of `hafs-kfgqpc-1405` have
+  such a medallion. No page of `hafs-kfgqpc-1441` changes, and no page file changes.
 
 ## [1.0.1] - 2026-12-31
 

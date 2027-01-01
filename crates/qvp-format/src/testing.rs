@@ -95,6 +95,7 @@ fn ornament(kind: OrnamentKind, style: &str, lineage: Lineage, quant: u16, asset
         asset,
         extra,
         ring_scale: 0.0,
+        opening_inks: vec![],
     }
 }
 
@@ -275,6 +276,7 @@ fn page_frame(set: &mut OrnamentSet, style: &str, with_plaques: bool) -> Ornamen
         tall: 0.0,
         printed: None,
         units: None,
+        left_mirrored: false,
     };
     ornament(OrnamentKind::PageFrame, style, Lineage::Scan, q, Asset::default(), Extra::Border(Box::new(border)))
 }
@@ -384,6 +386,7 @@ fn lettering(set: &mut OrnamentSet) -> Ornament {
     let place = HeadPlace { on_right: false, inset: 5.0, baseline: 7.0, gap: 14.0 };
     let extra = Extra::Lettering(Box::new(Lettering {
         head_pages: Vec::new(),
+        riwayah_names: Vec::new(),
         variants: Vec::new(),
         name_places: Vec::new(),
         border_width: 290.0,

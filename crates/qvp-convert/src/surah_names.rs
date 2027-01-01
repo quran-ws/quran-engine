@@ -274,6 +274,8 @@ fn title_qvp(title: &TitleAsset) -> PageData {
         insts: vec![],
         ops,
         strings: vec![title.metadata.clone()],
+        riwayah: String::new(),
+        mark_hands: Default::default(),
     }
 }
 
@@ -361,6 +363,8 @@ fn sheet_qvp(titles: &[&TitleAsset], sheet: &Sheet) -> Result<PageData, String> 
         insts: vec![],
         ops,
         strings,
+        riwayah: String::new(),
+        mark_hands: Default::default(),
     })
 }
 

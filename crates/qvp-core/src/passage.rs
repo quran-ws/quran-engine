@@ -2084,6 +2084,8 @@ mod tests {
             insts: vec![],
             ops,
             strings: vec!["1".into(), "2".into(), "3".into()],
+            riwayah: String::new(),
+            mark_hands: Default::default(),
         }
     }
 

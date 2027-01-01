@@ -60,6 +60,20 @@ know them ignores them.
 The sections follow the header back to back, in this order: tables, opcodes, close
 indices, x deltas, y deltas, strings.
 
+After the last section come records, each a u8 kind, a varint length and that many bytes. A
+reader skips a kind it does not know, and engine 1.0 reads none of them. Kind 1 is the riwayah of
+the page's text as UTF-8, the first part of its mushaf's id (`hafs`, `duri`). `qvp-convert batch`
+takes it from the `edition` of the page's words index and stops where there is none.
+
+Kind 2 says which side marks the page's print draws with a mirrored ornament: the length of the
+print's id as a varint, the id, and a byte for each side mark of the page from the top, with a
+saktah's box left out. Bit 1 says the ornament above the box is the design's drawing mirrored
+left to right, bit 2 the one below it; a clear bit says it is as drawn, even where the design
+would mirror a pair of ends. A bit is counted from the margin-frame drawing, not from the side
+of the page: it means the same on an odd page as on an even one. A page with no side mark has no
+record. An engine follows it on the printed layout under a side mark whose style is that id, and
+nowhere else: never the words, the digits, reflowed rows or another print's ornament.
+
 ### Section 1: tables
 
 The records of every table, one table after another, each field delta-coded against the
@@ -312,6 +326,11 @@ frame's drawing on a right page, the same on a left one, and the width of the su
 the text column), all in page units. A page with that size and those blanks is a page of the
 frame's mushaf.
 
+Kind 13 gives a medallion the inks its own print has for it on the opening pages: a count, then
+per ink a part of the medallion and a colour as `0xRRGGBBAA`, each a varint. A page takes them
+where it draws the decorated opening frame of the medallion's style, for the parts the host has not
+coloured. Without the section the medallion keeps its inks on every page.
+
 Kind 10 gives a lettering other drawings of names for some pages: a count, then per drawing a
 label record, a count of page runs, and each run as its first and last page, varints. A page that
 none of a name's drawings lists takes the one among the labels.
@@ -320,6 +339,21 @@ Kind 11 gives a lettering the places of the surah names in the head of a page wi
 count, then per place the surah and the page as varints and one f32, from the outer right edge of
 the page frame to the middle of the name, in the lettering's units. The places are used when each
 surah of the head has one.
+
+Kind 14 gives a lettering the names as each riwayah other than Hafs writes them: a count, then per
+drawing the riwayah as a string, a label record, a count of page runs and each run. The labels of
+the lettering themselves are the Hafs writing. A page that states a riwayah takes each name as
+that riwayah writes it, whatever frame it wears. A page that states none, like the page files of
+`data-v1.1.0`, takes the Hafs writing.
+
+Kind 15 gives a printed frame the edges its print turns: for the top, right, bottom and left side
+a count and then the positions, varints, over the links of that side of kind 12, which stands
+before it. A listed edge is drawn the other way round along its side, on a side that has the
+print's own links. At other counts, and for a 1.0 engine, the sides are plain.
+
+Kind 16 says that a border's print mirrors its frame on left pages, and holds nothing. A page of
+an even number draws the whole frame mirrored about its vertical middle line, and everything else
+as it is. The frame's other records are those of a right page. A 1.0 engine draws both the same.
 
 A lettering's running head can have a negative inset. The name then reaches out past the border by
 that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.

@@ -356,6 +356,21 @@ pub fn encode(p: &PageData) -> Vec<u8> {
     for s in [&t, &opbits, &zs, &xs, &ys, &strings] {
         o.extend_from_slice(s);
     }
+    if !p.riwayah.is_empty() {
+        o.push(PAGE_RECORD_RIWAYAH);
+        write_varint(&mut o, p.riwayah.len() as u32);
+        o.extend_from_slice(p.riwayah.as_bytes());
+    }
+    let hands = &p.mark_hands;
+    if !hands.marks.is_empty() {
+        let mut record = Vec::new();
+        write_varint(&mut record, hands.print.len() as u32);
+        record.extend_from_slice(hands.print.as_bytes());
+        record.extend_from_slice(&hands.marks);
+        o.push(PAGE_RECORD_MARK_HANDS);
+        write_varint(&mut o, record.len() as u32);
+        o.extend_from_slice(&record);
+    }
     o
 }
 
@@ -779,5 +794,41 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
         strings.push(String::from_utf8_lossy(s).into_owned());
     }
 
-    Ok(PageData { header, lines, ayahs, words, signs, paths, decorations, glyphs, insts, ops, strings })
+    // `at` is the end of the last section
+    let mut riwayah = String::new();
+    let mut mark_hands = MarkHands::default();
+    let mut rr = Rd { b, pos: at };
+    while rr.pos < b.len() {
+        let kind = rr.u8("record")?;
+        let len = rr.vi("record")? as usize;
+        let end = rr.pos.checked_add(len).ok_or(Error::Truncated("record"))?;
+        let record = b.get(rr.pos..end).ok_or(Error::Truncated("record"))?;
+        rr.pos = end;
+        if kind == PAGE_RECORD_RIWAYAH {
+            riwayah = String::from_utf8_lossy(record).into_owned();
+        }
+        if kind == PAGE_RECORD_MARK_HANDS {
+            let mut r = Rd { b: record, pos: 0 };
+            let n = r.vi("mark hands")? as usize;
+            let print = record.get(r.pos..r.pos.saturating_add(n)).ok_or(Error::Truncated("mark hands"))?;
+            mark_hands =
+                MarkHands { print: String::from_utf8_lossy(print).into_owned(), marks: record[r.pos + n..].to_vec() };
+        }
+    }
+
+    Ok(PageData {
+        header,
+        lines,
+        ayahs,
+        words,
+        signs,
+        paths,
+        decorations,
+        glyphs,
+        insts,
+        ops,
+        strings,
+        riwayah,
+        mark_hands,
+    })
 }
