@@ -94,6 +94,7 @@ for check in "$@"; do
       python3 scripts/test_check_parity.py
       python3 scripts/test_pack.py
       python3 scripts/test_cut_crumbs.py
+      python3 scripts/test_check_ornament_writing.py
       python3 scripts/gen-defaults.py --check
       python3 scripts/check-parity.py --check
       python3 scripts/snippets.py --check
