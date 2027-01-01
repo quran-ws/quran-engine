@@ -14,7 +14,12 @@ All notable changes to the engine and its packages. The format follows
   `--mark-hands`.
 - **Correction: the prints of the 1405 AH family draw their own letters.** In `data-v1.1.0` their
   side marks and heads were drawn with the letters of 1441 AH. Each print now has its own, and the
-  ornament archive is refused where prints that write differently have one label file.
+  ornament archive is refused where prints that write differently have one label file, but for the
+  prints named in the next line.
+- **Until ornaments 0.4.0, four styles write in another print's letters,** as in `data-v1.1.0`:
+  the side marks and heads of `hafs-kfgqpc-1414`, `hafs-kfgqpc-1440-large` and
+  `hafs-kfgqpc-1443-premium` are those of 1441 AH, and `susi-kfgqpc-1437` takes the writing of
+  `duri-kfgqpc-1443`, whose heads and page numbers are those of 1441 AH.
 - **Correction: the running head has no surah number inside a print's frame.** No print writes
   one beside the name. `surah_number` still draws one on a page with no frame.
 - **The labels of the 1405 AH print stand where its printed pages have them:** the sizes and
@@ -42,6 +47,9 @@ All notable changes to the engine and its packages. The format follows
   the ornament set lists are drawn the other way round.
 - **`data-v1.2.0`: each page file states its riwayah,** in a record after the last section. Engine
   1.0 reads the file as before.
+- **A page file that lost a record is refused.** A file with records lists them at the end of its
+  last section, so engine 1.1 takes no cut file for a whole one. Engine 1.0 does not look at the
+  list, and a file without one opens as before.
 - A margin frame can carry the plate its print sets a saktah in. The converter takes it from
   the catalogue record of form `saktah-plate`; 1.0 and 1.1.0 readers step over it. No set has
   one yet: the drawings are not in the catalogue.
