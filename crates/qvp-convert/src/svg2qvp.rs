@@ -112,6 +112,7 @@ pub fn convert(svg: &str) -> Result<Converted, String> {
             signs: vec![],
             strings: vec![],
             riwayah: String::new(),
+            mark_hands: Default::default(),
         },
         word_keys: vec![],
         drawn: vec![],

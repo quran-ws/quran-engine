@@ -88,6 +88,7 @@ fn sample_page() -> PageData {
         ops,
         strings: vec![],
         riwayah: String::new(),
+        mark_hands: Default::default(),
     }
 }
 

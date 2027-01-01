@@ -16,7 +16,7 @@ use crate::border::Fit;
 use crate::dress::{Builder, Palette, Tf};
 use crate::margin_frame::{self, Asked, MARK_SIZE};
 use crate::surround::{Surround, PRINTED};
-use crate::{Page, NONE};
+use crate::{Layout, Page, NONE};
 use qvp_format::ornaments::*;
 use qvp_format::Mark;
 
@@ -236,7 +236,15 @@ impl Page {
                 }
             }
         }
+        for (n, &hand) in out.iter_mut().filter(|n| n.kind != MarkKind::Saktah).zip(&d.mark_hands.marks) {
+            n.hand = hand;
+        }
         out
+    }
+
+    /// How many side marks of the page have an ornament, the ones [`qvp_format::MarkHands`] counts.
+    pub fn n_ornamented_marks(&self) -> usize {
+        self.margin_marks().iter().filter(|n| n.kind != MarkKind::Saktah).count()
     }
 
     /// The marks this page has in its margin, each with its drawing in `lettering`. Every
@@ -269,11 +277,13 @@ struct Noted {
     with_sajdah: bool,
     ayah: (u16, u16),
     word: u32,
+    /// The mark's byte of the page's [`qvp_format::MarkHands`].
+    hand: u8,
 }
 
 impl Default for Noted {
     fn default() -> Noted {
-        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE }
+        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE, hand: 0 }
     }
 }
 
@@ -841,7 +851,15 @@ impl Labelled<'_> {
             let Some(centre) = self.page.laid_line_centre(note.word) else {
                 continue;
             };
-            let mark = self.mark_box(note.kind, drawing);
+            let mut mark = self.mark_box(note.kind, drawing);
+            // A print's mirrored ornaments are a fact of its printed page and of its own side
+            // mark: rows of our own, and another print's ornament, are drawn as they are.
+            let own = self.margin_frame.as_ref().is_some_and(|f| f.ornament.style == self.page.data().mark_hands.print);
+            if let Some(fit) =
+                mark.fit.as_mut().filter(|_| own && !self.page.layout.as_ref().is_some_and(Layout::is_reflowed))
+            {
+                fit.hand = note.hand;
+            }
             let [width, height] = mark.size;
             // A mark keeps off the one above it, and inside the page.
             let top = (centre - (mark.drop - down) * unit).max(bottom + unit).min(foot - height * unit);
@@ -907,9 +925,10 @@ impl Labelled<'_> {
 mod tests {
     use super::*;
     use crate::fixtures::{mushaf, mushaf_page, ornaments};
-    use crate::{DressSpec, LayoutSpec, Ornaments, ReflowSpec};
+    use crate::{DressSpec, LayoutSpec, Ornaments, ReflowSpec, NONE};
     use qvp_format::ornaments::{LabelVariant, NamePlace, RiwayahName};
     use qvp_format::testing::{ornament_set, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME};
+    use qvp_format::{HAND_LOWER, HAND_UPPER};
     use std::sync::Arc;
 
     fn labelled(page_frame: u32, labels: u32) -> DressSpec {
@@ -1215,6 +1234,57 @@ mod tests {
         let (surah, juz) = (found(&p, PageLabelKind::SurahName).place, found(&p, PageLabelKind::Juz).place);
         assert_eq!(surah[2], juz[0], "the two sides meet");
         assert!(surah[2] - surah[0] > juz[2] - juz[0], "{surah:?} {juz:?}");
+    }
+
+    /// A print mirrors the ornament of some side marks: each end of a mark on its own, on its
+    /// printed page and with its own side mark alone.
+    #[test]
+    fn a_side_mark_is_mirrored_where_its_print_mirrors_it_and_nowhere_else() {
+        let set = ornaments();
+        let own = set.set().ornaments[MARGIN_FRAME as usize].style.clone();
+        let spec = DressSpec { margin_frame: MARGIN_FRAME, ..labelled(NONE, LABELS_MARGIN_MARK) };
+        // the frame's outlines, the place of each label, and where its words are
+        let worn = |quarter: u16, print: &str, hand: u8, layout: LayoutSpec| {
+            let mut data = mushaf_page(23, quarter);
+            data.mark_hands = qvp_format::MarkHands { print: print.into(), marks: vec![hand] };
+            let mut p = Page::from_data(data).unwrap();
+            p.dress(&set, &spec).unwrap();
+            p.layout(&layout);
+            let d = p.dress_of().unwrap().clone();
+            let frame: Vec<_> = d
+                .draws
+                .iter()
+                .filter(|t| t.flags & 0xff == OrnamentKind::MarginFrame as u32)
+                .map(|t| (p.dress_outline(t.outline).unwrap().clone(), t.transform))
+                .collect();
+            let writing: Vec<_> = d
+                .draws
+                .iter()
+                .filter(|t| t.flags & 0xff != OrnamentKind::MarginFrame as u32)
+                .map(|t| (t.outline, t.transform))
+                .collect();
+            (frame, writing)
+        };
+        let printed = || screen(390.0, 844.0);
+        let rows = || LayoutSpec {
+            reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }),
+            keep_surround: true,
+            ..screen(390.0, 844.0)
+        };
+        // a juz has an ornament at each end
+        let plain = worn(9, &own, 0, printed());
+        assert!(!plain.0.is_empty());
+        let hands = [HAND_UPPER, HAND_LOWER, HAND_UPPER | HAND_LOWER].map(|h| worn(9, &own, h, printed()));
+        for (i, mirrored) in hands.iter().enumerate() {
+            assert_ne!(mirrored.0, plain.0, "hand {}", i + 1);
+            assert_eq!(mirrored.1, plain.1, "no writing moves");
+        }
+        assert_ne!(hands[0].0, hands[1].0, "each end has its own");
+        assert_eq!(worn(9, "another-print", HAND_UPPER | HAND_LOWER, printed()).0, plain.0);
+        assert_eq!(worn(9, &own, HAND_UPPER, rows()).0, worn(9, &own, 0, rows()).0);
+        // a quarter has no ornament below its words
+        assert_eq!(worn(6, &own, HAND_LOWER, printed()).0, worn(6, &own, 0, printed()).0);
+        assert_ne!(worn(6, &own, HAND_UPPER, printed()).0, worn(6, &own, 0, printed()).0);
     }
 
     #[test]

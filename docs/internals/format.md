@@ -65,6 +65,13 @@ reader skips a kind it does not know, and engine 1.0 reads none of them. Kind 1 
 the page's text as UTF-8, the first part of its mushaf's id (`hafs`, `duri`). `qvp-convert batch`
 takes it from the `edition` of the page's words index and stops where there is none.
 
+Kind 2 says which side marks the page's print draws with a mirrored ornament: the length of the
+print's id as a varint, the id, and a byte for each side mark of the page from the top, with a
+saktah's box left out. Bit 1 mirrors the ornament above the box left to right, bit 2 the one below
+it. The page of a print that mirrors none of them has no record. An engine mirrors them on the
+printed layout under a side mark whose style is that id, and nowhere else: never the words, the
+digits, reflowed rows or another print's ornament.
+
 ### Section 1: tables
 
 The records of every table, one table after another, each field delta-coded against the

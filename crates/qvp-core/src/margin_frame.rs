@@ -8,6 +8,7 @@
 //! Lengths are in units of the design. A length in units of the lettering says so.
 use crate::dress::Tf;
 use qvp_format::ornaments::{Lettering, MarginFrame, MarginMark, MarginWindow, MarkKind, Outlines, BAR_LENGTH};
+use qvp_format::{HAND_LOWER, HAND_UPPER};
 
 /// The size of a margin mark, in units of the lettering: the width of the widest medallion, and
 /// the height of the one for a quarter.
@@ -53,6 +54,8 @@ pub(crate) struct Fit {
     pub round: Option<[f32; 2]>,
     /// A box with no ornament: the foot at both ends.
     pub is_box: bool,
+    /// The ornaments drawn mirrored left to right, [`HAND_UPPER`] and [`HAND_LOWER`].
+    pub hand: u8,
 }
 
 /// The second caps of a frame that has its own for two ends.
@@ -80,6 +83,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
             has_two_caps: false,
             round: None,
             is_box: true,
+            hand: 0,
         });
     }
     let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
@@ -94,6 +98,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
                 has_two_caps,
                 round: Some(window),
                 is_box: false,
+                hand: 0,
             });
         }
     }
@@ -107,6 +112,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
         has_two_caps,
         round: None,
         is_box: false,
+        hand: 0,
     })
 }
 
@@ -188,6 +194,18 @@ impl Fit {
 
     /// Every piece of the frame and where it goes, from the tip of the cap.
     pub fn pieces(&self, f: &MarginFrame) -> Vec<(Outlines, Tf)> {
+        let mut out = self.as_drawn(f);
+        // the design stands on its axis, so to mirror a piece is to turn its scale over
+        let ends = [(HAND_UPPER, Some(0)), (HAND_LOWER, out.len().checked_sub(1).filter(|_| self.has_two_caps))];
+        for (hand, at) in ends {
+            if let Some((_, tf)) = at.filter(|_| self.hand & hand != 0 && !self.is_box).and_then(|i| out.get_mut(i)) {
+                tf.a = -tf.a;
+            }
+        }
+        out
+    }
+
+    fn as_drawn(&self, f: &MarginFrame) -> Vec<(Outlines, Tf)> {
         let last = last_length(f, self.has_two_caps);
         let down = |y: f32, by: f32| Tf { d: by, f: y, ..Tf::IDENTITY };
         if self.is_box {

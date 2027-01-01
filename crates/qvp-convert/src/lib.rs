@@ -7,6 +7,7 @@ mod holes;
 pub mod json;
 pub mod letter_page;
 pub mod letters;
+pub mod mark_hands;
 mod ornament_svg;
 pub mod ornaments;
 pub mod qvp2svg;

@@ -89,6 +89,8 @@ on 2029-09-13 and must be replaced in GitHub before then.
    must pass the pixel gate.
 3. `cargo run -p qvp-convert --release -- batch pages dist/pages`; this also writes the
    individual and combined QVP and SVG surah names, WOFF2 font, CSS and metadata map.
+   The pages of `hafs-kfgqpc-1405` also take `--mark-hands` and their list
+   ([how the page data is made](../internals/page-data.md#the-steps)).
    For a release with letter layers, fetch with `QVP_SYNC=letters`, run
    `cargo run -p qvp-convert --release -- letters pages-letters pages dist/letters`, and run
    the `letters` and `letters_engine` tests with `QVP_TEST_ALL=1`. The packaging script then

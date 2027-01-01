@@ -76,6 +76,7 @@ pub(super) fn vector_page() -> PageData {
         ops,
         strings: vec![],
         riwayah: String::new(),
+        mark_hands: Default::default(),
     }
 }
 

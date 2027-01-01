@@ -43,7 +43,22 @@ mod tests {
         let (lines, ayahs, words, signs, decorations) = (vec![], vec![], vec![], vec![], vec![]);
         let (glyphs, insts, ops, strings) = (vec![], vec![], vec![], vec![]);
         let riwayah = String::new();
-        PageData { header, lines, ayahs, words, signs, paths, decorations, glyphs, insts, ops, strings, riwayah }
+        let mark_hands = Default::default();
+        PageData {
+            header,
+            lines,
+            ayahs,
+            words,
+            signs,
+            paths,
+            decorations,
+            glyphs,
+            insts,
+            ops,
+            strings,
+            riwayah,
+            mark_hands,
+        }
     }
 
     #[test]

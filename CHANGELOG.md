@@ -8,6 +8,10 @@ All notable changes to the engine and its packages. The format follows
 
 ### Running heads and frames
 
+- **Side marks as the 1405 print draws them.** Some of its marks have a mirrored ornament, each end
+  of a juz or hizb mark on its own. Its page files now say which, and the engine mirrors them on
+  the printed layout under that print's own side mark. `qvp-convert` takes the list as
+  `--mark-hands`.
 - **Correction: the frame of a left page mirrors where its print's does.** On the pages of an even
   number, the frames of `hafs-kfgqpc-1441`, `hafs-kfgqpc-1443-premium`, `duri-kfgqpc-1443` and
   `susi-kfgqpc-1437` are the mirror image of the right page's, as printed. Before, both pages had
