@@ -424,7 +424,8 @@ pub(crate) fn mushaf_page(number: u16, quarter: u16) -> PageData {
 }
 
 /// [`mushaf_page`] as the print of 1405 AH sets some ayah ends: the medallion of one ayah is
-/// drawn at the start of the next line. Returns the page and the first path of that medallion.
+/// drawn at the start of the next line. Its record names no line, as in the released pages.
+/// Returns the page and the first path of that medallion.
 pub(crate) fn page_with_wrapped_mark(number: u16) -> (Page, u32) {
     let mut data = mushaf_page(number, 0);
     let at = data.decorations.iter().position(|d| d.kind == DecoKind::AyahMark).unwrap();
@@ -439,7 +440,7 @@ pub(crate) fn page_with_wrapped_mark(number: u16) -> (Page, u32) {
     let numeral = add_path(&mut data, &digits, PathKind::AyahNumber);
     bbox.union(&numeral.1);
     let mark = &mut data.decorations[at];
-    (mark.first_path, mark.bbox, mark.line) = (first_path, bbox, line as u16);
+    (mark.first_path, mark.bbox, mark.line) = (first_path, bbox, NONE_U16);
     data.canonicalize_ops();
     (Page::from_data(data).unwrap(), first_path)
 }

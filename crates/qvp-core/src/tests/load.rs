@@ -2,7 +2,7 @@
 use super::*;
 
 /// A tall sajdah sign on line 1 must not pull the line's centre. An ayah mark stored
-/// without a line takes the line of the ayah it closes, not the nearest centre. The
+/// without a line takes the line of the ayah it closes when it is drawn beside that line. The
 /// sajdah line takes the line of the word under it, not the sign's line.
 #[test]
 fn decorations_follow_their_line() {
@@ -12,8 +12,8 @@ fn decorations_follow_their_line() {
     let (sajdah, sb) = add(&square(200, 200, 400, 5500), PathKind::Other);
     // the sajdah line sits over word C on line 2, though its sign is on line 1
     let (sajdah_line, ob) = add(&square(1500, 4900, 3500, 4950), PathKind::Mark);
-    // the mark sits low: its centre (y=40) is nearer line 2 (55) than line 1 (15)
-    let (mark, mb) = add(&square(4200, 3800, 4600, 4200), PathKind::AyahMarkOrnament);
+    // the mark sits low: its centre (y=33) is less than half a line spacing (20) below line 1
+    let (mark, mb) = add(&square(4200, 3100, 4600, 3500), PathKind::AyahMarkOrnament);
     d.paths[sajdah_line as usize].mark = Mark::SajdahLine;
     let mut sb2 = sb;
     sb2.union(&ob);
@@ -56,6 +56,29 @@ fn decorations_follow_their_line() {
         })
         .clone();
     assert!(l.line_dy[1] > l.line_dy[0]);
+}
+
+/// The print of 1405 AH starts a line with the medallion of the ayah that ended the line above.
+/// On a page stretched to a tall screen, the medallion keeps its place beside the line it is
+/// drawn on.
+#[test]
+fn a_medallion_drawn_on_the_next_line_moves_with_that_line() {
+    let (mut p, mark) = page_with_wrapped_mark(7);
+    let (di, deco) = (0..).zip(&p.data().decorations).find(|(_, d)| d.first_path == mark).unwrap();
+    let (q, b) = (p.quant(), deco.bbox);
+    let (x, y) = ((b.x0 + b.x1) as f32 / 2.0 / q, (b.y0 + b.y1) as f32 / 2.0 / q);
+    let ayah = p.data().ayahs.iter().find(|a| a.ayah_mark_decoration as u32 == di).unwrap();
+    let last = p.data().words[(ayah.first_word + ayah.n_words - 1) as usize].line_index as usize;
+    let (line, paths) = (last + 1, mark..mark + deco.n_paths as u32);
+    for path in paths {
+        assert_eq!(p.geometry().table[path as usize].line as usize, line);
+    }
+    let spec = LayoutSpec { viewport_w: 390.0, viewport_h: 1200.0, fill_height: true, ..Default::default() };
+    let l = p.layout(&spec).clone();
+    assert!(l.line_dy[line] - l.line_dy[last] > 5.0, "the page is not stretched");
+    let centre = l.offset_y + (p.line_center(line) + l.line_dy[line]) * l.scale;
+    let drawn = placed_point(&p, &l, mark, x, y).1 - centre;
+    assert!((drawn - (y - p.line_center(line)) * l.scale).abs() < 0.01, "{drawn} px from the centre of its line");
 }
 
 /// A page's viewBox is what the page is, and ink outside it gets no outline to draw.

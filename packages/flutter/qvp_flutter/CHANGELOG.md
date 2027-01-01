@@ -23,6 +23,13 @@
 - Flutter web: a file that the server refuses is an error that names it and its status, and the
   next address is tried.
 
+## 1.0.2
+
+- A medallion that the print draws at the start of the next line, as the mushaf of 1405 AH does,
+  stays beside that line when the lines move apart (`fillHeight`, `lineSpacing`). Before, it moved
+  with the line above and stood between the two. 566 ayahs on 350 pages of `hafs-kfgqpc-1405` have
+  such a medallion. No page of `hafs-kfgqpc-1441` changes, and no page file changes.
+
 ## 1.0.1
 
 The first 1.x version on pub.dev: 1.0.0 was not published there. The engine and its calls are
