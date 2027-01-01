@@ -882,16 +882,7 @@ fn dress_over_the_abi() {
         let mut labels: Vec<QvpPageLabel> = (0..n).map(|_| std::mem::zeroed()).collect();
         assert_eq!(qvp_dress_labels(page, labels.as_mut_ptr(), n), n);
         let said: Vec<(u8, u32, u8, u8)> = labels.iter().map(|l| (l.label, l.number, l.side, l.is_drawn)).collect();
-        assert_eq!(
-            said,
-            [
-                (0, 112, 0, 1),
-                (0, 113, 0, 1),
-                (0, 114, 0, 0),
-                (2, 30, 2, 1),
-                (4, 604, 1, 1)
-            ]
-        );
+        assert_eq!(said, [(0, 112, 0, 1), (0, 113, 0, 1), (0, 114, 0, 0), (2, 30, 2, 1), (4, 604, 1, 1)]);
         for l in &labels {
             assert!(l.x0 >= 0.0 && l.x1 <= tall.viewport_w && l.y0 >= -0.01 && l.y1 <= tall.viewport_h + 0.01);
             if l.is_drawn == 1 {
