@@ -466,15 +466,16 @@ pub struct PageData {
     pub ops: Vec<u8>,
     pub strings: Vec<String>,
     /// The riwayah of the text, as the first part of its mushaf's id says it (`hafs`, `duri`),
-    /// or empty when the file does not say. New in 1.1: it travels after the last section,
+    /// or empty when the file does not say. New in 1.1: it travels in a record among the strings,
     /// where 1.0 reads nothing.
     pub riwayah: String,
     /// The side marks the page's print mirrors.
     pub mark_hands: MarkHands,
 }
 
-/// A record after the last section of a page: a kind, its length as a varint, and its bytes.
-/// A reader skips a kind it does not know.
+/// A record of a page is a string of the last section that begins with a zero byte, then its
+/// kind and its bytes. Records follow the page's own strings. A reader skips a kind it does not
+/// know.
 pub const PAGE_RECORD_RIWAYAH: u8 = 1;
 /// [`PageData::mark_hands`]: the length of the print's id, the id, and a byte for each mark.
 pub const PAGE_RECORD_MARK_HANDS: u8 = 2;
@@ -1086,39 +1087,40 @@ mod tests {
         assert_eq!(decode(b"nope").unwrap_err(), Error::BadMagic);
     }
 
-    /// The riwayah stands after the last section, where a 1.0 reader reads nothing.
+    /// A record is a string no table points at, so a reader that counts the strings reads it and
+    /// one that does not know records sees one string more.
     #[test]
-    fn a_page_states_its_riwayah_in_a_record_after_its_sections() {
+    fn a_page_states_its_riwayah_in_a_record_among_its_strings() {
         let plain = encode(&sample_page());
         let mut p = sample_page();
         p.riwayah = "duri".into();
         let bytes = encode(&p);
-        // the last section ends with the list, one record of kind 1, and the record follows
-        assert_eq!(bytes[bytes.len() - 8..], *b"\x01\x01\x01\x04duri");
-        assert_eq!(bytes.len(), plain.len() + 8);
+        assert_eq!(bytes[bytes.len() - 7..], *b"\x06\x00\x01duri");
+        assert_eq!(bytes.len(), plain.len() + 7);
+        assert_eq!(bytes[32..34], (sample_page().strings.len() as u16 + 1).to_le_bytes());
         assert_eq!(decode(&bytes).unwrap(), p);
-        // a record of a kind this reader does not know is skipped, a cut one is an error
-        let mut more = bytes.clone();
-        more.extend_from_slice(&[200, 2, 0, 0]);
-        assert_eq!(decode(&more).unwrap(), p);
-        assert_eq!(decode(&bytes[..bytes.len() - 1]).unwrap_err(), Error::Truncated("record"));
+        // a record of a kind this reader does not know is skipped
+        let mut unknown = bytes.clone();
+        let kind = unknown.len() - 5;
+        unknown[kind] = 200;
+        assert_eq!(decode(&unknown).unwrap(), sample_page());
     }
 
     #[test]
-    fn a_cut_page_never_passes_for_a_page_without_its_records() {
+    fn a_cut_or_lengthened_page_is_an_error() {
         let mut p = sample_page();
         p.riwayah = "duri".into();
         p.mark_hands = MarkHands { print: "m-1".into(), marks: vec![0, HAND_UPPER] };
-        let bytes = encode(&p);
-        for n in 0..bytes.len() {
-            assert!(decode(&bytes[..n]).is_err(), "a prefix of {n} bytes loaded");
+        for page in [p, sample_page()] {
+            let bytes = encode(&page);
+            for n in 0..bytes.len() {
+                assert!(decode(&bytes[..n]).is_err(), "a prefix of {n} bytes loaded");
+            }
+            let mut longer = bytes.clone();
+            longer.push(0);
+            assert_eq!(decode(&longer).unwrap_err(), Error::Corrupt("length"));
+            assert_eq!(decode(&bytes).unwrap(), page);
         }
-        // a 1.0 file has no list and no record, and one written before the list has records alone
-        let plain = encode(&sample_page());
-        assert_eq!(decode(&plain).unwrap(), sample_page());
-        let mut unlisted = plain.clone();
-        unlisted.extend_from_slice(b"\x01\x04duri");
-        assert_eq!(decode(&unlisted).unwrap().riwayah, "duri");
     }
 
     #[test]
@@ -1127,14 +1129,14 @@ mod tests {
         let mut p = sample_page();
         p.mark_hands = MarkHands { print: "m-1".into(), marks: vec![0, HAND_UPPER | HAND_LOWER] };
         let bytes = encode(&p);
-        assert_eq!(bytes[bytes.len() - 10..], *b"\x01\x02\x02\x06\x03m-1\x00\x03");
-        assert_eq!(bytes.len(), plain.len() + 10);
+        assert_eq!(bytes[bytes.len() - 9..], *b"\x08\x00\x02\x03m-1\x00\x03");
+        assert_eq!(bytes.len(), plain.len() + 9);
         assert_eq!(decode(&bytes).unwrap(), p);
-        assert_eq!(decode(&bytes[..bytes.len() - 1]).unwrap_err(), Error::Truncated("record"));
         // an id longer than its record is an error
-        let mut cut = plain.clone();
-        cut.extend_from_slice(b"\x02\x02\x09m");
-        assert_eq!(decode(&cut).unwrap_err(), Error::Truncated("mark hands"));
+        let mut long = bytes.clone();
+        let id = long.len() - 6;
+        long[id] = 9;
+        assert_eq!(decode(&long).unwrap_err(), Error::Truncated("mark hands"));
         // "as drawn" is said too; only a page with nothing to say has no record
         p.mark_hands.marks = vec![0, 0];
         assert_eq!(decode(&encode(&p)).unwrap(), p);

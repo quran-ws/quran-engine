@@ -45,11 +45,9 @@ All notable changes to the engine and its packages. The format follows
   none, like those of `data-v1.1.0`, takes the Hafs writing. Before, the frame's print decided.
 - **A printed frame turns the rings its print turns.** At the print's own counts, the edges that
   the ornament set lists are drawn the other way round.
-- **`data-v1.2.0`: each page file states its riwayah,** in a record after the last section. Engine
-  1.0 reads the file as before.
-- **A page file that lost a record is refused.** A file with records lists them at the end of its
-  last section, so engine 1.1 takes no cut file for a whole one. Engine 1.0 does not look at the
-  list, and a file without one opens as before.
+- **`data-v1.2.0`: each page file states its riwayah,** in a record among its strings. Engine 1.0,
+  its web-lite reader too, opens the file as before. A page file that is cut or longer than its
+  header says is refused.
 - A margin frame can carry the plate its print sets a saktah in. The converter takes it from
   the catalogue record of form `saktah-plate`; 1.0 and 1.1.0 readers step over it. No set has
   one yet: the drawings are not in the catalogue.

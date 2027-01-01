@@ -60,17 +60,14 @@ know them ignores them.
 The sections follow the header back to back, in this order: tables, opcodes, close
 indices, x deltas, y deltas, strings.
 
-After the last section come records, each a u8 kind, a varint length and that many bytes. A
-reader skips a kind it does not know, and engine 1.0 reads none of them.
-
-A file with records lists them at the end of the last section, after the last string: their count
-as a varint, then the kind of each, in the order they follow. The list is inside the length the
-header gives the section, so a file cut anywhere is an error: a cut section, or a listed record
-that is not there. Engine 1.0 reads the strings the header counts and does not look further. A
-file without the list, as engine 1.0 wrote it, opens as before. Letter files need no list: their
-header states every byte, and a longer or shorter file is refused. Kind 1 is the riwayah of
-the page's text as UTF-8, the first part of its mushaf's id (`hafs`, `duri`). `qvp-convert batch`
-takes it from the `edition` of the page's words index and stops where there is none.
+A page may carry records: strings of section 6 that begin with a zero byte, then a u8 kind and
+the record's bytes. They follow the page's own strings, are counted with them in the header's
+`nStrings`, and no table points at them. A reader skips a kind it does not know. Engine 1.0,
+its web-lite reader too, reads a record as a string nothing uses. Every byte of a file is
+inside a section whose length the header states, so a file that is cut anywhere, or longer than
+its sections, is an error. Kind 1 is the riwayah of the page's text as UTF-8, the first part of
+its mushaf's id (`hafs`, `duri`). `qvp-convert batch` takes it from the `edition` of the page's
+words index and stops where there is none.
 
 Kind 2 says which side marks the page's print draws with a mirrored ornament: the length of the
 print's id as a varint, the id, and a byte for each side mark of the page from the top, with a
