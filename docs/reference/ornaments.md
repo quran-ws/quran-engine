@@ -42,6 +42,30 @@ page.undress();
 | `dark` | `true` when the page is dark | `false` |
 | `colors` | `[[ornament, part, colour]]`, used as they are | the design's own |
 
+**The running head has no surah number inside a print's frame.** No print writes one beside the
+name. `surah_number` draws one only on a page with no frame, or in a plaque that has no name.
+
+**The side texts follow the riwayah of the page.** This is a rule of the engine, applied to every
+print of a riwayah, and not a reading of each print.
+
+| riwayah | side texts |
+|---|---|
+| Hafs | every mark of the page; a saktah beside its five ayahs |
+| Shu'bah | as Hafs, with a saktah beside 69:28 alone |
+| Warsh | no saktah; the quarter's word at the third quarter too |
+| Qalun | as Warsh, and the hizb named where a juz begins |
+| Duri, Susi | no quarter marks and no saktah |
+
+No page data of `warsh-kfgqpc-1442`, `qalun-kfgqpc-1443` or `shubah-kfgqpc-1443` is published,
+and nobody has read their side texts: a page of one would get the rule of its riwayah. The marks
+of the eighths of a hizb are never drawn, because no page file states them. A print that sets the
+sajdah of a division in a box of its own below, as `hafs-kfgqpc-1405` does on pages 309, 334 and
+379, has two marks there.
+
+A print with a plate of its own for the saktah has it drawn in place of the frame around the
+other marks. The plate travels with the margin frame, from the catalogue record of form
+`saktah-plate` of the same style.
+
 With labels alone, the engine does not know which mushaf the page is, and draws them as
 `hafs-kfgqpc-1441` prints them, on a page of 1405 too. Name `lettering` for another.
 

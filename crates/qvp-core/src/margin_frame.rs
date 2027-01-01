@@ -54,6 +54,8 @@ pub(crate) struct Fit {
     pub round: Option<[f32; 2]>,
     /// A box with no ornament: the foot at both ends.
     pub is_box: bool,
+    /// Drawn from the print's saktah plate, not from the frame around the other marks.
+    pub is_plate: bool,
     /// The ornaments' hands where the print states them: [`HAND_UPPER`] and [`HAND_LOWER`] for
     /// those it mirrors left to right from the design's drawing, the others as drawn. `None`
     /// leaves the frame as the design puts it together.
@@ -76,17 +78,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
     let [half, ..] = f.text;
     let has_two_caps = asked.has_two_caps;
     if f.boxed & (1 << asked.kind as u16) != 0 {
-        // as high as its words: the box has no printed height of its own
-        let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
-        let length = (2.0 * f.foot_length).max(asked.words[1] / unit + 2.0 * f.text[2]);
-        return (unit > 0.0 && unit.is_finite() && length.is_finite()).then_some(Fit {
-            unit,
-            length,
-            has_two_caps: false,
-            round: None,
-            is_box: true,
-            hand: None,
-        });
+        return boxed(f, asked);
     }
     let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * half));
     if let Some(w) = round(f).filter(|_| asked.kind == MarkKind::Juz && has_two_caps) {
@@ -100,6 +92,7 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
                 has_two_caps,
                 round: Some(window),
                 is_box: false,
+                is_plate: false,
                 hand: None,
             });
         }
@@ -114,6 +107,22 @@ pub(crate) fn around(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
         has_two_caps,
         round: None,
         is_box: false,
+        is_plate: false,
+        hand: None,
+    })
+}
+
+/// A box with no ornament, as high as its words: it has no printed height of its own.
+pub(crate) fn boxed(f: &MarginFrame, asked: &Asked) -> Option<Fit> {
+    let unit = (asked.size[0] / f.width).max(asked.words[0] / (2.0 * f.text[0]));
+    let length = (2.0 * f.foot_length).max(asked.words[1] / unit + 2.0 * f.text[2]);
+    (unit > 0.0 && unit.is_finite() && length.is_finite()).then_some(Fit {
+        unit,
+        length,
+        has_two_caps: false,
+        round: None,
+        is_box: true,
+        is_plate: false,
         hand: None,
     })
 }
@@ -142,8 +151,12 @@ fn above(f: &MarginFrame, has_two_caps: bool) -> f32 {
 /// never less than that of a mark without a frame, so the frame alone makes no page smaller.
 pub(crate) fn widest(f: &MarginFrame, lettering: Option<&Lettering>) -> f32 {
     let asked = |m: &MarginMark| Asked::of(m.kind, Some(m));
-    let units = lettering.map_or(&[][..], |l| &l.marks).iter().filter_map(|m| around(f, &asked(m)));
-    units.map(|fit| fit.unit * f.width).fold(MARK_SIZE[0], f32::max)
+    let plate = f.plate_frame();
+    let units = lettering.map_or(&[][..], |l| &l.marks).iter().filter_map(|m| {
+        let f = plate.as_ref().filter(|_| m.kind == MarkKind::Saktah).unwrap_or(f);
+        around(f, &asked(m)).map(|fit| fit.unit * f.width)
+    });
+    units.fold(MARK_SIZE[0], f32::max)
 }
 
 /// The length of the piece at the lower end.

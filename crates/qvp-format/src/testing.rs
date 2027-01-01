@@ -330,6 +330,7 @@ fn margin_frame(set: &mut OrnamentSet) -> Ornament {
         line_layers: vec![0],
         window: None,
         boxed: 0,
+        plate: None,
         own_lettering: String::new(),
     }));
     ornament(OrnamentKind::MarginFrame, "test", Lineage::Scan, q, Asset::default(), extra)

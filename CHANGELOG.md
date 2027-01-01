@@ -15,6 +15,11 @@ All notable changes to the engine and its packages. The format follows
 - **Correction: the prints of the 1405 AH family draw their own letters.** In `data-v1.1.0` their
   side marks and heads were drawn with the letters of 1441 AH. Each print now has its own, and the
   ornament archive is refused where prints that write differently have one label file.
+- **Correction: the running head has no surah number inside a print's frame.** No print writes
+  one beside the name. `surah_number` still draws one on a page with no frame.
+- **The labels of the 1405 AH print stand where its printed pages have them:** the sizes and
+  places of the head names, the page number and the side marks, and a sajdah box alone below the
+  quarter on pages 309, 334 and 379. Its page files count two marks there.
 - **Each riwayah has the side texts of its prints alone.** A saktah is set beside five ayahs of
   Hafs, beside 69:28 alone of Shu'bah, and beside none of Warsh, Qalun, Duri or Susi, whatever
   lettering is worn. Warsh and Qalun say the quarter's word at the third quarter, Qalun names the
@@ -35,6 +40,9 @@ All notable changes to the engine and its packages. The format follows
   the ornament set lists are drawn the other way round.
 - **`data-v1.2.0`: each page file states its riwayah,** in a record after the last section. Engine
   1.0 reads the file as before.
+- A margin frame can carry the plate its print sets a saktah in. The converter takes it from
+  the catalogue record of form `saktah-plate`; 1.0 and 1.1.0 readers step over it. No set has
+  one yet: the drawings are not in the catalogue.
 
 ### Data
 
