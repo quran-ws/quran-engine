@@ -95,6 +95,7 @@ fn ornament(kind: OrnamentKind, style: &str, lineage: Lineage, quant: u16, asset
         asset,
         extra,
         ring_scale: 0.0,
+        opening_inks: vec![],
     }
 }
 

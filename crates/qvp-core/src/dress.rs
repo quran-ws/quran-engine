@@ -379,6 +379,18 @@ impl Palette {
     }
 }
 
+impl Palette {
+    /// Take the design's other inks, but for the parts the host has coloured itself.
+    fn take_inks(&mut self, inks: &[(u16, Rgba)]) {
+        for &(part, rgba) in inks {
+            let part = usize::from(part);
+            if self.given.get(part) == Some(&false) {
+                self.colors[part] = if self.dark { on_dark(rgba, self.line == Some(part as u16)) } else { rgba };
+            }
+        }
+    }
+}
+
 /// The colours of ornament `index` under `spec`. Line art takes the `ink` of the page's text. A
 /// passage has no ink of its own, and `None` keeps the pen colour of the design.
 pub(crate) fn palette(o: &Ornament, index: u32, spec: &DressSpec, ink: Option<Rgba>) -> Palette {
@@ -998,8 +1010,11 @@ impl Page {
         // the decorated frame of an opening page, on the printed layout alone
         let printed = self.layout.as_ref().is_some_and(|l| l.reflow.is_none());
         let art = worn.opening.filter(|_| printed);
+        // the style of the decorated frame, where one is drawn
+        let mut opening_of = None;
         if let Some((o, index)) = art.and_then(|i| Some((worn.ornament(i, OrnamentKind::OpeningFrame)?, i))) {
             if let Some(frame) = self.opening_art(o, &around, laid.text) {
+                opening_of = Some(o.style.as_str());
                 let tf = Tf { a: frame.scale, b: 0.0, c: 0.0, d: frame.scale, e: frame.x, f: frame.y };
                 b.run(frame.outlines, o, &palette(o, index, spec, Some(worn.ink)), &tf, NONE);
             }
@@ -1074,7 +1089,11 @@ impl Page {
         // room for it. Only the ring is replaced; the numeral is the print's own ink.
         let mut n_ayah_marks = 0;
         if let Some(o) = worn.ornament(spec.ayah_mark, OrnamentKind::AyahMark) {
-            let pal = palette(o, spec.ayah_mark, spec, Some(worn.ink));
+            let mut pal = palette(o, spec.ayah_mark, spec, Some(worn.ink));
+            // inside the frame of its own print's opening, that print may ink it otherwise
+            if opening_of == Some(o.style.as_str()) {
+                pal.take_inks(&o.opening_inks);
+            }
             for m in self.ayah_marks() {
                 if m.r <= 0.0 {
                     continue;
@@ -1130,6 +1149,7 @@ mod tests {
     use crate::fixtures::{mushaf, mushaf_page, ornaments, COLUMN_CENTRE, COLUMN_W};
     use crate::style::LAYER_TOP;
     use crate::{LayoutSpec, ReflowSpec};
+    use qvp_format::ornaments::Opening;
     use qvp_format::testing::{
         ornament_set, AYAH_MARK, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME, SURAH_HEADER,
     };
@@ -1154,6 +1174,49 @@ mod tests {
     }
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 2e-2
+    }
+
+    /// A print may ink its medallion otherwise inside the frame of its opening pages.
+    #[test]
+    fn a_medallion_takes_other_inks_inside_its_own_decorated_frame_alone() {
+        const PLANTED: u32 = 0xff00ffff;
+        let mut raw = ornament_set();
+        let style = raw.ornaments[PAGE_FRAME as usize].style.clone();
+        let medallion = &mut raw.ornaments[AYAH_MARK as usize];
+        assert_eq!(medallion.style, style);
+        medallion.opening_inks = vec![(1, PLANTED)];
+        let mut frame = raw.ornaments[AYAH_MARK as usize].clone();
+        (frame.kind, frame.opening_inks) = (OrnamentKind::OpeningFrame, vec![]);
+        let window = [frame.asset.view_box; 2];
+        let second = frame.asset.outlines;
+        frame.extra = Extra::Opening(Box::new(Opening { second, text: window, name: window, prints: vec![] }));
+        let plain = Arc::new(Ornaments::new(raw.clone()));
+        raw.ornaments.push(frame);
+        let framed = Arc::new(Ornaments::new(raw.clone()));
+        raw.ornaments.last_mut().unwrap().style = "another".into();
+        let other = Arc::new(Ornaments::new(raw));
+
+        // whether any part of a medallion of the laid-out page takes the planted ink
+        let inked = |set: &Arc<Ornaments>, page: u16, spec: DressSpec, layout: LayoutSpec| {
+            let mut p = mushaf(page);
+            p.dress(set, &spec).unwrap();
+            p.layout(&layout);
+            let d = p.dress(set, &spec).unwrap();
+            let marks = of_kind(d, OrnamentKind::AyahMark);
+            assert!(marks.iter().any(|t| t.part == 1), "no medallion drawn");
+            marks.iter().any(|t| t.part == 1 && t.color == PLANTED)
+        };
+        let page = screen(390.0, 844.0);
+        assert!(inked(&framed, 1, unlabelled(), page));
+        assert!(inked(&framed, 2, unlabelled(), page));
+        assert!(!inked(&framed, 3, unlabelled(), page), "another page");
+        assert!(!inked(&plain, 1, unlabelled(), page), "no decorated frame in the set");
+        assert!(!inked(&other, 1, unlabelled(), page), "no decorated frame of this style");
+        let unframed = DressSpec { page_frame: NONE, ..unlabelled() };
+        assert!(!inked(&framed, 1, unframed, page), "no page frame worn");
+        assert!(!inked(&framed, 1, unlabelled(), zoomed(2.0)), "not the printed layout");
+        let given = DressSpec { colors: vec![(AYAH_MARK, 1, 0x00ff00ff)], ..unlabelled() };
+        assert!(!inked(&framed, 1, given, page), "the host's colour wins");
     }
 
     /// A frame may name the lettering of its own print beside the one 1.0 takes.

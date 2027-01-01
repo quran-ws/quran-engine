@@ -312,6 +312,11 @@ frame's drawing on a right page, the same on a left one, and the width of the su
 the text column), all in page units. A page with that size and those blanks is a page of the
 frame's mushaf.
 
+Kind 13 gives a medallion the inks its own print has for it on the opening pages: a count, then
+per ink a part of the medallion and a colour as `0xRRGGBBAA`, each a varint. A page takes them
+where it draws the decorated opening frame of the medallion's style, for the parts the host has not
+coloured. Without the section the medallion keeps its inks on every page.
+
 Kind 10 gives a lettering other drawings of names for some pages: a count, then per drawing a
 label record, a count of page runs, and each run as its first and last page, varints. A page that
 none of a name's drawings lists takes the one among the labels.

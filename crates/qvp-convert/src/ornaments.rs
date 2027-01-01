@@ -117,6 +117,11 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
                 _ => b.drawing(rec, lineage, palette),
             },
         )?;
+        if let Some(o) = b.set.ornaments.last_mut().filter(|o| o.kind == kind && kind == OrnamentKind::AyahMark) {
+            if o.style == worn_with {
+                o.opening_inks = opening_inks(rec, &o.parts).map_err(|e| format!("{style}/{}: {e}", kind.as_str()))?;
+            }
+        }
         let own = layout_style(&cat, rec, "label_layout_own").unwrap_or_default();
         match b.set.ornaments.last_mut().filter(|o| o.kind == kind).map(|o| &mut o.extra) {
             Some(Extra::Border(f)) => f.own_lettering = own,
@@ -231,6 +236,7 @@ impl Builder<'_> {
                     asset,
                     extra,
                     ring_scale,
+                    opening_inks: vec![],
                 });
             }
             Err(e) => {
@@ -534,7 +540,9 @@ impl Builder<'_> {
         let words_factor = factor("margin_mark.words_scale");
         let mut marks: Vec<(String, Json)> = Vec::new();
         let mut medallions: Vec<(String, Json)> = Vec::new();
-        for &(typ, rec) in sets {
+        // the names already given: kind, number, the set that gave it and whether it states pages
+        let mut given: Vec<(LabelKind, u16, usize, bool)> = Vec::new();
+        for (set_at, &(typ, rec)) in sets.iter().enumerate() {
             let index = rec.s("index");
             let folder = index.rsplit_once('/').map_or("", |(folder, _)| folder);
             let bytes = std::fs::read(self.dir.join(index)).map_err(|e| format!("{index}: {e}"))?;
@@ -548,6 +556,26 @@ impl Builder<'_> {
                         // a surah's name as the running head has it, where that is not its label
                         let is_head = l.s("of") == "surah_head";
                         let Some(kind) = label_kind(if is_head { "surah" } else { l.s("of") }) else { continue };
+                        let mut pages = Vec::new();
+                        for run in l.get("pages").map(|p| p.arr()).unwrap_or(&[]) {
+                            pages.push(run.str().and_then(page_run).ok_or_else(|| format!("{file}: bad pages"))?);
+                        }
+                        // The layout lists its own set first: a name that an earlier set gave
+                        // is not drawn again from a later one.
+                        let named = matches!(kind, LabelKind::Surah | LabelKind::Juz | LabelKind::Hizb);
+                        let number = l.f("number").unwrap_or(0.0) as u16;
+                        let head_pages = pages.iter().map(|&(first, last)| HeadPages { surah: number, first, last });
+                        match given.iter_mut().find(|g| named && (g.0, g.1) == (kind, number)) {
+                            Some(g) if g.2 != set_at => {
+                                // where the first states no pages, those of the later one still hold
+                                if kind == LabelKind::Surah && !g.3 {
+                                    out.head_pages.extend(head_pages);
+                                }
+                                continue;
+                            }
+                            Some(g) => g.3 |= !pages.is_empty(),
+                            None => given.push((kind, number, set_at, !pages.is_empty())),
+                        }
                         let of = match kind {
                             LabelKind::Surah => Some("running_head.surah.scale"),
                             LabelKind::Juz => Some("running_head.juz.scale"),
@@ -565,13 +593,8 @@ impl Builder<'_> {
                         {
                             *v *= k;
                         }
-                        let mut pages = Vec::new();
-                        for run in l.get("pages").map(|p| p.arr()).unwrap_or(&[]) {
-                            pages.push(run.str().and_then(page_run).ok_or_else(|| format!("{file}: bad pages"))?);
-                        }
                         if kind == LabelKind::Surah {
-                            let of = |&(first, last): &(u16, u16)| HeadPages { surah: label.number, first, last };
-                            out.head_pages.extend(pages.iter().map(of));
+                            out.head_pages.extend(head_pages);
                             for (page, center) in l.get("places").and_then(Json::obj).into_iter().flatten() {
                                 let (Ok(page), Some(center)) = (page.parse(), float(center)) else {
                                     return Err(format!("{file}: bad places"));
@@ -580,7 +603,6 @@ impl Builder<'_> {
                             }
                         }
                         // a second drawing of a name is for the pages it lists, after the first
-                        let named = matches!(kind, LabelKind::Surah | LabelKind::Juz | LabelKind::Hizb);
                         if is_head {
                             out.head_surahs.push(label);
                         } else if named && out.label(kind, label.number).is_some() {
@@ -1047,6 +1069,23 @@ fn thin(
     }
     let end = set.paths.len() as u32;
     Ok((Outlines { first: start, count: middle - start }, Outlines { first: middle, count: end - middle }))
+}
+
+/// The `opening` of a medallion, `{part: colour}`: its inks on the opening pages of the
+/// print, where they are not those of its other pages.
+fn opening_inks(rec: &Json, parts: &[Part]) -> Result<Vec<(u16, u32)>, String> {
+    let Some(stated) = rec.get("opening").and_then(Json::obj) else {
+        return Ok(vec![]);
+    };
+    let ink = |(name, color): (&String, &Json)| {
+        let part =
+            parts.iter().position(|p| &p.name == name).ok_or_else(|| format!("opening names no part: {name}"))?;
+        match color.str().map(css_rgba) {
+            Some(rgba) if rgba & 0xff != 0 => Ok((part as u16, rgba)),
+            _ => Err(format!("opening.{name} is not a colour")),
+        }
+    };
+    stated.iter().map(ink).collect()
 }
 
 /// A length of `slices`, in units of the design.
@@ -1659,6 +1698,22 @@ mod tests {
     }
 
     #[test]
+    fn a_medallion_keeps_the_inks_of_its_opening() {
+        let inks = |opening: &str| {
+            let mut c = band_and_medallion();
+            let last = c.assets.len() - 1;
+            let stated = format!(r##""lineage":"font",{opening}"##);
+            c.assets[last] = c.assets[last].replace(r##""lineage":"font","##, &stated);
+            c.build_with(&BuildOptions::default())
+                .map(|(set, _)| set.ornaments.iter().flat_map(|o| o.opening_inks.clone()).collect::<Vec<_>>())
+        };
+        assert_eq!(inks("").unwrap(), [], "none stated: the inks of every page");
+        assert_eq!(inks(r##""opening":{"c1":"#2e944e"},"##).unwrap(), [(0, 0x2e944eff)]);
+        assert!(inks(r##""opening":{"c9":"#2e944e"},"##).unwrap_err().contains("c9"));
+        assert!(inks(r##""opening":{"c1":"none"},"##).unwrap_err().contains("c1"));
+    }
+
+    #[test]
     fn a_page_frame_keeps_the_print_s_counts_and_place() {
         let read = |slices: &str| {
             let set = border(slices, &["corner", "joint", "edge"]).build().0;
@@ -1878,6 +1933,36 @@ mod tests {
 
     fn lettering<'a>(set: &'a OrnamentSet, style: &str) -> &'a Lettering {
         set.ornaments[set.find(OrnamentKind::Lettering, style).unwrap()].lettering().unwrap()
+    }
+
+    /// A print with a few names of its own lists its set before the one it shares.
+    #[test]
+    fn a_name_comes_from_the_first_set_of_the_layout_that_has_it() {
+        let mut c = labels();
+        let set = |style: &str, names: &str| {
+            c.write(&format!("labels/{style}-running-heads.json"), &format!(r##"{{"labels":[{names}]}}"##));
+        };
+        let surah = |number: u16, width: f32, pages: &str| {
+            format!(
+                r##"{{"of":"surah","number":{number},"file":"surah-002.svg","view_box":[{width},13.6],"baseline":10.7{pages}}}"##
+            )
+        };
+        set("pages", &surah(2, 30.0, ""));
+        let shared = [surah(2, 45.0, r##","pages":["3-4"]"##), surah(3, 40.0, r##","pages":["50"]"##)];
+        set("other", &shared.join(","));
+        let layout = c.label_layouts.last_mut().unwrap();
+        *layout = layout.replace(
+            r##""running-heads":["running-heads/pages"]"##,
+            r##""running-heads":["running-heads/pages","running-heads/other"]"##,
+        );
+        let (set, _) = c.build();
+        let l = lettering(&set, PAGE_LETTERING);
+        let width = |n| l.label(LabelKind::Surah, n).unwrap().width;
+        assert_eq!((width(2), width(3)), (30.0, 40.0), "its own, and the shared one where it has none");
+        assert_eq!(l.labels.iter().filter(|x| (x.kind, x.number) == (LabelKind::Surah, 2)).count(), 1);
+        assert!(l.variants.is_empty(), "the shared drawing of a name takes no page from the first");
+        let named: Vec<_> = l.head_pages.iter().map(|h| (h.surah, h.first, h.last)).collect();
+        assert_eq!(named, [(2, 3, 4), (3, 50, 50)], "pages the first set does not state");
     }
 
     #[test]

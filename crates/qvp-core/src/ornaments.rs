@@ -731,6 +731,7 @@ mod tests {
         let part = |name: &str, stroke| Part { name: name.into(), color: 0x112233ff, stroke };
         set.ornaments.push(Ornament {
             ring_scale: 0.0,
+            opening_inks: vec![],
             kind: OrnamentKind::PageFrame,
             style: "test".into(),
             lineage: Lineage::Scan,

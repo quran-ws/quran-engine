@@ -806,6 +806,11 @@ pub struct Ornament {
     /// The size of a medallion against the printed ring, as its print has it; 0 where nobody
     /// measured it, and on every other kind. New in 1.1, in a section at the end of the file.
     pub ring_scale: f32,
+    /// The inks a medallion takes inside the decorated frame of its own print's opening
+    /// pages, as pairs of a part and 0xRRGGBBAA. Empty where that print has it in the same
+    /// inks everywhere, and on every other kind. New in 1.1, in a section at the end of the
+    /// file.
+    pub opening_inks: Vec<(u16, u32)>,
 }
 
 impl Ornament {
@@ -1165,6 +1170,9 @@ const SECTION_HEAD_PAGES: u8 = 8;
 const SECTION_TALL: u8 = 9;
 /// A frame as its mushaf prints it, [`Border::printed`].
 const SECTION_PRINTED: u8 = 12;
+/// A medallion's inks on the opening pages: a count, then a part and a colour for each,
+/// [`Ornament::opening_inks`].
+const SECTION_OPENING_INKS: u8 = 13;
 /// Names drawn otherwise on some pages: [`Lettering::variants`].
 const SECTION_VARIANTS: u8 = 10;
 /// The places of the names on shared pages: [`Lettering::name_places`].
@@ -1251,6 +1259,18 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
             let mut record = Vec::new();
             put_floats(&mut record, &[orn.ring_scale]);
             o.push(SECTION_RING_SCALE);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if !orn.opening_inks.is_empty() {
+            let mut record = Vec::new();
+            write_varint(&mut record, orn.opening_inks.len() as u32);
+            for &(part, color) in &orn.opening_inks {
+                write_varint(&mut record, u32::from(part));
+                write_varint(&mut record, color);
+            }
+            o.push(SECTION_OPENING_INKS);
             write_varint(o, i as u32);
             write_varint(o, record.len() as u32);
             o.extend_from_slice(&record);
@@ -1386,6 +1406,22 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                 Some(o) if o.kind == OrnamentKind::AyahMark => o.ring_scale = scale,
                 _ => return Err(Error::Corrupt("ornament section of no medallion")),
             }
+        }
+        if kind == SECTION_OPENING_INKS {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(o) = ornaments.get_mut(at).filter(|o| o.kind == OrnamentKind::AyahMark) else {
+                return Err(Error::Corrupt("ornament section of no medallion"));
+            };
+            let n = read_varint(record, &mut p)? as usize;
+            let mut inks = Vec::with_capacity(n.min(16));
+            for _ in 0..n {
+                let part = read_varint(record, &mut p)? as usize;
+                if part >= o.parts.len() {
+                    return Err(Error::Corrupt("opening ink of no part"));
+                }
+                inks.push((part as u16, read_varint(record, &mut p)?));
+            }
+            o.opening_inks = inks;
         }
         if kind == SECTION_TALL {
             let [tall] = get_floats::<1>(&b[pos..end], &mut 0)?;
@@ -1593,7 +1629,19 @@ fn get_ornament(b: &[u8], pos: &mut usize) -> Result<Ornament, Error> {
     if !fits {
         return Err(Error::Corrupt("ornament kind without its record"));
     }
-    Ok(Ornament { kind, style, lineage, quant, riwayah, license, parts, asset, extra, ring_scale: 0.0 })
+    Ok(Ornament {
+        kind,
+        style,
+        lineage,
+        quant,
+        riwayah,
+        license,
+        parts,
+        asset,
+        extra,
+        ring_scale: 0.0,
+        opening_inks: vec![],
+    })
 }
 
 fn get_opening(b: &[u8], pos: &mut usize) -> Result<Opening, Error> {
@@ -2011,6 +2059,19 @@ mod tests {
     }
 
     #[test]
+    fn a_medallions_opening_inks_travel_in_a_section_of_their_own() {
+        let mut set = sample();
+        let plain = set.encode();
+        set.ornaments[0].opening_inks = vec![(1, 0x2e944eff)];
+        let inked = set.encode();
+        // a 1.0 reader stops where the plain file ends
+        assert!(inked.starts_with(&plain) && inked.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&inked).unwrap(), set);
+        set.ornaments[0].opening_inks = vec![(99, 0x2e944eff)];
+        assert!(OrnamentSet::decode(&set.encode()).is_err(), "no such part");
+    }
+
+    #[test]
     fn a_letterings_head_pages_travel_in_a_section_of_their_own() {
         let mut set = crate::testing::ornament_set();
         let plain = set.encode();
@@ -2089,6 +2150,7 @@ mod tests {
         );
         set.ornaments.push(Ornament {
             ring_scale: 0.0,
+            opening_inks: vec![],
             kind: OrnamentKind::AyahMark,
             style: "mushaf-qalon".into(),
             lineage: Lineage::Scan,

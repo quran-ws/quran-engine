@@ -74,6 +74,11 @@ All notable changes to the engine and its packages. The format follows
 ### Added
 
 - `keep_surround` (`keepSurround`) in the layout spec, and on the page views.
+- A medallion takes the inks of its print's opening pages inside the decorated frame of those
+  pages, where an ornament set states them (the catalogue's `opening`). A colour that the host gives
+  wins. A 1.0 engine loads such a set and draws the medallion as on the other pages.
+- A label layout can list a set with a few names of its own before the set it shares. The converter
+  takes each name from the first set that has it.
 - A print's own places for what stands around its text. An ornament set can set the side marks
   lower or higher, and a running head past the border. The converter reads them from the label
   layout: `margin_mark.down`, a negative `ink_inset`, and factors on the drawings
