@@ -36,6 +36,18 @@ fn every_prefix_of_a_real_page_is_an_error() {
 }
 
 #[test]
+fn a_1_0_page_without_a_record_list_still_opens() {
+    let Some(bytes) = common::data("pages/042.qvp") else { return };
+    // without its records a page is written as engine 1.0 wrote it: no list, nothing at the end
+    let mut page = qvp_core::qvp_format::decode(&bytes).unwrap();
+    page.riwayah = String::new();
+    page.mark_hands = Default::default();
+    let old = qvp_core::qvp_format::encode(&page);
+    assert!(old.len() < bytes.len());
+    assert!(Page::load(&old).is_ok());
+}
+
+#[test]
 fn single_byte_mutations_of_a_real_page_load_or_fail_without_panic() {
     let Some(bytes) = common::data("pages/042.qvp") else { return };
     mutate("page 042", &bytes, 4000, |b| Page::load(b).is_ok());

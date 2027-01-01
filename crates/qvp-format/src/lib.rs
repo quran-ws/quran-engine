@@ -1093,8 +1093,9 @@ mod tests {
         let mut p = sample_page();
         p.riwayah = "duri".into();
         let bytes = encode(&p);
-        assert_eq!(bytes[..plain.len()], plain[..], "the sections are unchanged");
-        assert_eq!(bytes[plain.len()..], *b"\x01\x04duri");
+        // the last section ends with the list, one record of kind 1, and the record follows
+        assert_eq!(bytes[bytes.len() - 8..], *b"\x01\x01\x01\x04duri");
+        assert_eq!(bytes.len(), plain.len() + 8);
         assert_eq!(decode(&bytes).unwrap(), p);
         // a record of a kind this reader does not know is skipped, a cut one is an error
         let mut more = bytes.clone();
@@ -1104,13 +1105,30 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_page_never_passes_for_a_page_without_its_records() {
+        let mut p = sample_page();
+        p.riwayah = "duri".into();
+        p.mark_hands = MarkHands { print: "m-1".into(), marks: vec![0, HAND_UPPER] };
+        let bytes = encode(&p);
+        for n in 0..bytes.len() {
+            assert!(decode(&bytes[..n]).is_err(), "a prefix of {n} bytes loaded");
+        }
+        // a 1.0 file has no list and no record, and one written before the list has records alone
+        let plain = encode(&sample_page());
+        assert_eq!(decode(&plain).unwrap(), sample_page());
+        let mut unlisted = plain.clone();
+        unlisted.extend_from_slice(b"\x01\x04duri");
+        assert_eq!(decode(&unlisted).unwrap().riwayah, "duri");
+    }
+
+    #[test]
     fn a_page_says_which_side_marks_are_mirrored_in_a_record_of_its_own() {
         let plain = encode(&sample_page());
         let mut p = sample_page();
         p.mark_hands = MarkHands { print: "m-1".into(), marks: vec![0, HAND_UPPER | HAND_LOWER] };
         let bytes = encode(&p);
-        assert_eq!(bytes[..plain.len()], plain[..], "the sections are unchanged");
-        assert_eq!(bytes[plain.len()..], *b"\x02\x06\x03m-1\x00\x03");
+        assert_eq!(bytes[bytes.len() - 10..], *b"\x01\x02\x02\x06\x03m-1\x00\x03");
+        assert_eq!(bytes.len(), plain.len() + 10);
         assert_eq!(decode(&bytes).unwrap(), p);
         assert_eq!(decode(&bytes[..bytes.len() - 1]).unwrap_err(), Error::Truncated("record"));
         // an id longer than its record is an error

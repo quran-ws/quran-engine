@@ -39,6 +39,17 @@ class Writing(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("hafs-kfgqpc-1405, hafs-kfgqpc-1441", done.stderr)
 
+    def test_the_listed_prints_may_share_until_their_own_writing(self):
+        group = ("hafs-kfgqpc-1441", "hafs-kfgqpc-1414", "hafs-kfgqpc-1440-large", "hafs-kfgqpc-1443-premium")
+        done = check({**{s: b"a" for s in group}, "duri-kfgqpc-1443": b"d", "susi-kfgqpc-1437": b"d"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("susi-kfgqpc-1437 writes as duri-kfgqpc-1443, until ornaments 0.4.0", done.stdout)
+
+    def test_a_print_that_is_not_listed_may_not(self):
+        done = check({"hafs-kfgqpc-1441": b"a", "hafs-kfgqpc-1414": b"a", "warsh-kfgqpc-1440": b"a"})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("warsh-kfgqpc-1440", done.stderr)
+
     def test_an_archive_without_labels_fails(self):
         self.assertNotEqual(check({}).returncode, 0)
 
