@@ -11,8 +11,15 @@ import sys
 import tarfile
 from collections import defaultdict
 
-# The prints that share one writing with another print. Every print not named here writes its own.
-SAME_WRITING = {"hafs-kfgqpc-1405-coloured": "hafs-kfgqpc-1405"}
+# The prints that may share a label file: each with the print whose writing it has, and why. Every
+# print not named here writes its own.
+BY_1441 = "by record served by the hafs-kfgqpc-1441 set: it has no writing of its own"
+SAME_WRITING = {
+    "hafs-kfgqpc-1405-coloured": ("hafs-kfgqpc-1405", "by record served by the 1405 set: the same drawing"),
+    "hafs-kfgqpc-1440-quarter-yasin": ("hafs-kfgqpc-1441", BY_1441),
+    "hafs-kfgqpc-1441-juz-28": ("hafs-kfgqpc-1441", BY_1441),
+    "hafs-kfgqpc-1442-juz-29": ("hafs-kfgqpc-1441", BY_1441),
+}
 
 
 def shared_by_other_writing(archive):
@@ -25,7 +32,7 @@ def shared_by_other_writing(archive):
                 prints[hashlib.sha256(tar.extractfile(member).read()).hexdigest()].append(parts[-2])
     if not prints:
         sys.exit(f"check-ornament-writing: no labels.qvo in {archive}")
-    return [sorted(p) for p in prints.values() if len({SAME_WRITING.get(s, s) for s in p}) > 1]
+    return [sorted(p) for p in prints.values() if len({SAME_WRITING.get(s, (s,))[0] for s in p}) > 1]
 
 
 def main(archive):

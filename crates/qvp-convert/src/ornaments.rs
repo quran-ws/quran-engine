@@ -90,6 +90,15 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         if !wanted(style) || !kind_wanted(kind) || (kind == OrnamentKind::OpeningFrame) != opening {
             continue;
         }
+        // a saktah plate is no frame of its own: it travels with the margin frame of its print
+        if rec.s("form") == "saktah-plate" {
+            continue;
+        }
+        let plate = assets.iter().find(|a| {
+            kind == OrnamentKind::MarginFrame
+                && (a.s("type"), a.s("style"), a.s("form")) == (rec.s("type"), style, "saktah-plate")
+                && (!opts.redistributable_only || license_of(&[a]).redistributable)
+        });
         let license = license_of(&[rec]);
         if opts.redistributable_only && !license.redistributable {
             b.report.warnings.push(format!("{style}/{}: {}, left out", kind.as_str(), license.status));
@@ -113,7 +122,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
             palette,
             |b, palette| match kind {
                 OrnamentKind::PageFrame => b.border(rec, layout_style(&cat, rec, "label_layout"), palette),
-                OrnamentKind::MarginFrame => b.margin_frame(rec, palette),
+                OrnamentKind::MarginFrame => b.margin_frame(rec, plate, palette),
                 OrnamentKind::OpeningFrame => b.opening(rec, style, palette),
                 _ => b.drawing(rec, lineage, palette),
             },
@@ -392,7 +401,12 @@ impl Builder<'_> {
     }
 
     /// A margin frame: its cap, its walls and its foot, and the place they leave for words.
-    fn margin_frame(&mut self, rec: &Json, palette: &mut Palette) -> Result<(u16, Asset, Extra), String> {
+    fn margin_frame(
+        &mut self,
+        rec: &Json,
+        plate: Option<&Json>,
+        palette: &mut Palette,
+    ) -> Result<(u16, Asset, Extra), String> {
         let s = rec.get("slices").ok_or("no slices to put the frame together from")?;
         let len = |key: &str| length(s, key);
         let first = self.set.paths.len();
@@ -406,11 +420,33 @@ impl Builder<'_> {
             foot: self.piece(s, "foot", palette)?,
             line_layers: line_layers(s),
             window: self.window(s, palette)?,
+            plate: plate.map(|p| self.saktah_plate(p, palette)).transpose()?,
             boxed: boxed_marks(rec.s("style")),
             own_lettering: String::new(),
         };
         open_the_paper(&mut self.set.paths[first..], &mut palette.parts);
         Ok((SLICE_QUANT, printed_asset(rec), Extra::MarginFrame(Box::new(frame))))
+    }
+
+    /// The plate a print sets a saktah in. Its colours join those of its margin frame.
+    fn saktah_plate(&mut self, rec: &Json, palette: &mut Palette) -> Result<Box<SaktahPlate>, String> {
+        let s = rec.get("slices").ok_or("no slices to put the saktah plate together from")?;
+        let len = |key: &str| length(s, key);
+        Ok(Box::new(SaktahPlate {
+            width: len("width")?,
+            cap_length: len("cap")?,
+            foot_length: len("foot")?,
+            // a plate may state the width of the place for its words, not half of it
+            text: [
+                len("text.half").or_else(|_| len("text.w").map(|w| w / 2.0))?,
+                len("text.top")?,
+                len("text.bottom")?,
+            ],
+            cap: self.piece(s, "cap", palette)?,
+            bar: self.piece(s, "bar", palette)?,
+            foot: self.piece(s, "foot", palette)?,
+            line_layers: line_layers(s),
+        }))
     }
 
     /// The drawings a margin frame has for its two ended windows, if it has any.
@@ -759,7 +795,13 @@ impl Builder<'_> {
             }
             let is_tall = matches!(kind, MarkKind::Juz | MarkKind::Hizb);
             let drawn = medallions.iter().find(|m| m.1.s("id") == l.s("medallion"));
-            let size = stated(if is_tall { "margin_mark.tall_medallion_size" } else { "margin_mark.medallion_size" });
+            // a print may set a sajdah that stands alone in a shorter mark than its quarters
+            let sajdah_size = (kind == MarkKind::Sajdah && !with_sajdah)
+                .then(|| stated("margin_mark.sajdah_medallion_size"))
+                .flatten();
+            let size = sajdah_size.or_else(|| {
+                stated(if is_tall { "margin_mark.tall_medallion_size" } else { "margin_mark.medallion_size" })
+            });
             if drawn.is_none() && (size.is_none() || !l.s("medallion").is_empty()) {
                 self.report.warnings.push(format!("{file}: medallion {:?} is in no set", l.s("medallion")));
                 continue;

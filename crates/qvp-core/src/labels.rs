@@ -249,10 +249,23 @@ impl Page {
             }
             None => false,
         });
+        // A page whose record counts one mark more for each sajdah that shares a line with a
+        // division is of a print that sets the sajdah in a box of its own below.
+        let ornamented = out.iter().filter(|n| n.kind != MarkKind::Saktah).count();
+        let sharing = out.iter().filter(|n| n.kind != MarkKind::Saktah && n.with_sajdah).count();
+        if sharing > 0 && d.mark_hands.marks.len() == ornamented + sharing {
+            out = out.into_iter().flat_map(|n| in_two(n, n.with_sajdah && n.kind != MarkKind::Saktah)).collect();
+        }
         for (n, &hand) in out.iter_mut().filter(|n| n.kind != MarkKind::Saktah).zip(&d.mark_hands.marks) {
             n.hand = Some(hand);
         }
         out
+    }
+
+    /// How many sajdahs of the page share their line with another side mark. A print that sets
+    /// such a sajdah in a box of its own has one mark more for each.
+    pub fn n_shared_sajdahs(&self) -> usize {
+        self.margin_marks().iter().filter(|n| n.kind != MarkKind::Saktah && n.with_sajdah).count()
     }
 
     /// How many side marks of the page have an ornament, the ones [`qvp_format::MarkHands`] counts.
@@ -281,8 +294,7 @@ impl Page {
         let apart = |note: Noted| {
             let two = note.with_sajdah
                 && lettering.is_some_and(|l| !has(l, note.kind, true) && has(l, MarkKind::Sajdah, false));
-            let sajdah = two.then(|| Noted { word: note.word, ..Noted::default() });
-            [Some(Noted { with_sajdah: note.with_sajdah && !two, ..note }), sajdah].into_iter().flatten()
+            in_two(note, two)
         };
         self.margin_marks().into_iter().flat_map(apart).filter_map(of).collect()
     }
@@ -312,6 +324,12 @@ fn printed_as(riwayah: &str, kind: MarkKind, ayah: (u16, u16)) -> Option<MarkKin
     }
 }
 
+/// A mark and, where `two`, the sajdah it shared its line with, as a mark of its own.
+fn in_two(note: Noted, two: bool) -> impl Iterator<Item = Noted> {
+    let sajdah = two.then(|| Noted { word: note.word, lone: true, ..Noted::default() });
+    [Some(Noted { with_sajdah: note.with_sajdah && !two, ..note }), sajdah].into_iter().flatten()
+}
+
 /// A margin mark a page asks for.
 #[derive(Clone, Copy, Debug)]
 struct Noted {
@@ -322,11 +340,13 @@ struct Noted {
     word: u32,
     /// The mark's byte of the page's [`qvp_format::MarkHands`], where the page states them.
     hand: Option<u8>,
+    /// A sajdah set apart below the division it shared a line with.
+    lone: bool,
 }
 
 impl Default for Noted {
     fn default() -> Noted {
-        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE, hand: None }
+        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE, hand: None, lone: false }
     }
 }
 
@@ -671,7 +691,9 @@ impl Labelled<'_> {
                 }));
             }
             _ => {
-                let has_numbers = self.has(LABELS_SURAH_NUMBER);
+                // No print writes a number beside the name in its running head, so inside a
+                // print's frame none is drawn. On a page with no frame the host may ask for it.
+                let has_numbers = self.has(LABELS_SURAH_NUMBER) && self.around.border.is_none();
                 let surahs = self.head_surahs();
                 let [mut left, mut right] = self.sides(&surahs, has_numbers, true);
                 let placed = self.placed_names(&surahs, has_numbers);
@@ -857,9 +879,18 @@ impl Labelled<'_> {
 
     /// The size of a mark, and where its words stand in it. The words are level with the line
     /// the mark is for.
-    fn mark_box(&self, kind: MarkKind, drawing: Option<&MarginMark>) -> MarkBox {
+    fn mark_box(&self, kind: MarkKind, drawing: Option<&MarginMark>, lone: bool) -> MarkBox {
         let frame = self.margin_frame.as_ref().and_then(|m| m.ornament.margin_frame());
-        let fit = frame.and_then(|f| Some((f, margin_frame::around(f, &Asked::of(kind, drawing))?)));
+        // a saktah stands in its print's plate, where the print has one
+        let plate = frame.filter(|_| kind == MarkKind::Saktah).and_then(MarginFrame::plate_frame);
+        // a print that boxes a sign alone boxes a sajdah set apart below its division too
+        let set_apart = lone && frame.is_some_and(|f| f.boxed != 0);
+        let fit = plate.as_ref().or(frame).and_then(|f| {
+            let around = if set_apart { margin_frame::boxed } else { margin_frame::around };
+            let mut fit = around(f, &Asked::of(kind, drawing))?;
+            fit.is_plate = plate.is_some();
+            Some((f, fit))
+        });
         if let Some((f, fit)) = fit {
             let place = fit.place(f);
             return MarkBox {
@@ -894,7 +925,7 @@ impl Labelled<'_> {
             let Some(centre) = self.page.laid_line_centre(note.word) else {
                 continue;
             };
-            let mut mark = self.mark_box(note.kind, drawing);
+            let mut mark = self.mark_box(note.kind, drawing, note.lone);
             // A print's hands are a fact of its printed page and of its own side
             // mark: rows of our own, and another print's ornament, are drawn as they are.
             let own = self.margin_frame.as_ref().is_some_and(|f| f.ornament.style == self.page.data().mark_hands.print);
@@ -1013,8 +1044,9 @@ mod tests {
                 p.dress(&set, &labelled(page_frame, labels)).unwrap();
                 p.layout(&screen(390.0, 844.0));
                 let kinds: Vec<PageLabelKind> = said(&p).iter().map(|l| l.0).collect();
-                // as in print, a name in a plaque has no number after it
-                let unnumbered = page_frame == PLAQUED_FRAME && labels & LABELS_SURAH_NAME != 0;
+                // as in print, a name has no number after it, beside a print's frame or in a plaque
+                let unnumbered =
+                    page_frame == PAGE_FRAME || (page_frame == PLAQUED_FRAME && labels & LABELS_SURAH_NAME != 0);
                 let mut want: Vec<PageLabelKind> = bits
                     .iter()
                     .filter(|b| labels & b.0 != 0 && !(unnumbered && b.1 == SurahNumber))
@@ -1425,6 +1457,24 @@ mod tests {
         assert!(two[1].1[1] > two[0].1[3], "the sajdah stands below the division: {two:?}");
     }
 
+    /// The page's record of a print with a separate sajdah box counts two marks.
+    #[test]
+    fn a_record_with_a_mark_for_the_sajdah_has_two_marks_on_the_page() {
+        let mut data = mushaf_page(23, 8);
+        let word = data.ayahs.iter().find(|a| a.rubu_al_hizb == 8).unwrap().first_word;
+        let line = data.words[word as usize].line_index;
+        let d = data.decorations.iter_mut().find(|d| d.kind == qvp_format::DecoKind::AyahMark).unwrap();
+        d.line = line;
+        data.paths[d.first_path as usize].mark = Mark::SajdahMark;
+        let one = Page::from_data(data.clone()).unwrap();
+        assert_eq!((one.n_ornamented_marks(), one.n_shared_sajdahs()), (1, 1));
+        data.mark_hands = qvp_format::MarkHands { print: "m-1".into(), marks: vec![0, 0] };
+        let two = Page::from_data(data).unwrap();
+        assert_eq!((two.n_ornamented_marks(), two.n_shared_sajdahs()), (2, 0));
+        let kinds: Vec<_> = two.marks_in(None).iter().map(|(n, _)| n.kind).collect();
+        assert_eq!(kinds, [MarkKind::ThalathatArbaAlHizb, MarkKind::Sajdah]);
+    }
+
     #[test]
     fn a_margin_mark_stands_level_with_the_line_its_division_begins_on() {
         let set = ornaments();
@@ -1656,7 +1706,7 @@ mod tests {
             assert!(p.dress_of().unwrap().draws.iter().all(|t| t.flags & 0xff == OrnamentKind::PageFrame as u32));
             let mark = (MarginMark, MarkKind::RubuAlHizb as u32);
             let mut want = vec![(SurahName, 3), (SurahNumber, 3), (Juz, 3), (PageNumber, 5), mark];
-            if page_frame == PLAQUED_FRAME {
+            if page_frame != NONE {
                 want.retain(|l| l.0 != SurahNumber);
             }
             assert_eq!(said(&p), want);
@@ -1671,7 +1721,7 @@ mod tests {
             }
             p.dress(&gap, &labelled(page_frame, LABELS_ALL)).unwrap();
             assert!(!found(&p, SurahName).is_drawn && found(&p, Juz).is_drawn);
-            if page_frame != PLAQUED_FRAME {
+            if page_frame == NONE {
                 assert!(found(&p, SurahNumber).is_drawn);
             }
         }

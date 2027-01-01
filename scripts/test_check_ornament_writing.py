@@ -30,6 +30,10 @@ class Writing(unittest.TestCase):
     def test_one_writing_may_share(self):
         self.assertEqual(check({"hafs-kfgqpc-1405": b"a", "hafs-kfgqpc-1405-coloured": b"a"}).returncode, 0)
 
+    def test_the_part_mushafs_may_share_the_1441_file(self):
+        parts = ("1440-quarter-yasin", "1441", "1441-juz-28", "1442-juz-29")
+        self.assertEqual(check({f"hafs-kfgqpc-{p}": b"a" for p in parts}).returncode, 0)
+
     def test_another_writing_may_not(self):
         done = check({"hafs-kfgqpc-1405": b"a", "hafs-kfgqpc-1441": b"a", "hafs-kfgqpc-1414": b"c"})
         self.assertEqual(done.returncode, 1)

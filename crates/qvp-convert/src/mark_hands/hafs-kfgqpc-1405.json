@@ -1,5 +1,6 @@
 {
  "mushaf": "hafs-kfgqpc-1405",
+ "sajdah_apart": true,
  "source_sha256": "c3d68d9a85e7ab8fea022da42b480e923b4f81f3e6d72d1d3cd6b8b778b26988",
  "page": "printed page number",
  "meaning": "plain = as drawn in headers-0.4 margin-frames/hafs-kfgqpc-1405; mirrored = the whole ornament (crossings, leaves, highlights) mirrored left to right. pages[] gives the ornament ABOVE the box. A juz/hizb start mark has a second one below: marks[].lower_hand says which drawing it is the top-to-bottom reflection of. It equals hand on every such mark except page 272 (upper mirrored, lower plain).",
@@ -1513,8 +1514,17 @@
    "page": 309,
    "order_from_top": 0,
    "y_px": 447,
-   "kind": "quarter+sajdah",
+   "kind": "quarter",
    "hand": "mirrored",
+   "margin_top": 0.243,
+   "margin_bottom": 0.711
+  },
+  {
+   "page": 309,
+   "order_from_top": 1,
+   "y_px": 447,
+   "kind": "sajdah",
+   "hand": "plain",
    "margin_top": 0.243,
    "margin_bottom": 0.711
   },
@@ -1615,7 +1625,16 @@
    "page": 334,
    "order_from_top": 0,
    "y_px": 448,
-   "kind": "quarter+sajdah",
+   "kind": "quarter",
+   "hand": "plain",
+   "margin_top": 0.555,
+   "margin_bottom": 0.665
+  },
+  {
+   "page": 334,
+   "order_from_top": 1,
+   "y_px": 448,
+   "kind": "sajdah",
    "hand": "plain",
    "margin_top": 0.555,
    "margin_bottom": 0.665
@@ -1811,7 +1830,16 @@
    "page": 379,
    "order_from_top": 0,
    "y_px": 318,
-   "kind": "quarter+sajdah",
+   "kind": "quarter",
+   "hand": "plain",
+   "margin_top": 0.547,
+   "margin_bottom": 0.747
+  },
+  {
+   "page": 379,
+   "order_from_top": 1,
+   "y_px": 318,
+   "kind": "sajdah",
    "hand": "plain",
    "margin_top": 0.547,
    "margin_bottom": 0.747

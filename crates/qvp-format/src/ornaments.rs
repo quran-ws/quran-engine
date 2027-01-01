@@ -484,6 +484,43 @@ pub struct MarginFrame {
     pub boxed: u16,
     /// As [`Border::own_lettering`], for a mushaf that has this frame and no border.
     pub own_lettering: String,
+    /// The plate its print sets a saktah in. New in 1.1, in a section like `window`.
+    pub plate: Option<Box<SaktahPlate>>,
+}
+
+/// The plate a print sets a saktah in: a cap, straight lines and a foot, as a [`MarginFrame`]
+/// has them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SaktahPlate {
+    pub width: f32,
+    pub cap_length: f32,
+    pub foot_length: f32,
+    pub text: [f32; 3],
+    pub cap: Outlines,
+    pub bar: Outlines,
+    pub foot: Outlines,
+    pub line_layers: Vec<u16>,
+}
+
+impl MarginFrame {
+    /// The plate as a frame of its own, where the print has one.
+    pub fn plate_frame(&self) -> Option<MarginFrame> {
+        let p = self.plate.as_deref()?.clone();
+        Some(MarginFrame {
+            width: p.width,
+            cap_length: p.cap_length,
+            foot_length: p.foot_length,
+            text: p.text,
+            cap: p.cap,
+            bar: p.bar,
+            foot: p.foot,
+            line_layers: p.line_layers,
+            window: None,
+            boxed: 0,
+            own_lettering: String::new(),
+            plate: None,
+        })
+    }
 }
 
 /// What a margin frame with two ends is drawn from, where its print does not close it with two
@@ -899,6 +936,7 @@ impl Ornament {
             Extra::MarginFrame(f) => {
                 moved.extend([&mut f.cap, &mut f.bar, &mut f.foot]);
                 moved.extend(f.window.iter_mut().flat_map(|w| [&mut w.cap2, &mut w.ring]));
+                moved.extend(f.plate.iter_mut().flat_map(|p| [&mut p.cap, &mut p.bar, &mut p.foot]));
             }
             Extra::Lettering(l) => {
                 moved.extend(
@@ -927,6 +965,7 @@ impl Ornament {
             Extra::MarginFrame(f) => {
                 out.extend([f.cap, f.bar, f.foot]);
                 out.extend(f.window.iter().flat_map(|w| [w.cap2, w.ring]));
+                out.extend(f.plate.iter().flat_map(|p| [p.cap, p.bar, p.foot]));
             }
             Extra::Lettering(l) => {
                 out.extend(l.labels.iter().chain(&l.head_surahs).chain(&l.mark_digits).map(|l| l.outlines));
@@ -1227,6 +1266,8 @@ const SECTION_RIWAYAH_NAMES: u8 = 14;
 const SECTION_TURNED: u8 = 15;
 /// A frame whose left pages carry its mirror image, [`Border::left_mirrored`]: an empty record.
 const SECTION_LEFT_MIRRORED: u8 = 16;
+/// The saktah plate of a margin frame.
+const SECTION_SAKTAH_PLATE: u8 = 17;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
@@ -1389,6 +1430,22 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
             let mut record = Vec::new();
             write_varint(&mut record, f.boxed as u32);
             o.push(SECTION_MARGIN_BOXED);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if let Some(p) = f.plate.as_deref() {
+            let mut record = Vec::new();
+            let lengths = [p.width, p.cap_length, p.foot_length, p.text[0], p.text[1], p.text[2]];
+            put_floats(&mut record, &lengths);
+            for run in [p.cap, p.bar, p.foot] {
+                put_run(&mut record, run);
+            }
+            write_varint(&mut record, p.line_layers.len() as u32);
+            for &layer in &p.line_layers {
+                write_varint(&mut record, layer as u32);
+            }
+            o.push(SECTION_SAKTAH_PLATE);
             write_varint(o, i as u32);
             write_varint(o, record.len() as u32);
             o.extend_from_slice(&record);
@@ -1574,6 +1631,27 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                 for _ in 0..read_varint(record, &mut p)? {
                     side.push(u16::try_from(read_varint(record, &mut p)?).map_err(|_| Error::Corrupt("turned edge"))?);
                 }
+            }
+        }
+        if kind == SECTION_SAKTAH_PLATE {
+            let (record, mut p) = (&b[pos..end], 0);
+            let [width, cap_length, foot_length, half, top, bottom] = get_floats::<6>(record, &mut p)?;
+            let mut plate = SaktahPlate {
+                width,
+                cap_length,
+                foot_length,
+                text: [half, top, bottom],
+                cap: get_run(record, &mut p)?,
+                bar: get_run(record, &mut p)?,
+                foot: get_run(record, &mut p)?,
+                line_layers: Vec::new(),
+            };
+            for _ in 0..read_varint(record, &mut p)? {
+                plate.line_layers.push(read_varint(record, &mut p)? as u16);
+            }
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::MarginFrame(f)) => f.plate = Some(Box::new(plate)),
+                _ => return Err(Error::Corrupt("ornament section of no margin frame")),
             }
         }
         if kind == SECTION_MARGIN_WINDOW {
@@ -1866,6 +1944,7 @@ fn get_margin_frame(b: &[u8], pos: &mut usize) -> Result<MarginFrame, Error> {
         line_layers,
         window: None,
         boxed: 0,
+        plate: None,
         own_lettering: String::new(),
     })
 }
@@ -2480,6 +2559,16 @@ mod tests {
                 ring: corner,
             })),
             boxed: 1 << MarkKind::Saktah as u16,
+            plate: Some(Box::new(SaktahPlate {
+                width: 45.059,
+                cap_length: 38.747,
+                foot_length: 38.747,
+                text: [16.934, 32.144, 32.144],
+                cap: corner,
+                bar: edge,
+                foot: corner,
+                line_layers: vec![2],
+            })),
             own_lettering: "of-its-print".into(),
         }));
         a.ornaments.push(margin);
@@ -2493,7 +2582,7 @@ mod tests {
         let mut plain = a.clone();
         for o in &mut plain.ornaments {
             match &mut o.extra {
-                Extra::MarginFrame(f) => (f.window, f.boxed, f.own_lettering) = (None, 0, String::new()),
+                Extra::MarginFrame(f) => (f.window, f.boxed, f.own_lettering, f.plate) = (None, 0, String::new(), None),
                 Extra::Border(b) => b.own_lettering = String::new(),
                 Extra::Lettering(l) => (l.mark_down, l.head_surahs, l.mark_digits) = (0.0, Vec::new(), Vec::new()),
                 _ => {}
@@ -2520,6 +2609,10 @@ mod tests {
         let window = |i: usize, s: &OrnamentSet| s.ornaments[i].margin_frame().and_then(|f| f.window.clone()).unwrap();
         let at = a.ornaments.iter().position(|o| o.margin_frame().is_some()).unwrap();
         assert_eq!(window(at + a.ornaments.len(), &joined).cap2.first, window(at, &a).cap2.first + by);
+        // the saktah plate reads back as it was written, and moves with the outlines too
+        let plate = |i: usize, s: &OrnamentSet| s.ornaments[i].margin_frame().and_then(|f| f.plate.clone()).unwrap();
+        assert_eq!(plate(at, &OrnamentSet::decode(&new).unwrap()), plate(at, &a));
+        assert_eq!(plate(at + a.ornaments.len(), &joined).bar.first, plate(at, &a).bar.first + by);
     }
 
     #[test]
