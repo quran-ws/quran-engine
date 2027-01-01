@@ -2196,6 +2196,30 @@ mod tests {
     }
 
     #[test]
+    fn a_lettering_s_other_drawings_move_with_their_set_when_sets_are_joined() {
+        let mut set = crate::testing::ornament_set();
+        let l = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        let l = l.unwrap();
+        let label = l.labels[0];
+        l.variants = vec![LabelVariant { label, pages: vec![] }];
+        l.riwayah_names = vec![RiwayahName { riwayah: "duri".into(), label, pages: vec![] }];
+        let mut joined = set.clone();
+        joined.append(set.clone()).unwrap();
+        let moved = set.paths.len() as u32;
+        let added = joined.ornaments[set.ornaments.len()..].iter().find_map(|o| match &o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        let added = added.unwrap();
+        let want = label.outlines.first + moved;
+        assert_eq!(added.variants[0].label.outlines.first, want);
+        assert_eq!(added.riwayah_names[0].label.outlines.first, want);
+    }
+
+    #[test]
     fn a_name_s_other_drawings_and_places_travel_in_sections_of_their_own() {
         let mut set = crate::testing::ornament_set();
         let plain = set.encode();
