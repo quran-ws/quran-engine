@@ -38,11 +38,21 @@ fn check(set: &Arc<Ornaments>, frame: u32, pages: &mut [Page]) -> Vec<String> {
         if all.is_empty() {
             continue; // an opening page
         }
-        let surahs = p.running_head().surahs;
-        for s in &surahs {
-            if !all.iter().any(|l| l.kind == PageLabelKind::SurahName && l.number == *s as u32) {
-                wrong.push(format!("page {n}: surah {s} is not reported"));
-            }
+        // the surahs the print names at this head, from the pages its label set lists for each
+        // name; on a page it lists none for, those of the page
+        let on_page = |s: u16| p.data().ayahs.iter().any(|a| a.surah == s);
+        let listed = lettering.head_pages.iter().filter(|h| (h.first as u32..=h.last as u32).contains(&n));
+        let mut surahs: Vec<u16> = listed.map(|h| h.surah).filter(|&s| on_page(s)).collect();
+        surahs.sort_unstable();
+        surahs.dedup();
+        if surahs.is_empty() {
+            surahs = p.running_head().surahs;
+        }
+        let said = all.iter().filter(|l| l.kind == PageLabelKind::SurahName);
+        let mut said: Vec<u16> = said.map(|l| l.number as u16).collect();
+        said.sort_unstable();
+        if said != surahs {
+            wrong.push(format!("page {n}: the head names {said:?}, the print {surahs:?}"));
         }
         let mut head = Head { page: n, surahs: surahs.len(), sizes: vec![] };
         for l in all.iter().filter(|l| l.is_drawn) {
