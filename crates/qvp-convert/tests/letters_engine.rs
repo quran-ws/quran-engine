@@ -51,14 +51,14 @@ const ALL_PIECE_CENTRES: (usize, usize) = (86_814, 281_859);
 /// Pieces among the body members hit inside.
 const ALL_PIECE_HITS: (usize, usize) = (261_953, 401_445);
 /// Grid points on word ink within `ON_EDGE` of an outline edge or a cut line, left out.
-const ALL_ON_EDGE: (usize, usize) = (103_956, 86_626);
+const ALL_ON_EDGE: (usize, usize) = (103_956, 86_597);
 /// Grid points on word ink, printed, and the seam hits among them: a cut path holds the
 /// point and no piece does.
-const ALL_INK_POINTS: (usize, usize) = (39_571_038, 41_211_062);
+const ALL_INK_POINTS: (usize, usize) = (39_571_038, 41_209_996);
 const ALL_SEAM_HITS: (usize, usize) = (15_278, 3_792);
 /// Grid points on word ink under the reflow at `REFLOW_ZOOM`, through the view call, the
 /// seam hits among them, and the points the round trip through the view moves off the ink.
-const ALL_REFLOW_POINTS: (usize, usize) = (39_571_038, 41_210_926);
+const ALL_REFLOW_POINTS: (usize, usize) = (39_571_038, 41_209_860);
 const ALL_REFLOW_SEAM_HITS: (usize, usize) = (15_278, 3_792);
 const ALL_REFLOW_LOST: (usize, usize) = (0, 0);
 /// Counters (a nested subpath of a body member that the member does not fill) hit at a
