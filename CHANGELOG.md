@@ -12,6 +12,9 @@ All notable changes to the engine and its packages. The format follows
   of a juz or hizb mark on its own. Its page files now say which, and the engine mirrors them on
   the printed layout under that print's own side mark. `qvp-convert` takes the list as
   `--mark-hands`.
+- **Correction: the prints of the 1405 AH family draw their own letters.** In `data-v1.1.0` their
+  side marks and heads were drawn with the letters of 1441 AH. Each print now has its own, and the
+  ornament archive is refused where prints that write differently have one label file.
 - **Each riwayah has the side texts of its prints alone.** A saktah is set beside five ayahs of
   Hafs, beside 69:28 alone of Shu'bah, and beside none of Warsh, Qalun, Duri or Susi, whatever
   lettering is worn. Warsh and Qalun say the quarter's word at the third quarter, Qalun names the

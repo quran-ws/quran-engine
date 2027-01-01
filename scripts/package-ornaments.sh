@@ -26,5 +26,6 @@ rm -rf dist/ornaments
 cp -R "$stage/$name" dist/ornaments
 python3 scripts/pack.py tar "dist/$name.tar.gz" "$stage" "$name"
 python3 scripts/pack.py check "dist/$name.tar.gz"
+python3 scripts/check-ornament-writing.py "dist/$name.tar.gz"
 (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
 echo "packaged dist/$name.tar.gz (data version $v); add it to gh release create data-v$v"
