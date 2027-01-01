@@ -19,8 +19,11 @@ if (!existsSync(join(root, 'site.json'))) {
   console.log(`skip ${root} is not built; run python3 web/demo/build.py`); process.exit(0);
 }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
+// a path served with another file's bytes, for the cases that need data that does not match
+const swapped = new Map();
 const server = createServer((req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  const asked = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  const path = swapped.get(asked) || asked;
   let file = join(root, path);
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
   if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
@@ -519,6 +522,17 @@ for (const m of ['1441', '1405']) {
   const [shows, wants] = await p.run(`const l = MUSHAF.book.leaves.filter(x => x.page); return [JSON.stringify([l.map(x => x.n), l.map(x => x.spec)]), JSON.stringify([[101, 102], l.map(() => MUSHAF.dressSpec(MUSHAF.book.spread))])]`);
   check(shows === wants, `${m}: a change during a page turn: the pages wear ${shows}, the state asks ${wants}`);
   await p.close();
+}
+// a letter layer that is not the page file's own is refused, and the word panel says so
+for (const m of ['1441', '1405']) {
+  const layer = n => `/qvp/v1.1.0/hafs-kfgqpc-${m}/${n}.qvl`;
+  if (!existsSync(join(root, layer('041')))) continue;
+  swapped.set(layer('041'), layer('042'));
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(`document.querySelector('#lvletters [role=alert]')`, 'the word about the letters');
+  check(await p.run(`return !document.querySelector('#lvletters .crop') && (${ink}).every(n => n > 1000)`), `${m}: a refused letter layer: the page or the panel is wrong`);
+  await p.close();
+  swapped.clear();
 }
 // a shared address opens on the tools, whole
 {

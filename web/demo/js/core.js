@@ -121,7 +121,7 @@
     wordGap: ['اتساع المسافة', 'Width of the gap'], relax: ['توسيع السطر القصير', 'Opening short lines'], stretch: ['أقصى اتساع للمسافة', 'Widest gap'], lead: ['تباعد السطور', 'Line spacing'], markSize: ['حجم علامة الآية', 'Size of the ayah mark'],
     zframe: ['الإطار مع النص المكبّر', 'Frame with the larger text'],
     fillHeight: ['توزيع السطور على ارتفاع الصفحة', 'Spread the lines over the height'], padding: ['هوامش الصفحة', 'Page padding'], padTop: ['أعلى الصفحة', 'Top'], padBottom: ['أسفل الصفحة', 'Bottom'],
-    loading: ['جارٍ التحميل…', 'Loading…'], loadFail: ['تعذّر التحميل.', 'It did not load.'], retry: ['إعادة المحاولة', 'Try again'],
+    loading: ['جارٍ التحميل…', 'Loading…'], loadFail: ['تعذّر التحميل.', 'It did not load.'], lettersFail: ['تعذّر تحميل حروف هذه الصفحة.', 'The letters of this page did not load.'], retry: ['إعادة المحاولة', 'Try again'],
     openingPages: ['إطارا الصفحتين 1 و2', 'Frames of pages 1 and 2'], openingPlain: ['إطار الطبعة', 'The print’s own'], openingColoured: ['الملوّن', 'Coloured'],
     zoomReset: ['إعادة الضبط', 'Reset'],
     install: ['التثبيت', 'Install'], platform: ['المنصة', 'Platform'], copy: ['نسخ', 'Copy'], copied: ['تم النسخ', 'Copied'], copyCode: ['نسخ الكود', 'Copy the code'],
@@ -225,7 +225,12 @@
     const [pb, lb] = await Promise.all([file(at + '.qvp'), letters ? file(at + '.qvl').catch(() => null) : null]);
     const p = e.loadPage(pb);
     // the layer adds its pieces to the path table, so it goes on before the paths are built
-    if (lb) p.attachLetters(lb);
+    // a layer that does not come, or was made from other page files, is refused; the page says
+    // so rather than show a word without its letters
+    if (letters && !(lb && p.attachLetters(lb))) {
+      p.noLetters = true;
+      console.error(`${at}.qvl: no letter layer for this page file`);
+    }
     p.buildPaths(); p.setDefaultColor(THEME().ink);
     p.fileBytes = pb.length;
     return p;
