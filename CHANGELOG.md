@@ -12,6 +12,14 @@ All notable changes to the engine and its packages. The format follows
   of a juz or hizb mark on its own. Its page files now say which, and the engine mirrors them on
   the printed layout under that print's own side mark. `qvp-convert` takes the list as
   `--mark-hands`.
+- **Each riwayah has the side texts of its prints alone.** A saktah is set beside five ayahs of
+  Hafs, beside 69:28 alone of Shu'bah, and beside none of Warsh, Qalun, Duri or Susi, whatever
+  lettering is worn. Warsh and Qalun say the quarter's word at the third quarter, Qalun names the
+  hizb where a juz begins, and Duri and Susi have no quarter marks (their prints mark eighths,
+  which no page file states).
+- **Correction: a sajdah beside a quarter is no longer lost.** The print of 1405 AH has no one box
+  for the two and sets a sajdah box below the quarter's (pages 309, 334 and 379). Before, the
+  engine drew the quarter alone. A lettering with one drawing for the two draws it as before.
 - **Correction: the frame of a left page mirrors where its print's does.** On the pages of an even
   number, the frames of `hafs-kfgqpc-1441`, `hafs-kfgqpc-1443-premium`, `duri-kfgqpc-1443` and
   `susi-kfgqpc-1437` are the mirror image of the right page's, as printed. Before, both pages had
