@@ -236,6 +236,19 @@ impl Page {
                 }
             }
         }
+        // Only the texts the print of this riwayah has: one it lacks is left out, and a sajdah
+        // that stood with it is said alone.
+        out.retain_mut(|n| match printed_as(&d.riwayah, n.kind, n.ayah) {
+            Some(kind) => {
+                n.kind = kind;
+                true
+            }
+            None if n.with_sajdah => {
+                *n = Noted { word: n.word, ..Noted::default() };
+                true
+            }
+            None => false,
+        });
         for (n, &hand) in out.iter_mut().filter(|n| n.kind != MarkKind::Saktah).zip(&d.mark_hands.marks) {
             n.hand = Some(hand);
         }
@@ -266,6 +279,25 @@ impl Page {
     /// True when this page has a mark in its margin that is in `lettering`.
     pub(crate) fn has_margin_mark(&self, lettering: Option<&Lettering>) -> bool {
         !self.marks_in(lettering).is_empty()
+    }
+}
+
+/// What the prints of a riwayah write in the margin where the page has a mark of `kind`, or
+/// nothing where they have no such text. Read from every side mark of the printed pages; a page
+/// that states no riwayah is a Hafs one. Duri and Susi mark the eighths of a hizb, not its
+/// quarters.
+fn printed_as(riwayah: &str, kind: MarkKind, ayah: (u16, u16)) -> Option<MarkKind> {
+    use MarkKind::*;
+    match (riwayah, kind) {
+        ("" | "hafs", Saktah) => Some(kind),
+        ("shubah", Saktah) => (ayah == (69, 28)).then_some(kind),
+        (_, Saktah) => None,
+        ("duri" | "susi", RubuAlHizb | NisfAlHizb | ThalathatArbaAlHizb) => None,
+        // one text for the first and the third quarter
+        ("warsh" | "qalun", ThalathatArbaAlHizb) => Some(RubuAlHizb),
+        // no word for a juz: the hizb that begins with it is named
+        ("qalun", Juz) => Some(Hizb),
+        _ => Some(kind),
     }
 }
 
@@ -1312,6 +1344,46 @@ mod tests {
         let both = HAND_UPPER | HAND_LOWER;
         assert!(turned(23, both).contains(&true), "set bits: the drawing mirrored");
         assert_eq!(turned(23, both), turned(24, both));
+    }
+
+    /// Each print has its own margin texts, whatever lettering is worn.
+    #[test]
+    fn a_page_has_the_margin_texts_of_its_own_riwayah_alone() {
+        use MarkKind::*;
+        let of = |riwayah: &str, quarter: u16, ayah: Option<(u16, u16)>| {
+            let mut data = mushaf_page(23, quarter);
+            data.riwayah = riwayah.into();
+            if let Some(ayah) = ayah {
+                let w = data.words.iter_mut().find(|w| w.n_paths > 0).unwrap();
+                (w.surah, w.ayah) = ayah;
+                data.paths[w.first_path as usize].mark = Mark::Saktah;
+            }
+            let p = Page::from_data(data).unwrap();
+            p.margin_marks().iter().map(|n| n.kind).collect::<Vec<_>>()
+        };
+        for ayah in [(18, 1), (36, 52), (69, 28), (75, 27), (83, 14)] {
+            assert_eq!(of("hafs", 0, Some(ayah)), [Saktah]);
+            assert_eq!(of("", 0, Some(ayah)), [Saktah]);
+            assert_eq!(of("shubah", 0, Some(ayah)) == [Saktah], ayah == (69, 28), "{ayah:?}");
+            for riwayah in ["warsh", "qalun", "duri", "susi"] {
+                assert_eq!(of(riwayah, 0, Some(ayah)), [], "{riwayah} {ayah:?}");
+            }
+        }
+        // (quarter, Hafs and Shubah, Warsh, Qalun, Duri and Susi)
+        for (quarter, hafs, warsh, qalun, duri) in [
+            (6, Some(RubuAlHizb), Some(RubuAlHizb), Some(RubuAlHizb), None),
+            (7, Some(NisfAlHizb), Some(NisfAlHizb), Some(NisfAlHizb), None),
+            (8, Some(ThalathatArbaAlHizb), Some(RubuAlHizb), Some(RubuAlHizb), None),
+            (5, Some(Hizb), Some(Hizb), Some(Hizb), Some(Hizb)),
+            (9, Some(Juz), Some(Juz), Some(Hizb), Some(Juz)),
+        ] {
+            for (riwayah, want) in
+                [("hafs", hafs), ("shubah", hafs), ("warsh", warsh), ("qalun", qalun), ("duri", duri), ("susi", duri)]
+            {
+                let want: Vec<MarkKind> = want.into_iter().collect();
+                assert_eq!(of(riwayah, quarter, None), want, "{riwayah} quarter {quarter}");
+            }
+        }
     }
 
     #[test]
