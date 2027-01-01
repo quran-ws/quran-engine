@@ -8,11 +8,11 @@ let package = Package(
         .library(name: "QvpKit", targets: ["QvpKit"]),
     ],
     targets: [
-        // Built by .github/workflows/prepare-ios-release.yml from commit 32edc371ff7ebd89d49dcca263b91d3376231d57.
+        // Built by .github/workflows/prepare-ios-release.yml from commit 55ecc47fd51d2a7e1e544bc3ac0a807835cbfdfe.
         .binaryTarget(
             name: "QvpEngine",
             url: "https://github.com/quran-ws/quran-engine/releases/download/v1.0.2/QvpEngine.xcframework.zip",
-            checksum: "0799ed388368430e483a531b3dd40d56566d5d783b4968a99d6f61d4566c5462"
+            checksum: "344d5781c90c6e20ff8b3d4f6c7261a7044f96bc597adb8fc6f3f6bd4e32d81d"
         ),
         .target(
             name: "QvpKit",
