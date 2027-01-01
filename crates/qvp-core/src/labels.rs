@@ -1291,6 +1291,30 @@ mod tests {
     }
 
     #[test]
+    fn a_marks_hand_is_counted_from_the_drawing_not_from_the_side_of_the_page() {
+        let set = ornaments();
+        let own = set.set().ornaments[MARGIN_FRAME as usize].style.clone();
+        let spec = DressSpec { margin_frame: MARGIN_FRAME, ..labelled(NONE, LABELS_MARGIN_MARK) };
+        // how each piece of the frame is turned on a juz's page: true where it is mirrored
+        let turned = |page: u16, hand: u8| {
+            let mut data = mushaf_page(page, 9);
+            data.mark_hands = qvp_format::MarkHands { print: own.clone(), marks: vec![hand] };
+            let mut p = Page::from_data(data).unwrap();
+            p.dress(&set, &spec).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            let d = p.dress_of().unwrap();
+            let frame = d.draws.iter().filter(|t| t.flags & 0xff == OrnamentKind::MarginFrame as u32);
+            frame.map(|t| t.transform[0] < 0.0).collect::<Vec<_>>()
+        };
+        for page in [23, 24] {
+            assert!(turned(page, 0).iter().all(|m| !m), "clear bits: as drawn, page {page}");
+        }
+        let both = HAND_UPPER | HAND_LOWER;
+        assert!(turned(23, both).contains(&true), "set bits: the drawing mirrored");
+        assert_eq!(turned(23, both), turned(24, both));
+    }
+
+    #[test]
     fn a_margin_mark_stands_level_with_the_line_its_division_begins_on() {
         let set = ornaments();
         use MarkKind::*;

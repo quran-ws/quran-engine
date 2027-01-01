@@ -67,11 +67,12 @@ takes it from the `edition` of the page's words index and stops where there is n
 
 Kind 2 says which side marks the page's print draws with a mirrored ornament: the length of the
 print's id as a varint, the id, and a byte for each side mark of the page from the top, with a
-saktah's box left out. Bit 1 says the ornament above the box is the design's drawing mirrored left
-to right, bit 2 the one below it; a clear bit says it is as drawn, even where the design would
-mirror a pair of ends. A page with no side mark has no record. An engine follows it on the printed
-layout under a side mark whose style is that id, and nowhere else: never the words, the digits,
-reflowed rows or another print's ornament.
+saktah's box left out. Bit 1 says the ornament above the box is the design's drawing mirrored
+left to right, bit 2 the one below it; a clear bit says it is as drawn, even where the design
+would mirror a pair of ends. A bit is counted from the margin-frame drawing, not from the side
+of the page: it means the same on an odd page as on an even one. A page with no side mark has no
+record. An engine follows it on the printed layout under a side mark whose style is that id, and
+nowhere else: never the words, the digits, reflowed rows or another print's ornament.
 
 ### Section 1: tables
 

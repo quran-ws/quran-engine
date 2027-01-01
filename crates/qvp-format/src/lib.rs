@@ -480,6 +480,8 @@ pub const PAGE_RECORD_RIWAYAH: u8 = 1;
 pub const PAGE_RECORD_MARK_HANDS: u8 = 2;
 
 /// In a mark's byte of [`MarkHands`]: the print mirrors the ornament above the box, left to right.
+/// The bit is counted from the margin-frame drawing, not from the side of the page: set means the
+/// drawing's mirror image and clear means the drawing, on odd and even pages alike.
 pub const HAND_UPPER: u8 = 1;
 /// The same of the ornament below the box, on a mark that has two.
 pub const HAND_LOWER: u8 = 2;
