@@ -660,7 +660,7 @@ pub struct NamePlace {
     pub page: u16,
     /// From the outer right edge of the page frame to the middle of the name, in the
     /// lettering's units.
-    pub centre: f32,
+    pub center: f32,
 }
 
 /// A run of pages whose running head names a surah.
@@ -681,7 +681,7 @@ impl Lettering {
 
     /// Where the print has this surah's name in the head of this page.
     pub fn name_place(&self, surah: u16, page: u16) -> Option<f32> {
-        self.name_places.iter().find(|p| (p.surah, p.page) == (surah, page)).map(|p| p.centre)
+        self.name_places.iter().find(|p| (p.surah, p.page) == (surah, page)).map(|p| p.center)
     }
 
     /// The label of `kind` with this number.
@@ -1177,7 +1177,7 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
                 for p in &l.name_places {
                     write_varint(&mut record, p.surah as u32);
                     write_varint(&mut record, p.page as u32);
-                    put_floats(&mut record, &[p.centre]);
+                    put_floats(&mut record, &[p.center]);
                 }
                 o.push(SECTION_NAME_PLACES);
                 write_varint(o, i as u32);
@@ -1312,8 +1312,8 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                     l.variants.push(LabelVariant { label, pages });
                 } else {
                     let (surah, page) = (page(&mut p)?, page(&mut p)?);
-                    let [centre] = get_floats::<1>(record, &mut p)?;
-                    l.name_places.push(NamePlace { surah, page, centre });
+                    let [center] = get_floats::<1>(record, &mut p)?;
+                    l.name_places.push(NamePlace { surah, page, center });
                 }
             }
         }
@@ -1965,7 +1965,7 @@ mod tests {
         let l = l.unwrap();
         let label = l.labels[0];
         l.variants = vec![LabelVariant { label, pages: vec![(193, 193), (529, 530)] }];
-        l.name_places = vec![NamePlace { surah: 110, page: 603, centre: 334.4 }];
+        l.name_places = vec![NamePlace { surah: 110, page: 603, center: 334.4 }];
         let noted = set.encode();
         assert!(noted.len() > plain.len());
         assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);

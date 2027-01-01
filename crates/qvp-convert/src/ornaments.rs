@@ -570,11 +570,11 @@ impl Builder<'_> {
                         if kind == LabelKind::Surah {
                             let of = |&(first, last): &(u16, u16)| HeadPages { surah: label.number, first, last };
                             out.head_pages.extend(pages.iter().map(of));
-                            for (page, centre) in l.get("places").and_then(Json::obj).into_iter().flatten() {
-                                let (Ok(page), Some(centre)) = (page.parse(), float(centre)) else {
+                            for (page, center) in l.get("places").and_then(Json::obj).into_iter().flatten() {
+                                let (Ok(page), Some(center)) = (page.parse(), float(center)) else {
                                     return Err(format!("{file}: bad places"));
                                 };
-                                out.name_places.push(NamePlace { surah: label.number, page, centre });
+                                out.name_places.push(NamePlace { surah: label.number, page, center });
                             }
                         }
                         // a second drawing of a name is for the pages it lists, after the first

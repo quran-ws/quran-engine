@@ -1105,7 +1105,7 @@ mod tests {
             label.width *= 2.0;
             label.ink[1] *= 2.0;
             l.variants = vec![LabelVariant { label, pages: vec![(variant_page, variant_page)] }];
-            let of = |&(surah, centre): &(u16, f32)| NamePlace { surah, page, centre };
+            let of = |&(surah, center): &(u16, f32)| NamePlace { surah, page, center };
             l.name_places = places.iter().map(of).collect();
             let width = l.border_width;
             let mut p = mushaf(5);
