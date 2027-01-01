@@ -221,11 +221,13 @@ fn every_released_border_suits_every_screen() {
                 let d = p.dress_of().unwrap();
                 let border: Vec<_> =
                     d.draws.iter().filter(|t| t.flags & 0xff == OrnamentKind::PageFrame as u32).collect();
-                // the flat layers share one matrix, the same in both directions
+                // the flat layers share one matrix, the same in both directions but for the
+                // height the print's own frame has against its pieces
                 let m = border.iter().find(|t| t.n_stops == 0).unwrap().transform;
-                assert!(m[0] == m[3] && m[1] == 0.0 && m[2] == 0.0, "{name}: {m:?}");
                 let b = set.set().ornaments[i as usize].border().unwrap();
-                let (inner_x, inner_y) = (m[4] + b.inset * m[0], m[5] + b.inset * m[0]);
+                let tall = m[3] / m[0];
+                assert!((tall - b.height_scale()).abs() < 1e-5 && m[1] == 0.0 && m[2] == 0.0, "{name}: {m:?}");
+                let (inner_x, inner_y) = (m[4] + b.inset * m[0], m[5] + b.inset * m[3]);
                 let (beside, above) = (l.laid_left - inner_x, l.laid_top - inner_y);
                 // On a page that states its blank, the border stands close above the writing, as
                 // in print; on one released before 1.0 the air above is the air beside, as it was.

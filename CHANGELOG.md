@@ -20,6 +20,9 @@ All notable changes to the engine and its packages. The format follows
 - **The labels of the 1405 AH print stand where its printed pages have them:** the sizes and
   places of the head names, the page number and the side marks, and a sajdah box alone below the
   quarter on pages 309, 334 and 379. Its page files count two marks there.
+- **The text has one size whatever side frame is worn.** A page keeps the same room for its side
+  marks with and without a frame: the widest the lettering asks in any frame of the set. Under the
+  1405 AH letters the marks no longer reach past that room, and no frame makes the text smaller.
 - **Each riwayah has the side texts of its prints alone.** A saktah is set beside five ayahs of
   Hafs, beside 69:28 alone of Shu'bah, and beside none of Warsh, Qalun, Duri or Susi, whatever
   lettering is worn. Warsh and Qalun say the quarter's word at the third quarter, Qalun names the
