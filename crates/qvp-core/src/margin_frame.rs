@@ -147,23 +147,22 @@ fn above(f: &MarginFrame, has_two_caps: bool) -> f32 {
     }
 }
 
-/// The width the page keeps beside the text for the marks of a lettering, in units of the
-/// lettering: the widest of its medallions as its print draws them, of its marks in every margin
-/// frame of the set, and never less than a mark of the Hafs mushaf of 1441 AH. It is the same
-/// whichever frame is worn, so a frame makes no page's text smaller.
-pub(crate) fn widest<'a>(frames: impl Iterator<Item = &'a MarginFrame>, lettering: Option<&Lettering>) -> f32 {
-    let marks = lettering.map_or(&[][..], |l| &l.marks);
-    let mut most = marks.iter().map(|m| m.width).fold(MARK_SIZE[0], f32::max);
-    for f in frames {
-        let plate = f.plate_frame();
-        for m in marks {
-            let f = plate.as_ref().filter(|_| m.kind == MarkKind::Saktah).unwrap_or(f);
-            if let Some(fit) = around(f, &Asked::of(m.kind, Some(m))) {
-                most = most.max(fit.unit * f.width);
-            }
-        }
-    }
-    most
+/// The width of the widest mark of a lettering in this frame, in units of the lettering. It is
+/// never less than that of a mark without a frame, so the frame alone makes no page smaller.
+pub(crate) fn widest(f: &MarginFrame, lettering: Option<&Lettering>) -> f32 {
+    let asked = |m: &MarginMark| Asked::of(m.kind, Some(m));
+    let plate = f.plate_frame();
+    let units = lettering.map_or(&[][..], |l| &l.marks).iter().filter_map(|m| {
+        let f = plate.as_ref().filter(|_| m.kind == MarkKind::Saktah).unwrap_or(f);
+        around(f, &asked(m)).map(|fit| fit.unit * f.width)
+    });
+    units.fold(widest_plain(lettering), f32::max)
+}
+
+/// The width of the widest medallion of a lettering without a frame, in units of the lettering:
+/// as its print draws it, never less than that of the Hafs mushaf of 1441 AH.
+pub(crate) fn widest_plain(lettering: Option<&Lettering>) -> f32 {
+    lettering.map_or(&[][..], |l| &l.marks).iter().map(|m| m.width).fold(MARK_SIZE[0], f32::max)
 }
 
 /// The length of the piece at the lower end.
@@ -433,6 +432,6 @@ mod tests {
             let fit = around(&f, &Asked::of(kind, None)).unwrap();
             assert!(fit.has_two_caps == has_two_caps && near(fit.size(&f)[1], height), "{kind:?}: {fit:?}");
         }
-        assert_eq!(widest(std::iter::once(&f), None), MARK_SIZE[0]);
+        assert_eq!(widest(&f, None), MARK_SIZE[0]);
     }
 }

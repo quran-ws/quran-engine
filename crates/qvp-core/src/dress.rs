@@ -963,7 +963,9 @@ impl Page {
         let letters = set.ornaments.get(lettering as usize).and_then(|o| o.lettering());
         let has_margin_mark =
             labels & LABELS_MARGIN_MARK != 0 && !self.is_opening_page() && self.has_margin_mark(letters);
-        let mark_width = margin_frame::widest(set.ornaments.iter().filter_map(|o| o.margin_frame()), letters);
+        let framed = margin_frame.and_then(|o| o.margin_frame());
+        let mark_width =
+            framed.map_or_else(|| margin_frame::widest_plain(letters), |f| margin_frame::widest(f, letters));
         Some(Worn {
             ornaments: ornaments.clone(),
             spec: DressSpec { labels, ..spec.clone() },
