@@ -47,7 +47,11 @@ All notable changes to the engine and its packages. The format follows
   the ornament set lists are drawn the other way round.
 - **`data-v1.2.0`: each page file states its riwayah,** in a record among its strings. Engine 1.0,
   its web-lite reader too, opens the file as before. A page file that is cut or longer than its
-  header says is refused.
+  header says is refused. A tool that rewrites pages must keep the strings no table points at; the
+  data packer refuses pages that lost them.
+- **Known:** in `hafs-kfgqpc-1441`, nine ayah markers stand 0.4 to 0.8 pt beside the print's place
+  (pages 129, 142, 176, 204, 264, 342, 348, 507 and 590). The fault is in the source drawings and
+  goes with the next source version.
 - A margin frame can carry the plate its print sets a saktah in. The converter takes it from
   the catalogue record of form `saktah-plate`; 1.0 and 1.1.0 readers step over it. No set has
   one yet: the drawings are not in the catalogue.
