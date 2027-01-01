@@ -71,6 +71,7 @@ for check in "$@"; do
       cargo run -p qvp-convert --release -- zoom-levels dist/pages crates/qvp-core/src/zoom_table.rs --check
       if [ -n "${QVP_1405_PAGES:-}" ]; then
         cargo run -p qvp-convert --release -- zoom-levels "$QVP_1405_PAGES" crates/qvp-core/src/zoom_table_1405.rs --check
+        QVP_FRAME_PAGES="$QVP_1405_PAGES" cargo test -p qvp-core --release --test line_shift
         QVP_FRAME_PAGES="$QVP_1405_PAGES" cargo test -p qvp-core --release --lib frame_air
         QVP_FRAME_PAGES="$QVP_1405_PAGES" cargo test -p qvp-core --release --test dress_sweep
       else

@@ -1,5 +1,6 @@
 //! Row units: a word with the ink that travels with it, and how two of them meet.
 use super::{GapMode, ReflowSpec, NONE};
+use crate::load::wrapped_line;
 use crate::Page;
 use qvp_format::{DecoKind, NONE_U16};
 
@@ -289,7 +290,8 @@ impl Page {
         let d = self.data();
         let q = self.quant();
         let w = &d.words[wi as usize];
-        let home = self.line_center(w.line_index as usize);
+        let word_line = w.line_index as usize;
+        let home = self.line_center(word_line);
         let (mut out, mut right, mut drawn) = (Vec::new(), f32::NEG_INFINITY, home);
         // a sign that comes back goes after the word, and after a sign that stayed beside it
         let mut left = w.bbox.x0 as f32 / q;
@@ -299,12 +301,11 @@ impl Page {
             }
             let b = self.deco_mark_bbox(di as usize);
             let centre = (b.y0 + b.y1) as f32 / q / 2.0;
-            if (centre - home).abs() <= self.line_spacing() / 2.0 {
+            let Some(line) = wrapped_line(&self.line_centre, self.line_spacing(), word_line, centre) else {
                 left = left.min(b.x0 as f32 / q);
                 continue;
-            }
-            let lines = (0..d.lines.len()).map(|li| self.line_center(li));
-            drawn = lines.min_by(|a, b| (a - centre).abs().total_cmp(&(b - centre).abs())).unwrap_or(centre);
+            };
+            drawn = self.line_center(line);
             right = right.max(b.x1 as f32 / q);
             out.push(di);
         }
