@@ -656,6 +656,8 @@ final class QvpDressTests: XCTestCase {
         let set = try QvpOrnaments(bytes: Self.ornamentBytes)
         let v = QvpPageView(frame: CGRect(origin: .zero, size: Self.box))
         v.page = page
+        // an enlarged page leaves its border out unless the reader keeps it
+        v.keepSurround = true
         v.zoomToStep(v.zoomSteps.count)
         XCTAssertNotNil(page.dress(set, Self.redBorder(set)))
         v.resetView()
