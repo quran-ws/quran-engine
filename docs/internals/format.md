@@ -69,6 +69,12 @@ its sections, is an error. Kind 1 is the riwayah of the page's text as UTF-8, th
 its mushaf's id (`hafs`, `duri`). `qvp-convert batch` takes it from the `edition` of the page's
 words index and stops where there is none.
 
+Any tool that reads a page and writes it again must keep the strings no table points at: they are
+the records, and a page without them still opens, with the wrong names and marks and no error.
+`scripts/package-data.sh` refuses pages that lost them (`scripts/check-page-records.py`). The
+decoder of this repository keeps the records it knows and drops a kind it does not know, so a
+new kind needs a field in `PageData` before any tool here rewrites such pages.
+
 Kind 2 says which side marks the page's print draws with a mirrored ornament: the length of the
 print's id as a varint, the id, and a byte for each side mark of the page from the top, with a
 saktah's box left out. Bit 1 says the ornament above the box is the design's drawing mirrored

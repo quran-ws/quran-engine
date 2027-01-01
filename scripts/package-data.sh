@@ -53,6 +53,9 @@ for asset in qvp/all.qvp svg/all.svg surah-names.woff2 surah-names.css map.json;
   [ -f "$pages/surah-names/$asset" ] || { echo "error: missing surah-names/$asset" >&2; exit 1; }
 done
 
+# a page that lost its records still opens, so the packer looks for them itself
+python3 scripts/check-page-records.py "$pages" "$mushaf"
+
 # The ornament set is optional: a release without one is still a page release. When it is
 # present it must be the redistributable build, and its source commit is recorded.
 ornaments_commit="${QVP_ASSETS_COMMIT:-}"
