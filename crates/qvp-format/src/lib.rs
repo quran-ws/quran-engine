@@ -465,7 +465,15 @@ pub struct PageData {
     pub insts: Vec<InstRec>,
     pub ops: Vec<u8>,
     pub strings: Vec<String>,
+    /// The riwayah of the text, as the first part of its mushaf's id says it (`hafs`, `duri`),
+    /// or empty when the file does not say. New in 1.1: it travels after the last section,
+    /// where 1.0 reads nothing.
+    pub riwayah: String,
 }
+
+/// A record after the last section of a page: a kind, its length as a varint, and its bytes.
+/// A reader skips a kind it does not know.
+pub const PAGE_RECORD_RIWAYAH: u8 = 1;
 
 // ───────────────────────────── path opcodes ─────────────────────────────
 
@@ -1021,6 +1029,7 @@ mod tests {
             insts: vec![InstRec { glyph: 0, a: 2.0, b: 0.0, c: 0.0, d: 2.0, e: 10.0, f: 20.0 }],
             ops,
             strings: vec!["ذَٰلِكَ".to_owned()],
+            riwayah: String::new(),
         };
         let mut p = p;
         p.paths.push(PathRec {
@@ -1051,6 +1060,23 @@ mod tests {
         assert_eq!(q.path_cmds(0).unwrap(), [Cmd::MoveTo(500, 600), Cmd::LineTo(700, 800), Cmd::Close]);
         assert!(matches!(decode(&bytes[..bytes.len() - 3]), Err(Error::Truncated(_))));
         assert_eq!(decode(b"nope").unwrap_err(), Error::BadMagic);
+    }
+
+    /// The riwayah stands after the last section, where a 1.0 reader reads nothing.
+    #[test]
+    fn a_page_states_its_riwayah_in_a_record_after_its_sections() {
+        let plain = encode(&sample_page());
+        let mut p = sample_page();
+        p.riwayah = "duri".into();
+        let bytes = encode(&p);
+        assert_eq!(bytes[..plain.len()], plain[..], "the sections are unchanged");
+        assert_eq!(bytes[plain.len()..], *b"\x01\x04duri");
+        assert_eq!(decode(&bytes).unwrap(), p);
+        // a record of a kind this reader does not know is skipped, a cut one is an error
+        let mut more = bytes.clone();
+        more.extend_from_slice(&[200, 2, 0, 0]);
+        assert_eq!(decode(&more).unwrap(), p);
+        assert_eq!(decode(&bytes[..bytes.len() - 1]).unwrap_err(), Error::Truncated("record"));
     }
 
     /// Encode a page with one field broken and name the error the decoder returns.

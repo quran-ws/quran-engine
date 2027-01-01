@@ -60,6 +60,11 @@ know them ignores them.
 The sections follow the header back to back, in this order: tables, opcodes, close
 indices, x deltas, y deltas, strings.
 
+After the last section come records, each a u8 kind, a varint length and that many bytes. A
+reader skips a kind it does not know, and engine 1.0 reads none of them. Kind 1 is the riwayah of
+the page's text as UTF-8, the first part of its mushaf's id (`hafs`, `duri`). `qvp-convert batch`
+takes it from the `edition` of the page's words index and stops where there is none.
+
 ### Section 1: tables
 
 The records of every table, one table after another, each field delta-coded against the
@@ -325,6 +330,17 @@ Kind 11 gives a lettering the places of the surah names in the head of a page wi
 count, then per place the surah and the page as varints and one f32, from the outer right edge of
 the page frame to the middle of the name, in the lettering's units. The places are used when each
 surah of the head has one.
+
+Kind 14 gives a lettering the names as each riwayah other than Hafs writes them: a count, then per
+drawing the riwayah as a string, a label record, a count of page runs and each run. The labels of
+the lettering themselves are the Hafs writing. A page that states a riwayah takes each name as
+that riwayah writes it, whatever frame it wears. A page that states none, like the page files of
+`data-v1.1.0`, takes the Hafs writing.
+
+Kind 15 gives a printed frame the edges its print turns: for the top, right, bottom and left side
+a count and then the positions, varints, over the links of that side of kind 12, which stands
+before it. A listed edge is drawn the other way round along its side, on a side that has the
+print's own links. At other counts, and for a 1.0 engine, the sides are plain.
 
 A lettering's running head can have a negative inset. The name then reaches out past the border by
 that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.

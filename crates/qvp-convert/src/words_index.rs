@@ -28,6 +28,25 @@ pub struct IndexWord {
     pub signs: Vec<IndexSign>,
 }
 
+/// Each riwayah that a mushaf id can start with.
+pub const RIWAYAH_IDS: [&str; 8] = ["hafs", "shubah", "warsh", "qalun", "duri", "susi", "bazzi", "qunbul"];
+
+/// The riwayah of one page's index: the first part of the id of its mushaf, `edition`
+/// (`hafs-kfgqpc-1441`). `None` where the index names no mushaf; an id that starts with no
+/// riwayah of [`RIWAYAH_IDS`] is an error, so that no text passes for Hafs by a spelling.
+pub fn riwayah(json: &[u8]) -> Result<Option<String>, String> {
+    let v = Json::parse(json)?;
+    let edition = v.s("edition");
+    if edition.is_empty() {
+        return Ok(None);
+    }
+    let first = edition.split('-').next().unwrap_or_default();
+    match RIWAYAH_IDS.contains(&first) {
+        true => Ok(Some(first.to_owned())),
+        false => Err(format!("edition {edition:?}: {first:?} is not a riwayah id")),
+    }
+}
+
 /// Parse one page's index, by word key.
 pub fn parse(json: &[u8]) -> Result<HashMap<String, IndexWord>, String> {
     let v = Json::parse(json)?;

@@ -301,6 +301,19 @@ pub struct PrintedFrame {
     pub side: Vec<Step>,
     /// Where the frame stands on the pages of its mushaf, `None` where nobody measured it.
     pub place: Option<PrintedPlace>,
+    /// The edges the print turns. New in 1.1, in a section of its own.
+    pub turned: Turned,
+}
+
+/// The edges of a printed frame that are drawn the other way round along their side: positions
+/// over the links of each side, from 0, the top and bottom ones from the left, the left and
+/// right ones from the top.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Turned {
+    pub top: Vec<u16>,
+    pub right: Vec<u16>,
+    pub bottom: Vec<u16>,
+    pub left: Vec<u16>,
 }
 
 /// Where a printed frame stands, in page units. A page belongs to the mushaf when it has this
@@ -670,6 +683,10 @@ pub struct Lettering {
     /// page that none of them lists takes the one in [`Lettering::labels`], and so does a 1.0
     /// engine everywhere. New in 1.1, in a section.
     pub variants: Vec<LabelVariant>,
+    /// The names as another riwayah than Hafs writes them. A page of that riwayah takes these,
+    /// whatever frame it wears; [`Lettering::labels`] holds the Hafs writing, which every other
+    /// page takes. New in 1.1, in a section.
+    pub riwayah_names: Vec<RiwayahName>,
     /// Where the print has each surah name in the head of a page with several. New in 1.1, in a
     /// section.
     pub name_places: Vec<NamePlace>,
@@ -680,6 +697,15 @@ pub struct Lettering {
 pub struct LabelVariant {
     pub label: Label,
     /// Runs of pages, first and last of each.
+    pub pages: Vec<(u16, u16)>,
+}
+
+/// A name as one riwayah writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RiwayahName {
+    pub riwayah: String,
+    pub label: Label,
+    /// Runs of pages this drawing is for, as in [`LabelVariant::pages`].
     pub pages: Vec<(u16, u16)>,
 }
 
@@ -707,6 +733,15 @@ impl Lettering {
         let of = |v: &&LabelVariant| v.label.kind == kind && v.label.number == number;
         let here = |v: &&LabelVariant| v.pages.iter().any(|&(first, last)| (first..=last).contains(&page));
         self.variants.iter().filter(of).find(here).map(|v| &v.label)
+    }
+
+    /// The drawing of a name as `riwayah` writes it, that of `page` before another. `None`
+    /// where the set has none, and for Hafs, whose writing is the lettering's own.
+    pub fn riwayah_name(&self, riwayah: &str, kind: LabelKind, number: u16, page: u16) -> Option<&Label> {
+        let of = |r: &&RiwayahName| r.riwayah == riwayah && r.label.kind == kind && r.label.number == number;
+        let here = |r: &&RiwayahName| r.pages.iter().any(|&(first, last)| (first..=last).contains(&page));
+        let found = self.riwayah_names.iter().filter(of).find(here);
+        found.or_else(|| self.riwayah_names.iter().find(of)).map(|r| &r.label)
     }
 
     /// Where the print has this surah's name in the head of this page.
@@ -866,6 +901,8 @@ impl Ornament {
                 moved.extend(
                     l.labels.iter_mut().chain(&mut l.head_surahs).chain(&mut l.mark_digits).map(|l| &mut l.outlines),
                 );
+                moved.extend(l.variants.iter_mut().map(|v| &mut v.label.outlines));
+                moved.extend(l.riwayah_names.iter_mut().map(|r| &mut r.label.outlines));
                 moved.extend(l.marks.iter_mut().flat_map(|m| [&mut m.medallion, &mut m.words]));
             }
             Extra::Opening(o) => moved.push(&mut o.second),
@@ -890,6 +927,8 @@ impl Ornament {
             }
             Extra::Lettering(l) => {
                 out.extend(l.labels.iter().chain(&l.head_surahs).chain(&l.mark_digits).map(|l| l.outlines));
+                out.extend(l.variants.iter().map(|v| v.label.outlines));
+                out.extend(l.riwayah_names.iter().map(|r| r.label.outlines));
                 out.extend(l.marks.iter().flat_map(|m| [m.medallion, m.words]));
             }
             Extra::Opening(o) => out.push(o.second),
@@ -1177,6 +1216,12 @@ const SECTION_OPENING_INKS: u8 = 13;
 const SECTION_VARIANTS: u8 = 10;
 /// The places of the names on shared pages: [`Lettering::name_places`].
 const SECTION_NAME_PLACES: u8 = 11;
+/// Names as a riwayah other than Hafs writes them: a count, then for each its riwayah, label and runs of
+/// pages, [`Lettering::riwayah_names`].
+const SECTION_RIWAYAH_NAMES: u8 = 14;
+/// The edges a printed frame turns, [`PrintedFrame::turned`]: for the top, right, bottom and left
+/// side a count and then the positions. It stands after the frame's [`SECTION_PRINTED`].
+const SECTION_TURNED: u8 = 15;
 
 fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
     for (i, orn) in ornaments.iter().enumerate() {
@@ -1207,6 +1252,23 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
                     }
                 }
                 o.push(SECTION_VARIANTS);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if !l.riwayah_names.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.riwayah_names.len() as u32);
+                for r in &l.riwayah_names {
+                    put_str(&mut record, &r.riwayah);
+                    put_label(&mut record, &r.label);
+                    write_varint(&mut record, r.pages.len() as u32);
+                    for &(first, last) in &r.pages {
+                        write_varint(&mut record, first as u32);
+                        write_varint(&mut record, last as u32);
+                    }
+                }
+                o.push(SECTION_RIWAYAH_NAMES);
                 write_varint(o, i as u32);
                 write_varint(o, record.len() as u32);
                 o.extend_from_slice(&record);
@@ -1290,6 +1352,19 @@ fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
             write_varint(o, i as u32);
             write_varint(o, record.len() as u32);
             o.extend_from_slice(&record);
+        }
+        if let Some(t) = orn.border().and_then(|b| b.printed.as_deref()).map(|p| &p.turned) {
+            if *t != Turned::default() {
+                let mut record = Vec::new();
+                for side in [&t.top, &t.right, &t.bottom, &t.left] {
+                    write_varint(&mut record, side.len() as u32);
+                    side.iter().for_each(|&at| write_varint(&mut record, at as u32));
+                }
+                o.push(SECTION_TURNED);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
         }
         if let Some(b) = orn.border().filter(|b| b.tall > 0.0) {
             let mut record = Vec::new();
@@ -1385,6 +1460,24 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                 }
             }
         }
+        if kind == SECTION_RIWAYAH_NAMES {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(Extra::Lettering(l)) = ornaments.get_mut(at).map(|o| &mut o.extra) else {
+                return Err(Error::Corrupt("ornament section of no lettering"));
+            };
+            let page = |p: &mut usize| {
+                u16::try_from(read_varint(record, p)?).map_err(|_| Error::Corrupt("ornament page number"))
+            };
+            for _ in 0..read_varint(record, &mut p)? {
+                let riwayah = get_str(record, &mut p)?;
+                let label = get_label(record, &mut p)?;
+                let mut pages = Vec::new();
+                for _ in 0..read_varint(record, &mut p)? {
+                    pages.push((page(&mut p)?, page(&mut p)?));
+                }
+                l.riwayah_names.push(RiwayahName { riwayah, label, pages });
+            }
+        }
         if kind == SECTION_HEAD_PAGES {
             let (record, mut p) = (&b[pos..end], 0);
             let n = read_varint(record, &mut p)? as usize;
@@ -1449,7 +1542,23 @@ fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<
                     Some(PrintedPlace { size, blank, right, left, band })
                 }
             };
-            f.printed = Some(Box::new(PrintedFrame { top, bottom, side, place }));
+            f.printed = Some(Box::new(PrintedFrame { top, bottom, side, place, turned: Turned::default() }));
+        }
+        if kind == SECTION_TURNED {
+            let (record, mut p) = (&b[pos..end], 0);
+            let printed = match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.printed.as_deref_mut(),
+                _ => None,
+            };
+            let Some(printed) = printed else {
+                return Err(Error::Corrupt("ornament section of no printed frame"));
+            };
+            let t = &mut printed.turned;
+            for side in [&mut t.top, &mut t.right, &mut t.bottom, &mut t.left] {
+                for _ in 0..read_varint(record, &mut p)? {
+                    side.push(u16::try_from(read_varint(record, &mut p)?).map_err(|_| Error::Corrupt("turned edge"))?);
+                }
+            }
         }
         if kind == SECTION_MARGIN_WINDOW {
             let (record, mut p) = (&b[pos..end], 0);
@@ -1801,6 +1910,7 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
     Ok(Lettering {
         head_pages: Vec::new(),
         variants: Vec::new(),
+        riwayah_names: Vec::new(),
         name_places: Vec::new(),
         border_width,
         surah,
@@ -2125,6 +2235,7 @@ mod tests {
             _ => None,
         });
         b.unwrap().printed = Some(Box::new(PrintedFrame {
+            turned: Turned { top: vec![1], right: vec![0, 300], bottom: Vec::new(), left: vec![2] },
             top: vec![Step::Edge, Step::EdgeShort, Step::Plaque(397.5)],
             bottom: vec![Step::Edge],
             side: vec![Step::Edge; 27],
@@ -2260,6 +2371,7 @@ mod tests {
         labels.extra = Extra::Lettering(Box::new(Lettering {
             head_pages: Vec::new(),
             variants: Vec::new(),
+            riwayah_names: Vec::new(),
             name_places: Vec::new(),
             border_width: 293.23,
             surah: HeadPlace { on_right: false, inset: 5.45, baseline: 7.17, gap: 13.61 },

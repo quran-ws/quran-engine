@@ -20,6 +20,7 @@ use crate::fit;
 use crate::holes;
 use crate::json::Json;
 use crate::ornament_svg::{css_rgba, read_svg, read_svg_scaled, Mark, Palette};
+use crate::words_index::RIWAYAH_IDS;
 use qvp_format::ornaments::*;
 use qvp_format::Cmd;
 use std::collections::HashMap;
@@ -154,7 +155,10 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
             continue;
         }
         let sets = label_sets(&cat, layout);
-        let license = license_of(&sets.iter().map(|s| s.1).collect::<Vec<_>>());
+        let foreign = foreign_names(&cat, &sets, opts.redistributable_only);
+        let mut drawn: Vec<&Json> = sets.iter().map(|s| s.1).collect();
+        drawn.extend(foreign.hafs.iter().chain(&foreign.others).map(|f| f.1));
+        let license = license_of(&drawn);
         if sets.is_empty() {
             b.report.warnings.push(format!("{key}/lettering: the catalogue has none of its label sets"));
             continue;
@@ -169,7 +173,7 @@ pub fn build(dir: &Path, opts: &BuildOptions) -> Result<(OrnamentSet, Report), S
         let riwayah = layout.s("riwayah").to_owned();
         let head =
             Head { kind: OrnamentKind::Lettering, style, lineage: Lineage::Vector, riwayah, license, ring_scale: 0.0 };
-        b.add(head, palette, |b, palette| b.lettering(layout, &sets, palette))?;
+        b.add(head, palette, |b, palette| b.lettering(layout, &sets, &foreign, palette))?;
     }
     if b.set.ornaments.is_empty() {
         return Err(format!("{}: nothing to build", catalog_path.display()));
@@ -496,10 +500,71 @@ impl Builder<'_> {
     }
 
     /// The labels of one printed mushaf and the distances it sets them at.
+    /// A label's drawing at the size the layout sets its kind, and `k` times that.
+    fn layout_label(
+        &mut self,
+        layout: &Json,
+        kind: LabelKind,
+        file: &str,
+        l: &Json,
+        k: f32,
+        palette: &mut Palette,
+    ) -> Result<Label, String> {
+        let of = match kind {
+            LabelKind::Surah => Some("running_head.surah.scale"),
+            LabelKind::Juz => Some("running_head.juz.scale"),
+            LabelKind::Hizb => Some("running_head.hizb.scale"),
+            _ => None,
+        };
+        let k = k * of.and_then(|key| layout.f(key)).map_or(1.0, |v| v as f32);
+        // a digit drawn to its ink alone stands its bearing into its advance
+        let tight = l.get("ink").is_none();
+        let dx = if tight { l.f("left_bearing").unwrap_or(0.0) as f32 } else { 0.0 };
+        let outlines = self.label_at(file, INK, (k, dx), palette)?;
+        let mut label = label(kind, l, outlines).ok_or_else(|| format!("{file}: bad numbers"))?;
+        for v in [&mut label.width, &mut label.height, &mut label.baseline].into_iter().chain(&mut label.ink) {
+            *v *= k;
+        }
+        Ok(label)
+    }
+
+    /// The drawings that one set has of one name, each with the pages it states.
+    fn names_of(
+        &mut self,
+        layout: &Json,
+        set: &Json,
+        k: f32,
+        (kind, number, is_head): (LabelKind, u16, bool),
+        palette: &mut Palette,
+    ) -> Result<Vec<Drawing>, String> {
+        let (folder, json) = label_file(self.dir, set)?;
+        let word = match (kind, is_head) {
+            (LabelKind::Surah, true) => "surah_head",
+            (LabelKind::Surah, false) => "surah",
+            (LabelKind::Juz, _) => "juz",
+            (LabelKind::Hizb, _) => "hizb",
+            _ => return Ok(Vec::new()),
+        };
+        let mut found = Vec::new();
+        for l in json.get("labels").map(|l| l.arr()).unwrap_or(&[]) {
+            if l.s("of") != word || l.f("number") != Some(f64::from(number)) {
+                continue;
+            }
+            let file = format!("{folder}/{}", l.s("file"));
+            let mut pages = Vec::new();
+            for run in l.get("pages").map(|p| p.arr()).unwrap_or(&[]) {
+                pages.push(run.str().and_then(page_run).ok_or_else(|| format!("{file}: bad pages"))?);
+            }
+            found.push((self.layout_label(layout, kind, &file, l, k, palette)?, pages));
+        }
+        Ok(found)
+    }
+
     fn lettering(
         &mut self,
         layout: &Json,
         sets: &[(&str, &Json)],
+        foreign: &ForeignNames,
         palette: &mut Palette,
     ) -> Result<(u16, Asset, Extra), String> {
         let len = |key: &str| layout.f(key).map(|v| v as f32).ok_or_else(|| format!("the layout has no {key}"));
@@ -530,6 +595,7 @@ impl Builder<'_> {
             head_surahs: Vec::new(),
             head_pages: Vec::new(),
             variants: Vec::new(),
+            riwayah_names: Vec::new(),
             name_places: Vec::new(),
             labels: Vec::new(),
             marks: Vec::new(),
@@ -542,6 +608,8 @@ impl Builder<'_> {
         let mut medallions: Vec<(String, Json)> = Vec::new();
         // the names already given: kind, number, the set that gave it and whether it states pages
         let mut given: Vec<(LabelKind, u16, usize, bool)> = Vec::new();
+        // the names that a set of another riwayah than Hafs gave, and whether as a head name
+        let mut unlike_hafs: Vec<(LabelKind, u16, bool)> = Vec::new();
         for (set_at, &(typ, rec)) in sets.iter().enumerate() {
             let index = rec.s("index");
             let folder = index.rsplit_once('/').map_or("", |(folder, _)| folder);
@@ -576,23 +644,10 @@ impl Builder<'_> {
                             Some(g) => g.3 |= !pages.is_empty(),
                             None => given.push((kind, number, set_at, !pages.is_empty())),
                         }
-                        let of = match kind {
-                            LabelKind::Surah => Some("running_head.surah.scale"),
-                            LabelKind::Juz => Some("running_head.juz.scale"),
-                            LabelKind::Hizb => Some("running_head.hizb.scale"),
-                            _ => None,
-                        };
-                        let k = of.map_or(1.0, factor);
-                        // a digit drawn to its ink alone stands its bearing into its advance
-                        let tight = l.get("ink").is_none();
-                        let dx = if tight { l.f("left_bearing").unwrap_or(0.0) as f32 } else { 0.0 };
-                        let outlines = self.label_at(&file, INK, (k, dx), palette)?;
-                        let mut label = label(kind, l, outlines).ok_or_else(|| format!("{file}: bad numbers"))?;
-                        for v in
-                            [&mut label.width, &mut label.height, &mut label.baseline].into_iter().chain(&mut label.ink)
-                        {
-                            *v *= k;
+                        if named && riwayah_of(rec).is_some_and(|r| r != HAFS) {
+                            unlike_hafs.push((kind, number, is_head));
                         }
+                        let label = self.layout_label(layout, kind, &file, l, 1.0, palette)?;
                         if kind == LabelKind::Surah {
                             out.head_pages.extend(head_pages);
                             for (page, center) in l.get("places").and_then(Json::obj).into_iter().flatten() {
@@ -611,6 +666,48 @@ impl Builder<'_> {
                             out.labels.push(label);
                         }
                     }
+                }
+            }
+        }
+        // The labels are the Hafs writing, which every page takes that states no other riwayah
+        // of its own: a name that a set of another riwayah gave is drawn again from a Hafs set.
+        let mine = name_height(self.dir, sets)?;
+        for &(kind, number, is_head) in &unlike_hafs {
+            for (source, rec) in &foreign.hafs {
+                let k = name_scale(mine, name_height(self.dir, source)?);
+                let found = self.names_of(layout, rec, k, (kind, number, is_head), palette)?;
+                if found.is_empty() {
+                    continue;
+                }
+                let other = |l: &Label| (l.kind, l.number) != (kind, number);
+                if is_head {
+                    out.head_surahs.retain(other);
+                    out.head_surahs.extend(found.into_iter().map(|f| f.0));
+                } else {
+                    out.labels.retain(other);
+                    out.variants.retain(|v| other(&v.label));
+                    for (label, pages) in found {
+                        match out.label(kind, number) {
+                            Some(_) => out.variants.push(LabelVariant { label, pages }),
+                            None => out.labels.push(label),
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        // the names as each other riwayah writes them, from the first of its sets that has one
+        let names: Vec<(LabelKind, u16)> = out.labels.iter().map(|l| (l.kind, l.number)).collect();
+        for (source, rec) in &foreign.others {
+            let Some(riwayah) = riwayah_of(rec) else { continue };
+            let in_layout = sets.iter().any(|s| s.1.s("id") == rec.s("id"));
+            let k = if in_layout { 1.0 } else { name_scale(mine, name_height(self.dir, source)?) };
+            for &(kind, number) in &names {
+                if kind == LabelKind::Digit || out.riwayah_name(riwayah, kind, number, 0).is_some() {
+                    continue;
+                }
+                for (label, pages) in self.names_of(layout, rec, k, (kind, number, false), palette)? {
+                    out.riwayah_names.push(RiwayahName { riwayah: riwayah.to_owned(), label, pages });
                 }
             }
         }
@@ -872,7 +969,7 @@ fn parts_of(rec: &Json) -> Vec<Part> {
 const WIDEST_MARK: f32 = 0.875;
 
 /// The keys of `slices` that a frame is put together from.
-const SLICES: [&str; 15] = [
+const SLICES: [&str; 16] = [
     "files",
     "axis",
     "repeat",
@@ -883,6 +980,7 @@ const SLICES: [&str; 15] = [
     "outset",
     "printed",
     "printed_page",
+    "turned",
     "plaque",
     "run",
     "lengths",
@@ -1124,7 +1222,25 @@ fn printed_frame(slices: &Json, names: Option<&Names>) -> Result<PrintedFrame, S
             })
         }
     };
-    Ok(PrintedFrame { top: side("top")?, bottom: side("bottom")?, side: side("side")?, place })
+    let (top, bottom, side) = (side("top")?, side("bottom")?, side("side")?);
+    // the edges the print turns, each at an edge of the side it names
+    let turned_of = |key: &str, steps: &[Step]| -> Result<Vec<u16>, String> {
+        let stated = slices.path(&format!("turned.{key}")).map(|v| v.arr()).unwrap_or(&[]);
+        stated
+            .iter()
+            .map(|v| {
+                let at = whole(v).filter(|&at| steps.get(usize::from(at)) == Some(&Step::Edge));
+                at.ok_or_else(|| format!("slices.turned.{key}: {:?} is not an edge of that side", v.num()))
+            })
+            .collect()
+    };
+    let turned = Turned {
+        top: turned_of("top", &top)?,
+        right: turned_of("right", &side)?,
+        bottom: turned_of("bottom", &bottom)?,
+        left: turned_of("left", &side)?,
+    };
+    Ok(PrintedFrame { top, bottom, side, place, turned })
 }
 
 /// The height of a frame's finished drawing against its pieces put together at the printed
@@ -1172,6 +1288,93 @@ fn license_of(recs: &[&Json]) -> License {
 fn layout_style(cat: &Json, rec: &Json, key: &str) -> Option<String> {
     let layout = cat.get("label_layouts")?.get(rec.s(key))?;
     Some(layout.s("style").to_owned())
+}
+
+/// The riwayah whose writing a lettering's labels are.
+const HAFS: &str = "hafs";
+
+/// The riwayah a label set is marked for: the first part of the id of its print.
+fn riwayah_of(set: &Json) -> Option<&str> {
+    let first = set.s("id").rsplit('/').next()?.split('-').next()?;
+    RIWAYAH_IDS.contains(&first).then_some(first)
+}
+
+/// The running heads outside a lettering's own order of sets that it takes names from.
+struct ForeignNames<'a> {
+    /// The Hafs sets, the layout's own first and then the shared ones of [`PAGE_LETTERING`]'s
+    /// layout, each with the list it stands in.
+    hafs: Vec<(Sets<'a>, &'a Json)>,
+    /// The sets of every other riwayah, the layout's own first.
+    others: Vec<(Sets<'a>, &'a Json)>,
+}
+
+type Sets<'a> = Vec<(&'a str, &'a Json)>;
+
+/// A name as drawn, and the runs of pages it states.
+type Drawing = (Label, Vec<(u16, u16)>);
+
+const HEADS: &str = "running-heads";
+
+fn foreign_names<'a>(cat: &'a Json, sets: &[(&'a str, &'a Json)], redistributable_only: bool) -> ForeignNames<'a> {
+    let every = || cat.get("label_layouts").and_then(|l| l.obj()).into_iter().flatten();
+    // the layout's own sets, then the shared ones: these two say what Hafs writes here
+    let mut layouts: Vec<Sets<'a>> = vec![sets.to_vec()];
+    layouts.extend(every().filter(|(_, l)| l.s("style") == PAGE_LETTERING).map(|(_, l)| label_sets(cat, l)));
+    let near = layouts.len();
+    layouts.extend(every().map(|(_, l)| label_sets(cat, l)));
+    let mut found = ForeignNames { hafs: Vec::new(), others: Vec::new() };
+    for (at, list) in layouts.iter().enumerate() {
+        for &(typ, rec) in list {
+            if typ != HEADS || (redistributable_only && !license_of(&[rec]).redistributable) {
+                continue;
+            }
+            let into = match riwayah_of(rec) {
+                // a Hafs set that only another print's layout has is that print's alone
+                Some(HAFS) if at < near => &mut found.hafs,
+                Some(HAFS) | None => continue,
+                Some(_) => &mut found.others,
+            };
+            if !into.iter().any(|s| s.1.s("id") == rec.s("id")) {
+                into.push((list.clone(), rec));
+            }
+        }
+    }
+    found
+}
+
+/// A label set's folder and its file, read.
+fn label_file<'a>(dir: &Path, set: &'a Json) -> Result<(&'a str, Json), String> {
+    let index = set.s("index");
+    let folder = index.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let bytes = std::fs::read(dir.join(index)).map_err(|e| format!("{index}: {e}"))?;
+    Ok((folder, Json::parse(&bytes).map_err(|e| format!("{index}: {e}"))?))
+}
+
+/// The middle height of the surah names of a list of sets, which says how big its print sets
+/// them. 0 where it has none.
+fn name_height(dir: &Path, sets: &[(&str, &Json)]) -> Result<f32, String> {
+    let mut heights = Vec::new();
+    for (_, set) in sets.iter().filter(|s| s.0 == HEADS) {
+        let (_, json) = label_file(dir, set)?;
+        for l in json.get("labels").map(|l| l.arr()).unwrap_or(&[]) {
+            if l.s("of") == "surah" {
+                heights.extend(l.get("view_box").and_then(|b| b.arr().get(1)?.num()).map(|v| v as f32));
+            }
+        }
+    }
+    heights.sort_by(f32::total_cmp);
+    Ok(heights.get(heights.len() / 2).copied().unwrap_or(0.0))
+}
+
+/// How much to scale a name of a print that sets its names `theirs` high for one that sets
+/// them `mine` high. Prints within a tenth of each other share a drawing at one size.
+fn name_scale(mine: f32, theirs: f32) -> f32 {
+    let k = mine / theirs;
+    if k.is_finite() && k > 0.0 && (k - 1.0).abs() > 0.1 {
+        k
+    } else {
+        1.0
+    }
 }
 
 /// The label sets a layout names, each with its type, in the layout's order.
@@ -1731,6 +1934,22 @@ mod tests {
     }
 
     #[test]
+    fn a_page_frame_keeps_the_edges_the_print_turns() {
+        let build = |slices: &str| {
+            let (set, report) = border(slices, &["corner", "joint", "edge"]).build();
+            (set.ornaments.first().and_then(|o| o.border()?.printed.clone()), report)
+        };
+        let stated = format!(r##"{PLAIN},"turned":{{"top":[1],"left":[3],"right":[0,6]}}"##);
+        let turned = build(&stated).0.unwrap().turned;
+        assert_eq!((turned.top, turned.right, turned.bottom, turned.left), (vec![1], vec![0, 6], vec![], vec![3]));
+        // the sides have four links, and seven
+        let past = format!(r##"{PLAIN},"turned":{{"top":[4]}}"##);
+        let built = border(&past, &["corner", "joint", "edge"]).build_with(&BuildOptions::default());
+        let error = built.map(|_| ()).unwrap_err();
+        assert!(error.contains("slices.turned.top"), "{error}");
+    }
+
+    #[test]
     fn a_border_with_plaques_counts_them_in_its_width() {
         let all = ["corner", "joint", "edge", "edge-short", "plaque", "plaque-bar"];
         let (set, report) = border(PLAQUED, &all).build();
@@ -1963,6 +2182,46 @@ mod tests {
         assert!(l.variants.is_empty(), "the shared drawing of a name takes no page from the first");
         let named: Vec<_> = l.head_pages.iter().map(|h| (h.surah, h.first, h.last)).collect();
         assert_eq!(named, [(2, 3, 4), (3, 50, 50)], "pages the first set does not state");
+    }
+
+    /// A lettering's labels are the Hafs writing, and beside them every other riwayah's, whichever
+    /// print's layout lists its set.
+    #[test]
+    fn a_name_is_kept_as_each_riwayah_writes_it() {
+        let mut c = labels();
+        let surah = |number: u16, width: f32| {
+            format!(
+                r##"{{"of":"surah","number":{number},"file":"surah-002.svg","view_box":[{width},13.6],"baseline":10.7}}"##
+            )
+        };
+        for (style, width) in [("duri-kfgqpc-1443", 45.0), ("qalun-kfgqpc-1443", 50.0), ("hafs-kfgqpc-1441", 30.0)] {
+            c.write(&format!("labels/{style}-running-heads.json"), &format!(r##"{{"labels":[{}]}}"##, surah(2, width)));
+            c.label_sets.push(format!(
+                r##"{{"id":"running-heads/{style}","type":"running-heads","index":"labels/{style}-running-heads.json",
+ "license":{{"id":"LicenseRef-X","status":"provisional","attribution":"x"}}}}"##
+            ));
+        }
+        // the shared print is Hafs; the other lists its own Qalun set, and a Duri one stands first
+        let heads = |layout: &mut String, from: &str, to: &str| {
+            let old = format!(r##""running-heads":["running-heads/{from}"]"##);
+            assert!(layout.contains(&old));
+            *layout = layout.replace(&old, &format!(r##""running-heads":{to}"##));
+        };
+        heads(&mut c.label_layouts[0], "other", r##"["running-heads/qalun-kfgqpc-1443"]"##);
+        heads(
+            &mut c.label_layouts[1],
+            "pages",
+            r##"["running-heads/duri-kfgqpc-1443","running-heads/hafs-kfgqpc-1441"]"##,
+        );
+        let (set, _) = c.build();
+        for style in [PAGE_LETTERING, "mushaf-other"] {
+            let l = lettering(&set, style);
+            let width = |label: Option<&Label>| label.unwrap().width;
+            assert_eq!(width(l.label(LabelKind::Surah, 2)), 30.0, "{style}: Hafs");
+            assert_eq!(width(l.riwayah_name("duri", LabelKind::Surah, 2, 1)), 45.0, "{style}");
+            assert_eq!(width(l.riwayah_name("qalun", LabelKind::Surah, 2, 1)), 50.0, "{style}");
+            assert!(l.riwayah_name("hafs", LabelKind::Surah, 2, 1).is_none());
+        }
     }
 
     #[test]

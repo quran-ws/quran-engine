@@ -187,7 +187,12 @@ fn main() {
                     let stem = f.file_stem().unwrap().to_string_lossy().to_string();
                     let out = out_dir.join(format!("{stem}.qvp"));
                     let ix = words_index_dir.join(format!("{stem}.json"));
-                    (stem.clone(), one(f, &out, Some(&ix)))
+                    let page = one(f, &out, Some(&ix)).and_then(|d| match d.page.riwayah.is_empty() {
+                        // a page that does not say its riwayah would be taken for Hafs
+                        true => Err(format!("{}: no edition, so the page has no riwayah", ix.display())),
+                        false => Ok(d),
+                    });
+                    (stem.clone(), page)
                 })
                 .collect();
             let (mut svg_total, mut qvp_total, mut n, mut errs, mut warns) = (0usize, 0usize, 0usize, 0usize, 0usize);

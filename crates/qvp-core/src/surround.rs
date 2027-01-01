@@ -725,6 +725,7 @@ mod tests {
             let mut set = ornament_set();
             let Extra::Border(b) = &mut set.ornaments[PAGE_FRAME as usize].extra else { panic!() };
             b.printed = Some(Box::new(PrintedFrame {
+                turned: Default::default(),
                 top: vec![Step::Edge; top],
                 bottom: vec![Step::Edge; top],
                 side: vec![Step::Edge; side],

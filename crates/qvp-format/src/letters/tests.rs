@@ -87,6 +87,7 @@ fn sample_page() -> PageData {
         insts: vec![],
         ops,
         strings: vec![],
+        riwayah: String::new(),
     }
 }
 

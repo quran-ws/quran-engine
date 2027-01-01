@@ -42,7 +42,8 @@ mod tests {
             .collect();
         let (lines, ayahs, words, signs, decorations) = (vec![], vec![], vec![], vec![], vec![]);
         let (glyphs, insts, ops, strings) = (vec![], vec![], vec![], vec![]);
-        PageData { header, lines, ayahs, words, signs, paths, decorations, glyphs, insts, ops, strings }
+        let riwayah = String::new();
+        PageData { header, lines, ayahs, words, signs, paths, decorations, glyphs, insts, ops, strings, riwayah }
     }
 
     #[test]

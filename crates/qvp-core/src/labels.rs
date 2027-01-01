@@ -428,7 +428,12 @@ impl Labelled<'_> {
         let base =
             Set { kind, number: number as u32, x: 0.0, width: 0.0, ink: [0.0; 2], up: 0.0, down: 0.0, glyphs: vec![] };
         let page = self.page.data().header.page;
+        // the writing follows the text of the page, not the frame the lettering came with
+        let riwayah = &self.page.data().riwayah;
         let drawing = self.lettering.and_then(|l| {
+            if let Some(own) = l.riwayah_name(riwayah, of, number, page) {
+                return Some(own);
+            }
             let head = (in_head && of == LabelKind::Surah).then(|| l.head_surahs.iter().find(|h| h.number == number));
             head.flatten().or_else(|| l.variant(of, number, page)).or_else(|| l.label(of, number))
         });
@@ -903,7 +908,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{mushaf, mushaf_page, ornaments};
     use crate::{DressSpec, LayoutSpec, Ornaments, ReflowSpec};
-    use qvp_format::ornaments::{LabelVariant, NamePlace};
+    use qvp_format::ornaments::{LabelVariant, NamePlace, RiwayahName};
     use qvp_format::testing::{ornament_set, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME};
     use std::sync::Arc;
 
@@ -1122,6 +1127,30 @@ mod tests {
             (laid(page + 1, &[(3, plain.3 / 5.0)]), laid(page + 1, &[(3, 2.0 * plain.3 / 5.0)]));
         let moved = near_right.1 - further.1;
         assert!(moved > 0.18 * near_right.2 && moved < 0.25 * near_right.2, "{moved} of {}", near_right.2);
+    }
+
+    /// The names of the head follow the riwayah the page states, whatever lettering is worn.
+    #[test]
+    fn a_page_takes_the_names_as_its_own_riwayah_writes_them() {
+        let widths = |riwayah: &str| {
+            let mut set = ornament_set();
+            let Extra::Lettering(l) = &mut set.ornaments[LETTERING as usize].extra else { panic!() };
+            let mut label = *l.label(LabelKind::Surah, 3).unwrap();
+            label.width *= 2.0;
+            label.ink[1] *= 2.0;
+            l.riwayah_names = vec![RiwayahName { riwayah: "duri".into(), label, pages: vec![] }];
+            let mut data = mushaf_page(428, 0);
+            data.riwayah = riwayah.into();
+            let mut p = Page::from_data(data).unwrap();
+            p.dress(&Arc::new(Ornaments::new(set)), &labelled(PAGE_FRAME, LABELS_SURAH_NAME)).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            let name = found(&p, PageLabelKind::SurahName);
+            name.ink[2] - name.ink[0]
+        };
+        let hafs = widths("hafs");
+        assert!(widths("duri") > 1.5 * hafs, "a Duri page takes the Duri writing");
+        // no riwayah stated, and one the lettering has no writing of, take the labels
+        assert!(near(widths(""), hafs) && near(widths("warsh"), hafs));
     }
 
     #[test]

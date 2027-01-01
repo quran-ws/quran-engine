@@ -6,6 +6,16 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+### Running heads and frames
+
+- **The names follow the text.** A page that states a riwayah takes the surah and juz names of its
+  running head and plaques as that riwayah writes them, whatever frame it wears. A page that states
+  none, like those of `data-v1.1.0`, takes the Hafs writing. Before, the frame's print decided.
+- **A printed frame turns the rings its print turns.** At the print's own counts, the edges that
+  the ornament set lists are drawn the other way round.
+- **`data-v1.2.0`: each page file states its riwayah,** in a record after the last section. Engine
+  1.0 reads the file as before.
+
 ### Data
 
 - **`data-v1.2.0`: the letters of `hafs-kfgqpc-1405` follow quran-svg-elements v5.0.1.** A haa in
