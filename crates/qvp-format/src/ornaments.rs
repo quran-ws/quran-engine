@@ -1963,7 +1963,7 @@ mod tests {
             _ => None,
         });
         let l = l.unwrap();
-        let label = l.labels[0].clone();
+        let label = l.labels[0];
         l.variants = vec![LabelVariant { label, pages: vec![(193, 193), (529, 530)] }];
         l.name_places = vec![NamePlace { surah: 110, page: 603, centre: 334.4 }];
         let noted = set.encode();

@@ -1101,7 +1101,7 @@ mod tests {
         let laid = |variant_page: u16, places: &[(u16, f32)]| {
             let mut set = ornament_set();
             let Extra::Lettering(l) = &mut set.ornaments[LETTERING as usize].extra else { panic!() };
-            let mut label = l.label(LabelKind::Surah, 3).unwrap().clone();
+            let mut label = *l.label(LabelKind::Surah, 3).unwrap();
             label.width *= 2.0;
             label.ink[1] *= 2.0;
             l.variants = vec![LabelVariant { label, pages: vec![(variant_page, variant_page)] }];
