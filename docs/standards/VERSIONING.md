@@ -44,7 +44,9 @@ It does not cover:
 - the other direction of page data. A data release that is newer than the engine can fail to
   load. Its release notes name the engine that it needs
 - the Rust API of the `qvp-*` crates. An enum or a struct there can gain a member in a minor
-  version. An app that uses a crate directly pins its minor version, for example `~1.2`
+  version. An app that uses a crate directly pins its minor version, for example `~1.2`. The
+  crates name each other with an exact version (`=X.Y.Z`), so one release is never built
+  with a newer one of another
 - the exact pixels, and the exact position of a word after a layout. A fix can move them
 - the examples, the showcase and the scripts
 

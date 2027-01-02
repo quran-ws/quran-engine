@@ -8,6 +8,41 @@ All notable changes to the engine and its packages. The format follows
 
 ## [1.1.0] - 2027-01-02
 
+### Upgrading from 1.0
+
+**The web, Android, iOS, Flutter, React Native and C APIs need no code change.** No symbol is
+removed or renamed, and no struct crosses the C ABI by value. `QvpLayoutSpec` grows from 80 to
+84 bytes; the engine reads and writes as many bytes as `struct_size` states. What looks different:
+an enlarged page leaves out its surround (`keepSurround` restores it), and with `data-v1.2.0` a few
+things on a dressed page move or change size ("Changed" and "Data" below). Code of your own that
+implements the Dart `QvpPage` class must add the optional `atlas` parameter of `pageLabel`.
+
+**The Rust crates break at source level.** `docs/standards/VERSIONING.md` keeps the Rust API of
+the `qvp-*` crates outside the 1.0 promise. These public structs have new fields:
+
+| crate | struct | new fields |
+|---|---|---|
+| `qvp-format` | `PageData` | `riwayah`, `mark_hands` |
+| `qvp-format` | `Ornament` | `opening_inks`, `ring_scale` |
+| `qvp-format` | `Border` | `left_mirrored`, `own_lettering`, `printed`, `tall` |
+| `qvp-format` | `MarginFrame` | `boxed`, `own_lettering`, `plate`, `window` |
+| `qvp-format` | `Lettering` | `head_pages`, `head_surahs`, `mark_digits`, `mark_down`, `name_places`, `riwayah_names`, `variants` |
+| `qvp-core` | `LayoutSpec` | `keep_surround` |
+
+Code that writes one of them with every field listed stops with `error[E0063]: missing fields`.
+Add the new fields, or end the literal with `..Default::default()` (every struct here but `PageData` and `Ornament` has
+`Default`).
+
+`cargo install qvp-convert@1.0.2` without `--locked` now fails with that error: it takes
+`qvp-format` 1.1.0 under the 1.0.2 tool. Run `cargo install qvp-convert` for the new version, or
+`cargo install qvp-convert@1.0.2 --locked` for the old one. A project that uses the 1.0.2
+`qvp-convert` library keeps `qvp-format` at 1.0.2 in its `Cargo.lock`
+(`cargo update -p qvp-format --precise 1.0.2`). `qvp-core` and `qvp-ffi` 1.0.2 build with
+`qvp-format` 1.1.0.
+
+From 1.1.0 each `qvp-*` crate names the others with an exact version, so a later release cannot
+do the same to a 1.1.0 tool.
+
 ### Running heads and frames
 
 - **Side marks as the 1405 print draws them.** Some of its marks have a mirrored ornament, each end

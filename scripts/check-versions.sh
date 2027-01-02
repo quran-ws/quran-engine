@@ -31,7 +31,11 @@ if [ "$names" != "qvp-core qvp-format " ]; then
   echo "MISMATCH Cargo.toml [workspace.dependencies] lists '$names'; want qvp-core and qvp-format" ; status=1
 fi
 for dep in $deps; do
-  check "Cargo.toml [workspace.dependencies] ${dep%%=*}" "${dep#*=}"
+  pin="${dep#*=}"
+  case "$pin" in
+    =*) check "Cargo.toml [workspace.dependencies] ${dep%%=*}" "${pin#=}" ;;
+    *) echo "MISMATCH Cargo.toml [workspace.dependencies] ${dep%%=*} is '$pin'; want the exact version '=$want'"; status=1 ;;
+  esac
 done
 # Internal crates are declared once, in the workspace. A crate manifest must not carry its own version for one.
 if grep -nE '^qvp-[a-z]+ = .*version = "' crates/*/Cargo.toml; then
