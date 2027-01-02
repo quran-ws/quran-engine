@@ -584,6 +584,27 @@ for (const w of [1440, 390]) {
   await p.close();
 }
 
+// every design the release publishes has a name of its own in both languages, never its id
+for (const lang of ['ar', 'en']) {
+  const p = await open(`index.html?lang=${lang}`, 1440, 900);
+  await p.until(ready, 'the view for the names of the designs');
+  const names = await p.run(`return [...new Set([...(await MUSHAF.ornamentFiles()).keys()].filter(f => f.includes('/')).map(f => f.split('/')[0]))].map(s => [s, CUSTOM.name(s)])`);
+  check(names.length > 0, `${lang}: the ornament manifest names no design`);
+  const bad = names.filter(([s, n]) => (lang === 'ar' ? /[A-Za-z]/.test(n) : n === s || /kfgqpc|[\u0600-\u06ff]/.test(n)));
+  check(!bad.length, `${lang}: designs with no name of their own: ${bad.map(([s, n]) => `${s} = ${n}`).join('; ')}`);
+  const twice = names.filter(([s, n]) => names.some(([o, m]) => o !== s && m === n));
+  check(!twice.length, `${lang}: designs with one name: ${twice.map(([s, n]) => `${s} = ${n}`).join('; ')}`);
+  // and a list offers a design once, though the set can hold more than one drawing of it
+  await p.run(`TOOLS.open('custom')`);
+  for (const part of ['frame', 'header', 'marker']) {
+    await p.run(`await CUSTOM.choose('${part}')`);
+    if (!await p.until(`document.querySelectorAll('#panel [data-key=${part}].pick').length > 2`, `the ${part} list`)) continue;
+    const again = await p.run(`const v = [...document.querySelectorAll('#panel [data-key=${part}].pick')].map(b => b.dataset.value); return v.filter((x, i) => v.indexOf(x) !== i)`);
+    check(!again.length, `${lang}: the ${part} list offers twice: ${again.join(', ')}`);
+  }
+  await p.close();
+}
+
 chrome.kill(); server.close(); await sleep(500); rmSync(profile, { recursive: true, force: true });
 console.log(failures.length ? `${failures.length} failures` : 'ok');
 process.exit(failures.length ? 1 : 0);

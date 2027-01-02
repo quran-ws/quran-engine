@@ -22,16 +22,26 @@
   // the names of the mushafs whose ornaments the set holds
   const NAMES = {
     'hafs-kfgqpc-1405': ['حفص 1405', 'Hafs 1405'], 'hafs-kfgqpc-1414': ['حفص 1414', 'Hafs 1414'], 'hafs-kfgqpc-1440-large': ['حفص الكبير 1440', 'Hafs large 1440'], 'hafs-kfgqpc-1441': ['حفص 1441', 'Hafs 1441'], 'hafs-kfgqpc-1443-premium': ['حفص الممتاز 1443', 'Hafs premium 1443'],
+    'hafs-kfgqpc-1440-quarter-yasin': ['حفص، ربع يس 1440', 'Hafs, quarter Ya-Sin 1440'], 'hafs-kfgqpc-1441-juz-28': ['حفص، جزء قد سمع 1441', 'Hafs, juz 28 1441'], 'hafs-kfgqpc-1442-juz-29': ['حفص، جزء تبارك 1442', 'Hafs, juz 29 1442'],
+    'hafs-kfgqpc-1405-green': ['حفص الأخضر 1405', 'Hafs green 1405'], 'hafs-kfgqpc-1405-coloured': ['حفص الممتاز 1406', 'Hafs premium 1406'],
     'duri-kfgqpc-1443': ['الدوري 1443', 'Al-Duri 1443'], 'qalun-kfgqpc-1441': ['قالون 1441', 'Qalun 1441'], 'shubah-kfgqpc-1442': ['شعبة 1442', 'Shu‘bah 1442'], 'susi-kfgqpc-1437': ['السوسي 1437', 'Al-Susi 1437'], 'warsh-kfgqpc-1440': ['ورش 1440', 'Warsh 1440'],
   };
-  const COLOURS = { green: ['أخضر', 'green'], coloured: ['ملوّن', 'coloured'] };
+  // the other drawings of the 1405 marker, and the weights of a font, in both languages
+  const DRAWINGS = {
+    'double-line': ['خط مزدوج', 'double line'], 'green-black-lines': ['أخضر بخطوط سوداء', 'green, black lines'], 'green-black-lines-grey-fill': ['أخضر بخطوط سوداء وتعبئة رمادية', 'green, black lines, grey fill'],
+    'green-thick-black-lines': ['أخضر بخطوط سوداء سميكة', 'green, thick black lines'], 'hatched-ring': ['حلقة مخططة', 'hatched ring'], 'heavy-lines': ['خطوط سميكة', 'heavy lines'], 'solid-caps': ['أطراف مصمتة', 'solid caps'], 'thin-lines': ['خطوط رفيعة', 'thin lines'],
+  };
+  const WEIGHTS = {
+    thin: ['رفيع جدًا', 'thin'], extralight: ['خفيف جدًا', 'extralight'], light: ['خفيف', 'light'], regular: ['عادي', 'regular'], medium: ['متوسط', 'medium'],
+    semibold: ['شبه عريض', 'semibold'], bold: ['عريض', 'bold'], extrabold: ['عريض جدًا', 'extrabold'], black: ['ثقيل', 'black'],
+  };
   const lang = () => (state.lang === 'en' ? 1 : 0);
   const name = s => {
     if (NAMES[s]) return NAMES[s][lang()];
     const font = /^font-(\d+)-(.+)$/.exec(s);
-    if (font) return t('fontDesign', +font[1], font[2]);
-    const variant = /^(hafs-kfgqpc-1405)-(.+)$/.exec(s);
-    return variant ? `${name(variant[1])}: ${COLOURS[variant[2]]?.[lang()] || variant[2].replace(/-/g, ' ')}` : s;
+    if (font) return t('fontDesign', +font[1], font[2].split('-').map(w => WEIGHTS[w]?.[lang()] || w).join(lang() ? ' ' : '، '));
+    const drawing = /^(hafs-kfgqpc-1405)-(.+)$/.exec(s);
+    return drawing && DRAWINGS[drawing[2]] ? `${name(drawing[1])}: ${DRAWINGS[drawing[2]][lang()]}` : s;
   };
 
   let part = 'frame', seen = null;
@@ -108,7 +118,8 @@
     const under = box.appendChild(el('div', 'lazy'));
     window.SITE.lazy(group || under, () => M.ornaments(state.mushaf, null, [file]), (set, at) => {
       at.remove();
-      if (group) for (const o of set.ofKind(kind)) if (o.style !== own) pick(o.style, o.style, name(o.style));
+      // a style can hold more than one drawing of a kind: it is offered once
+      if (group) for (const style of new Set(set.ofKind(kind).map(o => o.style))) if (style !== own) pick(style, style, name(style));
       tints(under, k, kind, worn, set);
     }, () => M.ready(state.mushaf, null, [file]));
   }
