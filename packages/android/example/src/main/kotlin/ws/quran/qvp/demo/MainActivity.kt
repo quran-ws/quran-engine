@@ -137,6 +137,9 @@ class MainActivity : AppCompatActivity() {
     private val d get() = resources.displayMetrics.density
     private enum class LetterTarget { WORD, LETTER, MARK }
     private companion object {
+        // where scripts/sync-example-data.sh android puts the files: the folders of the CDN
+        const val DATA = "qvp/v1.2.0/hafs-kfgqpc-1441"
+        const val SCHEMES = "tajweed/v0.6.0/hafs-kfgqpc-1441"
         const val KEY_PAGE = "page"; const val KEY_SHEET = "sheet"
         /** The kinds a mushaf dresses a page with. The lettering of the labels is a choice of its own. */
         val DRESS_KINDS = listOf(QvpOrnamentKind.AYAH_MARK, QvpOrnamentKind.SURAH_HEADER, QvpOrnamentKind.PAGE_FRAME, QvpOrnamentKind.MARGIN_FRAME)
@@ -150,13 +153,13 @@ class MainActivity : AppCompatActivity() {
         // Edge to edge is the Material 3 default: the page runs behind the system bars and the
         // chrome insets itself out of their way.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        atlas = runCatching { QvpAtlas(assets.open("pages/atlas.qva").readBytes()) }.getOrNull()
+        atlas = runCatching { QvpAtlas(assets.open("$DATA/atlas.qva").readBytes()) }.getOrNull()
         // the demo works without the ornament set: the dress panel then says where to put it
-        ornaments = runCatching { QvpOrnaments(assets.open("pages/ornaments.qvo").use { it.readBytes() }) }.getOrNull()
+        ornaments = runCatching { QvpOrnaments(assets.open("$DATA/ornaments.qvo").use { it.readBytes() }) }.getOrNull()
         dressPresets = ornaments?.styles().orEmpty().filter { it.pageFrame != null }
         if (savedInstanceState == null) readIntent()
         // and without the tajweed scheme: an app ships only the scheme it offers, or none
-        tajweedScheme = runCatching { QvpTajweed(assets.open("pages/dar-al-maarifa.qtd").use { it.readBytes() }) }.getOrNull()
+        tajweedScheme = runCatching { QvpTajweed(assets.open("$SCHEMES/dar-al-maarifa.qtd").use { it.readBytes() }) }.getOrNull()
             ?.let { t -> if (runCatching { readTajweedHeader(t) }.isSuccess) t else { t.close(); null } }
 
         val scaffold = CoordinatorLayout(this)
@@ -768,7 +771,7 @@ class MainActivity : AppCompatActivity() {
     /** Attach the page's letter layer, NNN.qvl, when the example has it. The engine refuses a
      * layer of another page file, and then the page has none. */
     private fun attachLetters(p: QvpPage, name: String) {
-        val bytes = runCatching { assets.open("pages/$name.qvl").use { it.readBytes() } }.getOrNull() ?: return
+        val bytes = runCatching { assets.open("$DATA/$name.qvl").use { it.readBytes() } }.getOrNull() ?: return
         p.attachLetters(bytes)
     }
 
@@ -935,9 +938,13 @@ class MainActivity : AppCompatActivity() {
         // the page the reader is turning to is often already sitting in the neighbour cache
         ready.remove(target)?.let { showPage(it, target); return }
         Thread {
-            val bytes = assets.open("pages/$name.qvp").readBytes()
-            val t0 = System.nanoTime()
-            val p = runCatching { QvpPage(bytes) }.getOrNull() ?: return@Thread
+            var t0 = 0L
+            val opened = runCatching {
+                val read = assets.open("$DATA/$name.qvp").use { it.readBytes() }
+                t0 = System.nanoTime()
+                read to QvpPage(read)
+            }
+            val (bytes, p) = opened.getOrElse { e -> runOnUiThread { sayNoPage(target, name, e) }; return@Thread }
             val ms = (System.nanoTime() - t0) / 1e6
             attachLetters(p, name)
             runOnUiThread {
@@ -948,6 +955,14 @@ class MainActivity : AppCompatActivity() {
                 showPage(p, target)
             }
         }.start()
+    }
+
+    /** A page that did not open says why and offers to ask for it again. */
+    private fun sayNoPage(target: Int, name: String, why: Throwable) {
+        if (isFinishing || isDestroyed || pending != target) return
+        Snackbar.make(root, "Page $target did not open. $DATA/$name.qvp: ${why.message}", Snackbar.LENGTH_INDEFINITE)
+            .setAction("Retry") { loadPage(target) }
+            .show()
     }
 
     private var pending = -1
@@ -968,7 +983,7 @@ class MainActivity : AppCompatActivity() {
             ready[n] = null                 // claim the slot so two turns cannot both fetch it
             val name = "%03d".format(n)
             Thread {
-                val p = runCatching { QvpPage(assets.open("pages/$name.qvp").readBytes()) }.getOrNull()
+                val p = runCatching { QvpPage(assets.open("$DATA/$name.qvp").readBytes()) }.getOrNull()
                 p?.let { attachLetters(it, name) }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) { p?.close(); return@runOnUiThread }

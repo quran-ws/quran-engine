@@ -8,7 +8,7 @@ MUSHAF_1441=hafs-kfgqpc-1441     # the default
 MUSHAF_1405=hafs-kfgqpc-1405
 
 # The versions of the CDN folders that the example apps read, qvp/<version>/ and tajweed/<version>/.
-DATA_VERSION=v1.1.0
+DATA_VERSION=v1.2.0
 TAJWEED_VERSION=v0.6.0
 
 # The mushafs that a release of @quran.ws/tajweed-schemes must have draws for, from 0.6.0 on.
@@ -20,7 +20,7 @@ QURAN_TEXT_COMMIT=${QURAN_TEXT_COMMIT:-75bbdd2bf28743194502b7fe2c778e048f3d6e15}
 # The releases that the 1.0 data is built from: the pages of quran-ws/quran-svg and the words and
 # letters of quran-ws/quran-svg-elements.
 SOURCE_SVG_TAG=${SOURCE_SVG_TAG:-v3.0.0}
-SOURCE_ELEMENTS_TAG=${SOURCE_ELEMENTS_TAG:-v5.0.0}
+SOURCE_ELEMENTS_TAG=${SOURCE_ELEMENTS_TAG:-v5.0.2}
 
 # The publisher as quran-svg and quran-svg-elements write it in their folders and archives.
 SOURCE_PUBLISHER=${SOURCE_PUBLISHER:-kfgqpc}

@@ -20,7 +20,7 @@ cd "$(dirname "$0")"
 ROOT=$(cd ../../.. && pwd)
 
 REPO="${QVP_DATA_REPO:-quran-ws/quran-engine}"
-TAG="${QVP_DATA_TAG:-data-v1.1.0}"
+TAG="${QVP_DATA_TAG:-data-v1.2.0}"
 # shellcheck source=scripts/mushafs.sh
 . "$ROOT/scripts/mushafs.sh"
 ASSET="quran-engine-pages-$(pages_name "$TAG").tar.gz"
@@ -32,7 +32,7 @@ LETTERS="${QVP_LETTERS:-$ROOT/dist/letters}"
 # scripts/sync-test-data.sh puts it in dist/pages and records its source there. The set in the
 # tarball of a data release up to data-v0.8.0 has an older format that the engine does not read,
 # so a set that this script downloads comes from its own release.
-ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v1.1.0}"
+ORNAMENTS_TAG="${QVP_ORNAMENTS_TAG:-data-v1.2.0}"
 copy_ornaments() {
   if [ -f "$1/.ornaments-tag" ] || [ -n "${QVP_PAGES:-}" ]; then
     if [ -f "$1/ornaments.qvo" ]; then cp "$1/ornaments.qvo" pages/; fi

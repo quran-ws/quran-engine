@@ -111,7 +111,9 @@ that only resolves inside the monorepo is a bug.
 - A struct of options that the caller fills starts with `uint32_t struct_size`, set to
   `sizeof` the struct. These are `QvpLayoutSpec`, `QvpHitOptions`, `QvpHighlightStyle`,
   `QvpTheme`, `QvpDressSpec` and `QvpPassageSpec`. A new option goes at the end, and zero
-  means "as before". The engine reads as zero the fields that a shorter struct does not have,
+  means the engine's default for it. That is the behaviour of before, unless the release that adds
+  the option also changes the default and names it in the header and in the changelog
+  (`QvpLayoutSpec.keep_surround`, 1.1). The engine reads as zero the fields that a shorter struct does not have,
   and it ignores the extra bytes of a longer one. So an older engine ignores a newer option
   with no error. The engine refuses a struct that is shorter than its 1.0 size.
 - A struct that the engine fills never grows after 1.0. A struct that names a thing

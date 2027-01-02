@@ -29,7 +29,7 @@ export function draw(page, canvas) {
 export async function dress(engine, page, bytes, ornaments) {
   // snippet:dress
   // `ornaments` is the release's folder of ornament files, beside the mushaf folders:
-  // https://cdn.quran.ws/qvp/v1.1.0/ornaments. Fetch what the page wears, with the first page.
+  // https://cdn.quran.ws/qvp/v1.2.0/ornaments. Fetch what the page wears, with the first page.
   const file = kind => bytes(`${ornaments}/hafs-kfgqpc-1441/${kind}.qvo`)
   const set = engine.loadOrnaments(await file('page-frames'))
   for (const kind of ['surah-headers', 'ayah-markers', 'labels']) set.add(await file(kind))

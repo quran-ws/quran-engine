@@ -19,8 +19,11 @@ if (!existsSync(join(root, 'site.json'))) {
   console.log(`skip ${root} is not built; run python3 web/demo/build.py`); process.exit(0);
 }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
+// a path served with another file's bytes, for the cases that need data that does not match
+const swapped = new Map();
 const server = createServer((req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  const asked = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  const path = swapped.get(asked) || asked;
   let file = join(root, path);
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
   if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
@@ -39,12 +42,15 @@ let id = 0; const waiting = new Map(); const errors = [];
 ws.onmessage = m => {
   const d = JSON.parse(m.data);
   if (d.id) waiting.get(d.id)(d);
+  else if (d.method === 'Fetch.requestPaused') setTimeout(() => send('Fetch.continueRequest', { requestId: d.params.requestId }, d.sessionId), late.has(d.sessionId) ? 1000 : 0);
   else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
   else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map(a => a.value || a.description).join(' '));
   else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/ERR_BLOCKED_BY_CLIENT/.test(d.params.entry.text) && !/googletagmanager/.test(d.params.entry.url || '')) errors.push(`${d.params.entry.text} ${d.params.entry.url || ''}`);
 };
 const send = (method, params = {}, sessionId) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// sessions whose fetched files come a second late
+const late = new Set();
 const failures = [];
 const check = (ok, what) => { if (!ok) { failures.push(what); console.log('FAIL', what); } };
 
@@ -80,7 +86,8 @@ async function open(query, w, h, { slow = 1, motion = false, block = null } = {}
   const CODES = { Tab: 9, Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39 };
   const key = async k => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: CODES[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }, s); };
   const ax = async () => (await send('Accessibility.getFullAXTree', {}, s)).result.nodes;
-  return { run, until, size, shot, settle, t0, key, ax, close: () => send('Target.closeTarget', { targetId }) };
+  const delay = async patterns => { late.add(s); await send('Fetch.enable', { patterns: patterns.map(urlPattern => ({ urlPattern })) }, s); };
+  return { run, until, size, delay, shot, settle, t0, key, ax, close: () => send('Target.closeTarget', { targetId }) };
 }
 const ready = `window.MUSHAF?.book && [...document.querySelectorAll('.leaf')].filter(e=>!e.hidden).every(e=>e.dataset.ready) && document.querySelector('#lvletters .crop')`;
 // ink pixels of the leaves: a blank page is a failure
@@ -236,7 +243,23 @@ for (const m of ['1441', '1405']) {
   const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
   await p.until(ready, 'the first view'); await p.settle();
   await p.run(`document.querySelector('[data-tool=custom]').click();`); await sleep(1500);
-  const print = async () => { await sleep(350); return p.run(`return ${PRINT}`); };
+  // A leaf that takes a new size is empty until its next animation frame, so a read after a
+  // fixed time can find a blank page on a slow machine. The page is read when it is drawn: no
+  // frame asked for, no fading copy over it.
+  const drawn = `MUSHAF.book.leaves.every(l => !l.raf) && !document.querySelector('#book .ghost')`;
+  const print = async () => { await sleep(350); await p.until(drawn, 'the drawing'); return p.run(`return ${PRINT}`); };
+  // A change that takes long passes, and is printed: a page that became slow does not hide
+  // behind the wait. These pages run unthrottled.
+  const timed = async (what, wait) => {
+    const start = Date.now(), ok = await wait();
+    if (Date.now() - start > 5000) console.log(`SLOW ${what}: ${Date.now() - start} ms`);
+    return ok;
+  };
+  // waits for the drawn page to be, or to stop being, `was`; false when it never does
+  const comes = (was, same, what) => timed(what, async () => {
+    for (const end = Date.now() + 30000; Date.now() < end; await sleep(100)) if (await p.run(`return ${drawn} && ((${PRINT}) === ${JSON.stringify(was)}) === ${same}`)) return true;
+    return false;
+  });
   const plain = await print();
   // a change for each part
   const changes = { frame: { frame: '' }, header: { bandGap: 8 }, marker: { marker: 'font-003-regular' }, paper: { paper: '#f3e7cf' }, ink: { ink: '#3b2a14' },
@@ -248,16 +271,17 @@ for (const m of ['1441', '1405']) {
     const from = part === 'header' ? await print() : plain;
     if (part === 'word' || part === 'letter') await p.run(`const k=MUSHAF.book.picked, w=k.leaf.page.words[k.word], key=w.surah+':'+w.ayah+':'+w.word; await MUSHAF.set(${part === 'word' ? "{ wordFx: { key, value: 'hide' } }" : "{ letterFx: { key, index: 0, value: '#c02020' } }"});`);
     else await p.run(`await MUSHAF.set(${JSON.stringify(change)});`);
-    check(await print() !== from, `custom ${m}: ${part} does not show on the page`);
+    check(await comes(from, false, `custom ${m}: ${part} shows`), `custom ${m}: ${part} does not show on the page`);
     check(await p.run(`return !document.querySelector('[data-reset=part]').disabled`), `custom ${m}: ${part} cannot be reset`);
     await p.run(`document.querySelector('[data-reset=part]').click();`);
-    check(await print() === from, `custom ${m}: ${part} does not go back`);
+    check(await comes(from, true, `custom ${m}: ${part} goes back`), `custom ${m}: ${part} does not go back`);
     if (part === 'header') await p.run(`await MUSHAF.book.show(41);`);
   }
   // the looks, and the address that carries a look
   for (const look of ['sepia', 'night', 'oneInk', 'large', 'tajweed', 'plain']) {
-    await p.run(`document.querySelector('[data-look=${look}]').click();`); await sleep(600);
-    check(await p.run(`return document.querySelector('[data-look=${look}]').getAttribute('aria-pressed') === 'true'`), `custom ${m}: the look ${look} is not marked`);
+    await p.run(`document.querySelector('[data-look=${look}]').click();`);
+    // the panel is built again when the page has taken the look, which takes its own time
+    await timed(`custom ${m}: the look ${look}`, () => p.until(`document.querySelector('[data-look=${look}]')?.getAttribute('aria-pressed') === 'true' && ${drawn}`, `custom ${m}: the look ${look} to be marked`));
     check(await p.run(`return ${ink}.every(n=>n>1000)`), `custom ${m}: the look ${look} leaves a blank page`);
     await p.shot(`look-${look}-${m}`);
   }
@@ -444,6 +468,72 @@ for (const [theme, lang] of [['light', 'ar'], ['dark', 'ar'], ['dark', 'en']]) {
   check(await hidden() === 0, 'write: a key press does not finish the page');
   await p.close();
 }
+// A new size draws the page at once: no frame is painted with an empty leaf, and the page is not
+// painted at one size and then at another. An observer made after the page's own, poked from every
+// animation frame, sees each leaf as the frame is about to be painted.
+for (const m of ['1441', '1405']) {
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(1500);
+  await p.run(`const small = document.createElement('canvas'); small.width = 64; small.height = 90;
+    const g = small.getContext('2d', { willReadFrequently: true });
+    const empty = c => { g.clearRect(0, 0, 64, 90); if (c.width && c.height) g.drawImage(c, 0, 0, 64, 90); return !g.getImageData(0, 0, 64, 90).data.some((a, i) => i % 4 === 3 && a > 20); };
+    const poke = document.createElement('div'); poke.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden'; document.body.append(poke);
+    window.PAINTED = [];
+    new ResizeObserver(() => {
+      const leaves = MUSHAF.book.leaves.filter(l => !l.el.hidden && l.page);
+      PAINTED.push({ empty: leaves.some(l => !l.el.querySelector('canvas.ghost') && empty(l.canvas)), size: leaves.map(l => l.canvas.width + 'x' + l.canvas.height).join(' ') });
+    }).observe(poke);
+    let odd = false;
+    const tick = () => { odd = !odd; poke.style.width = odd ? '2px' : '1px'; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);`);
+  for (const [w, h] of [[1440, 820], [1300, 820], [1440, 900]]) {
+    await p.run(`await new Promise(requestAnimationFrame); PAINTED.length = 0;`);
+    await p.size(w, h); await sleep(800);
+    const { frames, empty, sizes } = await p.run(`return { frames: PAINTED.length, empty: PAINTED.filter(f => f.empty).length, sizes: PAINTED.map(f => f.size).filter((s, i, a) => s !== a[i - 1]) }`);
+    check(frames > 0 && !empty, `resize ${m} to ${w}x${h}: ${empty} of ${frames} painted frames have an empty page`);
+    check(sizes.length <= 2, `resize ${m} to ${w}x${h}: the page is painted at ${sizes.join(', then ')}`);
+  }
+  await p.close();
+}
+// The newest change wins. A change that waits for a file must not land over a later one that
+// waited for less: another frame and a tajweed colouring, whose files come a second late, and a
+// change that wears no ornament at all, asked one after the other in every order.
+const CHANGES = { frame: { frame: 'hafs-kfgqpc-1414' }, tajweed: { tajweed: 'dar-al-maarifa' }, none: { frame: '', header: '', marker: '', head: false, number: false, margin: false } };
+for (const m of ['1441', '1405']) for (const order of ['frame tajweed none', 'frame none tajweed', 'tajweed frame none', 'tajweed none frame', 'none frame tajweed', 'none tajweed frame']) {
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(1200);
+  await p.delay(['*.qvo*', '*.qtd*']);
+  await p.run(`for (const change of ${JSON.stringify(order.split(' ').map(k => CHANGES[k]))}) { MUSHAF.set(change); await new Promise(r => setTimeout(r, 100)); }`);
+  await sleep(4000);
+  const worn = `JSON.stringify(MUSHAF.book.leaves.filter(l => l.page).map(l => [l.spec, !!l.tj]))`;
+  const asked = `JSON.stringify(MUSHAF.book.leaves.filter(l => l.page).map(() => [MUSHAF.dressSpec(MUSHAF.book.spread), !!MUSHAF.view.tajweed]))`;
+  const [shows, wants] = [await p.run(`return ${worn}`), await p.run(`return ${asked}`)];
+  check(shows === wants, `${m}: ${order}: the page wears ${shows}, the last state asks ${wants}`);
+  await p.close();
+}
+// the same for a page turn that waits for the files of a frame chosen before it
+for (const m of ['1441', '1405']) {
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(ready, 'the first view'); await sleep(1200);
+  await p.delay(['*.qvo*']);
+  // the turn starts while the frame's files are on their way, and the last change comes before them
+  await p.run(`MUSHAF.set(${JSON.stringify(CHANGES.frame)}); await new Promise(r => setTimeout(r, 100)); MUSHAF.book.show(101); await new Promise(r => setTimeout(r, 400)); MUSHAF.set(${JSON.stringify(CHANGES.none)});`);
+  await sleep(4000);
+  const [shows, wants] = await p.run(`const l = MUSHAF.book.leaves.filter(x => x.page); return [JSON.stringify([l.map(x => x.n), l.map(x => x.spec)]), JSON.stringify([[101, 102], l.map(() => MUSHAF.dressSpec(MUSHAF.book.spread))])]`);
+  check(shows === wants, `${m}: a change during a page turn: the pages wear ${shows}, the state asks ${wants}`);
+  await p.close();
+}
+// a letter layer that is not the page file's own is refused, and the word panel says so
+for (const m of ['1441', '1405']) {
+  const layer = n => `/qvp/v1.2.0/hafs-kfgqpc-${m}/${n}.qvl`;
+  if (!existsSync(join(root, layer('041')))) continue;
+  swapped.set(layer('041'), layer('042'));
+  const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
+  await p.until(`document.querySelector('#lvletters [role=alert]')`, 'the word about the letters');
+  check(await p.run(`return !document.querySelector('#lvletters .crop') && (${ink}).every(n => n > 1000)`), `${m}: a refused letter layer: the page or the panel is wrong`);
+  await p.close();
+  swapped.clear();
+}
 // a shared address opens on the tools, whole
 {
   const p = await open('index.html?m=1405&page=50&paper=f3e7cf&ink=3b2a14', 1440, 900);
@@ -469,6 +559,28 @@ for (const block of [['*css/theme.css*'], ['*css/*.css*']]) for (const [w, h] of
   await p.run(`WALK.go(1);`); await p.until(`WALK.at === 1 && WALK.pen?.views`, 'the pen', 60000); await sleep(1500);
   const frames = await p.run(`const t=[];let last=performance.now();for(let i=0;i<=60;i++){WALK.pen.draw(i/10, i < 60);await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-last);last=n;}t.sort((a,b)=>a-b);return {median:t[30],p90:t[54]}`);
   console.log(`phone profile (CPU /4, local server): first page ${await p.run(`return Math.round(window.FIRST_PAGE)`)} ms, first view ${first} ms; pen frame median ${frames.median.toFixed(1)} ms, p90 ${frames.p90.toFixed(1)} ms`);
+  await p.close();
+}
+// a label file that does not come: the frame and the medallions are drawn all the same, and the
+// console says which file is missing. With the header left as printed the labels are a file alone.
+{
+  errors.length = 0;
+  const p = await open('index.html?m=1405&page=3&head=', 1440, 900, { block: ['*hafs-kfgqpc-1405*labels*'] });
+  await p.until(ready, 'the view without the labels of 1405'); await sleep(1500);
+  check(await p.run(`const l = MUSHAF.book.leaves.find(l => l.page && l.n === 3), d = l?.page.dressInfo(); return !!d && d.pageFrame !== null && d.ayahMarks > 0 && !l.refused.length`), 'no labels: the frame and the medallions are not drawn');
+  check(errors.some(e => /labels\.qvo did not load/.test(e)), 'no labels: the console does not say which file is missing');
+  // the release holds every print's labels: none is asked for outside it
+  check(!await p.run(`return performance.getEntriesByType('resource').some(e => /labels-hafs|engine\\/site\\/v1\\/labels/.test(e.name))`), 'a label file outside the release is asked for');
+  await p.close();
+}
+// a shared address is worn on a phone as on a desktop
+for (const w of [1440, 390]) {
+  const p = await open('index.html?m=1405&page=3&frame=&paper=f3e7cf', w, 844);
+  await p.until(ready, 'the shared view'); await sleep(1500);
+  const got = await p.run(`const l = MUSHAF.book.leaves.find(l => l.page && l.n === 3); const s = l.layoutSpec(); return { frame: MUSHAF.view.frame, paper: MUSHAF.view.paper, worn: l.page.dressInfo()?.pageFrame ?? null, inner: s.padLeft / l.el.clientWidth, outer: s.padRight / l.el.clientWidth }`);
+  check(got.frame === '' && got.paper === '#f3e7cf' && got.worn === null, `a shared address at ${w}: ${JSON.stringify(got)}`);
+  // page 3 is a right page: its fold is on the left
+  check(Math.abs(got.inner - 0.05) < 0.002 && Math.abs(got.outer - 0.07) < 0.002, `a page with no frame at ${w}: margins ${got.inner}, ${got.outer}`);
   await p.close();
 }
 

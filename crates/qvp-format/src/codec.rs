@@ -329,6 +329,25 @@ pub fn encode(p: &PageData) -> Vec<u8> {
         strings.extend_from_slice(b);
     }
 
+    // ── the records: strings that begin with a zero byte, after the page's own ──
+    let mut records: Vec<(u8, Vec<u8>)> = Vec::new();
+    if !p.riwayah.is_empty() {
+        records.push((PAGE_RECORD_RIWAYAH, p.riwayah.as_bytes().to_vec()));
+    }
+    let hands = &p.mark_hands;
+    if !hands.marks.is_empty() {
+        let mut record = Vec::new();
+        write_varint(&mut record, hands.print.len() as u32);
+        record.extend_from_slice(hands.print.as_bytes());
+        record.extend_from_slice(&hands.marks);
+        records.push((PAGE_RECORD_MARK_HANDS, record));
+    }
+    for (kind, record) in &records {
+        vi(&mut strings, record.len() as u32 + 2);
+        strings.extend_from_slice(&[0, *kind]);
+        strings.extend_from_slice(record);
+    }
+
     // ── header ──
     let mut o =
         Vec::with_capacity(HEADER_LEN + t.len() + opbits.len() + zs.len() + xs.len() + ys.len() + strings.len());
@@ -345,7 +364,7 @@ pub fn encode(p: &PageData) -> Vec<u8> {
     u16v(&mut o, p.words.len() as u16);
     u16v(&mut o, p.decorations.len() as u16);
     o.extend_from_slice(&(p.paths.len() as u32).to_le_bytes());
-    u16v(&mut o, p.strings.len() as u16);
+    u16v(&mut o, (p.strings.len() + records.len()) as u16);
     u16v(&mut o, p.glyphs.len() as u16);
     u16v(&mut o, p.insts.len() as u16);
     u16v(&mut o, p.header.blank_bottom);
@@ -771,13 +790,52 @@ pub fn decode(b: &[u8]) -> Result<PageData, Error> {
 
     let mut sr = Rd { b, pos: o_str };
     let mut strings = Vec::with_capacity(n_strings);
+    let mut riwayah = String::new();
+    let mut mark_hands = MarkHands::default();
+    let mut records = false;
     for _ in 0..n_strings {
         let len = sr.vi("string")? as usize;
         let end = sr.pos.checked_add(len).ok_or(Error::Truncated("string"))?;
         let s = b.get(sr.pos..end).ok_or(Error::Truncated("string"))?;
         sr.pos = end;
-        strings.push(String::from_utf8_lossy(s).into_owned());
+        let [0, kind, record @ ..] = s else {
+            // the tables point at strings by their place, so no string may follow a record
+            if records {
+                return Err(Error::Corrupt("record"));
+            }
+            strings.push(String::from_utf8_lossy(s).into_owned());
+            continue;
+        };
+        records = true;
+        if *kind == PAGE_RECORD_RIWAYAH {
+            riwayah = String::from_utf8_lossy(record).into_owned();
+        }
+        if *kind == PAGE_RECORD_MARK_HANDS {
+            let mut r = Rd { b: record, pos: 0 };
+            let n = r.vi("mark hands")? as usize;
+            let print = record.get(r.pos..r.pos.saturating_add(n)).ok_or(Error::Truncated("mark hands"))?;
+            mark_hands =
+                MarkHands { print: String::from_utf8_lossy(print).into_owned(), marks: record[r.pos + n..].to_vec() };
+        }
+    }
+    // the header states every byte of the file; `at` is the end of the last section
+    if at != b.len() {
+        return Err(Error::Corrupt("length"));
     }
 
-    Ok(PageData { header, lines, ayahs, words, signs, paths, decorations, glyphs, insts, ops, strings })
+    Ok(PageData {
+        header,
+        lines,
+        ayahs,
+        words,
+        signs,
+        paths,
+        decorations,
+        glyphs,
+        insts,
+        ops,
+        strings,
+        riwayah,
+        mark_hands,
+    })
 }

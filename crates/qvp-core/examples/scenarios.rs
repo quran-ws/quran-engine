@@ -42,6 +42,7 @@ fn main() {
                 reflow: None,
                 banner_zoom: 0.0,
                 surah_header_frames: true,
+                keep_surround: false,
             };
             let to_fill = page.line_spacing_to_fill(&spec, f32::INFINITY);
             let wasted = page.wasted_fraction(&spec);

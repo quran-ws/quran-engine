@@ -42,6 +42,30 @@ page.undress();
 | `dark` | `true` when the page is dark | `false` |
 | `colors` | `[[ornament, part, colour]]`, used as they are | the design's own |
 
+**The running head has no surah number inside a print's frame.** No print writes one beside the
+name. `surah_number` draws one only on a page with no frame, or in a plaque that has no name.
+
+**The side texts follow the riwayah of the page.** This is a rule of the engine, applied to every
+print of a riwayah, and not a reading of each print.
+
+| riwayah | side texts |
+|---|---|
+| Hafs | every mark of the page; a saktah beside its five ayahs |
+| Shu'bah | as Hafs, with a saktah beside 69:28 alone |
+| Warsh | no saktah; the quarter's word at the third quarter too |
+| Qalun | as Warsh, and the hizb named where a juz begins |
+| Duri, Susi | no quarter marks and no saktah |
+
+No page data of `warsh-kfgqpc-1442`, `qalun-kfgqpc-1443` or `shubah-kfgqpc-1443` is published,
+and nobody has read their side texts: a page of one would get the rule of its riwayah. The marks
+of the eighths of a hizb are never drawn, because no page file states them. A print that sets the
+sajdah of a division in a box of its own below, as `hafs-kfgqpc-1405` does on pages 309, 334 and
+379, has two marks there.
+
+A print with a plate of its own for the saktah has it drawn in place of the frame around the
+other marks. The plate travels with the margin frame, from the catalogue record of form
+`saktah-plate` of the same style.
+
 With labels alone, the engine does not know which mushaf the page is, and draws them as
 `hafs-kfgqpc-1441` prints them, on a page of 1405 too. Name `lettering` for another.
 
@@ -79,7 +103,15 @@ border has one size and one place on every page, and no mark touches it. A page 
 neither was released before 1.0: its border takes the air beside the text above and below it too,
 as the engine of 0.15.0 placed it.
 
-**Enlarged text keeps the same air on four sides.** When the reader zooms in and `gapY` is 0, the
+**An enlarged page leaves its surround out.** When the reader zooms past the printed size, the
+border, the running heads, the side marks and the page number go. The text, the ayah markers, the
+surah headers, the basmalah, tajweed and highlights stay. The text takes the whole width, with a
+margin of 4 % on each side. At zoom 1 the page is the printed one. The page views fade the surround
+out as the text grows, over 220 ms, and at once when the system asks for reduced motion. Set
+`keepSurround` in the layout spec, or on the page view, to keep the surround as 1.0 did. The next
+paragraph and the two notes about reflow below describe that choice.
+
+**A kept surround has the same air on four sides.** When the reader zooms in and `gapY` is 0, the
 text stands in the middle of the border by its ink, and the air above and below it becomes the air
 beside it, less than the printed page's or more. It moves from the printed page's air at zoom 1 to
 that at zoom 1.1. A border grows by whole repeats, and what they leave over opens the rows, so it
@@ -99,7 +131,7 @@ around the border.
   viewport that is too wide for that, such as a phone on its side, shows the printed page whole
   through `fitScale`. So does a viewport that only a border more than a quarter bigger would
   fill.
-- Under reflow, the border and the labels keep the size they have on the printed page. The
+- Under reflow with `keepSurround`, the border and the labels keep the size they have on the printed page. The
   rows keep their width, and the border grows down by whole repeats. A band holds its title:
   the engine caps the title's growth, as `bannerZoom` does.
 - With `pageFrameScale` 0, a side of the border takes at most 7.5 % of the content width up to
@@ -186,6 +218,26 @@ they are, on a light page and on a dark one. A lettering has two parts: 0 is the
 the page's ink, and 1 is the plain medallion of a margin mark, in a tint of the colour the
 border is mostly painted in.
 
+## Where the app gets what the surround said
+
+An enlarged page draws no running head and no page number, and `dressLabels()` lists none. An app
+that shows them in its own bar asks for them. These calls work at every zoom, dressed or not.
+
+| what | call |
+|---|---|
+| the page number | `page.page` |
+| the surahs on the page | the `surah` of each of `page.ayahs`, in reading order |
+| a surah's name | `atlas.surah(number)`, its `arabic` or `latin` |
+| the juz and the hizb | `atlas.juzOf(surah, ayah)` and `atlas.divisionOf('hizb', surah, ayah)`, with an ayah of the page |
+
+`pageLabel(language)`, which a page view reads to a screen reader, names the page number, as in 1.0.
+
+A page view reads "Mushaf page 42" to a screen reader. Give it the atlas (`labelAtlas`) and it
+reads "Mushaf page 42, Surah Baqarah, Juz 3", in English or Arabic (`labelLanguage`), with the
+surahs as the atlas names them. A label that the app sets on the view takes its place.
+`page.pageLabel(language, atlas)` gives the same text (Kotlin: `page.pageLabel(atlas, language)`).
+
+
 ## The two opening pages
 
 Pages 1 and 2 print one short surah in a decorated frame of their own. When the reader wears a
@@ -193,7 +245,10 @@ page frame, these two pages follow it in one of two ways. The frame stands where
 page 3 stands, the hit tests, highlights, selection, ayah bands, tajweed colours, letters and ink
 animation follow the words, and without a page frame the pages stay as printed.
 
-**The decorated frame.** Each style can have a file of its own, `opening-<style>.qvo`. Add it to
+**The decorated frame.** `ornaments.qvo` does not hold it: with that file alone, pages 1 and 2
+wear the ordinary border. An app adds the frame of its style from the `opening/` folder of a data
+package: `opening-hafs-kfgqpc-1441.qvo`, `opening-hafs-kfgqpc-1405.qvo` (or
+`opening-hafs-kfgqpc-1405-coloured.qvo`) or `opening-hafs-kfgqpc-1414.qvo`. Add it to
 the set, and the style's page frame brings it. A page dressed before takes it when it is dressed
 again:
 

@@ -97,14 +97,14 @@ final class QvpDressTests: XCTestCase {
         let page = try QvpKitTests.loadPage(); defer { page.close() }
         let near = Self.near, ink = page.defaultInk
         let cases = Self.scenarios["cases"] as! [[String: Any]]
-        XCTAssertEqual(cases.count, 9)
+        XCTAssertEqual(cases.count, 10)
         for c in cases {
             let tag = c["name"] as! String, s = c["spec"] as! [String: Any]
             let f: (String) -> Float = { Float((s[$0] as? NSNumber)?.doubleValue ?? 0) }
             let zoom = (s["reflow"] as? [String: Any])?["zoom"] as? NSNumber
             let spec = QvpLayoutSpec(viewportW: f("viewportW"), viewportH: f("viewportH"), padTop: f("padTop"), padBottom: f("padBottom"), padLeft: f("padLeft"), padRight: f("padRight"),
                                      fillHeight: s["fillHeight"] as? Bool ?? false, cropLeft: f("cropLeft"), cropRight: f("cropRight"), maxAspectSlack: f("maxAspectSlack"),
-                                     reflow: zoom.map { QvpReflowSpec(zoom: $0.floatValue) })
+                                     reflow: zoom.map { QvpReflowSpec(zoom: $0.floatValue) }, keepSurround: s["keepSurround"] as? Bool ?? false)
             page.undress()
             page.layout(spec)
             let info = try XCTUnwrap(page.dress(set, Self.dress(c["dress"] as! [String: Any])), "\(tag): the engine refused the dress")
@@ -455,6 +455,8 @@ final class QvpDressTests: XCTestCase {
         let page = try Self.page604(); defer { page.close() }
         let set = try QvpOrnaments(bytes: Self.ornamentBytes)
         let c = QvpCanvasController()
+        // by default an enlarged page has no border to scroll to
+        c.keepSurround = true
         c.page = page
         c.setBounds(Self.box, fromCanvas: 1)
         c.zoomToStep(c.zoomSteps.count)
@@ -520,6 +522,7 @@ final class QvpDressTests: XCTestCase {
         let set = try QvpOrnaments(bytes: Self.ornamentBytes)
         let c = QvpCanvasController()
         c.hostScrolls = true
+        c.keepSurround = true
         c.fillHeight = true
         c.hostViewportHeight = Self.box.height
         c.page = page
@@ -653,6 +656,8 @@ final class QvpDressTests: XCTestCase {
         let set = try QvpOrnaments(bytes: Self.ornamentBytes)
         let v = QvpPageView(frame: CGRect(origin: .zero, size: Self.box))
         v.page = page
+        // an enlarged page leaves its border out unless the reader keeps it
+        v.keepSurround = true
         v.zoomToStep(v.zoomSteps.count)
         XCTAssertNotNil(page.dress(set, Self.redBorder(set)))
         v.resetView()

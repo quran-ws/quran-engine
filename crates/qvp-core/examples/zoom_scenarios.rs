@@ -64,6 +64,7 @@ fn main() {
         reflow: Some(knobs),
         banner_zoom: 0.0,
         surah_header_frames: true,
+        keep_surround: false,
     };
     let l = page.layout(&spec).clone();
     let fitted = View { scale: l.fit_scale, offset_x: l.fit_x, offset_y: l.fit_y };

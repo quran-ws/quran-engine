@@ -526,6 +526,10 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
     fun selectionBand(style: QvpHighlightStyle?) = QvpNative.selectionBand(h, style?.ints(), style?.floats()).also { touch() }
     /** What a page view says of itself to a screen reader. */
     fun pageLabel(language: QvpLanguage = QvpLanguage.ENGLISH): String = QvpNative.pageLabel(h, language.id)
+    /** [pageLabel], then the surahs of the running head by their names in [atlas], and the juz:
+     * "Mushaf page 42, Surah Baqarah, Juz 3". */
+    fun pageLabel(atlas: QvpAtlas, language: QvpLanguage = QvpLanguage.ENGLISH): String =
+        QvpNative.pageLabelWithAtlas(h, atlas.handle, language.id)
     /** Where the current layout put decoration [index], like one placement of the layout: on a
      * printed page its line's shift, on a reflowed one the place its own group landed. Null with
      * no layout, no such decoration, or one a
@@ -578,6 +582,8 @@ class QvpPage(bytes: ByteArray) : AutoCloseable {
 class QvpAtlas(bytes: ByteArray) : AutoCloseable {
     private val nativeHandle = NativeHandle("QvpAtlas", QvpNative.atlasLoad(bytes), QvpNative::atlasFree)
     private val h: Long get() = nativeHandle.get()
+    /** The engine's handle, for the calls of a page that take an atlas. */
+    internal val handle: Long get() = h
     init { require(nativeHandle.isOpen) { "qvp_atlas_load failed: ${QvpNative.lastError()}" } }
     val isClosed: Boolean get() = !nativeHandle.isOpen
     private fun surah(v: Array<String>?) = v?.let { QvpAtlasSurah(it[0].toInt(), it[1].toInt(), it[2].toInt(), QvpEngine.placeName(it[3].toIntOrNull() ?: 255), it[4], it[5], it[6]) }

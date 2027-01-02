@@ -276,8 +276,72 @@ pub struct Border {
     pub ground: u16,
     /// The style of the lettering printed with this border, or empty.
     pub lettering: String,
+    /// The lettering of this border's own print, where [`Border::lettering`] keeps another for
+    /// readers of 1.0; empty otherwise. New in 1.1, in a section at the end of the file.
+    pub own_lettering: String,
+    /// The height of the print's frame against its pieces put together at the printed counts.
+    /// The pieces are drawn that much taller; 0 stands for 1. New in 1.1, in a section at the end
+    /// of the file.
+    pub tall: f32,
+    /// The sides as the print has them on its own pages. New in 1.1, in a section at the end
+    /// of the file.
+    pub printed: Option<Box<PrintedFrame>>,
     /// The pieces of its own that a design has besides these. Most designs have none.
     pub units: Option<Units>,
+    /// On the left pages, those of an even page number, the whole frame is the mirror image of
+    /// what it is on the right ones. New in 1.1, in a section at the end of the file.
+    pub left_mirrored: bool,
+}
+
+/// A frame as its own mushaf prints it: the links of its sides, and where it stands around the
+/// text.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PrintedFrame {
+    /// The links of the top side and of the bottom one, from left to right.
+    pub top: Vec<Step>,
+    pub bottom: Vec<Step>,
+    /// The links of each upright side, from the top down.
+    pub side: Vec<Step>,
+    /// Where the frame stands on the pages of its mushaf, `None` where nobody measured it.
+    pub place: Option<PrintedPlace>,
+    /// The edges the print turns. New in 1.1, in a section of its own.
+    pub turned: Turned,
+}
+
+/// The edges of a printed frame that are drawn the other way round along their side: positions
+/// over the links of each side, from 0, the top and bottom ones from the left, the left and
+/// right ones from the top.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Turned {
+    pub top: Vec<u16>,
+    pub right: Vec<u16>,
+    pub bottom: Vec<u16>,
+    pub left: Vec<u16>,
+}
+
+/// Where a printed frame stands, in page units. A page belongs to the mushaf when it has this
+/// size and states this blank above its first row and below its last.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PrintedPlace {
+    /// Width and height of a page.
+    pub size: [f32; 2],
+    pub blank: [f32; 2],
+    /// `x, y, width, height` of the frame's whole drawing on a right page, and on a left one.
+    pub right: [f32; 4],
+    pub left: [f32; 4],
+    /// The width of the surah header, or 0 for the width of the text column.
+    pub band: f32,
+}
+
+impl Border {
+    /// How much taller than its pieces the frame is drawn: [`Border::tall`], or 1.
+    pub fn height_scale(&self) -> f32 {
+        if self.tall > 0.0 {
+            self.tall
+        } else {
+            1.0
+        }
+    }
 }
 
 /// One link of a side, between its two corners, as a file names it.
@@ -412,6 +476,72 @@ pub struct MarginFrame {
     pub foot: Outlines,
     /// The filled layers that line art keeps, beside the pen lines: solid shapes in the ink.
     pub line_layers: Vec<u16>,
+    /// The windows of a frame with two ends, where a print has drawings of its own for them.
+    /// New in 1.1: it travels in a section at the end of the file, which 1.0 does not read.
+    pub window: Option<Box<MarginWindow>>,
+    /// The marks its print sets in a box with no ornament, one bit a [`MarkKind`]: the foot
+    /// closes the box at both ends. New in 1.1, in a section like `window`.
+    pub boxed: u16,
+    /// As [`Border::own_lettering`], for a mushaf that has this frame and no border.
+    pub own_lettering: String,
+    /// The plate its print sets a saktah in. New in 1.1, in a section like `window`.
+    pub plate: Option<Box<SaktahPlate>>,
+}
+
+/// The plate a print sets a saktah in: a cap, straight lines and a foot, as a [`MarginFrame`]
+/// has them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SaktahPlate {
+    pub width: f32,
+    pub cap_length: f32,
+    pub foot_length: f32,
+    pub text: [f32; 3],
+    pub cap: Outlines,
+    pub bar: Outlines,
+    pub foot: Outlines,
+    pub line_layers: Vec<u16>,
+}
+
+impl MarginFrame {
+    /// The plate as a frame of its own, where the print has one.
+    pub fn plate_frame(&self) -> Option<MarginFrame> {
+        let p = self.plate.as_deref()?.clone();
+        Some(MarginFrame {
+            width: p.width,
+            cap_length: p.cap_length,
+            foot_length: p.foot_length,
+            text: p.text,
+            cap: p.cap,
+            bar: p.bar,
+            foot: p.foot,
+            line_layers: p.line_layers,
+            window: None,
+            boxed: 0,
+            own_lettering: String::new(),
+            plate: None,
+        })
+    }
+}
+
+/// What a margin frame with two ends is drawn from, where its print does not close it with two
+/// plain caps: a rounded window between two caps of another drawing, and a round one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MarginWindow {
+    /// Where the straight lines leave `cap2`, from its tip.
+    pub join: f32,
+    /// How far the words stay off the tips of the two `cap2`.
+    pub end: f32,
+    /// The free place in the round window: half its width, and its height.
+    pub ring_place: [f32; 2],
+    /// The printed length of the frame with the round window.
+    pub ring_length: f32,
+    /// The two caps are the left to right mirror image of the single one.
+    pub is_paired: bool,
+    /// The cap of a frame with two ends: the ornament alone, without the straight lines. No
+    /// outlines when the single cap serves.
+    pub cap2: Outlines,
+    /// The round window, from the end of a cap on. No outlines when the print has none.
+    pub ring: Outlines,
 }
 
 /// What a label names.
@@ -573,14 +703,102 @@ pub struct Lettering {
     pub center_by_ink: bool,
     /// From the border to a margin mark.
     pub mark_gap: f32,
+    /// How far a margin mark stands below the place its line gives it; negative is above.
+    /// New in 1.1: it travels in a section at the end of the file, which 1.0 does not read.
+    pub mark_down: f32,
     pub labels: Vec<Label>,
     pub marks: Vec<MarginMark>,
+    /// Surah names as the running head has them, where its print sets the name alone and the
+    /// surah's label says the word of surah too. New in 1.1, in a section like
+    /// [`Lettering::mark_down`].
+    pub head_surahs: Vec<Label>,
+    /// The digits of the margin marks, where their print draws them apart from the page
+    /// number's. They are drawn at the size of those, so a [`NumberPlace`] serves both. New in
+    /// 1.1, in a section like [`Lettering::mark_down`].
+    pub mark_digits: Vec<Label>,
+    /// The pages of its mushaf on which the running head names each surah, as the print does.
+    /// Empty when nobody noted them. New in 1.1, in a section like [`Lettering::mark_down`].
+    pub head_pages: Vec<HeadPages>,
+    /// Other drawings of a surah's or a juz's name, each for the pages its print sets it on. A
+    /// page that none of them lists takes the one in [`Lettering::labels`], and so does a 1.0
+    /// engine everywhere. New in 1.1, in a section.
+    pub variants: Vec<LabelVariant>,
+    /// The names as another riwayah than Hafs writes them. A page of that riwayah takes these,
+    /// whatever frame it wears; [`Lettering::labels`] holds the Hafs writing, which every other
+    /// page takes. New in 1.1, in a section.
+    pub riwayah_names: Vec<RiwayahName>,
+    /// Where the print has each surah name in the head of a page with several. New in 1.1, in a
+    /// section.
+    pub name_places: Vec<NamePlace>,
+}
+
+/// A drawing of a name that a print sets on some of its pages only.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabelVariant {
+    pub label: Label,
+    /// Runs of pages, first and last of each.
+    pub pages: Vec<(u16, u16)>,
+}
+
+/// A name as one riwayah writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RiwayahName {
+    pub riwayah: String,
+    pub label: Label,
+    /// Runs of pages this drawing is for, as in [`LabelVariant::pages`].
+    pub pages: Vec<(u16, u16)>,
+}
+
+/// Where the print has a surah's name in the head of one page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NamePlace {
+    pub surah: u16,
+    pub page: u16,
+    /// From the outer right edge of the page frame to the middle of the name, in the
+    /// lettering's units.
+    pub center: f32,
+}
+
+/// A run of pages whose running head names a surah.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeadPages {
+    pub surah: u16,
+    pub first: u16,
+    pub last: u16,
 }
 
 impl Lettering {
+    /// The drawing of a name on this page, where it is not the one of [`Lettering::labels`].
+    pub fn variant(&self, kind: LabelKind, number: u16, page: u16) -> Option<&Label> {
+        let of = |v: &&LabelVariant| v.label.kind == kind && v.label.number == number;
+        let here = |v: &&LabelVariant| v.pages.iter().any(|&(first, last)| (first..=last).contains(&page));
+        self.variants.iter().filter(of).find(here).map(|v| &v.label)
+    }
+
+    /// The drawing of a name as `riwayah` writes it, that of `page` before another. `None`
+    /// where the set has none, and for Hafs, whose writing is the lettering's own.
+    pub fn riwayah_name(&self, riwayah: &str, kind: LabelKind, number: u16, page: u16) -> Option<&Label> {
+        let of = |r: &&RiwayahName| r.riwayah == riwayah && r.label.kind == kind && r.label.number == number;
+        let here = |r: &&RiwayahName| r.pages.iter().any(|&(first, last)| (first..=last).contains(&page));
+        let found = self.riwayah_names.iter().filter(of).find(here);
+        found.or_else(|| self.riwayah_names.iter().find(of)).map(|r| &r.label)
+    }
+
+    /// Where the print has this surah's name in the head of this page.
+    pub fn name_place(&self, surah: u16, page: u16) -> Option<f32> {
+        self.name_places.iter().find(|p| (p.surah, p.page) == (surah, page)).map(|p| p.center)
+    }
+
     /// The label of `kind` with this number.
     pub fn label(&self, kind: LabelKind, number: u16) -> Option<&Label> {
         self.labels.iter().find(|l| l.kind == kind && l.number == number)
+    }
+
+    /// The name of a surah as the running head takes it. The plaque of a border takes the
+    /// surah's label.
+    pub fn head_surah(&self, number: u16) -> Option<&Label> {
+        let head = self.head_surahs.iter().find(|l| l.number == number);
+        head.or_else(|| self.label(LabelKind::Surah, number))
     }
 }
 
@@ -660,6 +878,14 @@ pub struct Ornament {
     pub parts: Vec<Part>,
     pub asset: Asset,
     pub extra: Extra,
+    /// The size of a medallion against the printed ring, as its print has it; 0 where nobody
+    /// measured it, and on every other kind. New in 1.1, in a section at the end of the file.
+    pub ring_scale: f32,
+    /// The inks a medallion takes inside the decorated frame of its own print's opening
+    /// pages, as pairs of a part and 0xRRGGBBAA. Empty where that print has it in the same
+    /// inks everywhere, and on every other kind. New in 1.1, in a section at the end of the
+    /// file.
+    pub opening_inks: Vec<(u16, u32)>,
 }
 
 impl Ornament {
@@ -707,9 +933,17 @@ impl Ornament {
                 moved.extend(b.plaque.iter_mut().flat_map(|p| [&mut p.start, &mut p.bar]));
                 moved.extend(b.units.iter_mut().flat_map(Units::runs_mut));
             }
-            Extra::MarginFrame(f) => moved.extend([&mut f.cap, &mut f.bar, &mut f.foot]),
+            Extra::MarginFrame(f) => {
+                moved.extend([&mut f.cap, &mut f.bar, &mut f.foot]);
+                moved.extend(f.window.iter_mut().flat_map(|w| [&mut w.cap2, &mut w.ring]));
+                moved.extend(f.plate.iter_mut().flat_map(|p| [&mut p.cap, &mut p.bar, &mut p.foot]));
+            }
             Extra::Lettering(l) => {
-                moved.extend(l.labels.iter_mut().map(|l| &mut l.outlines));
+                moved.extend(
+                    l.labels.iter_mut().chain(&mut l.head_surahs).chain(&mut l.mark_digits).map(|l| &mut l.outlines),
+                );
+                moved.extend(l.variants.iter_mut().map(|v| &mut v.label.outlines));
+                moved.extend(l.riwayah_names.iter_mut().map(|r| &mut r.label.outlines));
                 moved.extend(l.marks.iter_mut().flat_map(|m| [&mut m.medallion, &mut m.words]));
             }
             Extra::Opening(o) => moved.push(&mut o.second),
@@ -728,9 +962,15 @@ impl Ornament {
                 out.extend(b.plaque.iter().flat_map(|p| [p.start, p.bar]));
                 out.extend(b.units.iter().flat_map(Units::runs));
             }
-            Extra::MarginFrame(f) => out.extend([f.cap, f.bar, f.foot]),
+            Extra::MarginFrame(f) => {
+                out.extend([f.cap, f.bar, f.foot]);
+                out.extend(f.window.iter().flat_map(|w| [w.cap2, w.ring]));
+                out.extend(f.plate.iter().flat_map(|p| [p.cap, p.bar, p.foot]));
+            }
             Extra::Lettering(l) => {
-                out.extend(l.labels.iter().map(|l| l.outlines));
+                out.extend(l.labels.iter().chain(&l.head_surahs).chain(&l.mark_digits).map(|l| l.outlines));
+                out.extend(l.variants.iter().map(|v| v.label.outlines));
+                out.extend(l.riwayah_names.iter().map(|r| r.label.outlines));
                 out.extend(l.marks.iter().flat_map(|m| [m.medallion, m.words]));
             }
             Extra::Opening(o) => out.push(o.second),
@@ -902,6 +1142,7 @@ impl OrnamentSet {
         }
         write_varint(&mut o, self.ops.len() as u32);
         o.extend_from_slice(&self.ops);
+        put_sections(&mut o, &self.ornaments);
         o
     }
 
@@ -960,6 +1201,7 @@ impl OrnamentSet {
         let n_ops = read_varint(b, &mut pos)? as usize;
         let end = pos.checked_add(n_ops).ok_or(Error::Corrupt("ornament ops length"))?;
         let ops = b.get(pos..end).ok_or(Error::Truncated("ornament ops"))?.to_vec();
+        get_sections(b, end, &mut ornaments)?;
         if op_off as usize != ops.len() {
             return Err(Error::Corrupt("ornament path ops out of range"));
         }
@@ -984,6 +1226,454 @@ impl OrnamentSet {
         }
         Ok(set)
     }
+}
+
+/// The sections after the outlines: a kind, the ornament it adds to, its length and its record.
+/// 1.0 reads nothing after the outlines, so a set with sections still loads there. A reader
+/// skips a kind it does not know.
+const SECTION_MARGIN_WINDOW: u8 = 1;
+/// The marks of a margin frame that stand in a box: a varint of bits.
+const SECTION_MARGIN_BOXED: u8 = 2;
+/// Where a lettering's print sets its marks, past what 1.0 reads: a float, [`Lettering::mark_down`].
+const SECTION_MARK_DOWN: u8 = 3;
+/// A lettering's surah names for the running head: a count, then each as a label.
+const SECTION_HEAD_NAMES: u8 = 4;
+/// A lettering's digits for its margin marks: a count, then each as a label.
+const SECTION_MARK_DIGITS: u8 = 5;
+/// The style of the lettering of a border's or a margin frame's own print: a string.
+const SECTION_OWN_LETTERING: u8 = 6;
+/// A medallion's size against the printed ring: a float, [`Ornament::ring_scale`].
+const SECTION_RING_SCALE: u8 = 7;
+/// The pages on which a lettering's running head names each surah: a count, then for each run
+/// its surah, first page and last page.
+const SECTION_HEAD_PAGES: u8 = 8;
+/// A frame's height against its pieces: a float, [`Border::tall`].
+const SECTION_TALL: u8 = 9;
+/// A frame as its mushaf prints it, [`Border::printed`].
+const SECTION_PRINTED: u8 = 12;
+/// A medallion's inks on the opening pages: a count, then a part and a colour for each,
+/// [`Ornament::opening_inks`].
+const SECTION_OPENING_INKS: u8 = 13;
+/// Names drawn otherwise on some pages: [`Lettering::variants`].
+const SECTION_VARIANTS: u8 = 10;
+/// The places of the names on shared pages: [`Lettering::name_places`].
+const SECTION_NAME_PLACES: u8 = 11;
+/// Names as a riwayah other than Hafs writes them: a count, then for each its riwayah, label and runs of
+/// pages, [`Lettering::riwayah_names`].
+const SECTION_RIWAYAH_NAMES: u8 = 14;
+/// The edges a printed frame turns, [`PrintedFrame::turned`]: for the top, right, bottom and left
+/// side a count and then the positions. It stands after the frame's [`SECTION_PRINTED`].
+const SECTION_TURNED: u8 = 15;
+/// A frame whose left pages carry its mirror image, [`Border::left_mirrored`]: an empty record.
+const SECTION_LEFT_MIRRORED: u8 = 16;
+/// The saktah plate of a margin frame.
+const SECTION_SAKTAH_PLATE: u8 = 17;
+
+fn put_sections(o: &mut Vec<u8>, ornaments: &[Ornament]) {
+    for (i, orn) in ornaments.iter().enumerate() {
+        if let Extra::Lettering(l) = &orn.extra {
+            for (kind, labels) in [(SECTION_HEAD_NAMES, &l.head_surahs), (SECTION_MARK_DIGITS, &l.mark_digits)] {
+                if labels.is_empty() {
+                    continue;
+                }
+                let mut record = Vec::new();
+                write_varint(&mut record, labels.len() as u32);
+                for a in labels {
+                    put_label(&mut record, a);
+                }
+                o.push(kind);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if !l.variants.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.variants.len() as u32);
+                for v in &l.variants {
+                    put_label(&mut record, &v.label);
+                    write_varint(&mut record, v.pages.len() as u32);
+                    for &(first, last) in &v.pages {
+                        write_varint(&mut record, first as u32);
+                        write_varint(&mut record, last as u32);
+                    }
+                }
+                o.push(SECTION_VARIANTS);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if !l.riwayah_names.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.riwayah_names.len() as u32);
+                for r in &l.riwayah_names {
+                    put_str(&mut record, &r.riwayah);
+                    put_label(&mut record, &r.label);
+                    write_varint(&mut record, r.pages.len() as u32);
+                    for &(first, last) in &r.pages {
+                        write_varint(&mut record, first as u32);
+                        write_varint(&mut record, last as u32);
+                    }
+                }
+                o.push(SECTION_RIWAYAH_NAMES);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if !l.name_places.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.name_places.len() as u32);
+                for p in &l.name_places {
+                    write_varint(&mut record, p.surah as u32);
+                    write_varint(&mut record, p.page as u32);
+                    put_floats(&mut record, &[p.center]);
+                }
+                o.push(SECTION_NAME_PLACES);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if !l.head_pages.is_empty() {
+                let mut record = Vec::new();
+                write_varint(&mut record, l.head_pages.len() as u32);
+                for h in &l.head_pages {
+                    for v in [h.surah, h.first, h.last] {
+                        write_varint(&mut record, v as u32);
+                    }
+                }
+                o.push(SECTION_HEAD_PAGES);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+            if l.mark_down != 0.0 {
+                let mut record = Vec::new();
+                put_floats(&mut record, &[l.mark_down]);
+                o.push(SECTION_MARK_DOWN);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+        }
+        let own = orn.border().map(|b| &b.own_lettering).or(orn.margin_frame().map(|f| &f.own_lettering));
+        if let Some(own) = own.filter(|s| !s.is_empty()) {
+            let mut record = Vec::new();
+            put_str(&mut record, own);
+            o.push(SECTION_OWN_LETTERING);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if orn.ring_scale > 0.0 {
+            let mut record = Vec::new();
+            put_floats(&mut record, &[orn.ring_scale]);
+            o.push(SECTION_RING_SCALE);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if !orn.opening_inks.is_empty() {
+            let mut record = Vec::new();
+            write_varint(&mut record, orn.opening_inks.len() as u32);
+            for &(part, color) in &orn.opening_inks {
+                write_varint(&mut record, u32::from(part));
+                write_varint(&mut record, color);
+            }
+            o.push(SECTION_OPENING_INKS);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if let Some(p) = orn.border().and_then(|b| b.printed.as_deref()) {
+            let mut record = Vec::new();
+            for side in [&p.top, &p.bottom, &p.side] {
+                put_steps(&mut record, side);
+            }
+            record.push(p.place.is_some() as u8);
+            if let Some(at) = &p.place {
+                for values in [&at.size[..], &at.blank, &at.right, &at.left, &[at.band]] {
+                    put_floats(&mut record, values);
+                }
+            }
+            o.push(SECTION_PRINTED);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if let Some(t) = orn.border().and_then(|b| b.printed.as_deref()).map(|p| &p.turned) {
+            if *t != Turned::default() {
+                let mut record = Vec::new();
+                for side in [&t.top, &t.right, &t.bottom, &t.left] {
+                    write_varint(&mut record, side.len() as u32);
+                    side.iter().for_each(|&at| write_varint(&mut record, at as u32));
+                }
+                o.push(SECTION_TURNED);
+                write_varint(o, i as u32);
+                write_varint(o, record.len() as u32);
+                o.extend_from_slice(&record);
+            }
+        }
+        if let Some(b) = orn.border().filter(|b| b.tall > 0.0) {
+            let mut record = Vec::new();
+            put_floats(&mut record, &[b.tall]);
+            o.push(SECTION_TALL);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if orn.border().is_some_and(|b| b.left_mirrored) {
+            o.push(SECTION_LEFT_MIRRORED);
+            write_varint(o, i as u32);
+            write_varint(o, 0);
+        }
+        let Some(f) = orn.margin_frame() else { continue };
+        if f.boxed != 0 {
+            let mut record = Vec::new();
+            write_varint(&mut record, f.boxed as u32);
+            o.push(SECTION_MARGIN_BOXED);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        if let Some(p) = f.plate.as_deref() {
+            let mut record = Vec::new();
+            let lengths = [p.width, p.cap_length, p.foot_length, p.text[0], p.text[1], p.text[2]];
+            put_floats(&mut record, &lengths);
+            for run in [p.cap, p.bar, p.foot] {
+                put_run(&mut record, run);
+            }
+            write_varint(&mut record, p.line_layers.len() as u32);
+            for &layer in &p.line_layers {
+                write_varint(&mut record, layer as u32);
+            }
+            o.push(SECTION_SAKTAH_PLATE);
+            write_varint(o, i as u32);
+            write_varint(o, record.len() as u32);
+            o.extend_from_slice(&record);
+        }
+        let Some(w) = f.window.as_deref() else { continue };
+        let mut record = Vec::new();
+        put_floats(&mut record, &[w.join, w.end, w.ring_place[0], w.ring_place[1], w.ring_length]);
+        record.push(w.is_paired as u8);
+        put_run(&mut record, w.cap2);
+        put_run(&mut record, w.ring);
+        o.push(SECTION_MARGIN_WINDOW);
+        write_varint(o, i as u32);
+        write_varint(o, record.len() as u32);
+        o.extend_from_slice(&record);
+    }
+}
+
+fn get_sections(b: &[u8], mut pos: usize, ornaments: &mut [Ornament]) -> Result<(), Error> {
+    while pos < b.len() {
+        let kind = get_u8(b, &mut pos)?;
+        let at = read_varint(b, &mut pos)? as usize;
+        let n = read_varint(b, &mut pos)? as usize;
+        let end = pos.checked_add(n).filter(|&end| end <= b.len()).ok_or(Error::Truncated("ornament section"))?;
+        if kind == SECTION_MARGIN_BOXED {
+            let bits = read_varint(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::MarginFrame(f)) => f.boxed = bits as u16,
+                _ => return Err(Error::Corrupt("ornament section of no margin frame")),
+            }
+        }
+        if kind == SECTION_HEAD_NAMES || kind == SECTION_MARK_DIGITS {
+            let (record, mut p) = (&b[pos..end], 0);
+            let n = read_varint(record, &mut p)? as usize;
+            let mut names = Vec::with_capacity(n.min(128));
+            for _ in 0..n {
+                names.push(get_label(record, &mut p)?);
+            }
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Lettering(l)) if kind == SECTION_HEAD_NAMES => l.head_surahs = names,
+                Some(Extra::Lettering(l)) => l.mark_digits = names,
+                _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_OWN_LETTERING {
+            let own = get_str(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.own_lettering = own,
+                Some(Extra::MarginFrame(f)) => f.own_lettering = own,
+                _ => return Err(Error::Corrupt("ornament section of no frame")),
+            }
+        }
+        if kind == SECTION_MARK_DOWN {
+            let [down] = get_floats::<1>(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Lettering(l)) => l.mark_down = down,
+                _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_VARIANTS || kind == SECTION_NAME_PLACES {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(Extra::Lettering(l)) = ornaments.get_mut(at).map(|o| &mut o.extra) else {
+                return Err(Error::Corrupt("ornament section of no lettering"));
+            };
+            let page = |p: &mut usize| {
+                u16::try_from(read_varint(record, p)?).map_err(|_| Error::Corrupt("ornament page number"))
+            };
+            for _ in 0..read_varint(record, &mut p)? {
+                if kind == SECTION_VARIANTS {
+                    let label = get_label(record, &mut p)?;
+                    let mut pages = Vec::new();
+                    for _ in 0..read_varint(record, &mut p)? {
+                        pages.push((page(&mut p)?, page(&mut p)?));
+                    }
+                    l.variants.push(LabelVariant { label, pages });
+                } else {
+                    let (surah, page) = (page(&mut p)?, page(&mut p)?);
+                    let [center] = get_floats::<1>(record, &mut p)?;
+                    l.name_places.push(NamePlace { surah, page, center });
+                }
+            }
+        }
+        if kind == SECTION_RIWAYAH_NAMES {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(Extra::Lettering(l)) = ornaments.get_mut(at).map(|o| &mut o.extra) else {
+                return Err(Error::Corrupt("ornament section of no lettering"));
+            };
+            let page = |p: &mut usize| {
+                u16::try_from(read_varint(record, p)?).map_err(|_| Error::Corrupt("ornament page number"))
+            };
+            for _ in 0..read_varint(record, &mut p)? {
+                let riwayah = get_str(record, &mut p)?;
+                let label = get_label(record, &mut p)?;
+                let mut pages = Vec::new();
+                for _ in 0..read_varint(record, &mut p)? {
+                    pages.push((page(&mut p)?, page(&mut p)?));
+                }
+                l.riwayah_names.push(RiwayahName { riwayah, label, pages });
+            }
+        }
+        if kind == SECTION_HEAD_PAGES {
+            let (record, mut p) = (&b[pos..end], 0);
+            let n = read_varint(record, &mut p)? as usize;
+            let mut runs = Vec::with_capacity(n.min(1024));
+            for _ in 0..n {
+                let mut next = || -> Result<u16, Error> {
+                    u16::try_from(read_varint(record, &mut p)?).map_err(|_| Error::Corrupt("head pages"))
+                };
+                runs.push(HeadPages { surah: next()?, first: next()?, last: next()? });
+            }
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Lettering(l)) => l.head_pages = runs,
+                _ => return Err(Error::Corrupt("ornament section of no lettering")),
+            }
+        }
+        if kind == SECTION_RING_SCALE {
+            let [scale] = get_floats::<1>(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at) {
+                Some(o) if o.kind == OrnamentKind::AyahMark => o.ring_scale = scale,
+                _ => return Err(Error::Corrupt("ornament section of no medallion")),
+            }
+        }
+        if kind == SECTION_OPENING_INKS {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(o) = ornaments.get_mut(at).filter(|o| o.kind == OrnamentKind::AyahMark) else {
+                return Err(Error::Corrupt("ornament section of no medallion"));
+            };
+            let n = read_varint(record, &mut p)? as usize;
+            let mut inks = Vec::with_capacity(n.min(16));
+            for _ in 0..n {
+                let part = read_varint(record, &mut p)? as usize;
+                if part >= o.parts.len() {
+                    return Err(Error::Corrupt("opening ink of no part"));
+                }
+                inks.push((part as u16, read_varint(record, &mut p)?));
+            }
+            o.opening_inks = inks;
+        }
+        if kind == SECTION_LEFT_MIRRORED {
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.left_mirrored = true,
+                _ => return Err(Error::Corrupt("ornament section of no border")),
+            }
+        }
+        if kind == SECTION_TALL {
+            let [tall] = get_floats::<1>(&b[pos..end], &mut 0)?;
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.tall = tall,
+                _ => return Err(Error::Corrupt("ornament section of no border")),
+            }
+        }
+        if kind == SECTION_PRINTED {
+            let (record, mut p) = (&b[pos..end], 0);
+            let Some(Extra::Border(f)) = ornaments.get_mut(at).map(|o| &mut o.extra) else {
+                return Err(Error::Corrupt("ornament section of no border"));
+            };
+            let units = f.units.as_ref().map_or(0, |u| u.units.len());
+            let mut side = || get_steps(record, &mut p, units);
+            let (top, bottom, side) = (side()?, side()?, side()?);
+            let place = match get_u8(record, &mut p)? {
+                0 => None,
+                _ => {
+                    let size = get_floats::<2>(record, &mut p)?;
+                    let blank = get_floats::<2>(record, &mut p)?;
+                    let right = get_floats::<4>(record, &mut p)?;
+                    let left = get_floats::<4>(record, &mut p)?;
+                    let [band] = get_floats::<1>(record, &mut p)?;
+                    Some(PrintedPlace { size, blank, right, left, band })
+                }
+            };
+            f.printed = Some(Box::new(PrintedFrame { top, bottom, side, place, turned: Turned::default() }));
+        }
+        if kind == SECTION_TURNED {
+            let (record, mut p) = (&b[pos..end], 0);
+            let printed = match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::Border(f)) => f.printed.as_deref_mut(),
+                _ => None,
+            };
+            let Some(printed) = printed else {
+                return Err(Error::Corrupt("ornament section of no printed frame"));
+            };
+            let t = &mut printed.turned;
+            for side in [&mut t.top, &mut t.right, &mut t.bottom, &mut t.left] {
+                for _ in 0..read_varint(record, &mut p)? {
+                    side.push(u16::try_from(read_varint(record, &mut p)?).map_err(|_| Error::Corrupt("turned edge"))?);
+                }
+            }
+        }
+        if kind == SECTION_SAKTAH_PLATE {
+            let (record, mut p) = (&b[pos..end], 0);
+            let [width, cap_length, foot_length, half, top, bottom] = get_floats::<6>(record, &mut p)?;
+            let mut plate = SaktahPlate {
+                width,
+                cap_length,
+                foot_length,
+                text: [half, top, bottom],
+                cap: get_run(record, &mut p)?,
+                bar: get_run(record, &mut p)?,
+                foot: get_run(record, &mut p)?,
+                line_layers: Vec::new(),
+            };
+            for _ in 0..read_varint(record, &mut p)? {
+                plate.line_layers.push(read_varint(record, &mut p)? as u16);
+            }
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::MarginFrame(f)) => f.plate = Some(Box::new(plate)),
+                _ => return Err(Error::Corrupt("ornament section of no margin frame")),
+            }
+        }
+        if kind == SECTION_MARGIN_WINDOW {
+            let (record, mut p) = (&b[pos..end], 0);
+            let [join, edge, half, height, ring_length] = get_floats::<5>(record, &mut p)?;
+            let window = MarginWindow {
+                join,
+                end: edge,
+                ring_place: [half, height],
+                ring_length,
+                is_paired: get_u8(record, &mut p)? != 0,
+                cap2: get_run(record, &mut p)?,
+                ring: get_run(record, &mut p)?,
+            };
+            match ornaments.get_mut(at).map(|o| &mut o.extra) {
+                Some(Extra::MarginFrame(f)) => f.window = Some(Box::new(window)),
+                _ => return Err(Error::Corrupt("ornament section of no margin frame")),
+            }
+        }
+        pos = end;
+    }
+    Ok(())
 }
 
 const EXTRA_NONE: u8 = 0;
@@ -1070,10 +1760,7 @@ fn put_ornament(o: &mut Vec<u8>, orn: &Ornament) {
             }
             write_varint(o, l.labels.len() as u32);
             for a in &l.labels {
-                o.push(a.kind as u8);
-                write_varint(o, a.number as u32);
-                put_floats(o, &[a.width, a.height, a.baseline, a.ink[0], a.ink[1]]);
-                put_run(o, a.outlines);
+                put_label(o, a);
             }
             write_varint(o, l.marks.len() as u32);
             for m in &l.marks {
@@ -1145,7 +1832,19 @@ fn get_ornament(b: &[u8], pos: &mut usize) -> Result<Ornament, Error> {
     if !fits {
         return Err(Error::Corrupt("ornament kind without its record"));
     }
-    Ok(Ornament { kind, style, lineage, quant, riwayah, license, parts, asset, extra })
+    Ok(Ornament {
+        kind,
+        style,
+        lineage,
+        quant,
+        riwayah,
+        license,
+        parts,
+        asset,
+        extra,
+        ring_scale: 0.0,
+        opening_inks: vec![],
+    })
 }
 
 fn get_opening(b: &[u8], pos: &mut usize) -> Result<Opening, Error> {
@@ -1213,6 +1912,10 @@ fn get_border(b: &[u8], pos: &mut usize) -> Result<Border, Error> {
         line_layers,
         ground,
         lettering,
+        own_lettering: String::new(),
+        tall: 0.0,
+        printed: None,
+        left_mirrored: false,
     })
 }
 
@@ -1230,7 +1933,20 @@ fn get_margin_frame(b: &[u8], pos: &mut usize) -> Result<MarginFrame, Error> {
     if !sound {
         return Err(Error::Corrupt("ornament margin frame lengths"));
     }
-    Ok(MarginFrame { width, cap_length, foot_length, text, cap, bar, foot, line_layers })
+    Ok(MarginFrame {
+        width,
+        cap_length,
+        foot_length,
+        text,
+        cap,
+        bar,
+        foot,
+        line_layers,
+        window: None,
+        boxed: 0,
+        plate: None,
+        own_lettering: String::new(),
+    })
 }
 
 fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
@@ -1248,10 +1964,7 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
     let n = read_varint(b, pos)? as usize;
     let mut labels = Vec::with_capacity(n.min(1024));
     for _ in 0..n {
-        let kind = LabelKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament label kind"))?;
-        let number = get_u16(b, pos, "ornament label number")?;
-        let [width, height, baseline, ink0, ink1] = get_floats::<5>(b, pos)?;
-        labels.push(Label { kind, number, width, height, baseline, ink: [ink0, ink1], outlines: get_run(b, pos)? });
+        labels.push(get_label(b, pos)?);
     }
     let n = read_varint(b, pos)? as usize;
     let mut marks = Vec::with_capacity(n.min(256));
@@ -1290,7 +2003,24 @@ fn get_lettering(b: &[u8], pos: &mut usize) -> Result<Lettering, Error> {
             drop,
         });
     }
-    Ok(Lettering { border_width, surah, division, page_number, digit_scale, center_by_ink, mark_gap, labels, marks })
+    Ok(Lettering {
+        head_pages: Vec::new(),
+        variants: Vec::new(),
+        riwayah_names: Vec::new(),
+        name_places: Vec::new(),
+        border_width,
+        surah,
+        division,
+        page_number,
+        digit_scale,
+        center_by_ink,
+        mark_gap,
+        labels,
+        marks,
+        mark_down: 0.0,
+        head_surahs: Vec::new(),
+        mark_digits: Vec::new(),
+    })
 }
 
 fn get_gradient(b: &[u8], pos: &mut usize) -> Result<Gradient, Error> {
@@ -1486,6 +2216,20 @@ fn get_floats<const N: usize>(b: &[u8], pos: &mut usize) -> Result<[f32; N], Err
     Ok(out)
 }
 
+fn put_label(o: &mut Vec<u8>, a: &Label) {
+    o.push(a.kind as u8);
+    write_varint(o, a.number as u32);
+    put_floats(o, &[a.width, a.height, a.baseline, a.ink[0], a.ink[1]]);
+    put_run(o, a.outlines);
+}
+
+fn get_label(b: &[u8], pos: &mut usize) -> Result<Label, Error> {
+    let kind = LabelKind::from_u8(get_u8(b, pos)?).ok_or(Error::Corrupt("ornament label kind"))?;
+    let number = get_u16(b, pos, "ornament label number")?;
+    let [width, height, baseline, ink0, ink1] = get_floats::<5>(b, pos)?;
+    Ok(Label { kind, number, width, height, baseline, ink: [ink0, ink1], outlines: get_run(b, pos)? })
+}
+
 fn get_run(b: &[u8], pos: &mut usize) -> Result<Outlines, Error> {
     Ok(Outlines { first: read_varint(b, pos)?, count: read_varint(b, pos)? })
 }
@@ -1509,6 +2253,127 @@ mod tests {
         Outlines { first: set.push_path(paint, &cmds), count: 1 }
     }
 
+    #[test]
+    fn a_medallions_size_travels_in_a_section_of_its_own() {
+        let mut set = sample();
+        let plain = set.encode();
+        set.ornaments[0].ring_scale = 1.38;
+        let sized = set.encode();
+        // a 1.0 reader stops where the plain file ends
+        assert!(sized.starts_with(&plain) && sized.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&sized).unwrap(), set);
+    }
+
+    #[test]
+    fn a_medallions_opening_inks_travel_in_a_section_of_their_own() {
+        let mut set = sample();
+        let plain = set.encode();
+        set.ornaments[0].opening_inks = vec![(1, 0x2e944eff)];
+        let inked = set.encode();
+        // a 1.0 reader stops where the plain file ends
+        assert!(inked.starts_with(&plain) && inked.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&inked).unwrap(), set);
+        set.ornaments[0].opening_inks = vec![(99, 0x2e944eff)];
+        assert!(OrnamentSet::decode(&set.encode()).is_err(), "no such part");
+    }
+
+    #[test]
+    fn a_letterings_head_pages_travel_in_a_section_of_their_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let l = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        l.unwrap().head_pages = vec![HeadPages { surah: 82, first: 587, last: 587 }];
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
+    #[test]
+    fn a_lettering_s_other_drawings_move_with_their_set_when_sets_are_joined() {
+        let mut set = crate::testing::ornament_set();
+        let l = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        let l = l.unwrap();
+        let label = l.labels[0];
+        l.variants = vec![LabelVariant { label, pages: vec![] }];
+        l.riwayah_names = vec![RiwayahName { riwayah: "duri".into(), label, pages: vec![] }];
+        let mut joined = set.clone();
+        joined.append(set.clone()).unwrap();
+        let moved = set.paths.len() as u32;
+        let added = joined.ornaments[set.ornaments.len()..].iter().find_map(|o| match &o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        let added = added.unwrap();
+        let want = label.outlines.first + moved;
+        assert_eq!(added.variants[0].label.outlines.first, want);
+        assert_eq!(added.riwayah_names[0].label.outlines.first, want);
+    }
+
+    #[test]
+    fn a_name_s_other_drawings_and_places_travel_in_sections_of_their_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let l = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Lettering(l) => Some(l),
+            _ => None,
+        });
+        let l = l.unwrap();
+        let label = l.labels[0];
+        l.variants = vec![LabelVariant { label, pages: vec![(193, 193), (529, 530)] }];
+        l.name_places = vec![NamePlace { surah: 110, page: 603, center: 334.4 }];
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
+    #[test]
+    fn a_frames_height_travels_in_a_section_of_its_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let b = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Border(b) => Some(b),
+            _ => None,
+        });
+        b.unwrap().tall = 1.0101;
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
+    #[test]
+    fn the_print_s_own_frame_travels_in_a_section_of_its_own() {
+        let mut set = crate::testing::ornament_set();
+        let plain = set.encode();
+        let b = set.ornaments.iter_mut().find_map(|o| match &mut o.extra {
+            Extra::Border(b) => Some(b),
+            _ => None,
+        });
+        let b = b.unwrap();
+        b.left_mirrored = true;
+        b.printed = Some(Box::new(PrintedFrame {
+            turned: Turned { top: vec![1], right: vec![0, 300], bottom: Vec::new(), left: vec![2] },
+            top: vec![Step::Edge, Step::EdgeShort, Step::Plaque(397.5)],
+            bottom: vec![Step::Edge],
+            side: vec![Step::Edge; 27],
+            place: Some(PrintedPlace {
+                size: [345.0, 550.0],
+                blank: [17.87, 17.87],
+                right: [-16.39, -1.792, 378.95, 554.389],
+                left: [-16.162, -1.458, 378.494, 553.721],
+                band: 319.5,
+            }),
+        }));
+        let noted = set.encode();
+        assert!(noted.len() > plain.len());
+        assert_eq!(OrnamentSet::decode(&noted).unwrap(), set);
+    }
+
     fn sample() -> OrnamentSet {
         let mut set = OrnamentSet::default();
         square(&mut set, PathPaint { part: 1, ..Default::default() });
@@ -1517,6 +2382,8 @@ mod tests {
             &[Cmd::MoveTo(10, 10), Cmd::CubicTo(20, 20, 30, 30, 40, 40)],
         );
         set.ornaments.push(Ornament {
+            ring_scale: 0.0,
+            opening_inks: vec![],
             kind: OrnamentKind::AyahMark,
             style: "mushaf-qalon".into(),
             lineage: Lineage::Scan,
@@ -1547,6 +2414,12 @@ mod tests {
     /// around its margin marks.
     fn whole() -> OrnamentSet {
         let mut a = sample();
+        for o in &mut a.ornaments {
+            if let Extra::Lettering(l) = &mut o.extra {
+                l.head_surahs = l.labels.first().cloned().into_iter().collect();
+                l.mark_digits = l.head_surahs.clone();
+            }
+        }
         a.gradients.push(Gradient {
             kind: GradientKind::Radial,
             matrix: [26.06, 0.0, 0.0, 26.06, 0.0, 22.48],
@@ -1585,6 +2458,9 @@ mod tests {
             line_layers: vec![3, 6],
             ground: 1,
             lettering: "mushaf-hafs-1441".into(),
+            own_lettering: String::new(),
+            tall: 0.0,
+            printed: None,
             units: Some(Units {
                 units: vec![
                     Unit { outlines: edge, length: 287.0, out: 47.9, ..Unit::default() },
@@ -1609,12 +2485,17 @@ mod tests {
                 }],
                 sides: vec![vec![Step::Unit(1)], vec![]],
             }),
+            left_mirrored: false,
         }));
         a.ornaments.push(frame);
         let mut labels = a.ornaments[0].clone();
         labels.kind = OrnamentKind::Lettering;
         labels.asset = Asset::default();
         labels.extra = Extra::Lettering(Box::new(Lettering {
+            head_pages: Vec::new(),
+            variants: Vec::new(),
+            riwayah_names: Vec::new(),
+            name_places: Vec::new(),
             border_width: 293.23,
             surah: HeadPlace { on_right: false, inset: 5.45, baseline: 7.17, gap: 13.61 },
             division: HeadPlace { on_right: true, inset: 5.45, baseline: 7.17, gap: 0.0 },
@@ -1622,6 +2503,9 @@ mod tests {
             digit_scale: 1.0,
             center_by_ink: true,
             mark_gap: 8.25,
+            mark_digits: Vec::new(),
+            head_surahs: Vec::new(),
+            mark_down: 4.5,
             labels: vec![Label {
                 kind: LabelKind::Surah,
                 number: 2,
@@ -1665,9 +2549,70 @@ mod tests {
             bar: corner,
             foot: corner,
             line_layers: vec![8],
+            window: Some(Box::new(MarginWindow {
+                join: 636.152,
+                end: 667.948,
+                ring_place: [165.0, 298.08],
+                ring_length: 1646.803,
+                is_paired: true,
+                cap2: edge,
+                ring: corner,
+            })),
+            boxed: 1 << MarkKind::Saktah as u16,
+            plate: Some(Box::new(SaktahPlate {
+                width: 45.059,
+                cap_length: 38.747,
+                foot_length: 38.747,
+                text: [16.934, 32.144, 32.144],
+                cap: corner,
+                bar: edge,
+                foot: corner,
+                line_layers: vec![2],
+            })),
+            own_lettering: "of-its-print".into(),
         }));
         a.ornaments.push(margin);
         a
+    }
+
+    #[test]
+    fn a_window_travels_after_the_outlines_where_1_0_does_not_read() {
+        let a = whole();
+        let new = a.encode();
+        let mut plain = a.clone();
+        for o in &mut plain.ornaments {
+            match &mut o.extra {
+                Extra::MarginFrame(f) => (f.window, f.boxed, f.own_lettering, f.plate) = (None, 0, String::new(), None),
+                Extra::Border(b) => b.own_lettering = String::new(),
+                Extra::Lettering(l) => (l.mark_down, l.head_surahs, l.mark_digits) = (0.0, Vec::new(), Vec::new()),
+                _ => {}
+            }
+        }
+        let old = plain.encode();
+        // all of a 1.0 file is there as it was, and the windows follow it
+        assert_eq!(new[..old.len()], old[..]);
+        assert!(new.len() > old.len());
+        // a set without them reads, and a section of a later kind is stepped over
+        assert!(OrnamentSet::decode(&old)
+            .unwrap()
+            .ornaments
+            .iter()
+            .all(|o| o.margin_frame().is_none_or(|f| f.window.is_none())));
+        let mut later = new.clone();
+        later.extend([200, 0, 3, 1, 2, 3]);
+        assert_eq!(OrnamentSet::decode(&later).unwrap(), OrnamentSet::decode(&new).unwrap());
+        assert!(OrnamentSet::decode(&new[..new.len() - 1]).is_err(), "a section cut short");
+        // joined to another set, a window keeps its outlines
+        let mut joined = whole();
+        let by = joined.paths.len() as u32;
+        joined.append(whole()).unwrap();
+        let window = |i: usize, s: &OrnamentSet| s.ornaments[i].margin_frame().and_then(|f| f.window.clone()).unwrap();
+        let at = a.ornaments.iter().position(|o| o.margin_frame().is_some()).unwrap();
+        assert_eq!(window(at + a.ornaments.len(), &joined).cap2.first, window(at, &a).cap2.first + by);
+        // the saktah plate reads back as it was written, and moves with the outlines too
+        let plate = |i: usize, s: &OrnamentSet| s.ornaments[i].margin_frame().and_then(|f| f.plate.clone()).unwrap();
+        assert_eq!(plate(at, &OrnamentSet::decode(&new).unwrap()), plate(at, &a));
+        assert_eq!(plate(at + a.ornaments.len(), &joined).bar.first, plate(at, &a).bar.first + by);
     }
 
     #[test]
@@ -1741,6 +2686,9 @@ mod tests {
         for n in 0..bytes.len() {
             match OrnamentSet::decode(&bytes[..n]) {
                 Err(Error::Truncated(_) | Error::Corrupt(_) | Error::BadMagic) => {}
+                // The sections follow all that 1.0 reads, so a cut between two of them leaves a
+                // whole set without the later ones: the very bytes that set is written as.
+                Ok(set) if set.encode() == bytes[..n] => {}
                 other => panic!("{n} of {} bytes: {other:?}", bytes.len()),
             }
         }

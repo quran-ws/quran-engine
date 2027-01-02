@@ -37,7 +37,7 @@ import UIKit
 
 final class PageViewController: UIViewController {
     // where one mushaf's files are
-    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441")!
+    private let base = URL(string: "https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441")!
     private let pageView = QvpPageView()
 
     override func loadView() { view = pageView }
@@ -146,7 +146,7 @@ https://github.com/quran-ws/quran-engine.git
 Or add the package in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.2")
+.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.1.0")
 ```
 
 Then add the `QvpKit` product to the app target. SwiftPM downloads the published release's
@@ -356,6 +356,8 @@ controller.cropLeft = box.x0; controller.cropRight = page.width - box.x1   // bo
 let cache = QvpPageCache(data: { n in /* the page's .qvp bytes */ }, configure: { page, controller in /* ink, crop, layout */ })
 QvpPageCanvas(controller: cache.controller(for: n))
 cache.setCurrentPage(n)                   // preload neighbours; cache.reconfigure() after a theme change
+// A load that fails is never silent: show the reason in the page's place, with a button.
+if let why = cache.failures[n] { /* .noData, or .badPage with the engine's sentence */ cache.retry(n) }
 ```
 
 SwiftUI has no `setNeedsDisplay()`, so the mutable surface lives on `QvpCanvasController`

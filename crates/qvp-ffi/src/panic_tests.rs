@@ -260,6 +260,7 @@ fn every_entry_answers_its_documented_failure_after_a_panic() {
     check!(table, seen, qvp_word_label, z, z, z);
     check!(table, seen, qvp_ayah_label, z, z, z);
     check!(table, seen, qvp_page_label, z, z, z);
+    check!(table, seen, qvp_page_label_with_atlas, z, z, z, z);
     check!(table, seen, qvp_passage_load, z, z, z, z, z);
     check!(table, seen, qvp_passage_load_basmalah, z, z, z);
     check!(table, seen, qvp_passage_load_ayah_mark, z, z, z, z);

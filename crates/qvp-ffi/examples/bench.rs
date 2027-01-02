@@ -48,6 +48,8 @@ fn main() {
             banner_zoom: 0.0,
             surah_header_frames: 1,
             _pad: [0; 3],
+            keep_surround: 0,
+            _pad2: [0; 3],
         };
         let mut layout = std::mem::zeroed::<QvpLayout>();
         qvp_layout(page, &spec, &mut layout);

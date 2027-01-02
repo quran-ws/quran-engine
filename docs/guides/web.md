@@ -13,7 +13,7 @@ npm install @quran.ws/engine
 ```js
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
 
-export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441') {
+export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441') {
   const bytes = async url => {
     const response = await fetch(url)
     if (!response.ok) throw new Error(`${url}: ${response.status}`)
@@ -207,7 +207,7 @@ Page files are served from `cdn.quran.ws` under immutable, versioned URLs, so a
 browser can load one page without shipping the data — [CDN](cdn.md):
 
 ```js
-const page = await loadPage('https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/042.qvp')
+const page = await loadPage('https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441/042.qvp')
 ```
 
 `cdn.quran.ws` mirrors the signed releases of the stack. This repo publishes two
@@ -248,7 +248,7 @@ This is an optional entry point. Importing `@quran.ws/engine/lite` alone does no
 import { decodeGeometry } from '@quran.ws/engine/lite'
 import { QvpPassage } from '@quran.ws/engine/lite/passage'
 
-const response = await fetch('https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/042.qvp')
+const response = await fetch('https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441/042.qvp')
 if (!response.ok) throw new Error(`Page: HTTP ${response.status}`)
 const page = decodeGeometry(await response.arrayBuffer())
 const passage = new QvpPassage([page], { surah: 2, from: 255 })

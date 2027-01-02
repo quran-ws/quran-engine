@@ -9,7 +9,7 @@ In Xcode, choose **File > Add Package Dependencies**, or add the package in `Pac
 then add the product `QvpKit` to the app target:
 
 ```swift
-.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.0.2")
+.package(url: "https://github.com/quran-ws/quran-engine.git", from: "1.1.0")
 ```
 
 ## Show a page
@@ -29,7 +29,7 @@ view.addSubview(pageView)
 ## Page data
 
 The package holds code only. The page files are on the CDN, at
-`https://cdn.quran.ws/qvp/v1.1.0/<mushaf>/NNN.qvp`, for the mushafs `hafs-kfgqpc-1441` and
+`https://cdn.quran.ws/qvp/v1.2.0/<mushaf>/NNN.qvp`, for the mushafs `hafs-kfgqpc-1441` and
 `hafs-kfgqpc-1405`. See [the CDN](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/cdn.md) and [the page data](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/data.md).
 
 ## Documentation

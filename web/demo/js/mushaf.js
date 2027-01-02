@@ -85,13 +85,7 @@
   // file at a time, by what is worn or pictured later. ornaments() is the one place that reads them.
   const KIND = { pageFrame: 'page-frames', surahHeader: 'surah-headers', ayahMark: 'ayah-markers', marginFrame: 'margin-frames' };
   const sheets = new Map();
-  // The head names, page numbers and margin words of the print of 1405 are not in the release
-  // yet, which takes a mushaf's writing only when it is whole. Until then the site serves the
-  // pieces that are drawn, and the places of the others stay empty. Delete the entry when the
-  // release holds them.
-  const OWN_LABELS = { 'hafs-kfgqpc-1405/labels': 'engine/site/v1/labels-hafs-kfgqpc-1405.qvo' };
-  const ownLabels = style => `${style}/labels` in OWN_LABELS;
-  const sheet = name => once(sheets, name, () => bytes(OWN_LABELS[name] ? (window.QVP_CDN || '') + OWN_LABELS[name] : `${window.QVP_ORN}${name}.qvo`));
+  const sheet = name => once(sheets, name, () => bytes(`${window.QVP_ORN}${name}.qvo`));
   let listed = null;
   // what the release holds: a Map of '<mushaf>/<kind>' to its size in bytes
   const ornamentFiles = () => listed || (listed = bytes(window.QVP_ORN + 'manifest.json')
@@ -102,9 +96,9 @@
     const of = new Map(), want = (style, kind) => (of.get(style) || of.set(style, []).get(style)).push(kind);
     for (const [part, kind] of Object.entries(KIND)) if (spec[part]) want(spec[part], kind);
     if (spec.labels) want(spec.lettering || spec.pageFrame || id(m), 'labels');
-    return [...of].flatMap(([style, kinds]) => (kinds.length === 5 && !ownLabels(style) ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
+    return [...of].flatMap(([style, kinds]) => (kinds.length === 5 ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
   }
-  const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && !(n in OWN_LABELS) && s.has.has(n.replace(/[^/]+$/, 'all')));
+  const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && s.has.has(n.replace(/[^/]+$/, 'all')));
   function hold(m, names, key = m) {
     const s = sets.get(key) || sets.set(key, { set: null, has: new Set(), turn: Promise.resolve() }).get(key);
     const held = n => holds(s, n);
@@ -114,7 +108,16 @@
     const run = s.turn.then(async () => {
       for (const [n, b] of coming) {
         if (held(n)) continue;
-        if (s.set) s.set.add(await b); else s.set = (await engine()).loadOrnaments(await b);
+        try {
+          if (s.set) s.set.add(await b); else s.set = (await engine()).loadOrnaments(await b);
+        } catch (e) {
+          // a print's writing is its own file: without it the frame and the medallions are still drawn
+          if (!n.endsWith('/labels')) throw e;
+          console.error(`the ornament file ${n}.qvo did not load, so head names, page numbers and side words are missing: ${e.message || e}`);
+          if (s.set) s.set.unlabelled = true;
+          continue;   // not marked as held: asked again the next time it is worn
+        }
+        if (n.endsWith('/labels')) s.set.unlabelled = false;
         s.has.add(n);
       }
       return s.set;
@@ -122,6 +125,9 @@
     s.turn = run.catch(() => {});
     return run;
   }
+  // The engine refuses a whole dress that asks for labels the set does not hold, so a set whose
+  // labels did not come is worn without them.
+  const wearable = (set, spec) => (set?.unlabelled && spec ? { ...spec, labels: false, lettering: undefined } : spec);
   // The set of mushaf m with all that `spec` wears; with `kinds`, the files of those kinds of
   // every mushaf too, for a list of designs. With neither, all of the mushaf's own.
   let have = null;
@@ -267,7 +273,7 @@
   // ── the leaves ──
   class Leaf {
     constructor(host, book, held) {
-      this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.hl = 0; this.word = -1; this.open = new Set(); this.writing = false; this.dims = [];
+      this.book = book; this.page = null; this.n = 0; this.raf = 0; this.turn = 0; this.asked = 0; this.hl = 0; this.word = -1; this.open = new Set(); this.writing = false; this.dims = [];
       // the two leaves stand in the page from the first paint, as plain paper
       this.el = held || host.appendChild(el('div', 'leaf mpage'));
       this.canvas = this.el.appendChild(document.createElement('canvas'));
@@ -318,13 +324,13 @@
       try { page = await loadPage(m, n, { letters: true }); }
       catch (e) { console.error(e); window.FAILED?.(e); return { n, failed: true }; }
       const drawing = wait && n <= 2 ? this.stillOf(m, n) : null;
-      const all = this.assets(m, n);
+      const at = this.book.changes, all = this.assets(m, n);
       let got = wait ? await Promise.race([all, new Promise(r => setTimeout(r, wait))]) : await all, still = null;
       if (!got && n <= 2) {
         still = await drawing;
         if (!still) got = await all;
       }
-      return { n, m, e, page, got, still, later: got ? null : all };
+      return { n, m, e, page, got, still, at, later: got ? null : all };
     }
     adopt({ n, m, e, page, got, still, later, failed }) {
       this.turn++;
@@ -360,10 +366,12 @@
     fail(n) { this.el.hidden = false; this.el.querySelector('.mpage-error')?.remove(); this.el.append(el('p', 'mpage-error', window.SITE.t('failed', n))); }
     async dress(turn = this.turn, change = null) {
       const p = this.page; if (!p) return;
+      // a later request for this leaf makes this answer stale: it is dropped when it comes
+      const asked = ++this.asked;
       const got = await this.assets(this.m, this.n);
       // without its frame a page of the drawing stays as it is, with the line that asks again
       if (this.still && got.refused.includes('ornaments')) return;
-      if (turn === this.turn && p === this.page) this.wear(got, change);
+      if (turn === this.turn && p === this.page && asked === this.asked) this.wear(got, change);
     }
     // everything the state asks of this page, from a clean page each time
     wear({ spec, set, tj, refused }, change = null) {
@@ -389,9 +397,10 @@
       // the frame's own box first, then the page as it is worn: the paper is measured from the frame
       this.boxes = null;
       if (spec && set) {
-        const bare = spec.pageFrame && spec.labels && p.dress(set, { ...tinted(spec, set), labels: false, marginFrame: null }) && p.dressInfo().viewBox;
-        if (!p.dress(set, tinted(spec, set))) this.refused.push('dress');
-        else if (spec.pageFrame) this.boxes = { frame: bare || p.dressInfo().viewBox, all: p.dressInfo().viewBox };
+        const on = wearable(set, spec);
+        const bare = on.pageFrame && on.labels && p.dress(set, { ...tinted(on, set), labels: false, marginFrame: null }) && p.dressInfo().viewBox;
+        if (!p.dress(set, tinted(on, set))) this.refused.push('dress');
+        else if (on.pageFrame) this.boxes = { frame: bare || p.dressInfo().viewBox, all: p.dressInfo().viewBox };
       }
       this.el.classList.toggle('odd', this.n % 2 === 1);
       paintParts(p);
@@ -433,7 +442,14 @@
     layoutSpec(zoom = view.zoom) {
       const pad = zoom > 1 ? (this.book.bare ? 12 : 6) : 4, W = this.el.clientWidth, H = this.el.clientHeight;
       // enlarged text takes the paper for itself
-      const around = zoom > 1 || !this.boxes ? { padTop: pad, padBottom: pad, padLeft: pad, padRight: pad } : margins(this.boxes, W, H, this.n % 2 === 1);
+      // A page with no frame has the margins of a book: 5 % of the leaf at the fold and 7 % outside,
+      // so that the running heads of two facing pages stand apart. An odd page is the right one.
+      let around = { padTop: pad, padBottom: pad, padLeft: pad, padRight: pad };
+      if (zoom <= 1 && this.boxes) around = margins(this.boxes, W, H, this.n % 2 === 1);
+      else if (zoom <= 1 && !worn('frame')) {
+        const inner = W * 0.05, outer = W * 0.07, odd = this.n % 2 === 1;
+        around = { ...around, padLeft: odd ? inner : outer, padRight: odd ? outer : inner };
+      }
       const spec = { viewportW: W, viewportH: H, ...around, padTop: around.padTop + view.padTop, padBottom: around.padBottom + view.padBottom, surahHeaderFrames: true };
       if (view.fillH) spec.fillHeight = true; else if (view.lead > 1) spec.lineSpacing = view.lead;
       // On a desk the leaf widens for enlarged text (site.css). The letters keep the size they
@@ -486,7 +502,9 @@
       const p = this.page; if (!p || this.still) return;
       const W = this.el.clientWidth, H = this.el.clientHeight; if (!W || !H) return;
       this.dpr = Math.min(Math.max(2, devicePixelRatio || 1), 3);
-      if (this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr)) { this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr); }
+      // a new size empties the canvas
+      const resized = this.canvas.width !== Math.round(W * this.dpr) || this.canvas.height !== Math.round(H * this.dpr);
+      if (resized) { this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr); }
       const at = keep ? this.place() : null;
       const L = p.layout(this.layoutSpec());
       this.L = L; this.view = { scale: L.fitScale, offsetX: L.fitX, offsetY: L.fitY };
@@ -494,7 +512,10 @@
       if (lens) this.view = this.e.viewClamp(this.e.viewZoomAbout(this.view, W / 2, H * 0.3, view.zoom), L.contentW, L.contentH, W, H);
       else if (at) this.view = this.e.viewClamp(p.viewAnchor(this.view, at.word, 0.5, 0.5, at.x, at.y, W, H), L.contentW, L.contentH, W, H);
       this.el.classList.toggle('scrolls', lens || L.contentH * L.fitScale > H + 2);
-      this.renderer.baseKey = ''; this.edges(); this.draw();
+      this.renderer.baseKey = ''; this.edges();
+      // drawn at once after a new size, so that no frame shows an empty leaf
+      if (resized) this.renderer.draw(p, this.view, this.dpr);
+      this.draw();
     }
     draw() {
       if (!this.raf && this.page && this.view) this.raf = requestAnimationFrame(now => {
@@ -731,7 +752,7 @@
 
   class Book {
     constructor(host) {
-      this.host = host; this.turn = 0; this.pickers = []; this.stoodFns = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
+      this.host = host; this.turn = 0; this.changes = 0; this.pickers = []; this.stoodFns = []; this.readyFns = []; this.didFns = []; this.picked = null; this.spread = false;
       this.busy = new Set(); this.broken = new Set(); this.bare = bareAt(false);
       this.note = host.parentElement.appendChild(el('div', 'stagenote')); this.note.hidden = true;
       const held = host.querySelectorAll('.leaf');
@@ -786,6 +807,10 @@
       const turn = ++this.turn, first = !this.host.dataset.shown;
       const todo = [...want.keys()].filter(i => again || this.leaves[i].n !== want[i] || !this.leaves[i].page || this.leaves[i].m !== site.mushaf);
       const ready = await Promise.all(todo.map(i => this.leaves[i].prepare(want[i], first ? (want[i] > 2 ? 3000 : 1500) : 0)));
+      // a change made while a page was on its way was worn by the old pages only: ask again
+      for (let old; turn === this.turn && (old = todo.map((i, k) => [this.leaves[i], ready[k]]).filter(([, x]) => x.got && x.at !== this.changes)).length;) {
+        await Promise.all(old.map(async ([l, x]) => { x.at = this.changes; x.got = await l.assets(x.m, x.n); }));
+      }
       if (turn !== this.turn) { for (const x of ready) x.page?.free(); return this.showing; }
       // another mushaf fades in over the one it replaces
       const faded = !first && todo.some(i => this.leaves[i].page && this.leaves[i].m !== site.mushaf) ? todo.map(i => this.leaves[i]).filter(l => l.page).map(l => window.MOTION.fade(l.el, l.canvas)) : [];
@@ -863,10 +888,11 @@
     }
     did(step) { for (const f of this.didFns) f(step); }
     async redress(change = null) {
+      this.changes++;
       this.measure();
-      const was = this.leaves.map(l => ({ l, p: l.page, turn: l.turn })).filter(x => x.p);
+      const was = this.leaves.map(l => ({ l, p: l.page, turn: l.turn, asked: ++l.asked })).filter(x => x.p);
       const got = await Promise.all(was.map(x => x.l.assets(x.l.m, x.l.n)));
-      was.forEach(({ l, p, turn }, i) => { if (l.page === p && l.turn === turn) l.wear(got[i], change); });
+      was.forEach(({ l, p, turn, asked }, i) => { if (l.page === p && l.turn === turn && l.asked === asked) l.wear(got[i], change); });
     }
   }
 
@@ -929,7 +955,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, zooms, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast, readable, ruling,
+    view, set, zooms, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, wearable, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast, readable, ruling,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),

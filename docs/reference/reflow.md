@@ -260,7 +260,7 @@ a view with no scale, a viewport with no height, or a scale, viewport height or 
 is NaN or infinite has no screen to put a band around, so the band is the whole page however
 tall it is.
 
-A dressed page needs no rule of its own. Its border and labels are part of the content, so the
+A dressed page needs no rule of its own. With `keepSurround`, its border and labels are part of the content, so the
 band that holds the ink holds them too, and a host draws the ornaments into the same band.
 
 A host that draws in device pixels passes the view, the viewport and the limits in device

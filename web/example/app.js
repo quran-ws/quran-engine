@@ -10,7 +10,7 @@
   // ── where the files are (docs/EXAMPLE-APP.md, "Data"). The one setting: an address whose folders
   // are those of the CDN, or '' for the folder of this page. A release sets https://cdn.quran.ws.
   const QVP_BASE = '';
-  const DATA_VERSION = 'v1.1.0', TAJWEED_VERSION = 'v0.6.0';
+  const DATA_VERSION = 'v1.2.0', TAJWEED_VERSION = 'v0.6.0';
   const MUSHAFS = ['hafs-kfgqpc-1441', 'hafs-kfgqpc-1405'];
   const params = new URLSearchParams(location.search);
   const base = (params.get('base') ?? QVP_BASE).replace(/\/?$/, x => x || '/').replace(/^\/$/, '');

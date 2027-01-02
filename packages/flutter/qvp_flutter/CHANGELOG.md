@@ -1,3 +1,43 @@
+## 1.1.0
+
+### Running heads and frames
+
+These are the engine's work. Most need the page files or the ornament set of `data-v1.2.0`.
+
+- Side marks as the 1405 AH print draws them, and each print of that family writes in its own
+  letters. A running head in a print's frame has no surah number.
+- The names in the running heads follow the riwayah that the page states.
+- The frame of a left page mirrors where its print's does, and a printed frame turns the rings its
+  print turns.
+- A sajdah beside a quarter is drawn. Each riwayah has the side texts of its own prints.
+- The decorated pages 1 and 2 need `opening/opening-<style>.qvo` of the data package in the
+  ornament set.
+- The ayah markers of `warsh-kfgqpc-1440` and `qalun-kfgqpc-1441` are redrawn; their palette
+  groups changed.
+
+### Changed
+
+- **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
+  1, the border, the running heads, the side marks and the page number go, and the text takes the
+  whole width. To get the 1.0 look back, set `keepSurround: true`. An app built with 1.0 gets the
+  new look too.
+- The page view fades the surround out as the text grows, and back in as it returns. With reduced
+  motion the change is at once.
+
+### Added
+
+- `keepSurround` in the layout spec and on the page view.
+- `labelAtlas` on the page view, and an atlas for `pageLabel`: the label a screen reader reads
+  says the surahs and the juz as well as the page.
+- The round and the rounded windows of the side marks of the Hafs mushaf of 1405 AH, and its
+  saktah marks in a plain box. They come with ornament sets built by the 1.1 converter.
+
+### Fixed
+
+- The digits of a page number stand on one baseline when their boxes differ in height.
+- Flutter web: a file that the server refuses is an error that names it and its status, and the
+  next address is tried.
+
 ## 1.0.2
 
 - A medallion that the print draws at the start of the next line, as the mushaf of 1405 AH does,

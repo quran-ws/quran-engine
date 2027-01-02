@@ -20,6 +20,7 @@ import 'package:flutter/widgets.dart';
 import 'engine.dart';
 import 'ornament_layer.dart';
 import 'ornament_paint.dart';
+import 'surround_fade.dart';
 import 'page.dart' show pageClock, pageHasLetters;
 import 'styled_draws.dart';
 
@@ -38,6 +39,7 @@ class QvpViewLayout {
     this.fillHeight = false,
     this.gridLines = 0,
     this.surahHeaderFrames = true,
+    this.keepSurround = false,
   });
 
   /// [padTop], [padBottom] and [padSide] are the space around the page in viewport px;
@@ -52,6 +54,10 @@ class QvpViewLayout {
   /// [surahHeaderFrames] draws the print's own frames around surah names; a reflowed page has none.
   final bool fillHeight, surahHeaderFrames;
 
+  /// Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+  /// page leaves them out, fading as the text grows, and the text takes the whole width.
+  final bool keepSurround;
+
   /// The grid to lay the page out inside, in lines; 0 is the page's own ([QvpPage.grid]).
   final int gridLines;
 
@@ -65,6 +71,7 @@ class QvpViewLayout {
     int? gridLines,
     bool? surahHeaderFrames,
     double? maxAspectSlack,
+    bool? keepSurround,
   }) => QvpViewLayout(
     padTop: padTop ?? this.padTop,
     padBottom: padBottom ?? this.padBottom,
@@ -74,6 +81,7 @@ class QvpViewLayout {
     gridLines: gridLines ?? this.gridLines,
     surahHeaderFrames: surahHeaderFrames ?? this.surahHeaderFrames,
     maxAspectSlack: maxAspectSlack ?? this.maxAspectSlack,
+    keepSurround: keepSurround ?? this.keepSurround,
   );
 
   /// The engine spec for a viewport of [viewportW] by [viewportH] px.
@@ -89,6 +97,7 @@ class QvpViewLayout {
     gridLines: gridLines,
     maxAspectSlack: maxAspectSlack,
     surahHeaderFrames: surahHeaderFrames,
+    keepSurround: keepSurround,
   );
 
   @override
@@ -101,7 +110,8 @@ class QvpViewLayout {
       other.fillHeight == fillHeight &&
       other.gridLines == gridLines &&
       other.surahHeaderFrames == surahHeaderFrames &&
-      other.maxAspectSlack == maxAspectSlack;
+      other.maxAspectSlack == maxAspectSlack &&
+      other.keepSurround == keepSurround;
 
   @override
   int get hashCode => Object.hash(
@@ -113,6 +123,7 @@ class QvpViewLayout {
     gridLines,
     surahHeaderFrames,
     maxAspectSlack,
+    keepSurround,
   );
 }
 
@@ -176,7 +187,7 @@ class QvpViewController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Zooms by [factor] around a point in widget coordinates (default: centre), with the scale
+  /// Zooms by [factor] around a point in widget coordinates (default: center), with the scale
   /// held between [min] and [max]. The engine computes the view. [min] defaults to the scale
   /// the page is fitted at and [max] to [QvpPageView.maxZoom], as a magnifying pinch has them.
   /// Without a view that holds the controller, both default to 0, the engine's own limits.
@@ -347,6 +358,53 @@ class QvpPageViewState extends State<QvpPageView>
   final _InkCache _cache = _InkCache();
   Size _size = Size.zero;
   QvpViewLayout? _laidOut;
+
+  /// The fade of the surround of an enlarged page: the one shown last and the one the fade in
+  /// hand draws, each with the view it stood in. [_still] is the reader's reduced motion.
+  final SurroundFade _fade = SurroundFade();
+  ({ui.Picture? picture, QvpView view}) _surround = (
+    picture: null,
+    view: const QvpView(),
+  );
+  ({ui.Picture? picture, QvpView view}) _fading = (
+    picture: null,
+    view: const QvpView(),
+  );
+  int _surroundRevision = -1;
+  bool _still = false;
+
+  /// What this frame of a fade draws, or null when nothing fades.
+  SurroundFrame? _surroundFrame(Size size, QvpDressInfo? info) {
+    final l = page.currentLayout;
+    if (l == null) return null;
+    var picture = _surround.picture;
+    if (info == null) {
+      picture = null;
+      _surroundRevision = -1;
+    } else if (info.revision != _surroundRevision || picture == null) {
+      // the fade in hand may still draw the one before, so it is not disposed here
+      picture = OrnamentLayer.surroundOf(page);
+      _surroundRevision = info.revision;
+    }
+    final now = (picture: picture, view: _ctl.view);
+    final frame = _fade.frame(
+      page: page,
+      size: size,
+      shown: picture != null,
+      reflowed: l.reflowed,
+      unit: _ctl.scale * l.scale,
+      nowMs:
+          SchedulerBinding.instance.currentSystemFrameTimeStamp.inMicroseconds /
+          1000,
+      still: _still,
+    );
+    if (frame != null && frame.began) {
+      _fading = frame.comes ? now : _surround;
+    }
+    _surround = now;
+    return frame;
+  }
+
   int _selAnchor = -1;
 
   /// The band colour the page in hand was given, or null before the first selection on it.
@@ -865,6 +923,7 @@ class QvpPageViewState extends State<QvpPageView>
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return LayoutBuilder(
       builder: (context, c) {
         if (page.isDisposed) return const SizedBox.shrink();
@@ -1540,7 +1599,12 @@ class _QvpPainter extends CustomPainter {
   }
 
   /// The ornament layer, behind everything else.
-  void _drawOrnaments(ui.Canvas canvas, Size size, QvpDressInfo? info) {
+  void _drawOrnaments(
+    ui.Canvas canvas,
+    Size size,
+    QvpDressInfo? info,
+    bool withSurround,
+  ) {
     final layer = cache.ornaments;
     if (info == null) return layer.clear();
     final isAnimating = host.animating, isScrolling = host._isScrolling;
@@ -1554,6 +1618,7 @@ class _QvpPainter extends CustomPainter {
       origin: host._origin(),
       isAnimating: isAnimating,
       isScrolling: isScrolling,
+      withSurround: withSurround,
     );
     // the ticker and the list both make a frame when they end
     if (layer.drewImage && !isAnimating && !isScrolling) host._settle();
@@ -1663,7 +1728,30 @@ class _QvpPainter extends CustomPainter {
       ..reset()
       ..start();
     // 0. the ornament layer of a dressed page, behind everything else
-    _drawOrnaments(canvas, size, cache.dress);
+    // During a fade the surround goes behind, on its own, and everything of the text over it
+    // as one layer, grown about the middle of the view.
+    final fade = host._surroundFrame(size, cache.dress);
+    if (fade != null) {
+      final center = size.center(Offset.zero);
+      void about(double k) => canvas
+        ..translate(center.dx, center.dy)
+        ..scale(k)
+        ..translate(-center.dx, -center.dy);
+      final held = host._fading;
+      if (held.picture != null) {
+        canvas.saveLayer(null, _alpha(fade.alpha));
+        about(fade.surroundScale);
+        canvas
+          ..translate(held.view.offsetX, held.view.offsetY)
+          ..scale(held.view.scale)
+          ..drawPicture(held.picture!)
+          ..restore();
+      }
+      canvas.saveLayer(null, _alpha(fade.ink));
+      about(fade.grown);
+      host._settle();
+    }
+    _drawOrnaments(canvas, size, cache.dress, fade == null);
 
     // 1. highlight bands (behind the ink)
     cache.bands.draw(canvas, _boxPaint, view);
@@ -1711,11 +1799,15 @@ class _QvpPainter extends CustomPainter {
 
     // 4. mask boxes (block / blur) on top
     cache.masks.draw(canvas, _boxPaint, view);
+    if (fade != null) canvas.restore();
     sw.stop();
     cache.overlayMs = sw.elapsedMicroseconds / 1000;
     cache.overlayPaths = overlayPaths;
     cache.bandCount = cache.bands.boxes;
   }
+
+  static ui.Paint _alpha(double a) =>
+      ui.Paint()..color = Color.fromRGBO(0, 0, 0, a.clamp(0, 1).toDouble());
 
   @override
   bool shouldRepaint(_QvpPainter old) =>

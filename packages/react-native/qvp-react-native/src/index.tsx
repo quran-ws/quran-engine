@@ -346,11 +346,17 @@ export interface QvpPageViewProps extends ViewProps {
   lineSpacing?: number; fillHeight?: boolean;
   /** Draw source-native frames around surah names on the printed page. */
   surahHeaderFrames?: boolean;
+  /** Keep the border and the labels when the reader enlarges the page. By default an enlarged page
+   * leaves them out, fading as the text grows, and the text takes the whole width. */
+  keepSurround?: boolean;
   /** Keep the printed rows or break them again as the reader zooms in. */
   reflowBreaks?: Breaks;
   paperColor?: Color; defaultInk?: Color; selectionBand?: Color;
   /** The language of the label a screen reader reads for the page; English by default. */
   labelLanguage?: 'en' | 'ar';
+  /** The atlas that names the surahs in that label; with it the label says the surahs and the
+   * juz as well as the page. */
+  labelAtlas?: QvpAtlas;
   selectionEnabled?: boolean; zoomEnabled?: boolean; hitMaxDistance?: number;
   /** What a pinch does to the page. `stepped` reflows onto the page's own zoom steps and is
    * the default a reader gets; `continuous` reflows to the zoom the fingers ask for; `magnify`
@@ -382,10 +388,13 @@ export interface QvpPageViewProps extends ViewProps {
   onZoomChanged?: (e: Zoom) => void;
   /** The `dress` prop was applied: the engine's readout, or null when it refused the spec or the page is undressed. */
   onDressChanged?: (e: { info: DressInfo | null }) => void;
+  /** A prop could not be applied: a page that did not load, a set the engine refused. A page that
+   * did not load is read again at the next change of a prop, and by `retryLoad`. */
   onError?: (e: { message: string }) => void;
 }
-type NativeProps = ViewProps & Omit<QvpPageViewProps, 'dress' | 'onWordTap' | 'onDecorationTap' | 'onEmptyTap' | 'onSelectionChanged' | 'onPageLoad' | 'onRevealChanged' | 'onSwipe' | 'onZoomChanged' | 'onDressChanged' | 'onError'> & {
+type NativeProps = ViewProps & Omit<QvpPageViewProps, 'labelAtlas' | 'dress' | 'onWordTap' | 'onDecorationTap' | 'onEmptyTap' | 'onSelectionChanged' | 'onPageLoad' | 'onRevealChanged' | 'onSwipe' | 'onZoomChanged' | 'onDressChanged' | 'onError'> & {
   dress?: object | null;
+  labelAtlas?: number;
   onDressChanged?: (e: NativeSyntheticEvent<{ info: DressInfo | null }>) => void;
   onWordTap?: (e: NativeSyntheticEvent<{ word: Word; hit: Hit }>) => void;
   onDecorationTap?: (e: NativeSyntheticEvent<{ decoration: Deco; hit: Hit }>) => void;
@@ -433,7 +442,7 @@ export type QvpPageViewHandle = PageApi & { tag: () => number };
 /** One mushaf page, drawn natively. Give it a ref to call the page-bound API, or use `useQvp`. */
 export const QvpPageView = forwardRef<QvpPageViewHandle, QvpPageViewProps>(function QvpPageView(props, ref) {
   const native = useRef<any>(null);
-  const { theme, styles, highlights, mask, reveal, dress, paperColor, defaultInk, selectionBand, onWordTap, onDecorationTap, onEmptyTap, onSelectionChanged, onPageLoad, onRevealChanged, onSwipe, onZoomChanged, onDressChanged, onError, ...rest } = props;
+  const { labelAtlas, theme, styles, highlights, mask, reveal, dress, paperColor, defaultInk, selectionBand, onWordTap, onDecorationTap, onEmptyTap, onSelectionChanged, onPageLoad, onRevealChanged, onSwipe, onZoomChanged, onDressChanged, onError, ...rest } = props;
   const tag = () => findNodeHandle(native.current) ?? -1;
   useImperativeHandle(ref, () => ({ tag, ...bindPage(tag) }), []);
   const nTheme = useMemo(() => {
@@ -460,6 +469,7 @@ export const QvpPageView = forwardRef<QvpPageViewHandle, QvpPageViewProps>(funct
       paperColor={css(paperColor)}
       defaultInk={css(defaultInk)}
       selectionBand={css(selectionBand)}
+      labelAtlas={labelAtlas?.id ?? 0}
       theme={nTheme}
       styles={nStyles}
       highlights={nHighlights}
@@ -601,6 +611,10 @@ export const DEFAULTS: Readonly<Record<string, number>> & {
   readonly REFLOW_MAX_STRETCH: number;
   /** Side padding of the selection band, page units. */
   readonly SELECTION_PAD_X: number;
+  /** How long a view takes to fade the surround of an enlarged page out, and back, in ms. */
+  readonly SURROUND_FADE_MS: number;
+  /** The ink the text has at the start of that fade, 0 to 1. */
+  readonly SURROUND_FADE_INK: number;
 } = Object.freeze({
   ...Object.fromEntries(Object.entries(NAMES.defaults ?? {}).map(([k, v]) => [SNAKE(k), v])),
   AYAH_MARK_SCALE_SCAN: nativeDefault('ayahMarkScaleScan'),
@@ -609,6 +623,8 @@ export const DEFAULTS: Readonly<Record<string, number>> & {
   REFLOW_RELAX: nativeDefault('reflowRelax'),
   REFLOW_MAX_STRETCH: nativeDefault('reflowMaxStretch'),
   SELECTION_PAD_X: nativeDefault('selectionPadX'),
+  SURROUND_FADE_MS: nativeDefault('surroundFadeMs'),
+  SURROUND_FADE_INK: nativeDefault('surroundFadeInk'),
 });
 /** A name table of the engine (QVP_NAMES_*). */
 export type NameTable = 'marks' | 'kinds' | 'families' | 'categories' | 'decorations' | 'divisions' | 'places';
@@ -667,7 +683,7 @@ export const Qvp = {
   wordLabel: (tag: number, i: number): Promise<string> => M.wordLabel(tag, i),
   ayahLabel: (tag: number, i: number): Promise<string> => M.ayahLabel(tag, i),
   /** What the page view says of itself to a screen reader. */
-  pageLabel: async (tag: number, language: 'en' | 'ar' = 'en'): Promise<string> => { oneOf('language', language, ['en', 'ar']); return M.pageLabel(tag, language); },
+  pageLabel: async (tag: number, language: 'en' | 'ar' = 'en', atlas?: QvpAtlas): Promise<string> => { oneOf('language', language, ['en', 'ar']); return M.pageLabel(tag, language, atlas?.id ?? 0); },
   /** Where the current layout put decoration `i`, or null. */
   decorationPlacement: (tag: number, i: number): Promise<Placement | null> => M.decorationPlacement(tag, i),
   text: async (tag: number, target: Target = 'page', opts?: TextOptions): Promise<string> => { checkTarget(target); return M.text(tag, target, opts ?? null); },
@@ -685,6 +701,9 @@ export const Qvp = {
   currentLayout: (tag: number): Promise<Layout | null> => M.currentLayout(tag),
   relayout: (tag: number): Promise<void> => M.relayout(tag),
   resetView: (tag: number): Promise<void> => M.resetView(tag),
+  /** Read the view's page again after a load that failed (`onError`); true when the view has its
+   * page. With the page in, it does nothing. */
+  retryLoad: (tag: number): Promise<boolean> => M.retryLoad(tag),
   stats: (tag: number): Promise<Stats | null> => M.stats(tag),
   select: (tag: number, anchor: number, focus: number = anchor): Promise<SelectionInfo> => M.select(tag, anchor, focus),
   clearSelection: (tag: number): Promise<void> => M.clearSelection(tag),
@@ -945,7 +964,7 @@ function dressSpec(spec: DressSpec): object {
 }
 
 type Tail<F> = F extends (tag: number, ...rest: infer R) => infer Ret ? (...rest: R) => Ret : never;
-const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordText', 'wordTextStandard', 'wordSigns', 'pathSign', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'pageLabel', 'decorationPlacement', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
+const pageMethods = ['info', 'words', 'word', 'ayahs', 'lines', 'decorations', 'findWord', 'targetWords', 'wordText', 'wordTextStandard', 'wordSigns', 'pathSign', 'surahs', 'divisions', 'surahHeaders', 'surahHeadersView', 'ayahMarks', 'ayahMarksView', 'rosettes', 'sajdahs', 'ayahKeys', 'ayahWordCount', 'reciteMap', 'wordLabel', 'ayahLabel', 'pageLabel', 'decorationPlacement', 'text', 'search', 'citation', 'hitTestExact', 'hitTest', 'hitTestExactView', 'hitTestView', 'layoutLineSpacingToFill', 'layoutWastedFraction', 'layoutPrintedHeight', 'grid', 'wordBoundsView', 'currentLayout', 'relayout', 'resetView', 'retryLoad', 'stats', 'select', 'clearSelection', 'selection', 'selectionText', 'unmaskNext', 'maskBack', 'unmaskWord', 'maskWord', 'unmaskAll', 'maskAll', 'maskHidden', 'maskWords', 'revealStepCount', 'revealPosition', 'revealStepOf', 'cropBounds', 'cropSvg', 'dress', 'undress', 'dressInfo', 'dressRevision', 'dressLabels', 'attachLetters', 'hasLetters', 'letters', 'pathLetter', 'letterAtOffset', 'findLetters', 'hitTestLetter', 'hitTestLetterView', 'tajweedClassAt'] as const;
 type PageMethod = (typeof pageMethods)[number];
 /** The page-bound part of `Qvp`, with the tag already bound. */
 export type PageApi = { [K in PageMethod]: Tail<(typeof Qvp)[K]> };

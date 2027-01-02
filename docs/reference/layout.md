@@ -19,7 +19,8 @@ zoom on top. A printed page shows whole: `fitScale` shrinks the content to fit b
 viewport width and height (it is never more than 1), and the content is centred. A reflowed
 page is scrolled, not shrunk: `fitScale` is 1, the content is centred across the viewport,
 and its top is at the top of the viewport. The content of a dressed page includes its border
-and its labels (see [Dress](ornaments.md)). `maxAspectSlack` bounds the width of the page
+and its labels (see [Dress](ornaments.md)). An enlarged page leaves the border and the labels out,
+unless `keepSurround` is set. `maxAspectSlack` bounds the width of the page
 inside the padding to `(viewportH - padTop - padBottom)·pageW/pageH·slack`, so a landscape
 screen does not stretch the lines (0 = no bound; the examples use 1.15). `cropLeft`/`cropRight`
 cut the printed side margins (page units) so the ink spans the padded width. On a dressed page

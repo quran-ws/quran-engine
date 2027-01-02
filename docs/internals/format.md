@@ -60,6 +60,30 @@ know them ignores them.
 The sections follow the header back to back, in this order: tables, opcodes, close
 indices, x deltas, y deltas, strings.
 
+A page may carry records: strings of section 6 that begin with a zero byte, then a u8 kind and
+the record's bytes. They follow the page's own strings, are counted with them in the header's
+`nStrings`, and no table points at them. A reader skips a kind it does not know. Engine 1.0,
+its web-lite reader too, reads a record as a string nothing uses. Every byte of a file is
+inside a section whose length the header states, so a file that is cut anywhere, or longer than
+its sections, is an error. Kind 1 is the riwayah of the page's text as UTF-8, the first part of
+its mushaf's id (`hafs`, `duri`). `qvp-convert batch` takes it from the `edition` of the page's
+words index and stops where there is none.
+
+Any tool that reads a page and writes it again must keep the strings no table points at: they are
+the records, and a page without them still opens, with the wrong names and marks and no error.
+`scripts/package-data.sh` refuses pages that lost them (`scripts/check-page-records.py`). The
+decoder of this repository keeps the records it knows and drops a kind it does not know, so a
+new kind needs a field in `PageData` before any tool here rewrites such pages.
+
+Kind 2 says which side marks the page's print draws with a mirrored ornament: the length of the
+print's id as a varint, the id, and a byte for each side mark of the page from the top, with a
+saktah's box left out. Bit 1 says the ornament above the box is the design's drawing mirrored
+left to right, bit 2 the one below it; a clear bit says it is as drawn, even where the design
+would mirror a pair of ends. A bit is counted from the margin-frame drawing, not from the side
+of the page: it means the same on an odd page as on an even one. A page with no side mark has no
+record. An engine follows it on the printed layout under a side mark whose style is that id, and
+nowhere else: never the words, the digits, reflowed rows or another print's ornament.
+
 ### Section 1: tables
 
 The records of every table, one table after another, each field delta-coded against the
@@ -262,6 +286,92 @@ serve more than one ornament.
 | paths | one record each, below |
 | opcode length | varint |
 | opcodes | the QVP1 opcode encoding with origin 0,0 |
+| sections | none or more, to the end of the file (1.1) |
+
+A section is `kind` u8, the number of the ornament it adds to (varint), its length (varint) and
+that many bytes. A reader skips a kind it does not know. 1.0 reads nothing after the opcodes, so
+it loads a set with sections and draws it as before.
+
+Kind 1 gives a margin frame its windows for two ends: f32 `join`, `end`, the half width and the
+height of the round window, and its printed length, then a u8 that says whether the two caps are
+mirrored left to right, then the outlines of `cap2` and of `ring`. Outlines of count 0 are pieces
+the print does not have.
+The round window is for a juz. The frame stays as wide as with the straight window, and the words
+of a juz take that window when they do not fit the circle through the corners of the given place.
+
+Kind 2 is a varint of bits, one for each kind of mark (`MarkKind`) that the frame's print sets in a
+plain box: the foot at both ends of the bar, and no cap.
+
+Kind 3 is one f32 on a lettering: how far its margin marks stand below the place their lines give
+them, in the lettering's units. A negative value is above.
+
+Kind 4 gives a lettering surah names of their own for the running head: a count, then each as a
+label record. A print whose running head is the name alone has them. A border's plaque takes the
+surah's label, and so does a 1.0 engine everywhere.
+
+Kind 5 gives a lettering digits of their own for its margin marks, as a count and label records.
+They are as high as the page number's digits, so a number's place in a mark serves both.
+
+Kind 6 gives a border or a margin frame the lettering of its own print, as a string. A 1.0
+engine takes the lettering the border's record names, and so keeps the look it had.
+
+Kind 7 is one f32 on a medallion: its size against the printed ring, as measured on its print. A
+host that states no size of its own gets this one; without the section it gets 1.5 for a scan and
+1 for a font.
+
+Kind 8 gives a lettering the pages on which its print's running head names each surah: a count,
+then for each run the surah, the first page and the last page, each a varint. A page a run covers
+names those surahs; a surah the page does not have is left out, so a lettering worn on another
+mushaf's pages falls back to the engine's rule, as does a page no run covers.
+
+Kind 9 is one f32 on a border: how much taller than its pieces the print's frame is. The pieces
+are drawn that much taller. The converter takes it from the frame's `viewBox`, for a frame of one
+run of edges; without the section it is 1.
+
+Kind 12 gives a border the sides its own print has, and where the print has the frame. It holds
+the links of the top side, of the bottom one and of an upright one, each a count and then the links
+as in `rows`; a u8 that says whether a place follows; and the place as f32s: the width and height
+of a page, the blank above its first row and below its last, `x`, `y`, width and height of the
+frame's drawing on a right page, the same on a left one, and the width of the surah header (0 for
+the text column), all in page units. A page with that size and those blanks is a page of the
+frame's mushaf.
+
+Kind 13 gives a medallion the inks its own print has for it on the opening pages: a count, then
+per ink a part of the medallion and a colour as `0xRRGGBBAA`, each a varint. A page takes them
+where it draws the decorated opening frame of the medallion's style, for the parts the host has not
+coloured. Without the section the medallion keeps its inks on every page.
+
+Kind 10 gives a lettering other drawings of names for some pages: a count, then per drawing a
+label record, a count of page runs, and each run as its first and last page, varints. A page that
+none of a name's drawings lists takes the one among the labels.
+
+Kind 11 gives a lettering the places of the surah names in the head of a page with several: a
+count, then per place the surah and the page as varints and one f32, from the outer right edge of
+the page frame to the middle of the name, in the lettering's units. The places are used when each
+surah of the head has one.
+
+Kind 14 gives a lettering the names as each riwayah other than Hafs writes them: a count, then per
+drawing the riwayah as a string, a label record, a count of page runs and each run. The labels of
+the lettering themselves are the Hafs writing. A page that states a riwayah takes each name as
+that riwayah writes it, whatever frame it wears. A page that states none, like the page files of
+`data-v1.1.0`, takes the Hafs writing.
+
+Kind 15 gives a printed frame the edges its print turns: for the top, right, bottom and left side
+a count and then the positions, varints, over the links of that side of kind 12, which stands
+before it. A listed edge is drawn the other way round along its side, on a side that has the
+print's own links. At other counts, and for a 1.0 engine, the sides are plain.
+
+Kind 16 says that a border's print mirrors its frame on left pages, and holds nothing. A page of
+an even number draws the whole frame mirrored about its vertical middle line, and everything else
+as it is. The frame's other records are those of a right page. A 1.0 engine draws both the same.
+
+A lettering's running head can have a negative inset. The name then reaches out past the border by
+that much, and the page keeps that room beside it. A 1.0 engine sets such a name at the border.
+
+A label layout has one set of places for both pages of an opening. The 1405 print differs by up to
+0.0095 of the frame's width between its left and right pages (the gap between surah names, the page
+number's centre, the side marks' distance); 1.1 takes the mean of the two. Fields per side are left
+for a later version.
 
 The opcodes are those of QVP1: move, line, quadratic and cubic. There is no arc operation.
 The converter writes an SVG arc, circle, ellipse or rounded rectangle as cubics.
@@ -394,6 +504,11 @@ The pieces are drawn upright. x = 0 is the axis of the frame, and y = 0 is the t
 y down. The cap stands at the top. The bar follows it: straight lines, 10 asset units long, which
 take the length that the words need. The foot ends the frame. When the mark has two caps, the cap
 stands at the lower end too, turned over, and there is no foot.
+
+A print may have its own drawings for two ends. Where `cap2` is there, it takes the place of the
+cap at both ends, the bar runs under it from `join`, and the words stay `end` off the tips. Where
+`ring` is there, the mark that begins a juz is the two caps with the ring after the first one. That
+frame has its printed length, and only its scale grows with the words.
 
 A frame has the width of the medallion that the lettering has for the mark, or more for words
 that are wider than its place for them. It has the height of that medallion, or more for words

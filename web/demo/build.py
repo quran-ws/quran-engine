@@ -33,7 +33,7 @@ tajweed_dir = env('QVP_TAJWEED_DIR', os.path.join(dist, 'tajweed'))
 copy = bool(os.environ.get('QVP_DEMO_COPY'))
 # the published site reads the page data and the tajweed schemes from here, and holds no copy
 CDN = os.environ.get('QVP_DATA_ROOT', '')
-DATA_VERSION, TAJWEED_VERSION = 'v1.1.0', 'v0.6.0'
+DATA_VERSION, TAJWEED_VERSION = 'v1.2.0', 'v0.6.0'
 SOURCES = {
     'hafs-kfgqpc-1441': (env('QVP_PAGES_DIR', os.path.join(dist, 'pages')), env('QVP_LETTERS_DIR', os.path.join(dist, 'letters'))),
     'hafs-kfgqpc-1405': (env('QVP_PAGES_DIR_1405', os.path.join(dist, 'hafs-kfgqpc-1405', 'pages')),
@@ -87,7 +87,7 @@ split = os.environ.get('QVP_ORNAMENTS_SPLIT_DIR')
 if split:
     for folder, _, names in os.walk(split):
         for name in names:
-            put(os.path.abspath(os.path.join(folder, name)), os.path.join(out, 'qvp', 'v1.1.0', 'ornaments', os.path.relpath(folder, split)))
+            put(os.path.abspath(os.path.join(folder, name)), os.path.join(out, 'qvp', 'v1.2.0', 'ornaments', os.path.relpath(folder, split)))
 else:
     print('skipped  the ornament files (QVP_ORNAMENTS_SPLIT_DIR)')
 
@@ -195,13 +195,6 @@ build = hashlib.sha256((''.join(open(f, encoding='utf-8').read() for f in own) +
 shutil.copytree(os.path.join(demo, 'css'), os.path.join(out, 'css'))
 # the first page of a phone as a picture, shown until the engine draws it (index.html)
 shutil.copytree(os.path.join(demo, 'first'), os.path.join(out, 'first'))
-# The one ornament file the release does not hold yet (OWN_LABELS in js/mushaf.js). The published
-# site reads it from the CDN; a local build takes a copy from outside the repository.
-own_labels = env('QVP_LABELS_1405', os.path.join(dist, 'labels-hafs-kfgqpc-1405.qvo'))
-if not CDN and os.path.exists(own_labels):
-    put(own_labels, os.path.join(out, 'engine', 'site', 'v1'), 'labels-hafs-kfgqpc-1405.qvo')
-elif not CDN:
-    print(f'skipped  the head names and page numbers of 1405: no {own_labels}')
 # The page's own scripts go out as one file: thirty requests in a row cost a slow line seconds.
 # A phone's first ornament file (scripts/first-ornaments.py writes it from quran-assets). It
 # goes out with the page, from the page's own server.

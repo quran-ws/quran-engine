@@ -28,7 +28,7 @@ import ws.quran.qvp.Target
 
 class PageActivity : Activity() {
     // where one mushaf's files are
-    private val base = "https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441"
+    private val base = "https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,7 +91,7 @@ Releases are available from Maven Central:
 
 ```kotlin
 dependencies {
-    implementation("ws.quran:qvp-android:1.0.2")
+    implementation("ws.quran:qvp-android:1.1.0")
 }
 ```
 
@@ -101,7 +101,7 @@ directory, and add it as a file dependency:
 
 ```kotlin
 dependencies {
-    implementation(files("libs/qvp-android-1.0.2.aar"))
+    implementation(files("libs/qvp-android-1.1.0.aar"))
 }
 ```
 
@@ -110,7 +110,7 @@ dependencies {
 Install JDK 17, Android SDK 35, NDK 27.2.12479018, Rust, and `cargo-ndk`, then run:
 
 ```sh
-scripts/package-android.sh 1.0.2
+scripts/package-android.sh 1.1.0
 ```
 
 The versioned AAR and its checksum are written to `dist/android/`. To publish the same component
@@ -129,7 +129,7 @@ Or consume a Maven-local build:
 
 ```kotlin
 repositories { mavenLocal(); google(); mavenCentral() }
-dependencies { implementation("ws.quran:qvp-android:1.0.2") }
+dependencies { implementation("ws.quran:qvp-android:1.1.0") }
 ```
 
 The AAR's consumer rules preserve the name-based JNI bridge when the application enables R8.

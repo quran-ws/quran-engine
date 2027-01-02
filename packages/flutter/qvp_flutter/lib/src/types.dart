@@ -203,6 +203,10 @@ abstract final class QvpDefaults {
   /// The tallest band of ink a view draws at once, in viewport px: what
   /// [QvpPage.layoutInkBand] holds a band to by default.
   static const double maxInkHeight = 4096;
+
+  /// How long a view takes to fade the surround of an enlarged page out, and back, in
+  /// milliseconds, and the ink the text has at the start of it.
+  static const double surroundFadeMs = 220, surroundFadeInk = 0.4;
 }
 
 /// The engine's name tables (`QVP_NAMES_*`), loaded from the engine when a [QvpEngine] opens.
@@ -1288,6 +1292,7 @@ final class QvpLayoutSpec {
     this.reflow,
     this.bannerZoom = 0,
     this.surahHeaderFrames = true,
+    this.keepSurround = false,
   });
 
   /// The viewport size and the padding inside it, in viewport px. [lineSpacing] multiplies the
@@ -1329,6 +1334,10 @@ final class QvpLayoutSpec {
   /// Draw source-native frames around surah names on the printed page. Reflow stays frameless.
   final bool surahHeaderFrames;
 
+  /// Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+  /// page leaves them out and the text takes the whole width.
+  final bool keepSurround;
+
   /// The reflow zoom the engine reads: [QvpReflowSpec.zoom], or 0 without [reflow].
   double get reflowZoomValue => reflow?.zoom ?? 0;
 
@@ -1367,6 +1376,7 @@ final class QvpLayoutSpec {
     QvpReflowSpec? reflow,
     double? bannerZoom,
     bool? surahHeaderFrames,
+    bool? keepSurround,
   }) => QvpLayoutSpec(
     viewportW: viewportW ?? this.viewportW,
     viewportH: viewportH ?? this.viewportH,
@@ -1383,6 +1393,7 @@ final class QvpLayoutSpec {
     reflow: reflow ?? this.reflow,
     bannerZoom: bannerZoom ?? this.bannerZoom,
     surahHeaderFrames: surahHeaderFrames ?? this.surahHeaderFrames,
+    keepSurround: keepSurround ?? this.keepSurround,
   );
 
   @override
@@ -1402,7 +1413,8 @@ final class QvpLayoutSpec {
       other.maxAspectSlack == maxAspectSlack &&
       other.reflow == reflow &&
       other.bannerZoom == bannerZoom &&
-      other.surahHeaderFrames == surahHeaderFrames;
+      other.surahHeaderFrames == surahHeaderFrames &&
+      other.keepSurround == keepSurround;
 
   @override
   int get hashCode => Object.hash(
@@ -1421,6 +1433,7 @@ final class QvpLayoutSpec {
     reflow,
     bannerZoom,
     surahHeaderFrames,
+    keepSurround,
   );
 }
 

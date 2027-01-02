@@ -379,7 +379,7 @@ abstract interface class QvpBackend {
 
   // ── Selection ──
   void selectionBand(PageHandle handle, QvpHighlightStyle? style);
-  String pageLabel(PageHandle handle, int language);
+  String pageLabel(PageHandle handle, int language, [AtlasHandle? atlas]);
   QvpPlacement? decorationPlacement(PageHandle handle, int decoration);
   List<QvpStyleData> ornamentStyles(OrnamentsHandle handle);
   QvpTajweedData tajweedInfo(TajweedHandle handle);

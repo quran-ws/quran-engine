@@ -29,5 +29,6 @@ QvpLayoutSpec withReflowZoom(QvpLayoutSpec spec, double zoom) {
     reflow: reflow,
     bannerZoom: spec.bannerZoom,
     surahHeaderFrames: spec.surahHeaderFrames,
+    keepSurround: spec.keepSurround,
   );
 }

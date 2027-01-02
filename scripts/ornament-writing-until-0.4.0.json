@@ -1,0 +1,9 @@
+{
+  "until": "ornaments 0.4.0",
+  "prints": {
+    "hafs-kfgqpc-1414": { "writes_as": "hafs-kfgqpc-1441", "why": "its own heads and side texts are not in the catalogue yet" },
+    "hafs-kfgqpc-1440-large": { "writes_as": "hafs-kfgqpc-1441", "why": "its own heads and side texts are not in the catalogue yet" },
+    "hafs-kfgqpc-1443-premium": { "writes_as": "hafs-kfgqpc-1441", "why": "its own heads and side texts are not in the catalogue yet" },
+    "susi-kfgqpc-1437": { "writes_as": "duri-kfgqpc-1443", "why": "its own heads and side texts are not in the catalogue yet; it takes the Duri print's side marks" }
+  }
+}

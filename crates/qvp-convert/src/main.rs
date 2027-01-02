@@ -1,3 +1,4 @@
+use qvp_convert::mark_hands::Hands;
 use qvp_convert::*;
 use rayon::prelude::*;
 use std::fs;
@@ -7,7 +8,7 @@ use qvp_format::ornaments::OrnamentKind;
 
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [words-index.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--opening] [--style NAME]... [--kind KIND]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\n--kind keeps one kind: surah-headers, page-frames, margin-frames, ayah-markers, labels (the\nletterings the page frames of the styles name) or opening-frames.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
+        "usage:\n  qvp-convert svg2qvp <in.svg> <out.qvp> [words-index.json] [--mark-hands list.json]\n  qvp-convert qvp2svg <in.qvp> <out.svg> [ornaments.qvo ayah_mark,surah_header,page_frame,margin_frame[,labels]]\n  qvp-convert info <in.qvp>\n  qvp-convert batch <svg_dir> <out_dir> [words_index_dir] [--mark-hands list.json]\n  qvp-convert letters <letters_svg_dir> <words_svg_dir> <out_dir> [words_index_dir] [letters_index_dir]\n  qvp-convert zoom-levels <pages_dir> <out.rs> [--check]\n  qvp-convert ornaments <assets_dir> <out.qvo> [--redistributable] [--opening] [--style NAME]... [--kind KIND]...\n  qvp-convert ornaments-info <set.qvo>\n\nThe words index is the quran-svg bundle's index/by-page; batch finds it next to\n<svg_dir> when the argument is left out. The list of --mark-hands says which side marks the print\ndraws mirrored; it needs the words index, and must have the marks of each page.\n\nletters writes <out_dir>/NNN.qvl, the letter layer of each page, from the letters archive\nand the words archive. It finds the words index as batch does, and the letters index at\n<letters_svg_dir>/index/by-page. A missing index is an error. It removes every .qvl file\nin <out_dir> whose page did not convert in this run. With no page SVG in either\ndirectory, it stops with an error and removes nothing.\n\n<assets_dir> is a quran-assets checkout: catalog.json with the assets/ tree beside it.\n--redistributable keeps only assets whose licence is confirmed.\n--kind keeps one kind: surah-headers, page-frames, margin-frames, ayah-markers, labels (the\nletterings the page frames of the styles name) or opening-frames.\nornaments-info lists a set and ends with `redistributable: <n> of <total>`."
     );
     std::process::exit(2)
 }
@@ -30,12 +31,19 @@ struct Done {
     page: qvp_format::PageData,
 }
 
-fn one(svg_path: &Path, out: &Path, words_index: Option<&Path>) -> Result<Done, String> {
+fn one(svg_path: &Path, out: &Path, words_index: Option<&Path>, hands: Option<&Hands>) -> Result<Done, String> {
     let svg = fs::read_to_string(svg_path).map_err(|e| format!("{}: {e}", svg_path.display()))?;
     let mut c = convert(&svg).map_err(|e| format!("{}: {e}", svg_path.display()))?;
     if let Some(ix) = words_index {
         let b = fs::read(ix).map_err(|e| format!("words index {}: {e}", ix.display()))?;
         attach_index(&mut c, &b).map_err(|e| format!("words index {}: {e}", ix.display()))?;
+        if let Some(hands) = hands {
+            let edition = json::Json::parse(&b).map_err(|e| format!("words index {}: {e}", ix.display()))?;
+            mark_hands::attach(&mut c, edition.s("edition"), hands)
+                .map_err(|e| format!("{}: mark hands: {e}", svg_path.display()))?;
+        }
+    } else if hands.is_some() {
+        return Err(format!("{}: mark hands need the words index", svg_path.display()));
     }
     let bytes = qvp_format::encode(&c.page);
     fs::write(out, &bytes).map_err(|e| e.to_string())?;
@@ -52,7 +60,19 @@ fn expect_args(args: &[String], min: usize, max: usize) {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().collect();
+    let hands = args.iter().position(|a| a == "--mark-hands").map(|at| {
+        if !matches!(args.get(1).map(String::as_str), Some("svg2qvp" | "batch")) || at + 1 >= args.len() {
+            usage();
+        }
+        let file = args.remove(at + 1);
+        args.remove(at);
+        let read = fs::read(&file).map_err(|e| e.to_string()).and_then(|b| mark_hands::parse(&b));
+        read.unwrap_or_else(|e| {
+            eprintln!("error: mark hands {file}: {e}");
+            std::process::exit(1)
+        })
+    });
     if args.len() < 3 {
         usage();
     }
@@ -60,7 +80,7 @@ fn main() {
         "svg2qvp" => {
             expect_args(&args, 2, 3);
             let words_index = args.get(4).map(PathBuf::from);
-            match one(Path::new(&args[2]), Path::new(&args[3]), words_index.as_deref()) {
+            match one(Path::new(&args[2]), Path::new(&args[3]), words_index.as_deref(), hands.as_ref()) {
                 Ok(d) => {
                     for x in d.warnings {
                         eprintln!("warn: {x}");
@@ -187,7 +207,12 @@ fn main() {
                     let stem = f.file_stem().unwrap().to_string_lossy().to_string();
                     let out = out_dir.join(format!("{stem}.qvp"));
                     let ix = words_index_dir.join(format!("{stem}.json"));
-                    (stem.clone(), one(f, &out, Some(&ix)))
+                    let page = one(f, &out, Some(&ix), hands.as_ref()).and_then(|d| match d.page.riwayah.is_empty() {
+                        // a page that does not say its riwayah would be taken for Hafs
+                        true => Err(format!("{}: no edition, so the page has no riwayah", ix.display())),
+                        false => Ok(d),
+                    });
+                    (stem.clone(), page)
                 })
                 .collect();
             let (mut svg_total, mut qvp_total, mut n, mut errs, mut warns) = (0usize, 0usize, 0usize, 0usize, 0usize);
@@ -345,6 +370,14 @@ fn main() {
                 Ok((set, report)) => {
                     for w in &report.warnings {
                         eprintln!("warning: {w}");
+                    }
+                    // a page whose head is not drawn would show none: that set is not built
+                    let lacks = qvp_convert::ornaments::missing_heads(&set);
+                    if !lacks.is_empty() {
+                        for lack in &lacks {
+                            eprintln!("error: {lack}");
+                        }
+                        std::process::exit(1)
                     }
                     let bytes = set.encode();
                     fs::write(&out, &bytes).unwrap_or_else(|e| {

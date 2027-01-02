@@ -13,7 +13,7 @@ fetch the files with the first page:
 <!-- snippet: web/snippets.mjs#dress -->
 ```js
 // `ornaments` is the release's folder of ornament files, beside the mushaf folders:
-// https://cdn.quran.ws/qvp/v1.1.0/ornaments. Fetch what the page wears, with the first page.
+// https://cdn.quran.ws/qvp/v1.2.0/ornaments. Fetch what the page wears, with the first page.
 const file = kind => bytes(`${ornaments}/hafs-kfgqpc-1441/${kind}.qvo`)
 const set = engine.loadOrnaments(await file('page-frames'))
 for (const kind of ['surah-headers', 'ayah-markers', 'labels']) set.add(await file(kind))
@@ -46,6 +46,10 @@ format of the set and refuses the other. From 1.0, the rule is in [VERSIONING.md
 
 `data-v0.7.0` has the same set as `data-v0.8.0`. `data-v0.5.0` and `data-v0.6.0` have a `QVO1`
 set with the markers only.
+
+The converter of 1.1 writes `QVO2` with two things after all that 1.0 reads: the round and
+rounded windows of the side marks of the Hafs mushaf of 1405 AH, and its saktah in a plain box.
+A 1.0 engine loads such a set and draws it as before, and 1.1 reads a set without them.
 
 The pages do not depend on the set. The page files of `data-v0.8.0` and `data-v0.9.0` are
 byte-identical, so an app can take its pages from one release and its set from the other.

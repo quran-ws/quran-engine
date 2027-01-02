@@ -7,6 +7,7 @@ mod holes;
 pub mod json;
 pub mod letter_page;
 pub mod letters;
+pub mod mark_hands;
 mod ornament_svg;
 pub mod ornaments;
 pub mod qvp2svg;
@@ -35,6 +36,7 @@ pub fn default_words_index(svg_dir: &Path) -> Option<PathBuf> {
 /// paths, and reported in the warnings.
 pub fn attach_index(c: &mut Converted, json: &[u8]) -> Result<(), String> {
     let index = words_index::parse(json)?;
+    c.page.riwayah = words_index::riwayah(json)?.unwrap_or_default();
     let mut strings: HashMap<String, u16> =
         c.page.strings.iter().enumerate().map(|(i, s)| (s.clone(), i as u16)).collect();
     let mut drawn: HashMap<(&str, u8), Vec<u32>> = HashMap::new();

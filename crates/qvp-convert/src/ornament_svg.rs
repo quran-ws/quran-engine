@@ -83,8 +83,21 @@ pub(crate) fn read_svg(
     palette: &mut Palette,
     warnings: &mut Vec<String>,
 ) -> Result<Asset, String> {
+    read_svg_scaled(dir, rel, quant, (1.0, 0.0), set, palette, warnings)
+}
+
+/// [`read_svg`] with the drawing moved `dx` to the right and then `scale` times its size.
+pub(crate) fn read_svg_scaled(
+    dir: &Path,
+    rel: &str,
+    quant: u16,
+    (scale, dx): (f64, f64),
+    set: &mut OrnamentSet,
+    palette: &mut Palette,
+    warnings: &mut Vec<String>,
+) -> Result<Asset, String> {
     let text = std::fs::read_to_string(dir.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
-    parse_svg(&text, rel, quant, set, palette, warnings).map_err(|e| format!("{rel}: {e}"))
+    parse_svg(&text, rel, quant, (scale, dx), set, palette, warnings).map_err(|e| format!("{rel}: {e}"))
 }
 
 /// [`read_svg`] on the text of the file. `file` is the name warnings give it.
@@ -92,6 +105,7 @@ fn parse_svg(
     text: &str,
     file: &str,
     quant: u16,
+    (scale, dx): (f64, f64),
     set: &mut OrnamentSet,
     palette: &mut Palette,
     warnings: &mut Vec<String>,
@@ -110,7 +124,9 @@ fn parse_svg(
     let mark = Mark::of(set, palette);
     let mut cx = Walk { quant: quant as f64, set, palette, by_id, depth: 0, file, warnings, warned_clip: false };
     cx.warn_clip(root);
-    if let Err(e) = cx.walk(root, Affine::IDENTITY, &Paint::default()) {
+    if let Err(e) =
+        cx.walk(root, Affine { a: scale, b: 0.0, c: 0.0, d: scale, e: scale * dx, f: 0.0 }, &Paint::default())
+    {
         mark.restore(set, palette);
         return Err(e);
     }
@@ -539,7 +555,7 @@ mod tests {
         /// Read `body`, the content of an SVG of 200 by 100 units.
         fn body(&mut self, body: &str) -> Result<Asset, String> {
             let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">{body}</svg>"##);
-            parse_svg(&svg, "a.svg", ORNAMENT_QUANT, &mut self.set, &mut self.palette, &mut self.warnings)
+            parse_svg(&svg, "a.svg", ORNAMENT_QUANT, (1.0, 0.0), &mut self.set, &mut self.palette, &mut self.warnings)
         }
         fn of(body: &str) -> Read {
             let mut out = Read::default();
@@ -755,7 +771,7 @@ mod tests {
         assert_eq!(read.set, set);
         assert_eq!(read.palette.parts, parts);
         // and so does a file with no box to stand in
-        let e = parse_svg("<svg/>", "b.svg", 100, &mut read.set, &mut read.palette, &mut read.warnings);
+        let e = parse_svg("<svg/>", "b.svg", 100, (1.0, 0.0), &mut read.set, &mut read.palette, &mut read.warnings);
         assert!(e.unwrap_err().contains("viewBox"));
     }
 

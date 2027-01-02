@@ -7,7 +7,7 @@ or letter the reader touches. The minimum Android API is 24.
 
 ```kotlin
 dependencies {
-    implementation("ws.quran:qvp-android:1.0.2")
+    implementation("ws.quran:qvp-android:1.1.0")
 }
 ```
 
@@ -25,7 +25,7 @@ setContentView(QvpPageView(this).apply { this.page = page })
 ## Page data
 
 The package holds code only. The page files are on the CDN, at
-`https://cdn.quran.ws/qvp/v1.1.0/<mushaf>/NNN.qvp`, for the mushafs `hafs-kfgqpc-1441` and
+`https://cdn.quran.ws/qvp/v1.2.0/<mushaf>/NNN.qvp`, for the mushafs `hafs-kfgqpc-1441` and
 `hafs-kfgqpc-1405`. See [the CDN](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/cdn.md) and [the page data](https://github.com/quran-ws/quran-engine/blob/main/docs/guides/data.md).
 
 ## Documentation

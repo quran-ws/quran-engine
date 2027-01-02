@@ -73,6 +73,11 @@ pub struct LayoutSpec {
     /// Draw source-native frames around surah names on the printed page. Reflowed titles stay
     /// frameless. Turn this off when the host supplies its own frame.
     pub surah_header_frames: bool,
+    /// Keep what stands around the text of a dressed page, its border and its labels, when the
+    /// reader enlarges it. By default an enlarged page leaves them out, and the text takes the
+    /// whole width with an equal quiet margin on every side. At zoom 1 the page is the same
+    /// either way.
+    pub keep_surround: bool,
 }
 
 impl Default for LayoutSpec {
@@ -93,6 +98,7 @@ impl Default for LayoutSpec {
             reflow: None,
             banner_zoom: 0.0,
             surah_header_frames: true,
+            keep_surround: false,
         }
     }
 }
@@ -481,9 +487,21 @@ impl Page {
         let pw = self.width();
         let ph = self.height();
         let around = self.wears_surround().then(|| self.printed(spec));
-        let content_w = around.as_ref().map_or_else(|| self.content_width(spec), |p| p.content_w);
-        let bordered = around.as_ref().is_some_and(|p| p.around.border.is_some());
+        // Enlarged, a page leaves its surround out, unless the host keeps it. The text keeps the
+        // size it has inside the surround and takes the whole width, less a quiet margin.
+        let bare = around.is_some() && !spec.keep_surround;
+        let content_w = match &around {
+            Some(p) if !bare => p.content_w,
+            _ => self.content_width(spec),
+        };
+        let avail_w = (content_w - spec.pad_left - spec.pad_right).max(1.0);
+        let quiet = if bare { avail_w * crate::defaults::ENLARGED_MARGIN } else { 0.0 };
+        let bordered = !bare && around.as_ref().is_some_and(|p| p.around.border.is_some());
         let (left, right, page_w) = match &around {
+            Some(p) if bare => {
+                let w = (avail_w - 2.0 * quiet).max(1.0) / p.scale;
+                (p.text.left, p.text.left + p.text.width, w)
+            }
             Some(p) => (p.text.left, p.text.left + p.text.width, p.text.width),
             None => {
                 let (left, right) = (spec.crop_left.max(0.0), spec.crop_right.max(0.0));
@@ -508,7 +526,7 @@ impl Page {
         // does. At zoom 1 this reproduces the printed lines where they are. Printed breaks
         // use the full sheet width so a short printed line can grow without changing its words.
         let block = prep.block;
-        let (margin_l, margin_r) = if r.breaks == crate::Breaks::Printed {
+        let (margin_l, margin_r) = if bare || r.breaks == crate::Breaks::Printed {
             (0.0, 0.0)
         } else {
             ((block.0 - left).max(0.0), (right - block.1).max(0.0))
@@ -516,14 +534,20 @@ impl Page {
         let row_w = (page_w - margin_l - margin_r).max(1.0) / zoom;
         let scale = match &around {
             Some(p) => p.scale * zoom,
-            None => (content_w - spec.pad_left - spec.pad_right).max(1.0) / (page_w / zoom),
+            None => avail_w / (page_w / zoom),
         };
+        // the quiet margin in the units of the rows, which the margin signs stand in
+        let beside = quiet / scale;
         let pitch = self.line_spacing * spec.line_spacing.max(1.0);
         // the reader asked for no more leading than the print has, so a page whose rows come
         // out as the printed lines can keep the printed line positions too. Inside a border the
         // rows open up to meet its sides instead.
         let printed_spacing = spec.line_spacing <= 1.0 + 1e-6 && !spec.fill_height && !bordered;
-        let column = self.row_column(row_w, zoom, (-margin_l / zoom, (page_w - margin_l) / zoom), bordered);
+        // a surah band of a bare page is as wide as its rows
+        let column = match bare {
+            true => (0.0, row_w),
+            false => self.row_column(row_w, zoom, (-margin_l / zoom, (page_w - margin_l) / zoom), bordered),
+        };
         // A banner is drawn at `header_scale · layout scale`, and the layout scale carries the
         // reader's zoom, so a banner left at scale 1 grows with it. Its size against the print
         // is `header_scale · zoom`, and this holds that to what the host asked for. A dressed
@@ -541,11 +565,11 @@ impl Page {
                 air: pitch * crate::opening::OPENING_BAND_AIR,
             }
         });
-        let band = self.reflow_band(column).filter(|_| bordered);
+        let band = self.reflow_band(column).filter(|_| bordered || bare);
         let rows = |pitch: f32, top: f32| {
             let shape = crate::reflow::RowSpec {
                 block,
-                margins: (margin_l / zoom, margin_r / zoom),
+                margins: if bare { (beside, beside) } else { (margin_l / zoom, margin_r / zoom) },
                 row_w,
                 pitch,
                 top: top + pitch / 2.0,
@@ -554,7 +578,8 @@ impl Page {
                 title,
                 surah_header_frames: spec.surah_header_frames,
                 band,
-                framed: bordered,
+                framed: bordered || bare,
+                bare,
             };
             self.reflow(r, &shape)
         };
@@ -568,6 +593,12 @@ impl Page {
             }
         };
         let (flow, pitch, laid_top, laid_height, blank, around) = match around {
+            Some(_) if bare => {
+                let top = spec.pad_top / scale + beside;
+                let flow = rows(pitch, top);
+                let h = height_of(&flow, pitch);
+                (flow, pitch, top, h, (0.0, 0.0), Surround::default())
+            }
             None => {
                 let top = spec.pad_top / scale;
                 let flow = rows(pitch, top);
@@ -605,8 +636,10 @@ impl Page {
             }
         };
         let [margin_left, margin_top, _, margin_bottom] = around.margin();
-        let content_h =
-            spec.pad_top + (margin_top + laid_height + margin_bottom) * scale + 2.0 * blank.1 + spec.pad_bottom;
+        let content_h = spec.pad_top
+            + (margin_top + laid_height + margin_bottom) * scale
+            + 2.0 * (blank.1 + quiet)
+            + spec.pad_bottom;
         let line_slots: Vec<(f32, f32)> = flow.row_band.iter().map(|(t, b)| (t * scale, b * scale)).collect();
         // one group per word, then one per decoration, then one per decoration's sajdah line:
         // a path's group follows the job it does, not only the record it belongs to
@@ -630,15 +663,15 @@ impl Page {
         Layout {
             scale,
             // the block's own left margin, kept at the reader's size
-            offset_x: spec.pad_left + blank.0 + (margin_left + margin_l / zoom) * scale,
+            offset_x: spec.pad_left + blank.0 + quiet + (margin_left + margin_l / zoom) * scale,
             offset_y: 0.0,
             line_dy: vec![0.0; self.data.lines.len()],
             line_slots,
             content_h,
             content_w,
-            laid_left: -(margin_l / zoom),
+            laid_left: -(margin_l / zoom + beside),
             laid_top,
-            laid_width: page_w / zoom,
+            laid_width: page_w / zoom + 2.0 * beside,
             laid_height,
             line_spacing: pitch,
             fit_scale: 1.0,

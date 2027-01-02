@@ -50,6 +50,10 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var padTop = 0f; var padBottom = 0f; var padSide = 0f; var lineSpacing = 1f; var fillHeight = false
     /** Draw source-native frames around surah names on the printed page. */
     var surahHeaderFrames = true
+    /** Keep a dressed page's border and labels when the reader enlarges it. By default an enlarged
+     * page leaves them out, fading as the text grows, and the text takes the whole width. */
+    var keepSurround = false
+        set(v) { if (field == v) return; field = v; relayout() }
     /** How the words are broken onto rows as the reader zooms in. */
     var reflowBreaks = QvpBreaks.FITTED
     var paperColor: Int = Color.TRANSPARENT           // ARGB
@@ -58,10 +62,15 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * app sets itself is left alone. */
     var labelLanguage: QvpLanguage = QvpLanguage.ENGLISH
         set(v) { field = v; describe() }
+    /** The atlas that names the surahs in that label; with it the label says the surahs and the
+     * juz as well as the page. */
+    var labelAtlas: QvpAtlas? = null
+        set(v) { field = v; describe() }
     private var described: CharSequence? = null
     private fun describe() {
         if (contentDescription != described) return
-        described = page?.takeIf { it.isOpen }?.pageLabel(labelLanguage)
+        val atlas = labelAtlas?.takeUnless { it.isClosed }
+        described = page?.takeIf { it.isOpen }?.let { p -> if (atlas == null) p.pageLabel(labelLanguage) else p.pageLabel(atlas, labelLanguage) }
         contentDescription = described
     }
     var onWordTap: ((QvpWord, QvpHit) -> Unit)? = null
@@ -383,10 +392,12 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** Recompute the engine layout for the current size/knobs. */
     /** The spec `relayout()` hands the engine for the current size and knobs. */
     fun layoutSpec() = QvpLayoutSpec(width.toFloat(), height.toFloat(), padTop, padBottom, padSide, padSide, lineSpacing, fillHeight,
-                                     surahHeaderFrames = surahHeaderFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks))
+                                     surahHeaderFrames = surahHeaderFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks),
+                                     keepSurround = keepSurround)
     /** The layout the current size and knobs ask for, before the zoom control has its say. */
     internal fun baseSpec() = QvpLayoutSpec(width.toFloat(), height.toFloat(), padTop, padBottom, padSide, padSide, lineSpacing, fillHeight,
-                                            surahHeaderFrames = surahHeaderFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks))
+                                            surahHeaderFrames = surahHeaderFrames, reflow = QvpReflowSpec(zoom = 0f, breaks = reflowBreaks),
+                                            keepSurround = keepSurround)
     /** The spec in force: the knobs with the reader's zoom control folded in. */
     fun layoutSpecInForce(): QvpLayoutSpec {
         val p = page ?: return baseSpec()
@@ -596,7 +607,19 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             paint.color = paperColor
             canvas.drawRect(viewOx, viewOy, viewOx + l.contentW * viewScale, viewOy + l.contentH * viewScale, paint)
         }
-        if (dressed != null) drawOrnaments(canvas, p, dressed, top, bandH) else if (ornamentLayer != null) { ornamentLayer = null; ornamentKey = null }
+        val fade = surroundFrame(p, l, dressed)
+        val saved = canvas.save()
+        if (fade != null) {
+            // the surround behind, then the text, both about the middle of the view
+            surroundBitmap?.let {
+                canvas.save(); canvas.scale(fade.surroundScale, fade.surroundScale, width / 2f, height / 2f)
+                surroundPaint.alpha = (fade.alpha * 255f).toInt()
+                canvas.drawBitmap(it, 0f, 0f, surroundPaint); canvas.restore()
+            }
+            canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (fade.ink * 255f).toInt())
+            canvas.scale(fade.grown, fade.grown, width / 2f, height / 2f)
+        }
+        if (dressed != null) drawOrnaments(canvas, p, dressed, top, bandH, fade != null) else if (ornamentLayer != null) { ornamentLayer = null; ornamentKey = null }
         highlightLayer.draw(canvas, paint, viewScale, viewOx, viewOy)
         var b = base
         if (b == null || probe != baseKey || b.width != width || b.height != bandPx) {
@@ -648,8 +671,44 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         fill.flush()
         canvas.restore()
         maskLayer.draw(canvas, paint, viewScale, viewOx, viewOy)
+        canvas.restoreToCount(saved)
         lastOverlayMs = (System.nanoTime() - t1) / 1e6; lastOverlayPaths = styledDraws.size / 3; lastBands = highlightLayer.boxes
-        if (moving) { animating = true; Choreographer.getInstance().postFrameCallback(frameCb) }
+        if (moving || fade != null) { animating = true; Choreographer.getInstance().postFrameCallback(frameCb) }
+    }
+
+    private val surroundFade = SurroundFade()
+    /** The dress draw list of the page at its revision, and the draws of its surround: those with
+     * no placement. */
+    private var worn: List<QvpOrnamentDraw> = emptyList()
+    private var wornPage: QvpPage? = null
+    private var wornRevision = 0
+    /** The surround the last frame stood in, and where, for a fade that takes it away. */
+    private var lastSurround: List<QvpOrnamentDraw> = emptyList()
+    private var lastSurroundAt = Matrix()
+    private var surroundBitmap: Bitmap? = null
+    private val surroundPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    private fun wornNow(p: QvpPage, info: QvpDressInfo): List<QvpOrnamentDraw> {
+        if (p !== wornPage || info.revision != wornRevision) { worn = p.dressDrawList(); wornPage = p; wornRevision = info.revision }
+        return worn
+    }
+
+    private fun surroundFrame(p: QvpPage, l: QvpLayout, dressed: QvpDressInfo?): SurroundFade.Frame? {
+        val surround = if (dressed == null) emptyList() else wornNow(p, dressed).filter { it.placement == null }
+        val at = Matrix(placementMatrix(QvpPlacement.IDENTITY))
+        // reduced motion is the system's animator scale at 0
+        val still = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        val f = surroundFade.frame(p, width, height, surround.isNotEmpty(), l.reflowed, viewScale * l.scale, System.nanoTime() / 1e6, still)
+        if (f == null) surroundBitmap = null
+        else if (f.began && width > 0 && height > 0) {
+            val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { it.density = Bitmap.DENSITY_NONE }
+            val c = Canvas(b)
+            c.setMatrix(if (f.comes) at else lastSurroundAt)
+            for (o in if (f.comes) surround else lastSurround) o.paint(c, ornamentPaint)
+            surroundBitmap = b
+        }
+        lastSurround = surround; lastSurroundAt = at
+        return f
     }
 
     private var ornamentLayer: Bitmap? = null
@@ -667,11 +726,11 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * the layer is drawn once per band, view scale and dress revision, and blitted after that. It is
      * the band, the same rows as the base ink.
      */
-    private fun drawOrnaments(canvas: Canvas, p: QvpPage, info: QvpDressInfo, top: Float, bandH: Float) {
+    private fun drawOrnaments(canvas: Canvas, p: QvpPage, info: QvpDressInfo, top: Float, bandH: Float, inText: Boolean) {
         if (width <= 0) { ornamentLayer = null; ornamentKey = null; return }
         val place = bandBitmap(top, bandH, viewOy)
         val layerH = place.rows
-        val key = ornamentProbe.also { it.set(p, info.revision, viewScale, viewOx, top, width, layerH) }
+        val key = ornamentProbe.also { it.set(p, info.revision, viewScale, viewOx, top, width, layerH, inText) }
         var b = ornamentLayer
         if (b == null || key != ornamentKey) {
             val t0 = System.nanoTime()
@@ -684,7 +743,9 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             // the layer's top row is `top` down the page
             val dy = place.drawDy
             var cur = Int.MIN_VALUE; var n = 0
-            for (o in p.dressDrawList()) {
+            // during a fade the surround is drawn on its own, and this layer holds the rest
+            for (o in wornNow(p, info)) {
+                if (inText && o.placement == null) continue
                 val g = o.placement ?: -1
                 if (g != cur) {
                     val q = if (o.placement == null) QvpPlacement.IDENTITY else places.getOrElse(g) { QvpPlacement.IDENTITY }
@@ -736,9 +797,9 @@ class QvpPageView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** What the ornament layer was drawn for, kept the same way as [InkKey]. */
     private data class OrnamentKey(var page: QvpPage? = null, var revision: Int = 0, var scale: Float = 0f, var offsetX: Float = 0f,
-                                   var top: Float = 0f, var width: Int = 0, var height: Int = 0) {
-        fun set(page: QvpPage, revision: Int, scale: Float, offsetX: Float, top: Float, width: Int, height: Int) {
-            this.page = page; this.revision = revision; this.scale = scale; this.offsetX = offsetX; this.top = top; this.width = width; this.height = height
+                                   var top: Float = 0f, var width: Int = 0, var height: Int = 0, var inText: Boolean = false) {
+        fun set(page: QvpPage, revision: Int, scale: Float, offsetX: Float, top: Float, width: Int, height: Int, inText: Boolean) {
+            this.page = page; this.revision = revision; this.scale = scale; this.offsetX = offsetX; this.top = top; this.width = width; this.height = height; this.inText = inText
         }
     }
 

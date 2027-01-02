@@ -144,6 +144,7 @@ internal object QvpNative {
     @JvmStatic external fun selectionBand(h: Long, ints: IntArray?, floats: FloatArray?): Boolean
     @JvmStatic external fun lastError(): String
     @JvmStatic external fun pageLabel(h: Long, language: Int): String
+    @JvmStatic external fun pageLabelWithAtlas(h: Long, atlas: Long, language: Int): String
     @JvmStatic external fun decorationPlacement(h: Long, i: Int): FloatArray?
     @JvmStatic external fun ornamentStyleCount(h: Long): Int
     @JvmStatic external fun ornamentStyle(h: Long, i: Int): IntArray?

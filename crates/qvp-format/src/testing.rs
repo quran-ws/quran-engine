@@ -94,6 +94,8 @@ fn ornament(kind: OrnamentKind, style: &str, lineage: Lineage, quant: u16, asset
         parts: parts(),
         asset,
         extra,
+        ring_scale: 0.0,
+        opening_inks: vec![],
     }
 }
 
@@ -270,7 +272,11 @@ fn page_frame(set: &mut OrnamentSet, style: &str, with_plaques: bool) -> Ornamen
         line_layers: vec![0],
         ground: GROUND,
         lettering: "test".into(),
+        own_lettering: String::new(),
+        tall: 0.0,
+        printed: None,
         units: None,
+        left_mirrored: false,
     };
     ornament(OrnamentKind::PageFrame, style, Lineage::Scan, q, Asset::default(), Extra::Border(Box::new(border)))
 }
@@ -322,6 +328,10 @@ fn margin_frame(set: &mut OrnamentSet) -> Ornament {
         bar,
         foot: foot_piece,
         line_layers: vec![0],
+        window: None,
+        boxed: 0,
+        plate: None,
+        own_lettering: String::new(),
     }));
     ornament(OrnamentKind::MarginFrame, "test", Lineage::Scan, q, Asset::default(), extra)
 }
@@ -376,6 +386,10 @@ fn lettering(set: &mut OrnamentSet) -> Ornament {
     marks.push(MarginMark { surah: 36, ayah: 52, ..mark(MarkKind::Saktah, false) });
     let place = HeadPlace { on_right: false, inset: 5.0, baseline: 7.0, gap: 14.0 };
     let extra = Extra::Lettering(Box::new(Lettering {
+        head_pages: Vec::new(),
+        riwayah_names: Vec::new(),
+        variants: Vec::new(),
+        name_places: Vec::new(),
         border_width: 290.0,
         surah: place,
         division: HeadPlace { on_right: true, gap: 0.0, ..place },
@@ -383,6 +397,9 @@ fn lettering(set: &mut OrnamentSet) -> Ornament {
         digit_scale: 1.0,
         center_by_ink: false,
         mark_gap: 8.0,
+        mark_down: 0.0,
+        mark_digits: Vec::new(),
+        head_surahs: Vec::new(),
         labels,
         marks,
     }));

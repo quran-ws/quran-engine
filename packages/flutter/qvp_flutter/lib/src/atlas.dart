@@ -11,6 +11,9 @@ class QvpAtlas {
   final QvpBackend _backend;
   AtlasHandle? _handle;
 
+  /// The backend's handle, or null once disposed: a label goes on without its names then.
+  AtlasHandle? get handleIfOpen => _handle;
+
   /// Total number of pages indexed.
   final int pages;
 

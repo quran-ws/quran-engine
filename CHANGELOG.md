@@ -6,6 +6,242 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
+### Upgrading from 1.0
+
+**The web, Android, iOS, Flutter, React Native and C APIs need no code change.** No symbol is
+removed or renamed, and no struct crosses the C ABI by value. `QvpLayoutSpec` grows from 80 to
+84 bytes; the engine reads and writes as many bytes as `struct_size` states. What looks different:
+an enlarged page leaves out its surround (`keepSurround` restores it), and with `data-v1.2.0` a few
+things on a dressed page move or change size ("Changed" and "Data" below). Code of your own that
+implements the Dart `QvpPage` class must add the optional `atlas` parameter of `pageLabel`.
+
+**The Rust crates break at source level.** `docs/standards/VERSIONING.md` keeps the Rust API of
+the `qvp-*` crates outside the 1.0 promise. These public structs have new fields:
+
+| crate | struct | new fields |
+|---|---|---|
+| `qvp-format` | `PageData` | `riwayah`, `mark_hands` |
+| `qvp-format` | `Ornament` | `opening_inks`, `ring_scale` |
+| `qvp-format` | `Border` | `left_mirrored`, `own_lettering`, `printed`, `tall` |
+| `qvp-format` | `MarginFrame` | `boxed`, `own_lettering`, `plate`, `window` |
+| `qvp-format` | `Lettering` | `head_pages`, `head_surahs`, `mark_digits`, `mark_down`, `name_places`, `riwayah_names`, `variants` |
+| `qvp-core` | `LayoutSpec` | `keep_surround` |
+
+Code that writes one of them with every field listed stops with `error[E0063]: missing fields`.
+Add the new fields, or end the literal with `..Default::default()` (every struct here but `PageData` and `Ornament` has
+`Default`).
+
+`cargo install qvp-convert@1.0.2` without `--locked` now fails with that error: it takes
+`qvp-format` 1.1.0 under the 1.0.2 tool. Run `cargo install qvp-convert` for the new version, or
+`cargo install qvp-convert@1.0.2 --locked` for the old one. A project that uses the 1.0.2
+`qvp-convert` library keeps `qvp-format` at 1.0.2 in its `Cargo.lock`
+(`cargo update -p qvp-format --precise 1.0.2`). `qvp-core` and `qvp-ffi` 1.0.2 build with
+`qvp-format` 1.1.0.
+
+From 1.1.0 each `qvp-*` crate names the others with an exact version, so a later release cannot
+do the same to a 1.1.0 tool.
+
+### Running heads and frames
+
+- **Side marks as the 1405 print draws them.** Some of its marks have a mirrored ornament, each end
+  of a juz or hizb mark on its own. Its page files now say which, and the engine mirrors them on
+  the printed layout under that print's own side mark. `qvp-convert` takes the list as
+  `--mark-hands`.
+- **Correction: the prints of the 1405 AH family draw their own letters.** In `data-v1.1.0` their
+  side marks and heads were drawn with the letters of 1441 AH. Each print now has its own, and the
+  ornament archive is refused where prints that write differently have one label file, but for the
+  prints named in the next line.
+- **Until ornaments 0.4.0, four styles write in another print's letters,** as in `data-v1.1.0`:
+  the side marks and heads of `hafs-kfgqpc-1414`, `hafs-kfgqpc-1440-large` and
+  `hafs-kfgqpc-1443-premium` are those of 1441 AH, and `susi-kfgqpc-1437` takes the writing of
+  `duri-kfgqpc-1443`, whose heads and page numbers are those of 1441 AH.
+- **Correction: the running head has no surah number inside a print's frame.** No print writes
+  one beside the name. `surah_number` still draws one on a page with no frame.
+- **The labels of the 1405 AH print stand where its printed pages have them:** the sizes and
+  places of the head names, the page number and the side marks, and a sajdah box alone below the
+  quarter on pages 309, 334 and 379. Its page files count two marks there.
+- **A page keeps room for side marks as wide as the print draws them.** The medallions of 1405 AH
+  are wider than those of 1441 AH, and with no side frame they reached past the room kept for them.
+- **Each riwayah has the side texts of its prints alone.** A saktah is set beside five ayahs of
+  Hafs, beside 69:28 alone of Shu'bah, and beside none of Warsh, Qalun, Duri or Susi, whatever
+  lettering is worn. Warsh and Qalun say the quarter's word at the third quarter, Qalun names the
+  hizb where a juz begins, and Duri and Susi have no quarter marks (their prints mark eighths,
+  which no page file states).
+- **Correction: a sajdah beside a quarter is no longer lost.** The print of 1405 AH has no one box
+  for the two and sets a sajdah box below the quarter's (pages 309, 334 and 379). Before, the
+  engine drew the quarter alone. A lettering with one drawing for the two draws it as before.
+- **Correction: the frame of a left page mirrors where its print's does.** On the pages of an even
+  number, the frames of `hafs-kfgqpc-1441`, `hafs-kfgqpc-1443-premium`, `duri-kfgqpc-1443` and
+  `susi-kfgqpc-1437` are the mirror image of the right page's, as printed. Before, both pages had
+  the right page's frame. The writing does not move. This needs an ornament set that says so.
+
+- **The names follow the text.** A page that states a riwayah takes the surah and juz names of its
+  running head and plaques as that riwayah writes them, whatever frame it wears. A page that states
+  none, like those of `data-v1.1.0`, takes the Hafs writing. Before, the frame's print decided.
+- **A printed frame turns the rings its print turns.** At the print's own counts, the edges that
+  the ornament set lists are drawn the other way round.
+- **To draw the decorated opening pages,** an app adds `opening/opening-<style>.qvo` of the data
+  package to its ornament set, for the style it wears: `hafs-kfgqpc-1441`, `hafs-kfgqpc-1405`,
+  `hafs-kfgqpc-1405-coloured` or `hafs-kfgqpc-1414`. `ornaments.qvo` alone draws pages 1 and 2 in
+  the ordinary border.
+- **The demo draws its frames when a label file does not come,** and names the file in the console.
+- **`data-v1.2.0`: each page file states its riwayah,** in a record among its strings. Engine 1.0,
+  its web-lite reader too, opens the file as before. A page file that is cut or longer than its
+  header says is refused. A tool that rewrites pages must keep the strings no table points at; the
+  data packer refuses pages that lost them.
+- A margin frame can carry the plate its print sets a saktah in. The converter takes it from
+  the catalogue record of form `saktah-plate`; 1.0 and 1.1.0 readers step over it. No set has
+  one yet: the drawings are not in the catalogue.
+
+### Data
+
+- **`data-v1.2.0` is built from quran-svg-elements v5.0.2.** In `hafs-kfgqpc-1405` a haa in the
+  open form has its whole stroke (before, the letter before it held part of it). Against
+  `data-v1.1.0`, 602 of its 604 page files differ beyond the record they now carry, 534 letter
+  layers differ beyond the page hash, and 227 surah names differ. The page files of
+  `hafs-kfgqpc-1441` are those of `data-v1.1.0` but for the record, and its letter layers are the
+  same bytes. Engine 1.0 reads both.
+- **`data-v1.2.0`: white spots closed** where two shapes cross, in written ornaments (two Warsh
+  running heads, the Qalun hizb heads, the name of surah 92) and in the surah name files and font
+  of surah 92 in `hafs-kfgqpc-1441`.
+- **`data-v1.2.0`: the ayah markers of `warsh-kfgqpc-1440` and `qalun-kfgqpc-1441` are redrawn**
+  from their prints, at the same size and place. Their palette groups changed: `slot`, `ground`,
+  `line`, `c1` and `c2` replace `slot`, `c1` to `c5` (Qalun: to `c3`) and `line`. A colour a
+  reader set by part number on these two markers now falls on another part or on none. `ground` is
+  the pale field inside the ring. Engine 1.0 draws them.
+- **`data-v1.2.0`: ornament sets of the 1.1 converter.** The sets hold the windows of the side
+  marks and the boxed marks of `hafs-kfgqpc-1405`. A 1.0 engine reads them and draws as before.
+
+### What engine 1.0 does not show
+
+An app on 1.0 opens every file of `data-v1.2.0` and draws the pages as before. It passes over the
+new records, so:
+
+- a print of the 1405 AH family dressed with its frame keeps the writing of 1441 AH, and has no
+  mirrored side marks;
+- the names in the running heads are those of the frame's print, not of the page's riwayah;
+- every other item under "Running heads and frames" that is the engine's work needs 1.1.
+
+The decorated pages 1 and 2 need the `opening/opening-<style>.qvo` file of the style added to the
+ornament set.
+
+### Not tested
+
+With `data-v1.2.0`, on emulators and simulators only:
+
+- **No physical device was used,** and TalkBack and VoiceOver were not heard.
+- The native Android and React Native examples opened page 1, on the Android emulator and, for
+  React Native, on the iOS simulator.
+
+### Known
+
+- In `hafs-kfgqpc-1441`, nine ayah markers stand 0.4 to 0.8 pt beside the print's place (pages
+  129, 142, 176, 204, 264, 342, 348, 507 and 590).
+- In `hafs-kfgqpc-1441`, the name of surah 92 as page 595 draws it has a small white spot where two
+  strokes cross. The surah name files and the ornaments are corrected; the page is not.
+
+Both faults are in the source drawings and go with the next source version.
+
+### Changed
+
+- **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
+  1, the border, the running heads, the side marks and the page number go, and the text takes the
+  whole width with a margin of 4 % on each side. The page at zoom 1 is as before. To get the 1.0
+  look back, set `keepSurround: true` in the layout spec or on the page view (C: `keep_surround = 1`).
+  One exception to "a zero field of an option struct keeps the old behaviour": `keep_surround` is
+  0 for an app built with a 1.0 header too, so that app gets the new look.
+- The page views of Android, iOS, Flutter, React Native and web fade the surround out as the text
+  grows, and back in as it returns. With reduced motion the change is at once.
+
+- **A 1405 page moves a little with the 1405 lettering.** The lettering arrives with `data-v1.2.0`. With it, a dressed page of `hafs-kfgqpc-1405` draws its running
+  heads, side marks and page number in the letters and places of its own print, and they need a
+  different room around the text. The text size changes by up to 1.7 %, and words move by up to
+  18 px on an 800 × 900 screen. To keep the 1.0 layout, name the earlier lettering in the dress
+  spec: `lettering: "hafs-kfgqpc-1441"` (web, Flutter, React Native),
+  `lettering = QvpOrnamentRef.Style("hafs-kfgqpc-1441")` (Android),
+  `lettering: .style("hafs-kfgqpc-1441")` (iOS). The page then lays out as with the earlier set.
+  A 1.0 engine needs no change.
+
+- **The 1405 ayah medallion is 8 % smaller.** It gets the size its print has: 1.38 times the printed
+  ring, where every scanned medallion had 1.5. The size arrives with `data-v1.2.0`, and the number inside keeps its size and place. To keep the 1.0 size, set
+  `ayahMarkScale: 1.5` (C: `ayah_mark_scale = 1.5`). A 1.0 engine keeps drawing it at 1.5.
+- **The 1441 ayah medallion is 9 % smaller.** It is 1.36 times the printed ring, as its print
+  has it, and arrives with the same data release. The same option keeps the old size.
+- **The running head sets names where the print has them.** On a page with several surahs, as 603
+  and 604 of `hafs-kfgqpc-1405`, each name stands at the place the print gives it, and a page takes
+  the drawing of a name that lists it. Both come with the lettering of `data-v1.2.0`. A 1.0
+  engine reads those sets and places the names as before.
+- **A page in the frame of its own print is drawn as printed.** Where a set states where a frame
+  stands on the pages of its mushaf, such a page shows the print's counts of repeats, the frame
+  and the surah header have the print's places around the text, and the whole page scales as one
+  piece. A layout with `fill_height` still fills its box, with the counts that fit; so do enlarged
+  text, another mushaf's page, other air around the text and another `page_frame_scale` or
+  `line_spacing`. The sets of `hafs-kfgqpc-1405` and `hafs-kfgqpc-1441` state it; it arrives with `data-v1.2.0`, and a 1.0 engine draws as before. In the 1405H mushaf the frame around this
+  engine's text is about 1 % taller against its width than the print's own, because the text block
+  is; no letter is changed.
+- **A page frame takes the height its drawing states.** The converter compares the frame's
+  `viewBox` with its pieces put together at the printed counts, and the border's pieces are drawn
+  that much taller or shorter wherever the counts are chosen to fit. With the drawings of
+  `hafs-kfgqpc-1405` that the converter was written against, the frame is 0.34 % shorter than its
+  pieces make it, and the green one 0.54 % shorter. It arrives with `data-v1.2.0`. A 1.0
+  engine draws the pieces as before.
+- **A dressed medallion follows the printed numeral.** Its slot goes on the numeral's centre,
+  not on the centre of the printed ring's box. In the 1441H Hafs pages that box is centred 1.7 %
+  of its height above the numeral, so the numeral sat low in every medallion. The medallion moves
+  down by that much; the numeral does not move.
+- **The running head names what the print names.** A page where two surahs begin named both;
+  the Hafs prints name only Infitar on page 587. The names per page come with the lettering,
+  so they arrive with `data-v1.2.0`. A 1.0 engine keeps naming both.
+
+### Added
+
+- `keep_surround` (`keepSurround`) in the layout spec, and on the page views.
+- A medallion takes the inks of its print's opening pages inside the decorated frame of those
+  pages, where an ornament set states them (the catalogue's `opening`). A colour that the host gives
+  wins. A 1.0 engine loads such a set and draws the medallion as on the other pages.
+- A label layout can list a set with a few names of its own before the set it shares. The converter
+  takes each name from the first set that has it.
+- A print's own places for what stands around its text. An ornament set can set the side marks
+  lower or higher, and a running head past the border. The converter reads them from the label
+  layout: `margin_mark.down`, a negative `ink_inset`, and factors on the drawings
+  (`running_head.<of>.scale`, `margin_mark.scale`, `margin_mark.words_scale`). A 1.0 engine loads
+  such a set, leaves the marks at their lines and keeps the names inside the border.
+- A lettering can have the digits of its side marks apart from the page number's, and marks with
+  no medallion, at a size the label layout states. The converter refuses to write a set with a
+  running head missing.
+- A mushaf's frames can name the lettering of their own print for engine 1.1 alone (the catalogue's
+  `label_layout_own`). A 1.0 engine keeps the lettering it had, and its pages do not move.
+- Surah names of their own for the running head (`of="surah_head"`), for a print that sets the
+  name there without the word of surah. A border's plaque and a 1.0 engine keep the surah's label.
+- A page label with the surahs and the juz: "Mushaf page 42, Surah Baqarah, Juz 3". Give
+  `pageLabel` an atlas, or a page view `labelAtlas`. Without one the label is as before.
+  (C: `qvp_page_label_with_atlas`.)
+- Round and rounded windows for side marks, and a plain box for a saktah mark. An ornament set
+  built by the 1.1 converter carries them. A 1.0 engine loads such a set and draws it as before,
+  and 1.1 reads the earlier sets. The data releases up to `data-v1.1.0` do not have them.
+
+### Fixed
+
+- The Android example opens its pages: it reads them where `scripts/sync-example-data.sh android`
+  puts them.
+- The showcase on a phone wears what a shared address sets. It opened on the print's own settings.
+- The showcase gives a page with no frame a margin of 5 % at the fold and 7 % outside, so the
+  running heads of two facing pages stand apart.
+- The showcase draws a page in the same frame it takes a new size. Before, a change of the size of
+  the window painted one empty page.
+- The showcase keeps the last choice. Before, a choice that waited for a file could land after a
+  later one, and the page showed a frame the reader had taken off.
+- The digits of a page number stand on one baseline when their boxes differ in height, as the
+  zero of the 1405 lettering does.
+- React Native: a page or passage that did not load is no longer remembered as loaded, so a file
+  that fails once does not leave the view empty. `retryLoad` on a page view reads it again.
+- iOS: `QvpPageCache` says which pages failed and why (`failures`), and `retry(_:)` loads one
+  again.
+- Flutter web: a file that the server refuses is an error that names it and its status, and the
+  next address is tried.
+
 ## [1.0.2] - 2027-01-01
 
 This release has one fix. The calls are those of 1.0.0.
@@ -1921,7 +2157,8 @@ gate, the engine and its 110-function C ABI, the web reference wrapper, and the 
 Flutter, React Native and iOS packages with demos. Page data published as the `v0.1.0`
 data release.
 
-[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/quran-ws/quran-engine/compare/v1.0.2...v1.1.0
 [1.0.1]: https://github.com/quran-ws/quran-engine/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/quran-ws/quran-engine/compare/v0.15.0...v1.0.0
 [0.11.0]: https://github.com/quran-ws/quran-engine/compare/v0.10.0...v0.11.0

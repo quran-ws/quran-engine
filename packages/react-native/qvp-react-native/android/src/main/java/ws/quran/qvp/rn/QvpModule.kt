@@ -146,7 +146,11 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
     @ReactMethod fun reciteMap(tag: Int, s: Int, a: Int, n: Int, promise: Promise) = readPage(tag, promise) { _, p -> p.reciteMap(s, a, n)?.toList() }
     @ReactMethod fun wordLabel(tag: Int, i: Int, promise: Promise) = readPage(tag, promise) { _, p -> p.wordLabel(i) }
     @ReactMethod fun ayahLabel(tag: Int, i: Int, promise: Promise) = readPage(tag, promise) { _, p -> p.ayahLabel(i) }
-    @ReactMethod fun pageLabel(tag: Int, language: String, promise: Promise) = readPage(tag, promise) { _, p -> p.pageLabel(if (language == "ar") QvpLanguage.ARABIC else QvpLanguage.ENGLISH) }
+    @ReactMethod fun pageLabel(tag: Int, language: String, atlas: Int, promise: Promise) = readPage(tag, promise) { _, p ->
+        val lang = if (language == "ar") QvpLanguage.ARABIC else QvpLanguage.ENGLISH
+        val named = atlases[atlas]
+        if (named == null) p.pageLabel(lang) else p.pageLabel(named, lang)
+    }
     @ReactMethod fun decorationPlacement(tag: Int, i: Int, promise: Promise) = withPage(tag, promise) { _, p ->
         p.decorationPlacement(i)?.let { mapOf("dx" to it.dx, "dy" to it.dy, "kx" to it.kx, "ky" to it.ky) } }
 
@@ -188,6 +192,11 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
 
     // ── selection ──
     @ReactMethod fun select(tag: Int, anchor: Int, focus: Int, promise: Promise) = withPage(tag, promise) { v, p -> p.select(anchor, focus); v.inner.invalidate(); Marshal.selection(p) }
+    @ReactMethod fun retryLoad(tag: Int, promise: Promise) = ui(promise) {
+        val v = view(tag) ?: throw IllegalStateException("no QvpPageView with tag $tag")
+        v.commit()
+        v.page != null
+    }
     @ReactMethod fun clearSelection(tag: Int, promise: Promise) = withPage(tag, promise) { v, _ -> v.inner.clearSelection(); null }
     @ReactMethod fun selection(tag: Int, promise: Promise) = withPage(tag, promise) { _, p -> Marshal.selection(p) }
     @ReactMethod fun selectionText(tag: Int, opts: ReadableMap?, promise: Promise) { val o = opt(opts)
@@ -223,10 +232,17 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
                 uri.startsWith("base64:") -> android.util.Base64.decode(uri.removePrefix("base64:"), android.util.Base64.DEFAULT)
                 else -> ctx.assets.open(uri).use { it.readBytes() }
             }
-            val id = nextAtlas++; atlases[id] = QvpAtlas(bytes); atlasByUri[uri] = id; id
+            val id = nextAtlas++; val atlas = QvpAtlas(bytes); atlases[id] = atlas; atlasByUri[uri] = id
+            UiThreadUtil.runOnUiThread { QvpViewAtlases.add(id, atlas) }
+            id
         }
     }
-    @ReactMethod fun freeAtlas(id: Int, promise: Promise) = off(promise) { atlases.remove(id)?.close(); atlasByUri.entries.removeAll { it.value == id }; null }
+    @ReactMethod fun freeAtlas(id: Int, promise: Promise) = off(promise) {
+        val atlas = atlases.remove(id); atlasByUri.entries.removeAll { it.value == id }
+        // closed on the main thread, where a view may be naming its page with it
+        atlas?.let { UiThreadUtil.runOnUiThread { QvpViewAtlases.remove(id); it.close() } }
+        null
+    }
     @ReactMethod fun atlasPageOf(id: Int, s: Int, a: Int, promise: Promise) = withAtlas(id, promise) { it.pageOf(s, a) }
     @ReactMethod fun atlasPageRange(id: Int, page: Int, promise: Promise) = withAtlas(id, promise) { it.pageRange(page)?.let { r -> mapOf("first" to mapOf("surah" to r.first.first, "ayah" to r.first.second), "last" to mapOf("surah" to r.second.first, "ayah" to r.second.second)) } }
     @ReactMethod fun atlasPageCount(id: Int, promise: Promise) = withAtlas(id, promise) { it.pageCount() }
@@ -309,11 +325,25 @@ class QvpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJava
 
     override fun invalidate() {
         // The atlases belong to the query thread: free them there, after the queries already queued.
-        runCatching { queries.execute { atlases.values.forEach { it.close() }; atlases.clear(); atlasByUri.clear() } }
+        runCatching {
+            queries.execute {
+                val all = atlases.values.toList(); atlases.clear(); atlasByUri.clear()
+                UiThreadUtil.runOnUiThread { QvpViewAtlases.clear(); all.forEach { it.close() } }
+            }
+        }
         queries.shutdown()
         QvpOrnamentSets.clear(); QvpTajweedSchemes.clear(); super.invalidate()
     }
     companion object { const val NAME = "QvpModule" }
+}
+
+/** The atlases a view names its page with, by id. Read and written on the main thread alone. */
+object QvpViewAtlases {
+    private val atlases = HashMap<Int, QvpAtlas>()
+    fun add(id: Int, atlas: QvpAtlas) { atlases[id] = atlas }
+    fun get(id: Int): QvpAtlas? = atlases[id]
+    fun remove(id: Int) { atlases.remove(id) }
+    fun clear() = atlases.clear()
 }
 
 /** Ornament sets by id, shared by the module and the views: the `dress` prop names its set by this id.

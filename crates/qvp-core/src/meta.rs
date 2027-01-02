@@ -1,5 +1,6 @@
 //! Metadata read off the page: surahs, divisions, ayah_marks, sajdahs, rosettes.
 use crate::{Page, NONE};
+use qvp_format::atlas::Atlas;
 use qvp_format::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,6 +258,26 @@ impl Page {
             .collect()
     }
 
+    /// The point a medallion's slot goes on: the centre of the printed numeral, so the numeral
+    /// sits in the design's field as the print centres it, or the ring's centre where the
+    /// medallion has no numeral. A print's ring box need not be centred on its field: that of
+    /// the 1441H Hafs mushaf is centred 1.7 % of its height above its numerals.
+    pub(crate) fn numeral_centre(&self, x: &DecoRec, ring: (f32, f32)) -> (f32, f32) {
+        let d = self.data();
+        let mut b = IBox::EMPTY;
+        for p in x.first_path..x.first_path + x.n_paths as u32 {
+            let pr = &d.paths[p as usize];
+            if pr.kind == PathKind::AyahNumber {
+                b.union(&pr.bbox);
+            }
+        }
+        if b.is_empty() {
+            return ring;
+        }
+        let q = self.quant();
+        ((b.x0 + b.x1) as f32 / 2.0 / q, (b.y0 + b.y1) as f32 / 2.0 / q)
+    }
+
     /// The printed ring of the medallion `x`: its centre and radius in page units, then its
     /// first ring path and its numeral path, or `NONE`. The ring is measured on the box of its
     /// own paths, or on the decoration's box when it has none. A page's dress and a passage's
@@ -362,6 +383,39 @@ impl Page {
             Language::English => format!("Mushaf page {}", self.page_number()),
             Language::Arabic => format!("صفحة المصحف {}", self.page_number()),
         }
+    }
+
+    /// [`Page::page_label`], then the surahs and the juz of the printed running head, the
+    /// surahs by their names in `atlas`. The page holds no names: with no atlas, or one that
+    /// names none of them, it is the label of the page alone.
+    pub fn page_label_with(&self, language: Language, atlas: Option<&Atlas>) -> String {
+        let mut label = self.page_label(language);
+        let Some(atlas) = atlas else { return label };
+        let head = self.running_head();
+        let names: Vec<&str> = head
+            .surahs
+            .iter()
+            .filter_map(|&n| atlas.surah(n))
+            .map(|s| match language {
+                Language::English => s.latin.as_str(),
+                Language::Arabic => s.arabic.as_str(),
+            })
+            .filter(|name| !name.is_empty())
+            .collect();
+        if names.is_empty() {
+            return label;
+        }
+        let (comma, surah, juz) = match language {
+            Language::English => (", ", "Surah", "Juz"),
+            Language::Arabic => ("، ", "سورة", "الجزء"),
+        };
+        for name in names {
+            label.push_str(&format!("{comma}{surah} {name}"));
+        }
+        if head.juz > 0 {
+            label.push_str(&format!("{comma}{juz} {}", head.juz));
+        }
+        label
     }
 
     /// Accessible label for a word: "text (s:a:w)".

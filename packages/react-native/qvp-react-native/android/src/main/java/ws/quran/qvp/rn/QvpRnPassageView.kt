@@ -78,7 +78,6 @@ class QvpRnPassageView(private val ctx: ThemedReactContext) : View(ctx) {
         val key = "${pageUris.joinToString("|")}#$surahProp:$fromProp-$toProp:$basmalahProp:$ayahMarkProp"
         if (key == loadedKey) return
         destroy()
-        loadedKey = key
         if (pageUris.isEmpty() || surahProp <= 0) return
         // The passage copies what it needs, but a draw names a path by its page, so the pages stay
         // open for as long as the passage is drawn. Each page goes into `pages` as it opens, so a
@@ -92,6 +91,8 @@ class QvpRnPassageView(private val ctx: ThemedReactContext) : View(ctx) {
             ayahMarkProp -> QvpPassage.ayahMark(loaded, surahProp, fromProp)
             else -> QvpPassage.load(loaded, surahProp, fromProp, if (toProp > 0) toProp else fromProp)
         }
+        // Named only once it is in: a load that fails is tried again, not remembered.
+        loadedKey = key
     }
 
     /**

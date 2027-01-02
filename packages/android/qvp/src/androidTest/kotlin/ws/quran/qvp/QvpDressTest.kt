@@ -125,7 +125,7 @@ class QvpDressTest {
     @Test
     fun dressScenariosMatchTheEngine() {
         val cases = json.getJSONArray("cases")
-        assertEquals(9, cases.length())
+        assertEquals(10, cases.length())
         QvpOrnaments(ornamentBytes).use { set ->
             QvpPage(bytes("042.qvp")).use { page ->
                 val ink = page.defaultInk
@@ -134,6 +134,7 @@ class QvpDressTest {
                     val f = { k: String -> s.optDouble(k, 0.0).toFloat() }
                     val spec = QvpLayoutSpec(f("viewportW"), f("viewportH"), f("padTop"), f("padBottom"), f("padLeft"), f("padRight"),
                                              fillHeight = s.optBoolean("fillHeight"), cropLeft = f("cropLeft"), cropRight = f("cropRight"), maxAspectSlack = f("maxAspectSlack"),
+                                             keepSurround = s.optBoolean("keepSurround"),
                                              reflow = s.optJSONObject("reflow")?.let { QvpReflowSpec(zoom = it.getDouble("zoom").toFloat()) })
                     page.undress()
                     page.layout(spec)
@@ -428,7 +429,13 @@ class QvpDressTest {
                 page.clearHighlights()
                 assertTrue(frame(shown).sameAs(first))
 
-                // a drag on the reflowed page moves the border with the text
+                // an enlarged page leaves the border out (the test runs with animations off)
+                shown.zoomToStep(shown.zoomSteps.size - 1)
+                val row = IntArray(W * H).also { frame(shown).getPixels(it, 0, W, 0, 0, W, H) }
+                assertFalse("no border on an enlarged page", row.any { it == red })
+                shown.zoomToStep(0); shown.resetView()
+                // kept, a drag on the reflowed page moves the border with the text
+                shown.keepSurround = true; shown.resetView()
                 shown.zoomToStep(shown.zoomSteps.size - 1); shown.scrollPage(1e6f)
                 val open = frame(shown)
                 val from = reach(open)[2]; shown.scrollPage(-10f)

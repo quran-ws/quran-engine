@@ -162,6 +162,8 @@ pub(crate) fn page_data() -> PageData {
         insts: vec![],
         ops,
         strings,
+        riwayah: String::new(),
+        mark_hands: Default::default(),
     }
 }
 
@@ -239,6 +241,8 @@ pub(crate) fn packed_page() -> Page {
         insts: vec![],
         ops,
         strings: std::mem::take(&mut strings),
+        riwayah: String::new(),
+        mark_hands: Default::default(),
     };
     Page::load(&encode(&data)).unwrap()
 }
@@ -322,6 +326,8 @@ pub(crate) fn mushaf_page(number: u16, quarter: u16) -> PageData {
         insts: vec![],
         ops: vec![],
         strings: vec!["كلمة".to_owned()],
+        riwayah: String::new(),
+        mark_hands: Default::default(),
     };
     let (mut surah, mut ayah) = (2, 285);
     for line in 0..15i32 {
@@ -528,6 +534,8 @@ pub(crate) fn letters_page_data() -> PageData {
         insts: vec![],
         ops,
         strings,
+        riwayah: String::new(),
+        mark_hands: Default::default(),
     }
 }
 

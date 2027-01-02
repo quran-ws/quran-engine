@@ -3,18 +3,19 @@ resolver = "2"
 members = ["crates/qvp-format", "crates/qvp-convert", "crates/qvp-core", "crates/qvp-ffi"]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.1.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/quran-ws/quran-engine"
 homepage = "https://engine.quran.ws"
 
-# The internal crates. A crate names them with `workspace = true`. The version here must
-# equal `[workspace.package] version`: `scripts/set-version.sh` rewrites it and
-# `scripts/check-versions.sh` checks it.
+# The internal crates. A crate names them with `workspace = true`. The version here is
+# `[workspace.package] version` with `=` before it: a public struct can gain a field in a
+# minor version, so a crate must not resolve a newer one than it was built with.
+# `scripts/set-version.sh` rewrites it and `scripts/check-versions.sh` checks it.
 [workspace.dependencies]
-qvp-format = { path = "crates/qvp-format", version = "1.0.2" }
-qvp-core = { path = "crates/qvp-core", version = "1.0.2" }
+qvp-format = { path = "crates/qvp-format", version = "=1.1.0" }
+qvp-core = { path = "crates/qvp-core", version = "=1.1.0" }
 
 # `release` is what tests, clippy and local builds use. It stays at the default
 # codegen so an incremental rebuild takes seconds.

@@ -26,6 +26,10 @@ final class OrnamentLayer {
   Picture? _curves;
   int _revision = -1;
 
+  /// Whether the picture holds the border and the labels: during a fade they are drawn on their
+  /// own.
+  bool _withSurround = true;
+
   /// The [_part] of the layer, in layout px, at [_scale] device px for each of those. Its corner
   /// is [_phase] inside the first pixel, which is where it was on the screen's own pixels.
   Image? _image;
@@ -58,14 +62,18 @@ final class OrnamentLayer {
     required Offset origin,
     required bool isAnimating,
     required bool isScrolling,
+    bool withSurround = true,
   }) {
     // The revision counts up on a new dress, on a layout that differs from the one before it
     // and on a new page ink, which is all the picture depends on. It starts again with each
     // page, so the layer belongs to one page of one view.
-    if (_curves == null || _revision != info.revision) {
+    if (_curves == null ||
+        _revision != info.revision ||
+        _withSurround != withSurround) {
       _drop();
-      _curves = _record(page);
+      _curves = _record(page, withSurround);
       _revision = info.revision;
+      _withSurround = withSurround;
     }
     final last = _last;
     final isSteady = last == null || last.scale == view.scale;
@@ -90,7 +98,24 @@ final class OrnamentLayer {
       ..restore();
   }
 
-  static Picture _record(QvpPage page) {
+  /// The border and the labels of [page] alone, in layout px, or null when it has none.
+  static Picture? surroundOf(QvpPage page) {
+    final draws = [
+      for (final d in page.dressDrawList())
+        if (d.placement == null) d,
+    ];
+    if (draws.isEmpty) return null;
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    final painter = OrnamentPainter();
+    placeInLayout(canvas, page.currentLayout, QvpPlacement.identity);
+    for (final d in draws) {
+      painter.draw(canvas, d);
+    }
+    return recorder.endRecording();
+  }
+
+  static Picture _record(QvpPage page, bool withSurround) {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
     final painter = OrnamentPainter();
@@ -100,6 +125,7 @@ final class OrnamentLayer {
     int? cur = -1;
     for (final d in page.dressDrawList()) {
       final at = d.placement;
+      if (at == null && !withSurround) continue;
       if (at != cur) {
         if (cur != -1) canvas.restore();
         canvas.save();

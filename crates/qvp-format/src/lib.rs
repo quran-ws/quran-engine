@@ -465,6 +465,38 @@ pub struct PageData {
     pub insts: Vec<InstRec>,
     pub ops: Vec<u8>,
     pub strings: Vec<String>,
+    /// The riwayah of the text, as the first part of its mushaf's id says it (`hafs`, `duri`),
+    /// or empty when the file does not say. New in 1.1: it travels in a record among the strings,
+    /// where 1.0 reads nothing.
+    pub riwayah: String,
+    /// The side marks the page's print mirrors.
+    pub mark_hands: MarkHands,
+}
+
+/// A record of a page is a string of the last section that begins with a zero byte, then its
+/// kind and its bytes. Records follow the page's own strings. A reader skips a kind it does not
+/// know.
+pub const PAGE_RECORD_RIWAYAH: u8 = 1;
+/// [`PageData::mark_hands`]: the length of the print's id, the id, and a byte for each mark.
+pub const PAGE_RECORD_MARK_HANDS: u8 = 2;
+
+/// In a mark's byte of [`MarkHands`]: the print mirrors the ornament above the box, left to right.
+/// The bit is counted from the margin-frame drawing, not from the side of the page: set means the
+/// drawing's mirror image and clear means the drawing, on odd and even pages alike.
+pub const HAND_UPPER: u8 = 1;
+/// The same of the ornament below the box, on a mark that has two.
+pub const HAND_LOWER: u8 = 2;
+
+/// Which side marks of a page its print draws with a mirrored ornament. It says something of that
+/// print's own side mark alone, and nothing of the writing or the numbers in it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MarkHands {
+    /// The id of the mushaf, the style its side mark has in an ornament set.
+    pub print: String,
+    /// One byte for each side mark of the page from the top, a saktah's box left out:
+    /// [`HAND_UPPER`] and [`HAND_LOWER`] for the ornaments mirrored from the design's drawing,
+    /// none of them for those drawn as it. Empty where the page states nothing.
+    pub marks: Vec<u8>,
 }
 
 // ───────────────────────────── path opcodes ─────────────────────────────
@@ -1021,6 +1053,8 @@ mod tests {
             insts: vec![InstRec { glyph: 0, a: 2.0, b: 0.0, c: 0.0, d: 2.0, e: 10.0, f: 20.0 }],
             ops,
             strings: vec!["ذَٰلِكَ".to_owned()],
+            riwayah: String::new(),
+            mark_hands: Default::default(),
         };
         let mut p = p;
         p.paths.push(PathRec {
@@ -1051,6 +1085,63 @@ mod tests {
         assert_eq!(q.path_cmds(0).unwrap(), [Cmd::MoveTo(500, 600), Cmd::LineTo(700, 800), Cmd::Close]);
         assert!(matches!(decode(&bytes[..bytes.len() - 3]), Err(Error::Truncated(_))));
         assert_eq!(decode(b"nope").unwrap_err(), Error::BadMagic);
+    }
+
+    /// A record is a string no table points at, so a reader that counts the strings reads it and
+    /// one that does not know records sees one string more.
+    #[test]
+    fn a_page_states_its_riwayah_in_a_record_among_its_strings() {
+        let plain = encode(&sample_page());
+        let mut p = sample_page();
+        p.riwayah = "duri".into();
+        let bytes = encode(&p);
+        assert_eq!(bytes[bytes.len() - 7..], *b"\x06\x00\x01duri");
+        assert_eq!(bytes.len(), plain.len() + 7);
+        assert_eq!(bytes[32..34], (sample_page().strings.len() as u16 + 1).to_le_bytes());
+        assert_eq!(decode(&bytes).unwrap(), p);
+        // a record of a kind this reader does not know is skipped
+        let mut unknown = bytes.clone();
+        let kind = unknown.len() - 5;
+        unknown[kind] = 200;
+        assert_eq!(decode(&unknown).unwrap(), sample_page());
+    }
+
+    #[test]
+    fn a_cut_or_lengthened_page_is_an_error() {
+        let mut p = sample_page();
+        p.riwayah = "duri".into();
+        p.mark_hands = MarkHands { print: "m-1".into(), marks: vec![0, HAND_UPPER] };
+        for page in [p, sample_page()] {
+            let bytes = encode(&page);
+            for n in 0..bytes.len() {
+                assert!(decode(&bytes[..n]).is_err(), "a prefix of {n} bytes loaded");
+            }
+            let mut longer = bytes.clone();
+            longer.push(0);
+            assert_eq!(decode(&longer).unwrap_err(), Error::Corrupt("length"));
+            assert_eq!(decode(&bytes).unwrap(), page);
+        }
+    }
+
+    #[test]
+    fn a_page_says_which_side_marks_are_mirrored_in_a_record_of_its_own() {
+        let plain = encode(&sample_page());
+        let mut p = sample_page();
+        p.mark_hands = MarkHands { print: "m-1".into(), marks: vec![0, HAND_UPPER | HAND_LOWER] };
+        let bytes = encode(&p);
+        assert_eq!(bytes[bytes.len() - 9..], *b"\x08\x00\x02\x03m-1\x00\x03");
+        assert_eq!(bytes.len(), plain.len() + 9);
+        assert_eq!(decode(&bytes).unwrap(), p);
+        // an id longer than its record is an error
+        let mut long = bytes.clone();
+        let id = long.len() - 6;
+        long[id] = 9;
+        assert_eq!(decode(&long).unwrap_err(), Error::Truncated("mark hands"));
+        // "as drawn" is said too; only a page with nothing to say has no record
+        p.mark_hands.marks = vec![0, 0];
+        assert_eq!(decode(&encode(&p)).unwrap(), p);
+        p.mark_hands = MarkHands::default();
+        assert_eq!(encode(&p), plain);
     }
 
     /// Encode a page with one field broken and name the error the decoder returns.

@@ -30,7 +30,7 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: QVP Demo
-        CFBundleShortVersionString: "1.0.2"
+        CFBundleShortVersionString: "1.1.0"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

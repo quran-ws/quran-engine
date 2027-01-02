@@ -19,6 +19,7 @@ function in the header has no row here, or a row names a function the header lac
 | page | `qvp_page_free` | `page.free()` | Free the page handle. |
 | page | `qvp_page_info` | `page.width`, `.height`, `.page`, `.nLines`, `.nAyahs`, `.nWords`, `.nPaths`, `.nDecorations` | Return the page's dimensions and element counts. `n_paths` counts a letter layer's pieces. |
 | page | `qvp_page_label` | `page.pageLabel(language)` | What a page view says of itself to a screen reader, in English or Arabic. |
+| page | `qvp_page_label_with_atlas` | `page.pageLabel(language, atlas)` | The page label, then the surahs and the juz of the running head, the surahs named by the atlas. |
 | page | `qvp_geometry` | `page.paths`, `page.buildPaths()` | Return the outline streams and the per-path table a renderer draws from; they live as long as the page, or until `qvp_attach_letters` returns 0. With a letter layer the table holds its pieces after the page's own paths. Ink outside the page's box gets no outline, so a host draws the page and not what the artwork left beyond it. |
 | page | `qvp_word_info` | `page.words[i]` | Return one word: key, line, ayah fragment, bounds, text and its path range. |
 | page | `qvp_word_text_standard` | `page.wordTextStandard(i)` | Return a word in standard Unicode, without signs. |

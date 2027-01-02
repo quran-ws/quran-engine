@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      # scripts/test_cut_crumbs.py runs the cut cleaner of the data build, which needs numpy.
+      - run: pip install numpy==1.26.4
       - name: Fetch test data
         run: scripts/sync-test-data.sh
       - run: scripts/check.sh

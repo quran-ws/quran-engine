@@ -1758,8 +1758,13 @@ class QvpNativeBackend implements QvpBackend {
   }
 
   @override
-  String pageLabel(PageHandle handle, int language) {
-    b.pageLabel(_page(handle), language, _str);
+  String pageLabel(PageHandle handle, int language, [AtlasHandle? atlas]) {
+    b.pageLabelWithAtlas(
+      _page(handle),
+      atlas == null ? ffi.nullptr : _atlas(atlas),
+      language,
+      _str,
+    );
     return _s();
   }
 
@@ -2748,6 +2753,7 @@ class QvpNativeBackend implements QvpBackend {
     r.maxAspectSlack = s.maxAspectSlack;
     r.bannerZoom = s.bannerZoom;
     r.surahHeaderFrames = s.surahHeaderFrames ? 1 : 0;
+    r.keepSurround = s.keepSurround ? 1 : 0;
     r.reflowZoom = s.reflowZoomValue;
     r.reflowFill = s.reflowFillCode;
     r.reflowBreaks = s.reflowBreaksCode;

@@ -35,7 +35,7 @@ def link(target, at):
     if os.path.isdir(target):
         os.symlink(target, at)
 MUSHAFS = ('hafs-kfgqpc-1441', 'hafs-kfgqpc-1405')
-DATA_VERSION, TAJWEED_VERSION = 'v1.1.0', 'v0.6.0'   # those of app.js
+DATA_VERSION, TAJWEED_VERSION = 'v1.2.0', 'v0.6.0'   # those of app.js
 
 
 def files(directory, *suffixes):

@@ -231,7 +231,16 @@ impl Ornaments {
     /// The margin frame `index` around a mark.
     pub(crate) fn margin_frame(&self, index: u32, fit: &margin_frame::Fit) -> Option<Arc<Joined>> {
         let f = self.set.ornaments.get(index as usize)?.margin_frame()?;
-        let shape = Shape::MarginFrame { length: fit.length, has_two_caps: fit.has_two_caps };
+        let plate = fit.is_plate.then(|| f.plate_frame()).flatten();
+        let f = plate.as_ref().unwrap_or(f);
+        let shape = Shape::MarginFrame {
+            is_plate: fit.is_plate,
+            length: fit.length,
+            has_two_caps: fit.has_two_caps,
+            is_round: fit.round.is_some(),
+            is_box: fit.is_box,
+            hand: fit.hand,
+        };
         Some(self.joined(index, shape, || fit.pieces(f)))
     }
 
@@ -273,7 +282,7 @@ impl From<OrnamentSet> for Ornaments {
 #[derive(Clone, Debug, PartialEq)]
 enum Shape {
     Border(Sides),
-    MarginFrame { length: f32, has_two_caps: bool },
+    MarginFrame { length: f32, has_two_caps: bool, is_round: bool, is_box: bool, is_plate: bool, hand: Option<u8> },
 }
 
 /// One layer of a joined ornament: what all its pieces draw at one height of the stack in one
@@ -725,6 +734,8 @@ mod tests {
             Border { axis: 10.0, repeat: 20.0, inset: 5.0, width: 60.0, corner, joint, edge, ..Border::default() };
         let part = |name: &str, stroke| Part { name: name.into(), color: 0x112233ff, stroke };
         set.ornaments.push(Ornament {
+            ring_scale: 0.0,
+            opening_inks: vec![],
             kind: OrnamentKind::PageFrame,
             style: "test".into(),
             lineage: Lineage::Scan,
@@ -740,7 +751,7 @@ mod tests {
     fn fit(across: usize, down: usize) -> Fit {
         let side = |n: usize| vec![Link::Edge; n];
         let sides = Sides { top: side(across), bottom: side(across), upright: side(down) };
-        Fit { sides, unit: 1.0, width: 20.0 + 20.0 * across as f32, height: 20.0 + 20.0 * down as f32 }
+        Fit { sides, unit: 1.0, width: 20.0 + 20.0 * across as f32, height: 20.0 + 20.0 * down as f32, tall: 1.0 }
     }
 
     #[test]
@@ -776,7 +787,15 @@ mod tests {
     fn a_margin_frame_is_one_outline_for_each_layer() {
         let set = Ornaments::new(ornament_set());
         for (has_two_caps, length) in [(false, 100.0), (true, 104.0)] {
-            let fit = margin_frame::Fit { unit: 1.0, length, has_two_caps };
+            let fit = margin_frame::Fit {
+                unit: 1.0,
+                length,
+                has_two_caps,
+                round: None,
+                is_box: false,
+                is_plate: false,
+                hand: None,
+            };
             let worn = [set.margin_frame(MARGIN_FRAME, &fit).unwrap()];
             let layers = &worn[0].layers;
             // the solid shape under the roof, the ground, the shade and the pen line
@@ -819,8 +838,21 @@ mod tests {
         both.ornaments.swap(0, MARGIN_FRAME as usize);
         let page_frame = both.ornaments.iter().position(|o| o.kind == OrnamentKind::PageFrame).unwrap() as u32;
         let set = Ornaments::new(both);
-        let of =
-            |length: f32| set.margin_frame(0, &margin_frame::Fit { unit: 2.0, length, has_two_caps: false }).unwrap();
+        let of = |length: f32| {
+            set.margin_frame(
+                0,
+                &margin_frame::Fit {
+                    unit: 2.0,
+                    length,
+                    has_two_caps: false,
+                    round: None,
+                    is_box: false,
+                    is_plate: false,
+                    hand: None,
+                },
+            )
+            .unwrap()
+        };
         let first = of(100.0).first;
         for n in 2..40 {
             set.border(page_frame, &fit(2, n)).unwrap();

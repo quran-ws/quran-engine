@@ -23,11 +23,11 @@ flutter:
   uses-material-design: true
   # Data is bundled with the EXAMPLE only (the plugin ships none), in the folders of the CDN:
   # 29 pages of each mushaf with its atlas, ornament set, opening frame and tajweed scheme
-  # (docs/EXAMPLE-APP.md). scripts/sync-example-data.sh flutter fills them.
+  # (docs/internals/example-app.md). scripts/sync-example-data.sh flutter fills them.
   assets:
-    - assets/qvp/v1.1.0/hafs-kfgqpc-1441/
-    - assets/qvp/v1.1.0/hafs-kfgqpc-1441/opening/
+    - assets/qvp/v1.2.0/hafs-kfgqpc-1441/
+    - assets/qvp/v1.2.0/hafs-kfgqpc-1441/opening/
     - assets/tajweed/v0.6.0/hafs-kfgqpc-1441/
-    - assets/qvp/v1.1.0/hafs-kfgqpc-1405/
-    - assets/qvp/v1.1.0/hafs-kfgqpc-1405/opening/
+    - assets/qvp/v1.2.0/hafs-kfgqpc-1405/
+    - assets/qvp/v1.2.0/hafs-kfgqpc-1405/opening/
     - assets/tajweed/v0.6.0/hafs-kfgqpc-1405/

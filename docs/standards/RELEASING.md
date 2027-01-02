@@ -89,6 +89,8 @@ on 2029-09-13 and must be replaced in GitHub before then.
    must pass the pixel gate.
 3. `cargo run -p qvp-convert --release -- batch pages dist/pages`; this also writes the
    individual and combined QVP and SVG surah names, WOFF2 font, CSS and metadata map.
+   The pages of `hafs-kfgqpc-1405` also take `--mark-hands` and their list
+   ([how the page data is made](../internals/page-data.md#the-steps)).
    For a release with letter layers, fetch with `QVP_SYNC=letters`, run
    `cargo run -p qvp-convert --release -- letters pages-letters pages dist/letters`, and run
    the `letters` and `letters_engine` tests with `QVP_TEST_ALL=1`. The packaging script then
@@ -124,13 +126,31 @@ on 2029-09-13 and must be replaced in GitHub before then.
    `publish-cdn.yml` mirrors each mushaf to `cdn.quran.ws/qvp/<version>/<mushaf>/`, immutable. If its last
    step fails, read `docs/internals/publishing-data.md` first: the files can all be in place.
 
+### The full-total run
+
+Run this before every data release, on the committed code and on the data that the release is
+built from. A pull request reads 8 pages only, so it does not replace this run.
+
+```bash
+scripts/check-data-release.sh <1441 data dir> <1405 data dir>
+```
+
+Each data dir holds `pages/`, `index/` and `pages-letters/`. The script runs `identity`,
+`letters` and `letters_engine` with `QVP_TEST_ALL=1` for both mushafs, in at most 6 GB. It takes
+about 10 minutes plus the build. When a total differs, find the cause before you change the
+constant. A new total goes in its own commit, with the reason.
+
+When the SVG outlines changed, add `--spurs`. It takes about an hour more and lists the spurs
+that the letter cut made, in `target/data-release/spurs-<mushaf>.tsv`. Read the list and compare
+it with the one of the release before.
+
 A published data version is never rewritten. Cut a new one.
 
 ## The demo site (engine.quran.ws)
 
 A release does not update the demo site by itself, and a push does not either: `showcase.yml`
 runs by hand only (`workflow_dispatch`), until the owner approves the new site. It reads the data
-release `data-v1.1.0`, so run it after that release is public. It builds the image of the site:
+release `data-v1.2.0`, so run it after that release is public. It builds the image of the site:
 the demo and the pages under `/docs/`. The site changes when its `image:` line changes in the
 infrastructure repository (`INFRA_REPO` in the workflow).
 

@@ -9,7 +9,9 @@
  *  - array outputs take (out, cap) and return the TOTAL count (may exceed cap: call again bigger)
  *  - option structs (QvpLayoutSpec, QvpHitOptions, QvpHighlightStyle, QvpTheme, QvpDressSpec, QvpPassageSpec):
  *    set struct_size = sizeof(the struct) and zero what you do not set. A later engine adds a field only at
- *    the end, reads it as zero from a shorter struct, and zero means "as before". A struct_size smaller than
+ *    the end, reads it as zero from a shorter struct, and zero means the engine's default for that field: the
+ *    behaviour the engine had before, unless the field's own comment says the default changed with it
+ *    (QvpLayoutSpec.keep_surround, 1.1). A struct_size smaller than
  *    the struct at 1.0 is refused: the call fails as its comment says for bad input. Structs the engine
  *    fills never grow.
  *  - the defaults of an option struct: set struct_size, call its _default function, then change what you
@@ -47,6 +49,8 @@ extern "C" {
 #define QVP_DEFAULT_ZOOM_QUANTUM   0.01f
 #define QVP_DEFAULT_REFLOW_RELAX   0.5f    /* how far a short reflowed row opens towards its neighbours */
 #define QVP_DEFAULT_REFLOW_MAX_STRETCH 2.0f /* how far a reflowed row's gaps may open, in word gaps */
+#define QVP_DEFAULT_SURROUND_FADE_MS  220   /* a view fades the surround of an enlarged page out, and back, in this long */
+#define QVP_DEFAULT_SURROUND_FADE_INK 0.4f  /* the ink the text has at the start of that fade */
 #define QVP_DEFAULT_MAX_INK_HEIGHT 4096.0f /* the tallest band of ink qvp_layout_ink_band draws at once, in viewport px */
 #define QVP_DEFAULT_SWIPE_AXIS_RATIO 1.5f
 #define QVP_DEFAULT_SWIPE_DISTANCE 40.0f
@@ -174,8 +178,11 @@ typedef struct { uint32_t line, line_number; float y0, y1, mid, ink_y0, ink_y1; 
    name, basmalah) may get as the reader zooms, as a multiple of its printed size (0 or below = uncapped, 1 = held at the print). reflow_gaps: 0 the printed gap
    between the two words, 1 the page's median gap. reflow_word_gap: multiplier on every gap (0 = 1). reflow_max_stretch: how far a justified row's gaps may stretch,
    as a multiple of what they started with (0 = the engine's default, negative = no cap). surah_header_frames: 1 draws source-native
-   frames around surah names on the printed page, 0 omits them; reflow omits them. */
-typedef struct { uint32_t struct_size; float viewport_w, viewport_h, pad_top, pad_bottom, pad_left, pad_right, line_spacing; uint8_t fill_height; uint32_t grid_lines; float crop_left, crop_right, max_aspect_slack, reflow_zoom; uint8_t reflow_fill, reflow_breaks, reflow_gaps; float reflow_word_gap, reflow_max_stretch, reflow_relax, banner_zoom; uint8_t surah_header_frames, _pad[3]; } QvpLayoutSpec;
+   frames around surah names on the printed page, 0 omits them; reflow omits them.
+   keep_surround: a dressed page that the reader enlarged (reflow_zoom over 1) leaves out its border and
+   labels and gives the text the whole width, with an equal quiet margin on every side. 1 keeps them, 0 is
+   the default, also for a caller built with a 1.0 header. At zoom 1 the page is the same either way. */
+typedef struct { uint32_t struct_size; float viewport_w, viewport_h, pad_top, pad_bottom, pad_left, pad_right, line_spacing; uint8_t fill_height; uint32_t grid_lines; float crop_left, crop_right, max_aspect_slack, reflow_zoom; uint8_t reflow_fill, reflow_breaks, reflow_gaps; float reflow_word_gap, reflow_max_stretch, reflow_relax, banner_zoom; uint8_t surah_header_frames, _pad[3]; uint8_t keep_surround, _pad2[3]; } QvpLayoutSpec;
 /* the grid a page is designed on: the mushaf's line count (15 here, or more when a page has more) and the printed spacing */
 typedef struct { uint32_t n_lines; float line_spacing; } QvpGrid;
 /* fit_*: the view transform for the content: draw at fit_x + fit_scale·view_x, fit_y + fit_scale·view_y, and the
@@ -251,8 +258,8 @@ typedef struct { uint32_t color, stroke; QvpStr name; } QvpOrnamentPart;
    and pages 1 and 2 show none, as in print. gap: air between the text and the border beside it, in page units, as close as
    whole repeats of the pattern allow. gap_y: the same above and below the text: 0 = the mushaf's own, negative = none. The mushaf's own is QVP_DEFAULT_BORDER_GAP_Y on a page that states its blank, and gap on one released before 1.0.
    The text a border goes around is the room the whole mushaf draws in, so the border keeps its size and place from page to page. band_gap: how far a surah band stays inside the text column on
-   each side, in page units. ayah_mark_scale: 1 = as tall as the printed ring; 0 = the design's own,
-   QVP_DEFAULT_AYAH_MARK_SCALE_SCAN for a scan and 1 for a font. page_frame_scale: 1 = the printed proportion; the pattern
+   each side, in page units. ayah_mark_scale: 1 = as tall as the printed ring; 0 = the design's own:
+   the size the set states for it, else QVP_DEFAULT_AYAH_MARK_SCALE_SCAN for a scan and 1 for a font. page_frame_scale: 1 = the printed proportion; the pattern
    scales as a whole and nothing is stretched; 0 = the printed proportion, but no more than a narrow screen has room for.
    label_scale: the size of the labels and the margin frames against the print's, 0 = 1; labels inside a border take the
    size of their plaque. line_art: QVP_LINE_ART_* bits; those kinds take the page's ink, or the design's own pen colour on
@@ -601,6 +608,10 @@ int32_t   qvp_atlas_page_of(const QvpAtlas*, uint32_t surah, uint32_t ayah);
 int       qvp_atlas_page_range(const QvpAtlas*, uint32_t page, uint16_t out[4]);
 uint32_t  qvp_atlas_page_count(const QvpAtlas*);
 uint32_t  qvp_atlas_surah_count(const QvpAtlas*);
+/* qvp_page_label, then the surahs and the juz of the page's running head, the surahs by their names
+ * in the atlas: "Mushaf page 42, Surah Baqarah, Juz 3". A null atlas, or one that names none of the
+ * page's surahs, gives the label of qvp_page_label. */
+uint8_t   qvp_page_label_with_atlas(const QvpPage*, const QvpAtlas*, uint8_t language, QvpStr* out);
 int       qvp_atlas_surah(const QvpAtlas*, uint32_t number, QvpAtlasSurah* out);
 int       qvp_atlas_surah_at(const QvpAtlas*, uint32_t i, QvpAtlasSurah* out);
 int       qvp_atlas_division(const QvpAtlas*, uint8_t division /* QVP_DIVISION_* */, uint32_t number, QvpAtlasRubuAlHizb* out);

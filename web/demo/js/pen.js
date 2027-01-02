@@ -72,7 +72,7 @@
       this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr);
       p.undress(); p.setDefaultColor(M.inkOf());
       p.layout({ viewportW: W, viewportH: H, padTop: 6, padBottom: 6, padLeft: 6, padRight: 6, surahHeaderFrames: true });
-      if (this.spec) p.dress(this.set, this.spec);
+      if (this.spec) p.dress(this.set, M.wearable(this.set, this.spec));
       this.lens.style.background = M.paperOf();
       this.read();
       this.draw(this.s);

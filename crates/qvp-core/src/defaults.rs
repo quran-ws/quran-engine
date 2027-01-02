@@ -44,6 +44,9 @@ pub const BORDER_GAP_Y: f32 = 1.0;
 /// air beside it. It grows from the printed page's, so no step of an animated zoom jumps, and it
 /// is under the first zoom step of every page.
 pub(crate) const BORDER_AIR_ZOOM: f32 = 1.1;
+/// The margin of an enlarged page whose surround is left out, against the padded width of the
+/// viewport: the same on all four sides.
+pub(crate) const ENLARGED_MARGIN: f32 = 0.04;
 /// The width of the text column against the width of the page. Every full line of this mushaf
 /// is set to it, so a border and a surah band stand the same on every page.
 pub(crate) const COLUMN: f32 = 0.9435;
@@ -102,6 +105,13 @@ pub const ZOOM_LEAVE_EFFORT: f32 = 0.08;
 /// out the same and the layout is work no reader can see: at the sizes a reader uses, a
 /// hundredth is under half a percent.
 pub const ZOOM_QUANTUM: f32 = 0.01;
+
+/// How long a view takes to fade out what stands around the text as the reader enlarges a page,
+/// and to bring it back, in milliseconds.
+pub const SURROUND_FADE_MS: u32 = 220;
+
+/// How much of its ink the text has at the start of that fade, 0 to 1.
+pub const SURROUND_FADE_INK: f32 = 0.4;
 
 /// The tallest band of ink a host draws at once, in viewport pixels (`View::ink_band`). A
 /// texture taller than this cannot be drawn on every GPU these wrappers run on, so a page

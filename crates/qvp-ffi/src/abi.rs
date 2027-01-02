@@ -108,7 +108,8 @@ impl<T> FfiDefault for *const T {
 ///
 /// Every field of a struct that implements this is a number or a pointer, so all-zero bytes are
 /// a valid value. A field added after 1.0 goes after the last field the struct has at 1.0, its
-/// padding included, and its zero means "as before".
+/// padding included, and its zero means the engine's default: the behaviour of before, except
+/// where the field came with a new default ([`crate::QvpLayoutSpec`]'s `keep_surround`, 1.1).
 ///
 /// # Safety
 /// An implementor is `repr(C)`, starts with a `u32` and is valid as all-zero bytes.

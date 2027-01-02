@@ -30,6 +30,10 @@ export function MushafScreen() {
 ```
 <!-- /snippet -->
 
+A page that did not load is read again at the next change of a prop. To offer the reader a
+button, keep the view mounted and call `retryLoad` through its ref: it answers `true` when the
+page is in.
+
 ## Draw one line, word or letter alone
 
 JavaScript has no path data here. Crop a line or a word to SVG. A letter shows alone where it
@@ -68,7 +72,7 @@ cd ios && pod install
 ```
 
 The package has no page data. Download the pages that you want to show, for example
-[`042.qvp`](https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/042.qvp), and put them in the app:
+[`042.qvp`](https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441/042.qvp), and put them in the app:
 
 - Android: in the folder `android/app/src/main/assets/pages/`.
 - iOS: in a folder with the name `pages`, added to the Xcode project as a folder reference.
@@ -105,7 +109,7 @@ and the first that applies wins:
 3. Otherwise the module depends on `ws.quran:qvp-android` from Maven Central, at the version
    of this package. An app that installs the package from npm needs nothing more. To use a
    different library version, set the Gradle property `qvpVersion`, for example
-   `qvpVersion=1.0.2` in `android/gradle.properties`.
+   `qvpVersion=1.1.0` in `android/gradle.properties`.
 
 The Maven Central library holds the engine. In ways 1 and 2 the engine comes from
 `packages/android/qvp/prebuilt/<abi>/libqvp_ffi.a`. Make it once with

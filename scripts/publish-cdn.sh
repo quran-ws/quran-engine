@@ -12,7 +12,7 @@
 #   scripts/publish-cdn.sh v0.1.0 --from-release  # fetch the release tarball instead
 #   scripts/publish-cdn.sh v0.1.0 --from-release --stage-only  # stage, upload nothing
 #   scripts/publish-cdn.sh v1.0.0 --from-release --mushaf hafs-kfgqpc-1405
-#   scripts/publish-cdn.sh v1.1.0 --from-release --ornaments   # the small ornament files
+#   scripts/publish-cdn.sh v1.2.0 --from-release --ornaments   # the small ornament files
 #
 # --ornaments publishes what scripts/package-ornaments.sh wrote to qvp/<version>/ornaments/, the
 # one folder of the version that belongs to no mushaf, with the manifest that names every file.

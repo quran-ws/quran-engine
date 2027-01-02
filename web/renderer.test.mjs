@@ -17,7 +17,10 @@ if (!existsSync(`${data}/042.qvp`)) {
 const log = []
 let paths = 0
 const context = name => new Proxy({}, {
-  get: (_, key) => (...args) => { log.push([name, key, ...args.map(a => (a && typeof a === 'object' ? a.id ?? a.tag ?? 'object' : a))]) },
+  get: (_, key) => (...args) => {
+    log.push([name, key, ...args.map(a => (a && typeof a === 'object' ? a.id ?? a.tag ?? 'object' : a))])
+    if (/^create\w*Gradient$/.test(key)) return { addColorStop: () => {} }
+  },
   set: (_, key, value) => { log.push([name, key, typeof value === 'object' ? 'object' : value]); return true },
 })
 const makeCanvas = (tag, cssW, cssH) => {
@@ -115,3 +118,41 @@ assert.deepEqual([canvas.width, canvas.height], [640, 960])
 assert.equal(page.currentLayout, L)
 
 console.log('ok   CanvasRenderer.draw with and without a view')
+
+// The surround of a dressed page fades as the reader enlarges it, unless it is kept or the host
+// asks for reduced motion. The clock and the frames are the test's own.
+{
+  let now = 0, still = false
+  const frames = []
+  const clock = globalThis.performance.now.bind(globalThis.performance)
+  globalThis.performance.now = () => now
+  globalThis.matchMedia = () => ({ matches: still })
+  globalThis.requestAnimationFrame = f => frames.push(f)
+  globalThis.cancelAnimationFrame = id => { frames[id - 1] = null }
+  const hex = readFileSync(new URL('conformance/qvo2-dress.hex', root), 'utf8').trim()
+  const set = engine.loadOrnaments(Uint8Array.from(hex.match(/../g), b => parseInt(b, 16)))
+  const screen = { viewportW: 320, viewportH: 480 }
+  const page = load(), canvas = makeCanvas('screen', 320, 480), renderer = new CanvasRenderer(canvas)
+  canvas.width = 640; canvas.height = 960
+  const frame = spec => { const L = page.layout({ ...screen, ...spec }); renderer.draw(page, fitOf(L), 2) }
+  page.layout(screen)
+  assert.ok(page.dress(set, { pageFrame: 2, labels: ['juz', 'page_number'] }), 'the page takes the dress')
+  frame({})
+  assert.equal(renderer.animating, false, 'the first frame of a page does not fade')
+  frame({ reflow: { zoom: 1.8 } })
+  assert.equal(renderer.animating, true, 'the surround fades as the page is enlarged')
+  now = 100; frames.filter(Boolean).pop()()
+  assert.equal(renderer.animating, true, 'and is still fading half way')
+  frame({})
+  assert.equal(renderer.animating, true, 'turned back, it fades in from where it was')
+  now = 1000; frames.filter(Boolean).pop()()
+  assert.equal(renderer.animating, false, 'and ends')
+  frame({ reflow: { zoom: 1.8 }, keepSurround: true })
+  assert.equal(renderer.animating, false, 'a kept surround has nothing to fade')
+  frame({ keepSurround: true })
+  still = true
+  frame({ reflow: { zoom: 1.8 } })
+  assert.equal(renderer.animating, false, 'reduced motion: the surround goes at once')
+  globalThis.performance.now = clock
+  console.log('ok   CanvasRenderer fades the surround of an enlarged page')
+}

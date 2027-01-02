@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../dist/web/', import.meta.url));
-for (const need of ['index.html', 'qvp_ffi.wasm', 'qvp/v1.1.0/hafs-kfgqpc-1441/440.qvp']) {
+for (const need of ['index.html', 'qvp_ffi.wasm', 'qvp/v1.2.0/hafs-kfgqpc-1441/440.qvp']) {
   if (existsSync(join(root, need))) continue;
   const what = `dist/web/${need} is missing; run scripts/sync-test-data.sh and python3 web/example/build.py dev`;
   if (process.env.QVP_REQUIRE_DATA) throw new Error(what);
@@ -119,10 +119,10 @@ try {
 
   // Both mushafs (features 0, 14 and 15). hafs-kfgqpc-1405 has its own data folder.
   for (const mushaf of ['hafs-kfgqpc-1441', 'hafs-kfgqpc-1405']) {
-    if (!existsSync(join(root, `qvp/v1.1.0/${mushaf}/002.qvp`))) { console.log(`skip ${mushaf}: no data for it`); continue; }
+    if (!existsSync(join(root, `qvp/v1.2.0/${mushaf}/002.qvp`))) { console.log(`skip ${mushaf}: no data for it`); continue; }
     await page.goto(`${base}?mushaf=${mushaf}&p=2`);
     await page.waitForFunction(() => window.__qvp && window.__qvp.S.n === 2 && window.__qvp.S.page, null, { timeout: 30000 });
-    if (existsSync(join(root, `qvp/v1.1.0/${mushaf}/ornaments.qvo`))) {
+    if (existsSync(join(root, `qvp/v1.2.0/${mushaf}/ornaments.qvo`))) {
       await page.waitForFunction(() => window.__qvp.S.page.dressInfo()?.pageFrame != null, null, { timeout: 30000 });
       console.log(`ok  ${mushaf}: page 2 wears a page frame`);
     }
@@ -133,7 +133,7 @@ try {
   }
   // a dressed reader turns to page 2, whose decorated frame is still on its way: no frame drawn
   // in the wait shows a page without what it wears
-  if (existsSync(join(root, 'qvp/v1.1.0/hafs-kfgqpc-1441/ornaments.qvo'))) {
+  if (existsSync(join(root, 'qvp/v1.2.0/hafs-kfgqpc-1441/ornaments.qvo'))) {
     await page.goto(`${base}?mushaf=hafs-kfgqpc-1441&p=440`);
     await page.waitForFunction(() => window.__qvp?.S.n === 440 && window.__qvp.S.page, null, { timeout: 30000 });
     await page.evaluate(() => {
@@ -155,7 +155,7 @@ try {
     // the reader's way: a page with its border, page 1 in its decorated frame, and back again. The
     // set takes the frame's file while it is worn
     const style = 'hafs-kfgqpc-1441';
-    if (existsSync(join(root, `qvp/v1.1.0/hafs-kfgqpc-1441/opening/opening-${style}.qvo`))) {
+    if (existsSync(join(root, `qvp/v1.2.0/hafs-kfgqpc-1441/opening/opening-${style}.qvo`))) {
       const worn = () => page.evaluate(() => {
         const { page } = window.__qvp.S, info = page.dressInfo();
         return { page: window.__qvp.S.n, frame: info?.pageFrame, opening: page.dressDrawList().filter(d => d.kind === 'opening_frame').length, notice: !document.getElementById('dressNotice').hidden };

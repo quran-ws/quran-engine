@@ -44,4 +44,13 @@ for f in $(git ls-files | grep -E '(^|/)AGENTS\.md$'); do
   if [ -z "$broken" ]; then ok "$f: every named file exists"; else fail "$f names missing files:$broken"; fi
 done
 
+# 6. Every asset folder that the Flutter example's pubspec declares has a tracked file. The build of
+# a fresh clone fails on a folder that is not there, as after a new data version with old READMEs.
+example=packages/flutter/qvp_flutter/example
+empty=""
+while read -r d; do
+  [ -n "$(git ls-files -- ":(glob)$example/$d/*")" ] || empty="$empty $d"
+done < <(sed -n 's|^ *- \(assets/.*\)/$|\1|p' "$example/pubspec.yaml")
+if [ -z "$empty" ]; then ok "$example: every asset folder has a tracked file"; else fail "$example/pubspec.yaml declares folders with no tracked file:$empty"; fi
+
 exit $status

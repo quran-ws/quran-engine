@@ -5,7 +5,7 @@
 import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
 // end
 
-export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441') {
+export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441') {
   const bytes = async url => {
     const response = await fetch(url)
     if (!response.ok) throw new Error(`${url}: ${response.status}`)
@@ -22,7 +22,7 @@ export async function showPage(canvas, base = 'https://cdn.quran.ws/qvp/v1.1.0/h
 // snippet:readme
 const bytes = async url => new Uint8Array(await (await fetch(url)).arrayBuffer())
 const engine = await QvpEngine.init(await bytes(wasmUrl))
-const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/042.qvp'))
+const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441/042.qvp'))
 
 new CanvasRenderer(document.getElementById('page')).draw(page)
 // end

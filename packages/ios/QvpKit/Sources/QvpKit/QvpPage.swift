@@ -516,7 +516,14 @@ public final class QvpPage {
         _ = qvp_selection_band(p, &s)
     }
     /// What a page view says of itself to a screen reader.
-    public func pageLabel(_ language: QvpLanguage = .english) -> String { var s = QvpStr(); _ = qvp_page_label(p, language.rawValue, &s); return s.string }
+    ///
+    /// With an `atlas` that is open, the label goes on with the surahs of the running head by
+    /// their names and the juz: "Mushaf page 42, Surah Baqarah, Juz 3".
+    public func pageLabel(_ language: QvpLanguage = .english, atlas: QvpAtlas? = nil) -> String {
+        var s = QvpStr()
+        _ = qvp_page_label_with_atlas(p, atlas?.handleIfOpen, language.rawValue, &s)
+        return s.string
+    }
     /// Where the current layout put decoration `index`, like one placement of the layout: on a
     /// printed page its line's shift, on a reflowed one the place its own group landed. Nil with
     /// no layout, no such decoration, or one a
@@ -598,6 +605,8 @@ public final class QvpAtlas {
     /// The engine handle. Internal: the wrapper marshals through it, no app ever sees it.
     /// A call on a closed atlas stops the program with the fatal error `QvpAtlas is closed`.
     var p: OpaquePointer { guard let h else { fatalError("QvpAtlas is closed") }; return h }
+    /// The handle, or nil once closed: a label goes on without its names then.
+    var handleIfOpen: OpaquePointer? { h }
     private func surah(_ ok: Int32, _ s: QvpFFI.QvpAtlasSurah) -> QvpAtlasSurah? {
         ok != 0 ? QvpAtlasSurah(number: Int(s.number), page: Int(s.first_page), ayahCount: Int(s.ayah_count), place: place(s.place), arabic: s.arabic.string, latin: s.latin.string, english: s.english.string) : nil
     }

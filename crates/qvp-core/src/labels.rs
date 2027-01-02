@@ -16,7 +16,7 @@ use crate::border::Fit;
 use crate::dress::{Builder, Palette, Tf};
 use crate::margin_frame::{self, Asked, MARK_SIZE};
 use crate::surround::{Surround, PRINTED};
-use crate::{Page, NONE};
+use crate::{Layout, Page, NONE};
 use qvp_format::ornaments::*;
 use qvp_format::Mark;
 
@@ -236,7 +236,41 @@ impl Page {
                 }
             }
         }
+        // Only the texts the print of this riwayah has: one it lacks is left out, and a sajdah
+        // that stood with it is said alone.
+        out.retain_mut(|n| match printed_as(&d.riwayah, n.kind, n.ayah) {
+            Some(kind) => {
+                n.kind = kind;
+                true
+            }
+            None if n.with_sajdah => {
+                *n = Noted { word: n.word, ..Noted::default() };
+                true
+            }
+            None => false,
+        });
+        // A page whose record counts one mark more for each sajdah that shares a line with a
+        // division is of a print that sets the sajdah in a box of its own below.
+        let ornamented = out.iter().filter(|n| n.kind != MarkKind::Saktah).count();
+        let sharing = out.iter().filter(|n| n.kind != MarkKind::Saktah && n.with_sajdah).count();
+        if sharing > 0 && d.mark_hands.marks.len() == ornamented + sharing {
+            out = out.into_iter().flat_map(|n| in_two(n, n.with_sajdah && n.kind != MarkKind::Saktah)).collect();
+        }
+        for (n, &hand) in out.iter_mut().filter(|n| n.kind != MarkKind::Saktah).zip(&d.mark_hands.marks) {
+            n.hand = Some(hand);
+        }
         out
+    }
+
+    /// How many sajdahs of the page share their line with another side mark. A print that sets
+    /// such a sajdah in a box of its own has one mark more for each.
+    pub fn n_shared_sajdahs(&self) -> usize {
+        self.margin_marks().iter().filter(|n| n.kind != MarkKind::Saktah && n.with_sajdah).count()
+    }
+
+    /// How many side marks of the page have an ornament, the ones [`qvp_format::MarkHands`] counts.
+    pub fn n_ornamented_marks(&self) -> usize {
+        self.margin_marks().iter().filter(|n| n.kind != MarkKind::Saktah).count()
     }
 
     /// The marks this page has in its margin, each with its drawing in `lettering`. Every
@@ -252,13 +286,48 @@ impl Page {
             Some(l) => drawing(l, &note).map(|m| (note, Some(m))),
             None => Some((note, None)),
         };
-        self.margin_marks().into_iter().filter_map(of).collect()
+        let has =
+            |l: &Lettering, kind, with_sajdah| l.marks.iter().any(|m| m.kind == kind && m.with_sajdah == with_sajdah);
+        // A print with no one drawing for a division and a sajdah sets the sajdah in a box of
+        // its own below, as the Madinah mushaf of 1405 AH does at three quarters. The page's
+        // mark hand stays with the division.
+        let apart = |note: Noted| {
+            let two = note.with_sajdah
+                && lettering.is_some_and(|l| !has(l, note.kind, true) && has(l, MarkKind::Sajdah, false));
+            in_two(note, two)
+        };
+        self.margin_marks().into_iter().flat_map(apart).filter_map(of).collect()
     }
 
     /// True when this page has a mark in its margin that is in `lettering`.
     pub(crate) fn has_margin_mark(&self, lettering: Option<&Lettering>) -> bool {
         !self.marks_in(lettering).is_empty()
     }
+}
+
+/// What the prints of a riwayah write in the margin where the page has a mark of `kind`, or
+/// nothing where they have no such text. Read from every side mark of the printed pages; a page
+/// that states no riwayah is a Hafs one. Duri and Susi mark the eighths of a hizb, not its
+/// quarters.
+fn printed_as(riwayah: &str, kind: MarkKind, ayah: (u16, u16)) -> Option<MarkKind> {
+    use MarkKind::*;
+    match (riwayah, kind) {
+        ("" | "hafs", Saktah) => Some(kind),
+        ("shubah", Saktah) => (ayah == (69, 28)).then_some(kind),
+        (_, Saktah) => None,
+        ("duri" | "susi", RubuAlHizb | NisfAlHizb | ThalathatArbaAlHizb) => None,
+        // one text for the first and the third quarter
+        ("warsh" | "qalun", ThalathatArbaAlHizb) => Some(RubuAlHizb),
+        // no word for a juz: the hizb that begins with it is named
+        ("qalun", Juz) => Some(Hizb),
+        _ => Some(kind),
+    }
+}
+
+/// A mark and, where `two`, the sajdah it shared its line with, as a mark of its own.
+fn in_two(note: Noted, two: bool) -> impl Iterator<Item = Noted> {
+    let sajdah = two.then(|| Noted { word: note.word, lone: true, ..Noted::default() });
+    [Some(Noted { with_sajdah: note.with_sajdah && !two, ..note }), sajdah].into_iter().flatten()
 }
 
 /// A margin mark a page asks for.
@@ -269,11 +338,15 @@ struct Noted {
     with_sajdah: bool,
     ayah: (u16, u16),
     word: u32,
+    /// The mark's byte of the page's [`qvp_format::MarkHands`], where the page states them.
+    hand: Option<u8>,
+    /// A sajdah set apart below the division it shared a line with.
+    lone: bool,
 }
 
 impl Default for Noted {
     fn default() -> Noted {
-        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE }
+        Noted { kind: MarkKind::Sajdah, hizb: 0, with_sajdah: false, ayah: (0, 0), word: NONE, hand: None, lone: false }
     }
 }
 
@@ -307,7 +380,9 @@ struct Set {
     ink: [f32; 2],
     up: f32,
     down: f32,
-    glyphs: Vec<(Outlines, f32, f32)>,
+    /// Each glyph: its outlines, its place from the left, its scale, and how far its own
+    /// baseline is under the top of its box.
+    glyphs: Vec<(Outlines, f32, f32, f32)>,
 }
 
 /// Labels set in a line, from right to left as they are read.
@@ -413,7 +488,7 @@ impl Labelled<'_> {
                 set.ink[0] = d.ink[0] * l.digit_scale;
             }
             set.ink[1] = set.width + d.ink[1] * l.digit_scale;
-            set.glyphs.push((d.outlines, set.width, l.digit_scale));
+            set.glyphs.push((d.outlines, set.width, l.digit_scale, d.baseline * l.digit_scale));
             set.width += d.width * l.digit_scale;
             set.up = set.up.max(d.baseline * l.digit_scale);
             set.down = set.down.max((d.height - d.baseline) * l.digit_scale);
@@ -421,30 +496,64 @@ impl Labelled<'_> {
         set
     }
 
-    fn name(&self, kind: PageLabelKind, of: LabelKind, number: u16) -> Set {
+    /// A name; `in_head` asks for the running head's drawing of a surah's.
+    fn name(&self, kind: PageLabelKind, of: LabelKind, number: u16, in_head: bool) -> Set {
         let base =
             Set { kind, number: number as u32, x: 0.0, width: 0.0, ink: [0.0; 2], up: 0.0, down: 0.0, glyphs: vec![] };
-        match self.lettering.and_then(|l| l.label(of, number)) {
+        let page = self.page.data().header.page;
+        // the writing follows the text of the page, not the frame the lettering came with
+        let riwayah = &self.page.data().riwayah;
+        let drawing = self.lettering.and_then(|l| {
+            if let Some(own) = l.riwayah_name(riwayah, of, number, page) {
+                return Some(own);
+            }
+            let head = (in_head && of == LabelKind::Surah).then(|| l.head_surahs.iter().find(|h| h.number == number));
+            head.flatten().or_else(|| l.variant(of, number, page)).or_else(|| l.label(of, number))
+        });
+        match drawing {
             Some(l) => Set {
                 width: l.width,
                 ink: l.ink,
                 up: l.baseline,
                 down: l.height - l.baseline,
-                glyphs: vec![(l.outlines, 0.0, 1.0)],
+                glyphs: vec![(l.outlines, 0.0, 1.0, l.baseline)],
                 ..base
             },
             None => base,
         }
     }
 
+    /// The surahs the running head names: those the lettering's print names on this page, else
+    /// those of [`Page::running_head`]. A surah the page does not have is never named, so a
+    /// lettering worn on the pages of another mushaf says nothing wrong.
+    fn head_surahs(&self) -> Vec<u16> {
+        let d = self.page.data();
+        let here = d.header.page;
+        let on_page = |n: u16| d.ayahs.iter().any(|a| a.surah == n);
+        let mut named: Vec<u16> = self
+            .lettering
+            .map_or(&[][..], |l| &l.head_pages)
+            .iter()
+            .filter(|h| (h.first..=h.last).contains(&here) && on_page(h.surah))
+            .map(|h| h.surah)
+            .collect();
+        named.sort_unstable();
+        named.dedup();
+        if named.is_empty() {
+            self.page.running_head().surahs
+        } else {
+            named
+        }
+    }
+
     /// The surahs of the running head, and its juz or hizb.
-    fn head(&self, surahs: &[u16], has_numbers: bool) -> (Line, Line) {
+    fn head(&self, surahs: &[u16], has_numbers: bool, in_head: bool) -> (Line, Line) {
         let head = self.page.running_head();
         let (mut surah, mut division) = (Line::default(), Line::default());
         for &n in surahs {
             let gap = self.lettering.map_or(0.0, |l| l.surah.gap);
             if self.has(LABELS_SURAH_NAME) {
-                surah.push(gap, self.name(PageLabelKind::SurahName, LabelKind::Surah, n));
+                surah.push(gap, self.name(PageLabelKind::SurahName, LabelKind::Surah, n, in_head));
             }
             if has_numbers {
                 let gap = if self.has(LABELS_SURAH_NAME) { NUMBER_GAP } else { gap };
@@ -458,8 +567,8 @@ impl Labelled<'_> {
             division.push(
                 0.0,
                 match by_hizb {
-                    true => self.name(PageLabelKind::Hizb, LabelKind::Hizb, head.hizb),
-                    false => self.name(PageLabelKind::Juz, LabelKind::Juz, head.juz),
+                    true => self.name(PageLabelKind::Hizb, LabelKind::Hizb, head.hizb, in_head),
+                    false => self.name(PageLabelKind::Juz, LabelKind::Juz, head.juz, in_head),
                 },
             );
         }
@@ -472,8 +581,8 @@ impl Labelled<'_> {
     }
 
     /// The two names of the head, the left one first.
-    fn sides(&self, surahs: &[u16], has_numbers: bool) -> [Line; 2] {
-        let (surah, division) = self.head(surahs, has_numbers);
+    fn sides(&self, surahs: &[u16], has_numbers: bool, in_head: bool) -> [Line; 2] {
+        let (surah, division) = self.head(surahs, has_numbers, in_head);
         if self.surah_on_right() {
             [division, surah]
         } else {
@@ -489,7 +598,7 @@ impl Labelled<'_> {
     /// plaque has no number after it.
     pub fn plaque_head(&self) -> Option<PlaqueHead> {
         let (fit, border) = (self.around.border.as_ref()?, self.border.filter(|b| b.has_label_places())?);
-        let surahs = self.page.running_head().surahs;
+        let surahs = self.head_surahs();
         let has_names = self.has(LABELS_SURAH_NAME);
         let has_numbers = self.has(LABELS_SURAH_NUMBER) && !has_names;
         let size = |line: &Line, place: [f32; 4]| {
@@ -512,7 +621,7 @@ impl Labelled<'_> {
         });
         let division = usize::from(!self.surah_on_right());
         let fitted = |shown: &[u16], has_juz: bool| {
-            let mut names = self.sides(shown, has_numbers);
+            let mut names = self.sides(shown, has_numbers, false);
             if !has_juz {
                 names[division] = Line::default();
             }
@@ -552,7 +661,7 @@ impl Labelled<'_> {
         let mut left_out: Vec<(PageLabelKind, u16)> =
             surahs.iter().filter(|n| has_names && !shown.contains(n)).map(|&n| (PageLabelKind::SurahName, n)).collect();
         if !has_juz {
-            let line = &self.sides(&[], false)[division];
+            let line = &self.sides(&[], false, false)[division];
             left_out.extend(line.sets.iter().map(|set| (set.kind, set.number as u16)));
         }
         Some(PlaqueHead { fit: best.1, names, left_out })
@@ -582,10 +691,16 @@ impl Labelled<'_> {
                 }));
             }
             _ => {
-                let has_numbers = self.has(LABELS_SURAH_NUMBER);
-                let surahs = self.page.running_head().surahs;
-                let [left, right] = self.sides(&surahs, has_numbers);
-                self.outside(b, left, right, number, &mut out);
+                // No print writes a number beside the name in its running head, so inside a
+                // print's frame none is drawn. On a page with no frame the host may ask for it.
+                let has_numbers = self.has(LABELS_SURAH_NUMBER) && self.around.border.is_none();
+                let surahs = self.head_surahs();
+                let [mut left, mut right] = self.sides(&surahs, has_numbers, true);
+                let placed = self.placed_names(&surahs, has_numbers);
+                if !placed.is_empty() {
+                    *(if self.surah_on_right() { &mut right } else { &mut left }) = Line::default();
+                }
+                self.outside(b, left, right, placed, number, &mut out);
             }
         }
         if self.has(LABELS_MARGIN_MARK) {
@@ -606,7 +721,8 @@ impl Labelled<'_> {
     ) {
         let (top, bottom) = fit.plaques(border);
         let (x, y) = (self.text[0] - self.around.line.0, self.text[1] - self.around.line.1);
-        let at = |p: [f32; 4]| [x + p[0] * fit.unit, y + p[1] * fit.unit, x + p[2] * fit.unit, y + p[3] * fit.unit];
+        let (unit, down) = (fit.unit, fit.unit * fit.tall);
+        let at = |p: [f32; 4]| [x + p[0] * unit, y + p[1] * down, x + p[2] * unit, y + p[3] * down];
         let fits = |line: &Line, place: [f32; 4]| {
             let (w, h) = (place[2] - place[0], place[3] - place[1]);
             (h / PLAQUE_LINES).min(PLAQUE_FILL * w / line.width.max(f32::EPSILON))
@@ -628,8 +744,32 @@ impl Labelled<'_> {
         }
     }
 
+    /// The surah names of a head, each with the place its print gives it on this page; none
+    /// unless the border is worn, the names are alone and the print has a place for each.
+    fn placed_names(&self, surahs: &[u16], has_numbers: bool) -> Vec<(Line, f32)> {
+        let page = self.page.data().header.page;
+        let places = |l: &Lettering| {
+            let one = |&n: &u16| {
+                let mut line = Line::default();
+                line.push(0.0, self.name(PageLabelKind::SurahName, LabelKind::Surah, n, true));
+                Some((line, l.name_place(n, page)? / l.border_width))
+            };
+            surahs.iter().map(one).collect::<Option<Vec<_>>>()
+        };
+        let wanted = self.around.border.is_some() && self.has(LABELS_SURAH_NAME) && !has_numbers;
+        self.lettering.filter(|_| wanted).and_then(places).unwrap_or_default()
+    }
+
     /// Above and below the border, or the text of a page with none.
-    fn outside(&self, b: &mut Builder, left: Line, right: Line, number: Option<Line>, out: &mut Vec<PageLabel>) {
+    fn outside(
+        &self,
+        b: &mut Builder,
+        left: Line,
+        right: Line,
+        placed: Vec<(Line, f32)>,
+        number: Option<Line>,
+        out: &mut Vec<PageLabel>,
+    ) {
         let [x, y, w, h] = self.text;
         let (art, room, unit) = (self.around.art, self.around.room, self.around.label_unit);
         let (top, bottom) = (y - art[1], y + h + art[3]);
@@ -644,7 +784,11 @@ impl Labelled<'_> {
             };
             let beyond = art[0] - self.around.line.0;
             let inset = match self.around.border {
-                Some(_) => (self.lettering.map_or(0.0, of) * unit - beyond).max(0.0),
+                // a negative inset is a print's name that reaches out past the border
+                Some(_) => match self.lettering.map_or(0.0, of) {
+                    i if i < 0.0 => i * unit,
+                    i => (i * unit - beyond).max(0.0),
+                },
                 None => 0.0,
             };
             let reach = self.around.line.0 - inset;
@@ -680,6 +824,13 @@ impl Labelled<'_> {
             };
             self.draw(b, &line, Spot { place, side, x, baseline, unit: unit_across }, out);
         }
+        // the print's places are shares of the frame's width, from its right edge
+        let (edge, across) = (x + w + art[2], w + art[0] + art[2]);
+        for (line, share) in placed {
+            let (middle, half) = (edge - share * across, line.width * unit / 2.0);
+            let place = [middle - half, rows[0], middle + half, rows[1]];
+            self.draw(b, &line, Spot { place, side: LabelSide::Center, x: middle, baseline, unit }, out);
+        }
         if let Some(line) = number {
             let middle = x + w / 2.0;
             let place = [middle - NUMBER_ROOM * unit, bottom, middle + NUMBER_ROOM * unit, bottom + room[3]];
@@ -701,10 +852,9 @@ impl Labelled<'_> {
         };
         for set in &line.sets {
             let x = left + set.x * at.unit;
-            for &(outlines, dx, scale) in &set.glyphs {
-                // every label's box has its baseline `up` under its top
+            for &(outlines, dx, scale, up) in &set.glyphs {
+                // every glyph stands on the one baseline, whatever the height of its box
                 let k = at.unit * scale;
-                let up = set.up;
                 let tf = Tf { a: k, b: 0.0, c: 0.0, d: k, e: x + dx * at.unit, f: at.baseline - up * at.unit };
                 b.label(outlines, INK, self.quant, &tf);
             }
@@ -729,9 +879,18 @@ impl Labelled<'_> {
 
     /// The size of a mark, and where its words stand in it. The words are level with the line
     /// the mark is for.
-    fn mark_box(&self, kind: MarkKind, drawing: Option<&MarginMark>) -> MarkBox {
+    fn mark_box(&self, kind: MarkKind, drawing: Option<&MarginMark>, lone: bool) -> MarkBox {
         let frame = self.margin_frame.as_ref().and_then(|m| m.ornament.margin_frame());
-        let fit = frame.and_then(|f| Some((f, margin_frame::around(f, &Asked::of(kind, drawing))?)));
+        // a saktah stands in its print's plate, where the print has one
+        let plate = frame.filter(|_| kind == MarkKind::Saktah).and_then(MarginFrame::plate_frame);
+        // a print that boxes a sign alone boxes a sajdah set apart below its division too
+        let set_apart = lone && frame.is_some_and(|f| f.boxed != 0);
+        let fit = plate.as_ref().or(frame).and_then(|f| {
+            let around = if set_apart { margin_frame::boxed } else { margin_frame::around };
+            let mut fit = around(f, &Asked::of(kind, drawing))?;
+            fit.is_plate = plate.is_some();
+            Some((f, fit))
+        });
         if let Some((f, fit)) = fit {
             let place = fit.place(f);
             return MarkBox {
@@ -761,14 +920,23 @@ impl Labelled<'_> {
         let on_right = self.page.is_right_page();
         let (head, foot) = (y - art[1] - room[1], y + h + art[3] + room[3]);
         let mut bottom = head - unit;
+        let down = self.lettering.map_or(0.0, |l| l.mark_down);
         for (note, drawing) in self.page.marks_in(self.lettering) {
             let Some(centre) = self.page.laid_line_centre(note.word) else {
                 continue;
             };
-            let mark = self.mark_box(note.kind, drawing);
+            let mut mark = self.mark_box(note.kind, drawing, note.lone);
+            // A print's hands are a fact of its printed page and of its own side
+            // mark: rows of our own, and another print's ornament, are drawn as they are.
+            let own = self.margin_frame.as_ref().is_some_and(|f| f.ornament.style == self.page.data().mark_hands.print);
+            if let Some(fit) =
+                mark.fit.as_mut().filter(|_| own && !self.page.layout.as_ref().is_some_and(Layout::is_reflowed))
+            {
+                fit.hand = note.hand;
+            }
             let [width, height] = mark.size;
             // A mark keeps off the one above it, and inside the page.
-            let top = (centre - mark.drop * unit).max(bottom + unit).min(foot - height * unit);
+            let top = (centre - (mark.drop - down) * unit).max(bottom + unit).min(foot - height * unit);
             let left = if on_right { x + w + art[2] + gap } else { x - art[0] - gap - width * unit };
             bottom = top + height * unit;
             let at =
@@ -814,8 +982,8 @@ impl Labelled<'_> {
     /// A number inside a margin mark, centred where the mark leaves room for it.
     fn mark_number(&self, b: &mut Builder, place: &NumberPlace, number: u16, at: &dyn Fn(f32, f32, f32) -> Tf) {
         let Some(l) = self.lettering else { return };
-        let digits: Vec<&Label> =
-            number.to_string().bytes().filter_map(|d| l.label(LabelKind::Digit, (d - b'0') as u16)).collect();
+        let digit = |n: u16| l.mark_digits.iter().find(|d| d.number == n).or_else(|| l.label(LabelKind::Digit, n));
+        let digits: Vec<&Label> = number.to_string().bytes().filter_map(|d| digit((d - b'0') as u16)).collect();
         let width: f32 = digits.iter().map(|d| d.width * place.scale).sum::<f32>()
             + place.spacing * digits.len().saturating_sub(1) as f32;
         let mut x = place.center_x - width / 2.0;
@@ -831,8 +999,10 @@ impl Labelled<'_> {
 mod tests {
     use super::*;
     use crate::fixtures::{mushaf, mushaf_page, ornaments};
-    use crate::{DressSpec, LayoutSpec, Ornaments, ReflowSpec};
+    use crate::{DressSpec, LayoutSpec, Ornaments, ReflowSpec, NONE};
+    use qvp_format::ornaments::{LabelVariant, NamePlace, RiwayahName};
     use qvp_format::testing::{ornament_set, LETTERING, MARGIN_FRAME, PAGE_FRAME, PLAQUED_FRAME};
+    use qvp_format::{HAND_LOWER, HAND_UPPER};
     use std::sync::Arc;
 
     fn labelled(page_frame: u32, labels: u32) -> DressSpec {
@@ -874,8 +1044,9 @@ mod tests {
                 p.dress(&set, &labelled(page_frame, labels)).unwrap();
                 p.layout(&screen(390.0, 844.0));
                 let kinds: Vec<PageLabelKind> = said(&p).iter().map(|l| l.0).collect();
-                // as in print, a name in a plaque has no number after it
-                let unnumbered = page_frame == PLAQUED_FRAME && labels & LABELS_SURAH_NAME != 0;
+                // as in print, a name has no number after it, beside a print's frame or in a plaque
+                let unnumbered =
+                    page_frame == PAGE_FRAME || (page_frame == PLAQUED_FRAME && labels & LABELS_SURAH_NAME != 0);
                 let mut want: Vec<PageLabelKind> = bits
                     .iter()
                     .filter(|b| labels & b.0 != 0 && !(unnumbered && b.1 == SurahNumber))
@@ -995,6 +1166,88 @@ mod tests {
     }
 
     #[test]
+    fn a_head_names_what_its_print_names() {
+        // page 5 with two surahs beginning on it, which the rule names both
+        let mut data = mushaf_page(5, 0);
+        let moved = |surah: u16, ayah: u16| match (surah, ayah) {
+            (2, ayah) if ayah > 284 => (113, ayah - 284),
+            (2, ayah) => (112, ayah),
+            (_, ayah) => (114, ayah),
+        };
+        data.words.iter_mut().for_each(|w| (w.surah, w.ayah) = moved(w.surah, w.ayah));
+        data.ayahs.iter_mut().for_each(|a| (a.surah, a.ayah) = moved(a.surah, a.ayah));
+        let page = data.header.page;
+        let named = |head_pages: Vec<HeadPages>| {
+            let mut set = ornament_set();
+            let Extra::Lettering(l) = &mut set.ornaments[LETTERING as usize].extra else { panic!() };
+            l.head_pages = head_pages;
+            let mut p = Page::from_data(data.clone()).unwrap();
+            p.dress(&Arc::new(Ornaments::new(set)), &labelled(NONE, LABELS_SURAH_NAME)).unwrap();
+            said(&p).into_iter().map(|(_, n)| n).collect::<Vec<_>>()
+        };
+        let rule = named(vec![]);
+        let one = rule[0];
+        assert!(rule.len() > 1, "{rule:?}");
+        assert_eq!(named(vec![HeadPages { surah: one as u16, first: page, last: page }]), [one]);
+        // pages of another mushaf, or a surah this page does not have, leave the rule
+        assert_eq!(named(vec![HeadPages { surah: one as u16, first: page + 1, last: page + 2 }]), rule);
+        assert_eq!(named(vec![HeadPages { surah: 50, first: page, last: page }]), rule);
+    }
+
+    #[test]
+    fn a_page_takes_the_drawing_and_the_places_its_print_has_for_it() {
+        let page = mushaf(5).page_number();
+        let laid = |variant_page: u16, places: &[(u16, f32)]| {
+            let mut set = ornament_set();
+            let Extra::Lettering(l) = &mut set.ornaments[LETTERING as usize].extra else { panic!() };
+            let mut label = *l.label(LabelKind::Surah, 3).unwrap();
+            label.width *= 2.0;
+            label.ink[1] *= 2.0;
+            l.variants = vec![LabelVariant { label, pages: vec![(variant_page, variant_page)] }];
+            let of = |&(surah, center): &(u16, f32)| NamePlace { surah, page, center };
+            l.name_places = places.iter().map(of).collect();
+            let width = l.border_width;
+            let mut p = mushaf(5);
+            p.dress(&Arc::new(Ornaments::new(set)), &labelled(PAGE_FRAME, LABELS_SURAH_NAME)).unwrap();
+            let l = p.layout(&screen(390.0, 844.0)).clone();
+            let name = found(&p, PageLabelKind::SurahName);
+            let frame = l.around.line.0 * 2.0 + mushaf(5).width();
+            (name.ink[2] - name.ink[0], (name.ink[0] + name.ink[2]) / 2.0, frame, width)
+        };
+        let (plain, other_page, here) = (laid(page + 1, &[]), laid(page + 1, &[]), laid(page, &[]));
+        assert!(near(plain.0, other_page.0) && here.0 > 1.5 * plain.0, "{plain:?} {here:?}");
+        // a fifth and two fifths of the lettering's border from the right
+        let (near_right, further) =
+            (laid(page + 1, &[(3, plain.3 / 5.0)]), laid(page + 1, &[(3, 2.0 * plain.3 / 5.0)]));
+        let moved = near_right.1 - further.1;
+        assert!(moved > 0.18 * near_right.2 && moved < 0.25 * near_right.2, "{moved} of {}", near_right.2);
+    }
+
+    /// The names of the head follow the riwayah the page states, whatever lettering is worn.
+    #[test]
+    fn a_page_takes_the_names_as_its_own_riwayah_writes_them() {
+        let widths = |riwayah: &str| {
+            let mut set = ornament_set();
+            let Extra::Lettering(l) = &mut set.ornaments[LETTERING as usize].extra else { panic!() };
+            let mut label = *l.label(LabelKind::Surah, 3).unwrap();
+            label.width *= 2.0;
+            label.ink[1] *= 2.0;
+            l.riwayah_names = vec![RiwayahName { riwayah: "duri".into(), label, pages: vec![] }];
+            let mut data = mushaf_page(428, 0);
+            data.riwayah = riwayah.into();
+            let mut p = Page::from_data(data).unwrap();
+            p.dress(&Arc::new(Ornaments::new(set)), &labelled(PAGE_FRAME, LABELS_SURAH_NAME)).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            let name = found(&p, PageLabelKind::SurahName);
+            name.ink[2] - name.ink[0]
+        };
+        let hafs = widths("hafs");
+        assert!(widths("duri") > 1.5 * hafs, "a Duri page takes the Duri writing");
+        // no riwayah stated, and one the lettering has no writing of, take the labels
+        assert!(near(widths(""), hafs) && near(widths("warsh"), hafs));
+    }
+
+    #[test]
     fn two_long_names_on_a_narrow_page_do_not_meet() {
         let set = ornaments();
         let mut p = mushaf(5);
@@ -1005,6 +1258,33 @@ mod tests {
         let (surah, juz) = (found(&p, PageLabelKind::SurahName), found(&p, PageLabelKind::Juz));
         assert!(surah.ink[2] < juz.ink[0], "{surah:?} {juz:?}");
         assert!(surah.ink[0] >= -0.02 && juz.ink[2] <= p.current_layout().unwrap().content_w + 0.02);
+    }
+
+    #[test]
+    fn a_page_named_with_an_atlas_says_its_surahs_and_its_juz() {
+        use crate::meta::Language;
+        use qvp_format::atlas::{Atlas, AtlasSurah};
+        let p = Page::from_data(mushaf_page(23, 6)).unwrap();
+        let head = p.running_head();
+        let surahs = head.surahs.iter().map(|&n| AtlasSurah {
+            n,
+            first_page: 1,
+            ayah_count: 1,
+            place: 255,
+            arabic: format!("ا{n}"),
+            latin: format!("S{n}"),
+            english: String::new(),
+        });
+        let atlas = Atlas { surahs: surahs.collect(), ..Atlas::default() };
+        let names: String = head.surahs.iter().map(|n| format!(", Surah S{n}")).collect();
+        let juz = head.juz;
+        assert_eq!(p.page_label_with(Language::English, Some(&atlas)), format!("Mushaf page 23{names}, Juz {juz}"));
+        let names: String = head.surahs.iter().map(|n| format!("، سورة ا{n}")).collect();
+        assert_eq!(p.page_label_with(Language::Arabic, Some(&atlas)), format!("صفحة المصحف 23{names}، الجزء {juz}"));
+        // with no atlas, or one that names no surah of the page, the label of the page alone
+        for atlas in [None, Some(&Atlas::default())] {
+            assert_eq!(p.page_label_with(Language::English, atlas), p.page_label(Language::English));
+        }
     }
 
     #[test]
@@ -1031,6 +1311,170 @@ mod tests {
         assert!(surah[2] - surah[0] > juz[2] - juz[0], "{surah:?} {juz:?}");
     }
 
+    /// A print mirrors the ornament of some side marks: each end of a mark on its own, on its
+    /// printed page and with its own side mark alone.
+    #[test]
+    fn a_side_mark_is_mirrored_where_its_print_mirrors_it_and_nowhere_else() {
+        let set = ornaments();
+        let own = set.set().ornaments[MARGIN_FRAME as usize].style.clone();
+        let spec = DressSpec { margin_frame: MARGIN_FRAME, ..labelled(NONE, LABELS_MARGIN_MARK) };
+        // the frame's outlines, the place of each label, and where its words are
+        let worn = |quarter: u16, print: &str, hand: u8, layout: LayoutSpec| {
+            let mut data = mushaf_page(23, quarter);
+            data.mark_hands = qvp_format::MarkHands { print: print.into(), marks: vec![hand] };
+            let mut p = Page::from_data(data).unwrap();
+            p.dress(&set, &spec).unwrap();
+            p.layout(&layout);
+            let d = p.dress_of().unwrap().clone();
+            let frame: Vec<_> = d
+                .draws
+                .iter()
+                .filter(|t| t.flags & 0xff == OrnamentKind::MarginFrame as u32)
+                .map(|t| (p.dress_outline(t.outline).unwrap().clone(), t.transform))
+                .collect();
+            let writing: Vec<_> = d
+                .draws
+                .iter()
+                .filter(|t| t.flags & 0xff != OrnamentKind::MarginFrame as u32)
+                .map(|t| (t.outline, t.transform))
+                .collect();
+            (frame, writing)
+        };
+        let printed = || screen(390.0, 844.0);
+        let rows = || LayoutSpec {
+            reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }),
+            keep_surround: true,
+            ..screen(390.0, 844.0)
+        };
+        // a juz has an ornament at each end
+        let plain = worn(9, &own, 0, printed());
+        assert!(!plain.0.is_empty());
+        let hands = [HAND_UPPER, HAND_LOWER, HAND_UPPER | HAND_LOWER].map(|h| worn(9, &own, h, printed()));
+        for (i, mirrored) in hands.iter().enumerate() {
+            assert_ne!(mirrored.0, plain.0, "hand {}", i + 1);
+            assert_eq!(mirrored.1, plain.1, "no writing moves");
+        }
+        assert_ne!(hands[0].0, hands[1].0, "each end has its own");
+        assert_eq!(worn(9, "another-print", HAND_UPPER | HAND_LOWER, printed()).0, plain.0);
+        assert_eq!(worn(9, &own, HAND_UPPER, rows()).0, worn(9, &own, 0, rows()).0);
+        // as many draws, so a stated "not mirrored" is a hand too, and differs from no statement
+        // only where the design mirrors a pair of ends
+        assert_eq!(worn(9, &own, 0, printed()).1, plain.1);
+        // a quarter has no ornament below its words
+        assert_eq!(worn(6, &own, HAND_LOWER, printed()).0, worn(6, &own, 0, printed()).0);
+        assert_ne!(worn(6, &own, HAND_UPPER, printed()).0, worn(6, &own, 0, printed()).0);
+    }
+
+    #[test]
+    fn a_marks_hand_is_counted_from_the_drawing_not_from_the_side_of_the_page() {
+        let set = ornaments();
+        let own = set.set().ornaments[MARGIN_FRAME as usize].style.clone();
+        let spec = DressSpec { margin_frame: MARGIN_FRAME, ..labelled(NONE, LABELS_MARGIN_MARK) };
+        // how each piece of the frame is turned on a juz's page: true where it is mirrored
+        let turned = |page: u16, hand: u8| {
+            let mut data = mushaf_page(page, 9);
+            data.mark_hands = qvp_format::MarkHands { print: own.clone(), marks: vec![hand] };
+            let mut p = Page::from_data(data).unwrap();
+            p.dress(&set, &spec).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            let d = p.dress_of().unwrap();
+            let frame = d.draws.iter().filter(|t| t.flags & 0xff == OrnamentKind::MarginFrame as u32);
+            frame.map(|t| t.transform[0] < 0.0).collect::<Vec<_>>()
+        };
+        for page in [23, 24] {
+            assert!(turned(page, 0).iter().all(|m| !m), "clear bits: as drawn, page {page}");
+        }
+        let both = HAND_UPPER | HAND_LOWER;
+        assert!(turned(23, both).contains(&true), "set bits: the drawing mirrored");
+        assert_eq!(turned(23, both), turned(24, both));
+    }
+
+    /// Each print has its own margin texts, whatever lettering is worn.
+    #[test]
+    fn a_page_has_the_margin_texts_of_its_own_riwayah_alone() {
+        use MarkKind::*;
+        let of = |riwayah: &str, quarter: u16, ayah: Option<(u16, u16)>| {
+            let mut data = mushaf_page(23, quarter);
+            data.riwayah = riwayah.into();
+            if let Some(ayah) = ayah {
+                let w = data.words.iter_mut().find(|w| w.n_paths > 0).unwrap();
+                (w.surah, w.ayah) = ayah;
+                data.paths[w.first_path as usize].mark = Mark::Saktah;
+            }
+            let p = Page::from_data(data).unwrap();
+            p.margin_marks().iter().map(|n| n.kind).collect::<Vec<_>>()
+        };
+        for ayah in [(18, 1), (36, 52), (69, 28), (75, 27), (83, 14)] {
+            assert_eq!(of("hafs", 0, Some(ayah)), [Saktah]);
+            assert_eq!(of("", 0, Some(ayah)), [Saktah]);
+            assert_eq!(of("shubah", 0, Some(ayah)) == [Saktah], ayah == (69, 28), "{ayah:?}");
+            for riwayah in ["warsh", "qalun", "duri", "susi"] {
+                assert_eq!(of(riwayah, 0, Some(ayah)), [], "{riwayah} {ayah:?}");
+            }
+        }
+        // (quarter, Hafs and Shubah, Warsh, Qalun, Duri and Susi)
+        for (quarter, hafs, warsh, qalun, duri) in [
+            (6, Some(RubuAlHizb), Some(RubuAlHizb), Some(RubuAlHizb), None),
+            (7, Some(NisfAlHizb), Some(NisfAlHizb), Some(NisfAlHizb), None),
+            (8, Some(ThalathatArbaAlHizb), Some(RubuAlHizb), Some(RubuAlHizb), None),
+            (5, Some(Hizb), Some(Hizb), Some(Hizb), Some(Hizb)),
+            (9, Some(Juz), Some(Juz), Some(Hizb), Some(Juz)),
+        ] {
+            for (riwayah, want) in
+                [("hafs", hafs), ("shubah", hafs), ("warsh", warsh), ("qalun", qalun), ("duri", duri), ("susi", duri)]
+            {
+                let want: Vec<MarkKind> = want.into_iter().collect();
+                assert_eq!(of(riwayah, quarter, None), want, "{riwayah} quarter {quarter}");
+            }
+        }
+    }
+
+    /// The fixture's lettering has one drawing for a quarter with a sajdah, and none for three
+    /// quarters with one.
+    #[test]
+    fn a_sajdah_its_print_draws_in_no_one_box_with_the_division_has_its_own() {
+        let set = ornaments();
+        let said_of = |quarter: u16| {
+            let mut data = mushaf_page(23, quarter);
+            let word = data.ayahs.iter().find(|a| a.rubu_al_hizb == quarter).unwrap().first_word;
+            let line = data.words[word as usize].line_index;
+            let d = data.decorations.iter_mut().find(|d| d.kind == qvp_format::DecoKind::AyahMark).unwrap();
+            d.line = line;
+            data.paths[d.first_path as usize].mark = Mark::SajdahMark;
+            let mut p = Page::from_data(data).unwrap();
+            assert_eq!(p.n_ornamented_marks(), 1, "the page's record counts the mark once");
+            p.dress(&set, &labelled(PAGE_FRAME, LABELS_MARGIN_MARK)).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            p.dress_labels().iter().map(|l| (l.number, l.place)).collect::<Vec<_>>()
+        };
+        let one = said_of(6);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].0, MarkKind::RubuAlHizb as u32);
+        let two = said_of(8);
+        assert_eq!(two.len(), 2, "{two:?}");
+        assert_eq!(two[0].0, MarkKind::ThalathatArbaAlHizb as u32);
+        assert_eq!(two[1].0, MarkKind::Sajdah as u32);
+        assert!(two[1].1[1] > two[0].1[3], "the sajdah stands below the division: {two:?}");
+    }
+
+    /// The page's record of a print with a separate sajdah box counts two marks.
+    #[test]
+    fn a_record_with_a_mark_for_the_sajdah_has_two_marks_on_the_page() {
+        let mut data = mushaf_page(23, 8);
+        let word = data.ayahs.iter().find(|a| a.rubu_al_hizb == 8).unwrap().first_word;
+        let line = data.words[word as usize].line_index;
+        let d = data.decorations.iter_mut().find(|d| d.kind == qvp_format::DecoKind::AyahMark).unwrap();
+        d.line = line;
+        data.paths[d.first_path as usize].mark = Mark::SajdahMark;
+        let one = Page::from_data(data.clone()).unwrap();
+        assert_eq!((one.n_ornamented_marks(), one.n_shared_sajdahs()), (1, 1));
+        data.mark_hands = qvp_format::MarkHands { print: "m-1".into(), marks: vec![0, 0] };
+        let two = Page::from_data(data).unwrap();
+        assert_eq!((two.n_ornamented_marks(), two.n_shared_sajdahs()), (2, 0));
+        let kinds: Vec<_> = two.marks_in(None).iter().map(|(n, _)| n.kind).collect();
+        assert_eq!(kinds, [MarkKind::ThalathatArbaAlHizb, MarkKind::Sajdah]);
+    }
+
     #[test]
     fn a_margin_mark_stands_level_with_the_line_its_division_begins_on() {
         let set = ornaments();
@@ -1048,7 +1492,11 @@ mod tests {
             p.dress(&set, &labelled(PAGE_FRAME, LABELS_MARGIN_MARK)).unwrap();
             for spec in [
                 screen(390.0, 844.0),
-                LayoutSpec { reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }), ..screen(390.0, 844.0) },
+                LayoutSpec {
+                    reflow: Some(ReflowSpec { zoom: 2.0, ..ReflowSpec::default() }),
+                    keep_surround: true,
+                    ..screen(390.0, 844.0)
+                },
             ] {
                 let l = p.layout(&spec).clone();
                 let [mark] = p.dress_labels()[..] else { panic!("{:?}", said(&p)) };
@@ -1139,6 +1587,105 @@ mod tests {
         assert!(near(room(9, NONE).0, (8.0 + 34.4 + 1.0) * unit));
     }
 
+    /// The round window of a juz is no wider than the straight one, so a set that has it gives
+    /// the text of a dressed page the size that a set without it gives.
+    #[test]
+    fn a_print_places_its_marks_lower_and_its_names_past_the_border() {
+        let drawn = |down: f32, inset: f32| {
+            let mut raw = ornament_set();
+            if let Extra::Lettering(l) = &mut raw.ornaments[LETTERING as usize].extra {
+                (l.mark_down, l.surah.inset, l.division.inset) = (down, inset, inset);
+            }
+            let set = Arc::new(Ornaments::new(raw));
+            let mut p = Page::from_data(mushaf_page(23, 9)).unwrap();
+            p.dress(&set, &labelled(PAGE_FRAME, LABELS_ALL)).unwrap();
+            let l = p.layout(&screen(390.0, 844.0)).clone();
+            let unit = l.around.label_unit * l.scale;
+            (found(&p, PageLabelKind::MarginMark), found(&p, PageLabelKind::SurahName), unit, p.view_box())
+        };
+        let (mark, name, unit, view) = drawn(0.0, 0.0);
+        let (lower, ..) = drawn(6.0, 0.0);
+        assert!(near(lower.place[1] - mark.place[1], 6.0 * unit), "{lower:?} under {mark:?}");
+        assert!(near(lower.baseline, mark.baseline), "its line has not moved");
+        // past the border on either side, and the page is wide enough to hold it
+        let (_, out, out_unit, out_view) = drawn(0.0, -20.0);
+        let reach = |l: &PageLabel, unit: f32| match l.side {
+            LabelSide::Left => -l.place[0] / unit,
+            _ => l.place[2] / unit,
+        };
+        assert!(reach(&out, out_unit) > reach(&name, unit), "{out:?} past {name:?}");
+        assert!(out_view[2] >= view[2], "{out_view:?} holds no less than {view:?}");
+    }
+
+    #[test]
+    fn the_running_head_takes_its_own_name_of_a_surah_and_a_plaque_the_label() {
+        let drawn = |own: bool| {
+            let mut raw = ornament_set();
+            if let Extra::Lettering(l) = &mut raw.ornaments[LETTERING as usize].extra {
+                if own {
+                    let names = l.labels.iter().filter(|n| n.kind == LabelKind::Surah).cloned();
+                    l.head_surahs = names
+                        .map(|mut n| {
+                            n.width *= 2.0;
+                            n.ink = n.ink.map(|v| v * 2.0);
+                            n
+                        })
+                        .collect();
+                }
+            }
+            let set = Arc::new(Ornaments::new(raw));
+            [PAGE_FRAME, PLAQUED_FRAME].map(|frame| {
+                let mut p = Page::from_data(mushaf_page(23, 9)).unwrap();
+                p.dress(&set, &labelled(frame, LABELS_SURAH_NAME)).unwrap();
+                p.layout(&screen(390.0, 844.0));
+                let name = found(&p, PageLabelKind::SurahName);
+                (name.ink[2] - name.ink[0]) / (name.ink[3] - name.ink[1])
+            })
+        };
+        let ([head, plaque], [own_head, own_plaque]) = (drawn(false), drawn(true));
+        assert!(own_head > head * 1.8, "{own_head} beside {head}");
+        assert!(near(plaque, own_plaque), "a plaque keeps the label");
+    }
+
+    #[test]
+    fn a_frame_with_a_round_window_leaves_the_text_of_a_dressed_page_its_size() {
+        // words that fit the circle of the window, and words that do not
+        for height in [16.0, 40.0] {
+            let set = |windowed: bool| {
+                let mut raw = ornament_set();
+                if let Extra::Lettering(l) = &mut raw.ornaments[LETTERING as usize].extra {
+                    l.marks.iter_mut().filter(|m| m.kind == MarkKind::Juz).for_each(|m| m.words_size[1] = height);
+                }
+                if let Extra::MarginFrame(f) = &mut raw.ornaments[MARGIN_FRAME as usize].extra {
+                    f.window = windowed.then(|| {
+                        Box::new(MarginWindow {
+                            join: 32.0,
+                            end: 32.0,
+                            ring_place: [13.0, 20.0],
+                            ring_length: 100.0,
+                            is_paired: false,
+                            cap2: f.cap,
+                            ring: f.cap,
+                        })
+                    });
+                }
+                Arc::new(Ornaments::new(raw))
+            };
+            let (plain, windowed) = (set(false), set(true));
+            // a quarter, a hizb and a juz
+            for quarter in [6, 5, 9] {
+                let text = |set: &Arc<Ornaments>| {
+                    let mut p = Page::from_data(mushaf_page(24, quarter)).unwrap();
+                    let spec = DressSpec { margin_frame: MARGIN_FRAME, ..labelled(PAGE_FRAME, LABELS_ALL) };
+                    p.dress(set, &spec).unwrap();
+                    let l = p.layout(&screen(390.0, 844.0)).clone();
+                    (l.scale, l.fit_scale, l.around.room)
+                };
+                assert_eq!(text(&windowed), text(&plain), "words {height} high, quarter {quarter}");
+            }
+        }
+    }
+
     #[test]
     fn a_label_the_set_does_not_draw_still_has_its_place() {
         use PageLabelKind::*;
@@ -1159,7 +1706,7 @@ mod tests {
             assert!(p.dress_of().unwrap().draws.iter().all(|t| t.flags & 0xff == OrnamentKind::PageFrame as u32));
             let mark = (MarginMark, MarkKind::RubuAlHizb as u32);
             let mut want = vec![(SurahName, 3), (SurahNumber, 3), (Juz, 3), (PageNumber, 5), mark];
-            if page_frame == PLAQUED_FRAME {
+            if page_frame != NONE {
                 want.retain(|l| l.0 != SurahNumber);
             }
             assert_eq!(said(&p), want);
@@ -1174,7 +1721,7 @@ mod tests {
             }
             p.dress(&gap, &labelled(page_frame, LABELS_ALL)).unwrap();
             assert!(!found(&p, SurahName).is_drawn && found(&p, Juz).is_drawn);
-            if page_frame != PLAQUED_FRAME {
+            if page_frame == NONE {
                 assert!(found(&p, SurahNumber).is_drawn);
             }
         }
@@ -1231,6 +1778,28 @@ mod tests {
         assert_eq!(most([3, 5, 5, 3].into_iter()), Some(3));
         assert_eq!(most([3, 5, 5].into_iter()), Some(5));
         assert_eq!(most(std::iter::empty::<u8>()), None);
+    }
+
+    #[test]
+    fn the_digits_of_a_number_stand_on_one_baseline_whatever_their_boxes() {
+        // where the glyphs of page number 10 land, top of each box down the page
+        let tops = |zero: f32| {
+            let mut set = ornament_set();
+            let lettering = &mut set.ornaments[LETTERING as usize].extra;
+            let qvp_format::ornaments::Extra::Lettering(l) = lettering else { panic!() };
+            for d in l.labels.iter_mut().filter(|d| d.kind == LabelKind::Digit && d.number == 0) {
+                d.baseline = zero;
+            }
+            let mut p = Page::from_data(mushaf_page(10, 0)).unwrap();
+            p.dress(&Arc::new(set.into()), &labelled(NONE, LABELS_PAGE_NUMBER)).unwrap();
+            p.layout(&screen(390.0, 844.0));
+            let unit = p.dress_of().unwrap().draws.iter().map(|d| d.transform[3]).fold(0.0f32, f32::max);
+            (p.dress_of().unwrap().draws.iter().map(|d| d.transform[5]).collect::<Vec<_>>(), unit)
+        };
+        let ((level, unit), (raised, _)) = (tops(8.0), tops(4.0));
+        let moved: Vec<f32> = level.iter().zip(&raised).map(|(a, b)| b - a).filter(|d| d.abs() > 1e-3).collect();
+        // the zero's baseline is 4 units higher in its box, so its box stands 4 units lower
+        assert!(!moved.is_empty() && moved.iter().all(|&d| d > 0.0 && unit > 0.0), "{moved:?}");
     }
 
     #[test]

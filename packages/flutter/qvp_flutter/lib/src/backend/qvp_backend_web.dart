@@ -287,7 +287,7 @@ class QvpWebBackend implements QvpBackend {
       'fetch'.toJS,
       url.toJS,
     );
-    final response = (await responsePromise.toDart) as JSObject;
+    final response = _answered(await responsePromise.toDart, url);
     final bufferPromise = response.callMethod<JSPromise>('arrayBuffer'.toJS);
     final arrayBuffer = (await bufferPromise.toDart) as JSArrayBuffer;
     return JSUint8Array(arrayBuffer).toDart;
@@ -298,9 +298,20 @@ class QvpWebBackend implements QvpBackend {
       'fetch'.toJS,
       url.toJS,
     );
-    final response = (await responsePromise.toDart) as JSObject;
+    final response = _answered(await responsePromise.toDart, url);
     final textPromise = response.callMethod<JSPromise>('text'.toJS);
     return ((await textPromise.toDart) as JSString).toDart;
+  }
+
+  /// A response that brought the file. The body of a refusal is no file: taken for one, it
+  /// ends the search for the next address and fails later with a message that names no cause.
+  static JSObject _answered(JSAny? response, String url) {
+    final r = response as JSObject;
+    if (!(r['ok'] as JSBoolean).toDart) {
+      final status = (r['status'] as JSNumber).toDartInt;
+      throw StateError('$url: $status');
+    }
+    return r;
   }
 
   static List<QvpBox> _readBoxes(JSArray arr) =>
@@ -381,7 +392,8 @@ class QvpWebBackend implements QvpBackend {
       ..['cropRight'] = spec.cropRight.toJS
       ..['maxAspectSlack'] = spec.maxAspectSlack.toJS
       ..['bannerZoom'] = spec.bannerZoom.toJS
-      ..['surahHeaderFrames'] = spec.surahHeaderFrames.toJS;
+      ..['surahHeaderFrames'] = spec.surahHeaderFrames.toJS
+      ..['keepSurround'] = spec.keepSurround.toJS;
     final r = spec.reflow;
     if (r != null) {
       s['reflow'] = JSObject()
@@ -1842,12 +1854,14 @@ class QvpWebBackend implements QvpBackend {
   ).callMethod('selectionBand'.toJS, style == null ? null : _hlToJs(style));
 
   @override
-  String pageLabel(PageHandle handle, int language) => _page(handle)
-      .callMethod<JSString>(
-        'pageLabel'.toJS,
-        (language == 1 ? 'ar' : 'en').toJS,
-      )
-      .toDart;
+  String pageLabel(PageHandle handle, int language, [AtlasHandle? atlas]) =>
+      _page(handle)
+          .callMethod<JSString>(
+            'pageLabel'.toJS,
+            (language == 1 ? 'ar' : 'en').toJS,
+            atlas == null ? null : _atlas(atlas),
+          )
+          .toDart;
 
   @override
   QvpPlacement? decorationPlacement(PageHandle handle, int decoration) {

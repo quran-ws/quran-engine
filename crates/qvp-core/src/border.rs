@@ -16,7 +16,7 @@
 //! Lengths are in units of the design: along a side from the page's corner, and into the
 //! page, both from the outer line. A length in page units says so.
 use crate::dress::Tf;
-use qvp_format::ornaments::{Border, Outlines, Step, Unit, Units, BAR_LENGTH};
+use qvp_format::ornaments::{Border, Outlines, PrintedFrame, Step, Unit, Units, BAR_LENGTH};
 
 /// One link of a side, between its two corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,6 +83,8 @@ pub(crate) struct Fit {
     /// Outer line to outer line.
     pub width: f32,
     pub height: f32,
+    /// [`Border::height_scale`]: a length down the frame is that much more than across it.
+    pub tall: f32,
 }
 
 /// The text a border goes around, in page units, and what the page asks of the border.
@@ -421,6 +423,13 @@ impl Best {
     }
 }
 
+impl Sides {
+    /// The sides of a frame as its print has them.
+    pub fn printed(p: &PrintedFrame) -> Sides {
+        Sides { top: links_of(&p.top), bottom: links_of(&p.bottom), upright: links_of(&p.side) }
+    }
+}
+
 /// The border that goes around a page of a fixed size best: a printed page, whose lines
 /// stay where they are. What the counts leave over is air between the text and the border,
 /// shared as evenly as the counts allow.
@@ -430,6 +439,7 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
     let (gap, gap_y) = (text.gap.max(text.least.0), text.gap_y.max(text.least.1));
     let (want_w, want_h) = (text.w + 2.0 * gap, text.h + 2.0 * gap_y);
     let air = |opening: f32, size: f32, unit: f32| (opening * unit - size) / 2.0;
+    let tall = b.height_scale();
     // The price is a sum of squares that are all straight in the unit, once a logarithm close
     // to 0 is taken as a difference, so the best unit has a formula.
     let unit_for = |across: Option<f32>, down: f32| -> f32 {
@@ -461,8 +471,8 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
     };
     let mut best = Best::new();
     let across = runs(b, REACH * want_w / text.unit + band);
-    for upright in uprights(b, REACH * want_h / text.unit + band) {
-        let down = upright.length - band;
+    for upright in uprights(b, REACH * want_h / text.unit / tall + band) {
+        let down = (upright.length - band) * tall;
         if down <= 0.0 {
             continue;
         }
@@ -470,7 +480,7 @@ pub(crate) fn around(b: &Border, text: &Text) -> Fit {
             best.consider(price(unit, x, air(down, text.h, unit)), || {
                 let (extra, top, bottom) = rows(b, width, plain, plaques)?;
                 let sides = Sides { top, bottom, upright: upright.links(b, true) };
-                Some((extra, Fit { sides, unit, width, height: upright.length }))
+                Some((extra, Fit { sides, unit, width, height: upright.length, tall }))
             })
         };
         if plaques.0 > 0 && plaques.1 > 0 {
@@ -499,14 +509,15 @@ pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
     let beside = 2.0 * b.outset;
     let mut best = Best::new();
     let across = runs(b, REACH * want_w / text.unit + band);
-    let tallest = REACH * space.shape * (want_w + (band + beside) * text.unit + space.beside) / text.unit;
+    let y = b.height_scale();
+    let tallest = REACH * space.shape * (want_w + (band + beside) * text.unit + space.beside) / text.unit / y;
     for upright in uprights(b, tallest) {
         let mut consider = |unit: f32, width: f32, plain: &Run| {
-            if unit > BIGGEST * text.unit || (upright.length - band) * unit - 2.0 * gap_y < text.h {
+            if unit > BIGGEST * text.unit || (upright.length - band) * y * unit - 2.0 * gap_y < text.h {
                 return;
             }
             let wide = (width + beside) * unit + space.beside;
-            let tall = (upright.length + over + under) * unit + space.above + space.below;
+            let tall = (upright.length + over + under) * y * unit + space.above + space.below;
             let shape = tall / wide / space.shape;
             let blank = 1.0 - shape.min(1.0 / shape);
             if shape > 1.0 && blank > BLANK_BESIDE {
@@ -516,13 +527,13 @@ pub(crate) fn filling(b: &Border, text: &Text, space: &Space) -> Option<Fit> {
             best.consider(price, || {
                 let (extra, top, bottom) = rows(b, width, plain, plaques)?;
                 let sides = Sides { top, bottom, upright: upright.links(b, true) };
-                Some((extra, Fit { sides, unit, width, height: upright.length }))
+                Some((extra, Fit { sides, unit, width, height: upright.length, tall: y }))
             })
         };
         if plaques.0 > 0 && plaques.1 > 0 {
             // Both rows take any length, so one unit fills the box to its edges.
             let left = space.shape * (want_w + space.beside) - space.above - space.below;
-            let unit = left / (upright.length + over + under - space.shape * (band + beside));
+            let unit = left / ((upright.length + over + under) * y - space.shape * (band + beside));
             if unit.is_finite() && unit > 0.0 {
                 consider(unit, want_w / unit + band, &upright);
             }
@@ -546,10 +557,12 @@ fn smallest(b: &Border, text: &Text) -> Fit {
     let none = Run { length: 2.0 * b.axis + b.repeat, count: 1, short: 0, listed: None, more: 0 };
     let across = runs(b, 0.0).last().copied().unwrap_or(none);
     let upright = uprights(b, 0.0).last().copied().unwrap_or(none);
-    let opening = (across.length.min(upright.length) - 2.0 * b.inset).max(across.length * 0.1);
+    let tall = b.height_scale();
+    let down = (upright.length - 2.0 * b.inset) * tall;
+    let opening = (across.length - 2.0 * b.inset).min(down).max(across.length * 0.1);
     let unit = (text.w + 2.0 * text.gap).max(text.h + 2.0 * text.gap_y).max(1.0) / opening;
     let sides = Sides { top: across.links(b, false), bottom: across.bottom(b), upright: upright.links(b, true) };
-    Fit { sides, unit, width: across.length, height: upright.length }
+    Fit { sides, unit, width: across.length, height: upright.length, tall }
 }
 
 impl Fit {
@@ -557,7 +570,8 @@ impl Fit {
     /// bottom.
     pub fn outsets(&self, b: &Border) -> [f32; 4] {
         let side = outset(b, &self.sides.upright) * self.unit;
-        [side, outset(b, &self.sides.top) * self.unit, side, outset(b, &self.sides.bottom) * self.unit]
+        let down = self.unit * self.tall;
+        [side, outset(b, &self.sides.top) * down, side, outset(b, &self.sides.bottom) * down]
     }
 
     /// Every piece of the border and where it goes, in units of the design from the corner
@@ -577,13 +591,20 @@ impl Fit {
         let left = Tf { a: 0.0, b: 1.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 };
         let right = Tf { c: -1.0, e: w, ..left };
         let sides = &self.sides;
-        for (links, side, upright) in [
-            (&sides.top, flip(0.0, 0.0), false),
-            (&sides.bottom, flip(0.0, h), false),
-            (&sides.upright, left, true),
-            (&sides.upright, right, true),
+        // the edges the print turns are turned on a side that has the print's own links
+        let printed = b.printed.as_deref();
+        let turned = |links: &[Link], of: fn(&PrintedFrame) -> (&[Step], &[u16])| match printed.map(of) {
+            Some((steps, at)) if links_of(steps) == links => at,
+            _ => &[],
+        };
+        for (links, side, upright, turned) in [
+            (&sides.top, flip(0.0, 0.0), false, turned(&sides.top, |p| (&p.top, &p.turned.top))),
+            (&sides.bottom, flip(0.0, h), false, turned(&sides.bottom, |p| (&p.bottom, &p.turned.bottom))),
+            (&sides.upright, left, true, turned(&sides.upright, |p| (&p.side, &p.turned.left))),
+            (&sides.upright, right, true, turned(&sides.upright, |p| (&p.side, &p.turned.right))),
         ] {
-            out.extend(chain(b, links, upright).into_iter().map(|(piece, along)| (piece, side.then(&along))));
+            let chain = chain(b, links, upright, turned);
+            out.extend(chain.into_iter().map(|(piece, along)| (piece, side.then(&along))));
         }
         out
     }
@@ -726,7 +747,7 @@ fn widened_rows(b: &Border, top: &[Link]) -> Vec<Vec<Link>> {
 /// under do it the same way on both sides. Only the straight lines are ever stretched: the bar
 /// in the middle of a plaque, and the rail of a design whose sides are listed. Such a side has
 /// no joints.
-fn chain(b: &Border, links: &[Link], upright: bool) -> Vec<(Outlines, Tf)> {
+fn chain(b: &Border, links: &[Link], upright: bool, turned: &[u16]) -> Vec<(Outlines, Tf)> {
     let along = |piece: Outlines, at: f32, by: f32| (piece, Tf { a: by, e: at, ..Tf::IDENTITY });
     let mut out = Vec::with_capacity(links.len() * 2 + 4);
     let from = start(b, upright);
@@ -740,7 +761,8 @@ fn chain(b: &Border, links: &[Link], upright: bool) -> Vec<(Outlines, Tf)> {
     let (edge, joint) = (own_side(|u| u.edge_side, b.edge), own_side(|u| u.joint_side, b.joint));
     let beside = |i: Option<usize>| i.and_then(|i| links.get(i)).and_then(|&l| unit(b, l));
     for (i, &link) in links.iter().enumerate() {
-        let (length, mirrored) = (step(b, link, upright), 2 * i + 1 > count);
+        let (length, mut mirrored) = (step(b, link, upright), 2 * i + 1 > count);
+        mirrored ^= turned.iter().any(|&at| usize::from(at) == i);
         match (link, &b.plaque) {
             (Link::Plaque(_), Some(p)) => {
                 // an end is drawn as the print has it beside the piece beyond its joint
@@ -780,7 +802,7 @@ fn chain(b: &Border, links: &[Link], upright: bool) -> Vec<(Outlines, Tf)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qvp_format::ornaments::{Plaque, Row};
+    use qvp_format::ornaments::{Plaque, Row, Turned};
 
     /// The lengths of real designs: a plain one, one of long repeats, and the one with short edges
     /// and plaques.
@@ -1007,6 +1029,51 @@ mod tests {
     }
 
     #[test]
+    fn the_side_pieces_go_on_the_left_and_right_and_nowhere_else() {
+        let piece = |first| Outlines { first, count: 1 };
+        let units = Units { edge_side: piece(7), joint_side: piece(8), ..Units::default() };
+        let b = Border { edge: piece(1), joint: piece(2), units: Some(units), ..plain() };
+        let mut seen = [vec![], vec![]];
+        for (p, tf) in around(&b, &PAGE).pieces(&b).into_iter().skip(4) {
+            // a piece of the left or right side is turned: its length runs down the page
+            seen[usize::from(tf.a == 0.0)].push(p.first);
+        }
+        for s in &mut seen {
+            s.sort_unstable();
+            s.dedup();
+        }
+        assert_eq!(seen, [[1, 2], [7, 8]]);
+    }
+
+    /// A print turns single rings of its weave: on the sides it lists them for, at its own counts.
+    #[test]
+    fn a_printed_frame_turns_the_edges_it_lists_at_its_own_counts_alone() {
+        let plain = plain();
+        let fit = around(&plain, &PAGE);
+        let steps = |links: &[Link]| vec![Step::Edge; links.len()];
+        let (top, side) = (steps(&fit.sides.top), steps(&fit.sides.upright));
+        assert!(side.len() > 2);
+        let turned = Turned { left: vec![1], ..Turned::default() };
+        let printed = PrintedFrame { top: top.clone(), bottom: top, side: side.clone(), place: None, turned };
+        let with = |p: PrintedFrame| Border { printed: Some(Box::new(p)), ..plain.clone() };
+        // the pieces whose direction differs from the plain border's
+        let differing = |b: &Border| -> Vec<(f32, f32, f32)> {
+            let all = fit.pieces(b).into_iter().zip(fit.pieces(&plain));
+            all.filter(|(a, z)| a.1 != z.1)
+                .map(|(a, _)| a.1.apply(b.repeat / 2.0, 0.0))
+                .map(|(x, y)| (x, y, 0.0))
+                .collect()
+        };
+        let found = differing(&with(printed.clone()));
+        assert_eq!(found.len(), 1, "one ring, on the left side alone");
+        assert!(found[0].0 < fit.width / 2.0);
+        // a side of other counts than the print's is drawn plain
+        let mut longer = printed;
+        longer.side.push(Step::Edge);
+        assert!(differing(&with(longer)).is_empty());
+    }
+
+    #[test]
     fn a_page_too_small_for_the_design_still_gets_a_border() {
         let mut deep = plain();
         deep.inset = 400.0;
@@ -1052,7 +1119,7 @@ mod tests {
         let upright = run_of_at_least(&b, 260.0);
         assert_eq!(upright.length, 2.0 * 80.0 + 4.0 * 100.0 + 50.0 - 2.0 * 100.0, "from the side's own corner");
         let links = upright.links(&b, true);
-        let pieces = chain(&b, &links, true);
+        let pieces = chain(&b, &links, true, &[]);
         assert_eq!(pieces.iter().map(|p| p.0.first).collect::<Vec<_>>(), [1, 2, 1, 3], "no joint");
         let (mirrored, rail) = (pieces[2].1, pieces[3].1);
         assert_eq!((mirrored.a, mirrored.e), (-1.0, 80.0 + 250.0), "the second half is the mirror of the first");
@@ -1076,7 +1143,7 @@ mod tests {
         assert_eq!(upright.length, 2.0 * 60.0 + 120.0);
         let links = upright.links(&b, true);
         let two = [links.clone(), links].concat();
-        assert_eq!(chain(&b, &two, true).iter().map(|p| p.0.first).collect::<Vec<_>>(), [7, 8, 7]);
-        assert_eq!(chain(&b, &two, false).iter().map(|p| p.0.first).collect::<Vec<_>>(), [1, 2, 1]);
+        assert_eq!(chain(&b, &two, true, &[]).iter().map(|p| p.0.first).collect::<Vec<_>>(), [7, 8, 7]);
+        assert_eq!(chain(&b, &two, false, &[]).iter().map(|p| p.0.first).collect::<Vec<_>>(), [1, 2, 1]);
     }
 }
