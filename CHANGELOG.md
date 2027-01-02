@@ -132,7 +132,8 @@ ornament set.
 With `data-v1.2.0`, on emulators and simulators only:
 
 - **No physical device was used,** and TalkBack and VoiceOver were not heard.
-- **React Native on iOS** did not run in an app. On Android the example app opened page 1.
+- The native Android and React Native examples opened page 1, on the Android emulator and, for
+  React Native, on the iOS simulator.
 
 ### Known
 
