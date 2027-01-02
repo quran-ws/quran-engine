@@ -129,7 +129,10 @@ ornament set.
 
 ### Not tested
 
-- **Android and React Native were not run with `data-v1.2.0`.** No device or emulator was at hand.
+With `data-v1.2.0`, on emulators and simulators only:
+
+- **No physical device was used,** and TalkBack and VoiceOver were not heard.
+- **React Native on iOS** did not run in an app. On Android the example app opened page 1.
 
 ### Known
 
