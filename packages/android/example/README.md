@@ -4,7 +4,7 @@ A Kotlin reader built on the `qvp` module. It implements `docs/EXAMPLE-APP.md`.
 
 ```sh
 scripts/build-engine-android.sh            # native libraries
-scripts/sync-example-data.sh android       # the 29-page set into src/main/assets/pages
+scripts/sync-example-data.sh android       # the 29-page set into src/main/assets
 cd packages/android && ./gradlew :example:installDebug
 ```
 
@@ -21,8 +21,10 @@ layer, `NNN.qvl`, which the sync script copies when `dist/letters/` has it. A la
 only to its own page file. Without a layer, the app disables the controls.
 
 The Tajweed section colours the page as the Dar al-Maʿrifa tajweed mushaf does. The scheme,
-`dar-al-maarifa.qtd`, goes in `src/main/assets/pages` beside the pages, from `dist/tajweed/`
-(`scripts/sync-tajweed.sh`). The example ships this one scheme. Without it, the section says
+`dar-al-maarifa.qtd`, goes in `src/main/assets/tajweed/<version>/<mushaf>/`, from `dist/tajweed/`
+(`scripts/sync-tajweed.sh`). The pages are in `src/main/assets/qvp/<version>/<mushaf>/`; the
+folders are those of the CDN, and `scripts/test_example_data.py` checks that the script and the
+app name the same ones. The example ships this one scheme. Without it, the section says
 so and the app works as before. The colours need the page's letter layer. Each legend entry
 turns its classes on and off, and a tap on a letter shows its class.
 
