@@ -69,6 +69,11 @@ All notable changes to the engine and its packages. The format follows
 - **`data-v1.2.0`: white spots closed** where two shapes cross, in written ornaments (two Warsh
   running heads, the Qalun hizb heads, the name of surah 92) and in the surah name files and font
   of surah 92 in `hafs-kfgqpc-1441`.
+- **`data-v1.2.0`: the ayah markers of `warsh-kfgqpc-1440` and `qalun-kfgqpc-1441` are redrawn**
+  from their prints, at the same size and place. Their palette groups changed: `slot`, `ground`,
+  `line`, `c1` and `c2` replace `slot`, `c1` to `c5` (Qalun: to `c3`) and `line`. A colour a
+  reader set by part number on these two markers now falls on another part or on none. `ground` is
+  the pale field inside the ring. Engine 1.0 draws them.
 - **`data-v1.2.0`: ornament sets of the 1.1 converter.** The sets hold the windows of the side
   marks and the boxed marks of `hafs-kfgqpc-1405`. A 1.0 engine reads them and draws as before.
 
