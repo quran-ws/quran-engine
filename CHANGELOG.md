@@ -54,21 +54,49 @@ All notable changes to the engine and its packages. The format follows
   its web-lite reader too, opens the file as before. A page file that is cut or longer than its
   header says is refused. A tool that rewrites pages must keep the strings no table points at; the
   data packer refuses pages that lost them.
-- **Known:** in `hafs-kfgqpc-1441`, nine ayah markers stand 0.4 to 0.8 pt beside the print's place
-  (pages 129, 142, 176, 204, 264, 342, 348, 507 and 590). The fault is in the source drawings and
-  goes with the next source version.
 - A margin frame can carry the plate its print sets a saktah in. The converter takes it from
   the catalogue record of form `saktah-plate`; 1.0 and 1.1.0 readers step over it. No set has
   one yet: the drawings are not in the catalogue.
 
 ### Data
 
-- **`data-v1.2.0`: the letters of `hafs-kfgqpc-1405` follow quran-svg-elements v5.0.1.** A haa in
-  the open form has its whole stroke: before, the letter before it held part of it. The change is in
-  534 letter layers (2,201 words). Page files, text, ornaments and `hafs-kfgqpc-1441` are those of
-  `data-v1.1.0`. Engine 1.0.0 reads it.
+- **`data-v1.2.0` is built from quran-svg-elements v5.0.2.** In `hafs-kfgqpc-1405` a haa in the
+  open form has its whole stroke (before, the letter before it held part of it). Against
+  `data-v1.1.0`, 602 of its 604 page files differ beyond the record they now carry, 534 letter
+  layers differ beyond the page hash, and 227 surah names differ. The page files of
+  `hafs-kfgqpc-1441` are those of `data-v1.1.0` but for the record, and its letter layers are the
+  same bytes. Engine 1.0 reads both.
+- **`data-v1.2.0`: white spots closed** where two shapes cross, in written ornaments (two Warsh
+  running heads, the Qalun hizb heads, the name of surah 92) and in the surah name files and font
+  of surah 92 in `hafs-kfgqpc-1441`.
 - **`data-v1.2.0`: ornament sets of the 1.1 converter.** The sets hold the windows of the side
   marks and the boxed marks of `hafs-kfgqpc-1405`. A 1.0 engine reads them and draws as before.
+
+### What engine 1.0 does not show
+
+An app on 1.0 opens every file of `data-v1.2.0` and draws the pages as before. It passes over the
+new records, so:
+
+- a print of the 1405 AH family dressed with its frame keeps the writing of 1441 AH, and has no
+  mirrored side marks;
+- the names in the running heads are those of the frame's print, not of the page's riwayah;
+- every other item of "Running heads and frames" above that is the engine's work needs 1.1.
+
+The decorated pages 1 and 2 need the `opening/opening-<style>.qvo` file of the style added to the
+ornament set.
+
+### Not tested
+
+- **Android and React Native were not run with `data-v1.2.0`.** No device or emulator was at hand.
+
+### Known
+
+- In `hafs-kfgqpc-1441`, nine ayah markers stand 0.4 to 0.8 pt beside the print's place (pages
+  129, 142, 176, 204, 264, 342, 348, 507 and 590).
+- In `hafs-kfgqpc-1441`, the name of surah 92 as page 595 draws it has a small white spot where two
+  strokes cross. The surah name files and the ornaments are corrected; the page is not.
+
+Both faults are in the source drawings and go with the next source version.
 
 ## [1.1.0] - 2026-12-31
 
