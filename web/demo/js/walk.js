@@ -262,7 +262,7 @@
       p.setDefaultColor(v.ink || M.inkOf());
       p.layout({ viewportW: W, viewportH: H, surahHeaderFrames: true, reflow: v.zoom ? { zoom: v.zoom } : null });
       const worn = spec && { ...spec, ...(v.frame ? { pageFrame: v.frame } : {}), dark: false };
-      if (worn) p.dress(await M.ornaments(m, worn), worn);
+      if (worn) { const set = await M.ornaments(m, worn); p.dress(set, M.wearable(set, worn)); }
       if (v.tajweed) p.styleTajweed(await M.scheme(m, v.tajweed));
       if (k === 'hide') p.mask(T.page(), 'hide');
       if (k === 'word' || k === 'recite') { const w = window.WORDS.list(p)[20]; p.highlight(T.word(w.index), { mode: 'band', band: window.SITE.theme().band }); }

@@ -114,7 +114,16 @@
     const run = s.turn.then(async () => {
       for (const [n, b] of coming) {
         if (held(n)) continue;
-        if (s.set) s.set.add(await b); else s.set = (await engine()).loadOrnaments(await b);
+        try {
+          if (s.set) s.set.add(await b); else s.set = (await engine()).loadOrnaments(await b);
+        } catch (e) {
+          // a print's writing is its own file: without it the frame and the medallions are still drawn
+          if (!n.endsWith('/labels')) throw e;
+          console.error(`the ornament file ${n}.qvo did not load, so head names, page numbers and side words are missing: ${e.message || e}`);
+          if (s.set) s.set.unlabelled = true;
+          continue;   // not marked as held: asked again the next time it is worn
+        }
+        if (n.endsWith('/labels')) s.set.unlabelled = false;
         s.has.add(n);
       }
       return s.set;
@@ -122,6 +131,9 @@
     s.turn = run.catch(() => {});
     return run;
   }
+  // The engine refuses a whole dress that asks for labels the set does not hold, so a set whose
+  // labels did not come is worn without them.
+  const wearable = (set, spec) => (set?.unlabelled && spec ? { ...spec, labels: false, lettering: undefined } : spec);
   // The set of mushaf m with all that `spec` wears; with `kinds`, the files of those kinds of
   // every mushaf too, for a list of designs. With neither, all of the mushaf's own.
   let have = null;
@@ -391,9 +403,10 @@
       // the frame's own box first, then the page as it is worn: the paper is measured from the frame
       this.boxes = null;
       if (spec && set) {
-        const bare = spec.pageFrame && spec.labels && p.dress(set, { ...tinted(spec, set), labels: false, marginFrame: null }) && p.dressInfo().viewBox;
-        if (!p.dress(set, tinted(spec, set))) this.refused.push('dress');
-        else if (spec.pageFrame) this.boxes = { frame: bare || p.dressInfo().viewBox, all: p.dressInfo().viewBox };
+        const on = wearable(set, spec);
+        const bare = on.pageFrame && on.labels && p.dress(set, { ...tinted(on, set), labels: false, marginFrame: null }) && p.dressInfo().viewBox;
+        if (!p.dress(set, tinted(on, set))) this.refused.push('dress');
+        else if (on.pageFrame) this.boxes = { frame: bare || p.dressInfo().viewBox, all: p.dressInfo().viewBox };
       }
       this.el.classList.toggle('odd', this.n % 2 === 1);
       paintParts(p);
@@ -941,7 +954,7 @@
       for (const p of [...Object.values(PARAMS), 'page']) u.searchParams.delete(p);
       history.replaceState(null, '', u);
     },
-    view, set, zooms, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast, readable, ruling,
+    view, set, zooms, PLAIN, PARAMS, SCHEMES, KINDS, CATEGORIES, wordOf, id, worn, warm, dressSpec, wearable, ornaments, ready, ornamentFiles, have: () => have, KIND_FILES: KIND, atlas, scheme, paperOf, inkOf, contrast, readable, ruling,
     on: f => listeners.push(f),
     reset: () => set(structuredClone(PLAIN)),
     start: host => (book = new Book(host)),

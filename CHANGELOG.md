@@ -45,6 +45,11 @@ All notable changes to the engine and its packages. The format follows
   none, like those of `data-v1.1.0`, takes the Hafs writing. Before, the frame's print decided.
 - **A printed frame turns the rings its print turns.** At the print's own counts, the edges that
   the ornament set lists are drawn the other way round.
+- **To draw the decorated opening pages,** an app adds `opening/opening-<style>.qvo` of the data
+  package to its ornament set, for the style it wears: `hafs-kfgqpc-1441`, `hafs-kfgqpc-1405`,
+  `hafs-kfgqpc-1405-coloured` or `hafs-kfgqpc-1414`. `ornaments.qvo` alone draws pages 1 and 2 in
+  the ordinary border.
+- **The demo draws its frames when a label file does not come,** and names the file in the console.
 - **`data-v1.2.0`: each page file states its riwayah,** in a record among its strings. Engine 1.0,
   its web-lite reader too, opens the file as before. A page file that is cut or longer than its
   header says is refused. A tool that rewrites pages must keep the strings no table points at; the
