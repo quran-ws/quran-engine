@@ -80,7 +80,7 @@ new records, so:
 - a print of the 1405 AH family dressed with its frame keeps the writing of 1441 AH, and has no
   mirrored side marks;
 - the names in the running heads are those of the frame's print, not of the page's riwayah;
-- every other item of "Running heads and frames" above that is the engine's work needs 1.1.
+- every other item under "Running heads and frames" that is the engine's work needs 1.1.
 
 The decorated pages 1 and 2 need the `opening/opening-<style>.qvo` file of the style added to the
 ornament set.
