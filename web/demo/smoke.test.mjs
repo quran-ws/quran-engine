@@ -561,6 +561,16 @@ for (const block of [['*css/theme.css*'], ['*css/*.css*']]) for (const [w, h] of
   console.log(`phone profile (CPU /4, local server): first page ${await p.run(`return Math.round(window.FIRST_PAGE)`)} ms, first view ${first} ms; pen frame median ${frames.median.toFixed(1)} ms, p90 ${frames.p90.toFixed(1)} ms`);
   await p.close();
 }
+// a label file that does not come: the frame and the medallions are drawn all the same, and the
+// console says which file is missing. With the header left as printed the labels are a file alone.
+{
+  errors.length = 0;
+  const p = await open('index.html?m=1405&page=3&head=', 1440, 900, { block: ['*hafs-kfgqpc-1405*labels*'] });
+  await p.until(ready, 'the view without the labels of 1405'); await sleep(1500);
+  check(await p.run(`const l = MUSHAF.book.leaves.find(l => l.page && l.n === 3), d = l?.page.dressInfo(); return !!d && d.pageFrame !== null && d.ayahMarks > 0 && !l.refused.length`), 'no labels: the frame and the medallions are not drawn');
+  check(errors.some(e => /labels\.qvo did not load/.test(e)), 'no labels: the console does not say which file is missing');
+  await p.close();
+}
 
 chrome.kill(); server.close(); await sleep(500); rmSync(profile, { recursive: true, force: true });
 console.log(failures.length ? `${failures.length} failures` : 'ok');

@@ -245,7 +245,10 @@ page frame, these two pages follow it in one of two ways. The frame stands where
 page 3 stands, the hit tests, highlights, selection, ayah bands, tajweed colours, letters and ink
 animation follow the words, and without a page frame the pages stay as printed.
 
-**The decorated frame.** Each style can have a file of its own, `opening-<style>.qvo`. Add it to
+**The decorated frame.** `ornaments.qvo` does not hold it: with that file alone, pages 1 and 2
+wear the ordinary border. An app adds the frame of its style from the `opening/` folder of a data
+package: `opening-hafs-kfgqpc-1441.qvo`, `opening-hafs-kfgqpc-1405.qvo` (or
+`opening-hafs-kfgqpc-1405-coloured.qvo`) or `opening-hafs-kfgqpc-1414.qvo`. Add it to
 the set, and the style's page frame brings it. A page dressed before takes it when it is dressed
 again:
 
