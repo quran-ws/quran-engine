@@ -4,7 +4,22 @@ This package shares the engine version. Entries are copied from the root `CHANGE
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-31
+## [1.1.0] - 2027-01-02
+
+### Running heads and frames
+
+These are the engine's work. Most need the page files or the ornament set of `data-v1.2.0`.
+
+- Side marks as the 1405 AH print draws them, and each print of that family writes in its own
+  letters. A running head in a print's frame has no surah number.
+- The names in the running heads follow the riwayah that the page states.
+- The frame of a left page mirrors where its print's does, and a printed frame turns the rings its
+  print turns.
+- A sajdah beside a quarter is drawn. Each riwayah has the side texts of its own prints.
+- The decorated pages 1 and 2 need `opening/opening-<style>.qvo` of the data package in the
+  ornament set.
+- The ayah markers of `warsh-kfgqpc-1440` and `qalun-kfgqpc-1441` are redrawn; their palette
+  groups changed.
 
 ### Changed
 
