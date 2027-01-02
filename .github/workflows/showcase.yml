@@ -141,7 +141,7 @@ jobs:
       # drawings as the set on the CDN. It goes out with the page.
       - name: Make the first ornament file of a phone
         env:
-          QVP_ASSETS_COMMIT: ee8934ad8b082bdfcff5fae385ee2c2bc4564f09
+          QVP_ASSETS_COMMIT: 0685d59512bda45b8e73b2accb1cde5ea4f1e4f7
         run: |
           mkdir -p dist/assets
           curl -fsSL --retry 3 "https://github.com/quran-ws/quran-assets/archive/$QVP_ASSETS_COMMIT.tar.gz" | tar -xz -C dist/assets --strip-components=1
