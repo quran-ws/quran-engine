@@ -12,7 +12,7 @@ pub(crate) const SCHEMA: u32 = 1;
 /// The revision of the layout the steps were searched against.
 pub(crate) const LAYOUT_REVISION: u32 = 1;
 /// A content hash of the page data it was built from.
-pub(crate) const ARTWORK: u64 = 0x7f4309f8cee20d36;
+pub(crate) const ARTWORK: u64 = 0xa0beb8f336c6dfbd;
 /// The zoom each step aims at, before the search.
 pub(crate) const NOMINALS: [f32; 3] = [1.4, 1.8, 2.2];
 /// How far either side of a nominal the search went, and in what steps.

@@ -67,12 +67,12 @@ jobs:
             pages
             pages-letters
             index
-          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}-${{ vars.QVP_SVG_TAG || 'v5.0.0' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
+          key: test-data-letters-${{ vars.QVP_DATA_TAG || 'data-v1.2.0' }}-${{ vars.QVP_SVG_TAG || 'v5.0.2' }}-${{ hashFiles('scripts/sync-test-data.sh') }}
       # the SVGs of the pages that the comparison measures
       - name: Fetch the page source
         env:
-          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
-          QVP_SVG_TAG: ${{ vars.QVP_SVG_TAG || 'v5.0.0' }}
+          QVP_DATA_TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.2.0' }}
+          QVP_SVG_TAG: ${{ vars.QVP_SVG_TAG || 'v5.0.2' }}
           QVP_SYNC: letters
         run: scripts/sync-test-data.sh
 
@@ -81,7 +81,7 @@ jobs:
       # still pictures, the pages the comparison of the prints offers, the sizes shown).
       - name: Fetch the page data
         env:
-          TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.1.0' }}
+          TAG: ${{ vars.QVP_DATA_TAG || 'data-v1.2.0' }}
         run: |
           for m in 1441 1405; do
             asset=quran-engine-pages-hafs-kfgqpc-$m.tar.gz
@@ -100,7 +100,7 @@ jobs:
           for m in 1441 1405; do
             mkdir -p "dist/site-orn/hafs-kfgqpc-$m"
             for f in all opening-frames; do
-              curl --fail --location --retry 3 --silent --show-error "https://cdn.quran.ws/qvp/v1.1.0/ornaments/hafs-kfgqpc-$m/$f.qvo" --output "dist/site-orn/hafs-kfgqpc-$m/$f.qvo"
+              curl --fail --location --retry 3 --silent --show-error "https://cdn.quran.ws/qvp/v1.2.0/ornaments/hafs-kfgqpc-$m/$f.qvo" --output "dist/site-orn/hafs-kfgqpc-$m/$f.qvo"
             done
           done
 
@@ -114,7 +114,7 @@ jobs:
       # The page names this release of the schemes on the CDN, so it is published first.
       - name: Check that the CDN has what the page reads
         run: |
-          for url in qvp/v1.1.0/hafs-kfgqpc-1441/604.qvp qvp/v1.1.0/hafs-kfgqpc-1405/604.qvl qvp/v1.1.0/ornaments/manifest.json qvp/v1.1.0/ornaments/hafs-kfgqpc-1441/all.qvo qvp/v1.1.0/ornaments/hafs-kfgqpc-1405/opening-frames.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
+          for url in qvp/v1.2.0/hafs-kfgqpc-1441/604.qvp qvp/v1.2.0/hafs-kfgqpc-1405/604.qvl qvp/v1.2.0/ornaments/manifest.json qvp/v1.2.0/ornaments/hafs-kfgqpc-1441/all.qvo qvp/v1.2.0/ornaments/hafs-kfgqpc-1405/opening-frames.qvo tajweed/v0.6.0/hafs-kfgqpc-1441/dar-al-maarifa.qtd tajweed/v0.6.0/hafs-kfgqpc-1405/dar-al-maarifa.qtd; do
             curl --fail --silent --show-error --head "https://cdn.quran.ws/$url" >/dev/null || { echo "not on the CDN: $url" >&2; exit 1; }
           done
 

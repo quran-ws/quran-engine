@@ -85,13 +85,7 @@
   // file at a time, by what is worn or pictured later. ornaments() is the one place that reads them.
   const KIND = { pageFrame: 'page-frames', surahHeader: 'surah-headers', ayahMark: 'ayah-markers', marginFrame: 'margin-frames' };
   const sheets = new Map();
-  // The head names, page numbers and margin words of the print of 1405 are not in the release
-  // yet, which takes a mushaf's writing only when it is whole. Until then the site serves the
-  // pieces that are drawn, and the places of the others stay empty. Delete the entry when the
-  // release holds them.
-  const OWN_LABELS = { 'hafs-kfgqpc-1405/labels': 'engine/site/v1/labels-hafs-kfgqpc-1405.qvo' };
-  const ownLabels = style => `${style}/labels` in OWN_LABELS;
-  const sheet = name => once(sheets, name, () => bytes(OWN_LABELS[name] ? (window.QVP_CDN || '') + OWN_LABELS[name] : `${window.QVP_ORN}${name}.qvo`));
+  const sheet = name => once(sheets, name, () => bytes(`${window.QVP_ORN}${name}.qvo`));
   let listed = null;
   // what the release holds: a Map of '<mushaf>/<kind>' to its size in bytes
   const ornamentFiles = () => listed || (listed = bytes(window.QVP_ORN + 'manifest.json')
@@ -102,9 +96,9 @@
     const of = new Map(), want = (style, kind) => (of.get(style) || of.set(style, []).get(style)).push(kind);
     for (const [part, kind] of Object.entries(KIND)) if (spec[part]) want(spec[part], kind);
     if (spec.labels) want(spec.lettering || spec.pageFrame || id(m), 'labels');
-    return [...of].flatMap(([style, kinds]) => (kinds.length === 5 && !ownLabels(style) ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
+    return [...of].flatMap(([style, kinds]) => (kinds.length === 5 ? [`${style}/all`] : kinds.map(k => `${style}/${k}`)));
   }
-  const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && !(n in OWN_LABELS) && s.has.has(n.replace(/[^/]+$/, 'all')));
+  const holds = (s, n) => s.has.has(n) || (!n.endsWith('/opening-frames') && s.has.has(n.replace(/[^/]+$/, 'all')));
   function hold(m, names, key = m) {
     const s = sets.get(key) || sets.set(key, { set: null, has: new Set(), turn: Promise.resolve() }).get(key);
     const held = n => holds(s, n);

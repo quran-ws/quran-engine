@@ -72,7 +72,7 @@ cd ios && pod install
 ```
 
 The package has no page data. Download the pages that you want to show, for example
-[`042.qvp`](https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/042.qvp), and put them in the app:
+[`042.qvp`](https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441/042.qvp), and put them in the app:
 
 - Android: in the folder `android/app/src/main/assets/pages/`.
 - iOS: in a folder with the name `pages`, added to the Xcode project as a folder reference.

@@ -30,7 +30,7 @@ An app can:
 
 ## Platforms
 
-The packages hold code only. An app gets the page files from the CDN: `https://cdn.quran.ws/qvp/v1.1.0/<mushaf>/042.qvp`. Each example shows page 42 of `hafs-kfgqpc-1441`. Outside the web, put `042.qvp` in the app's files first.
+The packages hold code only. An app gets the page files from the CDN: `https://cdn.quran.ws/qvp/v1.2.0/<mushaf>/042.qvp`. Each example shows page 42 of `hafs-kfgqpc-1441`. Outside the web, put `042.qvp` in the app's files first.
 
 ### Web
 
@@ -42,7 +42,7 @@ import { QvpEngine, CanvasRenderer, wasmUrl } from '@quran.ws/engine'
 
 const bytes = async url => new Uint8Array(await (await fetch(url)).arrayBuffer())
 const engine = await QvpEngine.init(await bytes(wasmUrl))
-const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v1.1.0/hafs-kfgqpc-1441/042.qvp'))
+const page = engine.loadPage(await bytes('https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441/042.qvp'))
 
 new CanvasRenderer(document.getElementById('page')).draw(page)
 ```

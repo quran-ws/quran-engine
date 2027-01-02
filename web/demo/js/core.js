@@ -161,7 +161,7 @@
   const pad = n => String(n).padStart(3, '0');
 
   // ── engine and data, laid out as on the CDN: qvp/<version>/<mushaf>/NNN.qvp ──
-  const DATA = 'v1.1.0';
+  const DATA = 'v1.2.0';
   // A request that brings nothing for STALL ms is given up: without that its promise can wait
   // for ever. What is given up or fails is asked for once more.
   const STALL = 20000;

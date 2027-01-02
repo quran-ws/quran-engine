@@ -17,7 +17,7 @@ void main() => runApp(const MushafApp());
 /// Where the files are (docs/EXAMPLE-APP.md, "Data"): an address whose folders are those of
 /// the CDN, or '' for the files that ship with the app. A release sets https://cdn.quran.ws.
 const String kQvpBase = String.fromEnvironment('QVP_BASE');
-const String kDataVersion = 'v1.1.0', kTajweedVersion = 'v0.6.0';
+const String kDataVersion = 'v1.2.0', kTajweedVersion = 'v0.6.0';
 const List<String> kMushafs = ['hafs-kfgqpc-1441', 'hafs-kfgqpc-1405'];
 
 /// The pages that ship with the example, for each mushaf. With a [kQvpBase] it reads the same

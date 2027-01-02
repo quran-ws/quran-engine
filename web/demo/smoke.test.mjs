@@ -525,7 +525,7 @@ for (const m of ['1441', '1405']) {
 }
 // a letter layer that is not the page file's own is refused, and the word panel says so
 for (const m of ['1441', '1405']) {
-  const layer = n => `/qvp/v1.1.0/hafs-kfgqpc-${m}/${n}.qvl`;
+  const layer = n => `/qvp/v1.2.0/hafs-kfgqpc-${m}/${n}.qvl`;
   if (!existsSync(join(root, layer('041')))) continue;
   swapped.set(layer('041'), layer('042'));
   const p = await open(`index.html?m=${m}&page=41`, 1440, 900);
@@ -569,6 +569,8 @@ for (const block of [['*css/theme.css*'], ['*css/*.css*']]) for (const [w, h] of
   await p.until(ready, 'the view without the labels of 1405'); await sleep(1500);
   check(await p.run(`const l = MUSHAF.book.leaves.find(l => l.page && l.n === 3), d = l?.page.dressInfo(); return !!d && d.pageFrame !== null && d.ayahMarks > 0 && !l.refused.length`), 'no labels: the frame and the medallions are not drawn');
   check(errors.some(e => /labels\.qvo did not load/.test(e)), 'no labels: the console does not say which file is missing');
+  // the release holds every print's labels: none is asked for outside it
+  check(!await p.run(`return performance.getEntriesByType('resource').some(e => /labels-hafs|engine\\/site\\/v1\\/labels/.test(e.name))`), 'a label file outside the release is asked for');
   await p.close();
 }
 
