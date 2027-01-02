@@ -295,7 +295,7 @@ html:not(.app) #book.bare .leaf,html:not(.app) #book.bare .leaf.framed{aspect-ra
 .picks legend{font-size:13px;color:var(--soft);padding:0;margin-bottom:4px}
 .pick{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:4px;min-width:64px;font-size:11.5px;line-height:1.4}
 .pick[aria-pressed=true]{border-color:var(--accent);border-width:2px;padding:3px}
-.pick span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick span{max-width:120px;white-space:normal;overflow-wrap:anywhere;text-align:center}
 .thumb{display:block;border-radius:4px}
 .thumb.page_frame{width:64px;height:64px}
 .thumb.surah_header{width:120px;height:22px}
