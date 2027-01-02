@@ -442,7 +442,14 @@
     layoutSpec(zoom = view.zoom) {
       const pad = zoom > 1 ? (this.book.bare ? 12 : 6) : 4, W = this.el.clientWidth, H = this.el.clientHeight;
       // enlarged text takes the paper for itself
-      const around = zoom > 1 || !this.boxes ? { padTop: pad, padBottom: pad, padLeft: pad, padRight: pad } : margins(this.boxes, W, H, this.n % 2 === 1);
+      // A page with no frame has the margins of a book: 5 % of the leaf at the fold and 7 % outside,
+      // so that the running heads of two facing pages stand apart. An odd page is the right one.
+      let around = { padTop: pad, padBottom: pad, padLeft: pad, padRight: pad };
+      if (zoom <= 1 && this.boxes) around = margins(this.boxes, W, H, this.n % 2 === 1);
+      else if (zoom <= 1 && !worn('frame')) {
+        const inner = W * 0.05, outer = W * 0.07, odd = this.n % 2 === 1;
+        around = { ...around, padLeft: odd ? inner : outer, padRight: odd ? outer : inner };
+      }
       const spec = { viewportW: W, viewportH: H, ...around, padTop: around.padTop + view.padTop, padBottom: around.padBottom + view.padBottom, surahHeaderFrames: true };
       if (view.fillH) spec.fillHeight = true; else if (view.lead > 1) spec.lineSpacing = view.lead;
       // On a desk the leaf widens for enlarged text (site.css). The letters keep the size they

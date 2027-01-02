@@ -223,6 +223,11 @@ Both faults are in the source drawings and go with the next source version.
 
 ### Fixed
 
+- The Android example opens its pages: it reads them where `scripts/sync-example-data.sh android`
+  puts them.
+- The showcase on a phone wears what a shared address sets. It opened on the print's own settings.
+- The showcase gives a page with no frame a margin of 5 % at the fold and 7 % outside, so the
+  running heads of two facing pages stand apart.
 - The showcase draws a page in the same frame it takes a new size. Before, a change of the size of
   the window painted one empty page.
 - The showcase keeps the last choice. Before, a choice that waited for a file could land after a

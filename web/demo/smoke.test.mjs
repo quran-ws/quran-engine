@@ -573,6 +573,16 @@ for (const block of [['*css/theme.css*'], ['*css/*.css*']]) for (const [w, h] of
   check(!await p.run(`return performance.getEntriesByType('resource').some(e => /labels-hafs|engine\\/site\\/v1\\/labels/.test(e.name))`), 'a label file outside the release is asked for');
   await p.close();
 }
+// a shared address is worn on a phone as on a desktop
+for (const w of [1440, 390]) {
+  const p = await open('index.html?m=1405&page=3&frame=&paper=f3e7cf', w, 844);
+  await p.until(ready, 'the shared view'); await sleep(1500);
+  const got = await p.run(`const l = MUSHAF.book.leaves.find(l => l.page && l.n === 3); const s = l.layoutSpec(); return { frame: MUSHAF.view.frame, paper: MUSHAF.view.paper, worn: l.page.dressInfo()?.pageFrame ?? null, inner: s.padLeft / l.el.clientWidth, outer: s.padRight / l.el.clientWidth }`);
+  check(got.frame === '' && got.paper === '#f3e7cf' && got.worn === null, `a shared address at ${w}: ${JSON.stringify(got)}`);
+  // page 3 is a right page: its fold is on the left
+  check(Math.abs(got.inner - 0.05) < 0.002 && Math.abs(got.outer - 0.07) < 0.002, `a page with no frame at ${w}: margins ${got.inner}, ${got.outer}`);
+  await p.close();
+}
 
 chrome.kill(); server.close(); await sleep(500); rmSync(profile, { recursive: true, force: true });
 console.log(failures.length ? `${failures.length} failures` : 'ok');
