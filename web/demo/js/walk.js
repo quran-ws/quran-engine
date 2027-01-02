@@ -296,7 +296,10 @@
     // a shared address opens on the tools, with what it carries
     const sharedLink = ['page', ...Object.values(M.PARAMS)].some(k => query.has(k));
     if (app) {
-      screens = window.PHONE.start({ KEYS, arrive: i => arrive(i) });
+      // the first screen of a shared address keeps what the address set: a step's screen starts
+      // from the printed page, and that would drop it
+      let fromAddress = sharedLink;
+      screens = window.PHONE.start({ KEYS, arrive: i => { const keep = fromAddress; fromAddress = false; arrive(i, !keep); } });
       if (sharedLink) screens.go(YOURS);
       else document.body.dataset.at = 'opening';
       return;
