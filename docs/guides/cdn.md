@@ -119,7 +119,7 @@ data, one for each other family. It names the current version and the URL of its
 it only moves forward, so republishing an older release does not send consumers back to it:
 
 ```json
-{ "version": "v1.0.0",
+{ "version": "v1.2.0",
   "manifest": "https://cdn.quran.ws/qvp/v1.2.0/hafs-kfgqpc-1441/manifest.json",
   "updated": "2026-09-15T00:00:00Z" }
 ```
