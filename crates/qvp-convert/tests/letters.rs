@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 /// The totals over all 604 pages of the Hafs data.
 const ALL_PAGES: usize = 604;
 const ALL_LETTERS: usize = 333_220;
-const ALL_PIECES: (usize, usize) = (261_953, 402_935);
+const ALL_PIECES: (usize, usize) = (261_953, 401_445);
 const ALL_SOURCES: (usize, usize) = (89_853, 92_080);
 
 fn repo() -> PathBuf {

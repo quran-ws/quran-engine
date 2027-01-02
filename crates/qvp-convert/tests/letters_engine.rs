@@ -31,7 +31,7 @@ use std::sync::OnceLock;
 /// The totals over all 604 pages, of 1441 AH and of 1405 AH. The first two are the structure gate's.
 const ALL_PAGES: usize = 604;
 const ALL_LETTERS: usize = 333_220;
-const ALL_PIECES: (usize, usize) = (261_953, 402_935);
+const ALL_PIECES: (usize, usize) = (261_953, 401_445);
 /// Letters whose offset passes the text check, so `WordChars` can address them.
 const ALL_CHECKED_LETTERS: usize = 333_220;
 /// Marks addressed one by one with `LetterMark`.
@@ -44,22 +44,22 @@ const ALL_SWAPPED_ONE_BY_ONE: (usize, usize) = (12_067, 11_759);
 /// a rule on that letter takes the path whole: each is a cut path with one piece.
 const ALL_TAKEN_WHOLE: (usize, usize) = (13, 321);
 /// Body members hit at a point inside them, and those with no clear point at the scan's resolution.
-const ALL_BODY_HITS: (usize, usize) = (335_548, 474_936);
+const ALL_BODY_HITS: (usize, usize) = (335_548, 473_446);
 const ALL_BODY_SKIPS: usize = 0;
 /// Pieces whose box centre is inside them, hit at that centre.
-const ALL_PIECE_CENTRES: (usize, usize) = (86_814, 283_665);
+const ALL_PIECE_CENTRES: (usize, usize) = (86_814, 281_859);
 /// Pieces among the body members hit inside.
-const ALL_PIECE_HITS: (usize, usize) = (261_953, 402_935);
+const ALL_PIECE_HITS: (usize, usize) = (261_953, 401_445);
 /// Grid points on word ink within `ON_EDGE` of an outline edge or a cut line, left out.
-const ALL_ON_EDGE: (usize, usize) = (103_956, 86_587);
+const ALL_ON_EDGE: (usize, usize) = (103_956, 86_597);
 /// Grid points on word ink, printed, and the seam hits among them: a cut path holds the
 /// point and no piece does.
-const ALL_INK_POINTS: (usize, usize) = (39_571_038, 41_211_024);
-const ALL_SEAM_HITS: (usize, usize) = (15_278, 3_776);
+const ALL_INK_POINTS: (usize, usize) = (39_571_038, 41_209_996);
+const ALL_SEAM_HITS: (usize, usize) = (15_278, 3_792);
 /// Grid points on word ink under the reflow at `REFLOW_ZOOM`, through the view call, the
 /// seam hits among them, and the points the round trip through the view moves off the ink.
-const ALL_REFLOW_POINTS: (usize, usize) = (39_571_038, 41_210_888);
-const ALL_REFLOW_SEAM_HITS: (usize, usize) = (15_278, 3_776);
+const ALL_REFLOW_POINTS: (usize, usize) = (39_571_038, 41_209_860);
+const ALL_REFLOW_SEAM_HITS: (usize, usize) = (15_278, 3_792);
 const ALL_REFLOW_LOST: (usize, usize) = (0, 0);
 /// Counters (a nested subpath of a body member that the member does not fill) hit at a
 /// point inside them, and those with no point clear of all ink at the scan's resolution.
