@@ -6,6 +6,8 @@ All notable changes to the engine and its packages. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
 ### Running heads and frames
 
 - **Side marks as the 1405 print draws them.** Some of its marks have a mirrored ornament, each end
@@ -103,8 +105,6 @@ ornament set.
 
 Both faults are in the source drawings and go with the next source version.
 
-## [1.1.0] - 2026-12-31
-
 ### Changed
 
 - **An enlarged page leaves out what stands around its text.** On a dressed page at a zoom above
@@ -116,8 +116,7 @@ Both faults are in the source drawings and go with the next source version.
 - The page views of Android, iOS, Flutter, React Native and web fade the surround out as the text
   grows, and back in as it returns. With reduced motion the change is at once.
 
-- **A 1405 page moves a little with the 1405 lettering.** The lettering arrives with a later data
-  release, not with this version. With it, a dressed page of `hafs-kfgqpc-1405` draws its running
+- **A 1405 page moves a little with the 1405 lettering.** The lettering arrives with `data-v1.2.0`. With it, a dressed page of `hafs-kfgqpc-1405` draws its running
   heads, side marks and page number in the letters and places of its own print, and they need a
   different room around the text. The text size changes by up to 1.7 %, and words move by up to
   18 px on an 800 × 900 screen. To keep the 1.0 layout, name the earlier lettering in the dress
@@ -127,29 +126,27 @@ Both faults are in the source drawings and go with the next source version.
   A 1.0 engine needs no change.
 
 - **The 1405 ayah medallion is 8 % smaller.** It gets the size its print has: 1.38 times the printed
-  ring, where every scanned medallion had 1.5. The size arrives with a later data release, not with
-  this version, and the number inside keeps its size and place. To keep the 1.0 size, set
+  ring, where every scanned medallion had 1.5. The size arrives with `data-v1.2.0`, and the number inside keeps its size and place. To keep the 1.0 size, set
   `ayahMarkScale: 1.5` (C: `ayah_mark_scale = 1.5`). A 1.0 engine keeps drawing it at 1.5.
 - **The 1441 ayah medallion is 9 % smaller.** It is 1.36 times the printed ring, as its print
   has it, and arrives with the same data release. The same option keeps the old size.
 - **The running head sets names where the print has them.** On a page with several surahs, as 603
   and 604 of `hafs-kfgqpc-1405`, each name stands at the place the print gives it, and a page takes
-  the drawing of a name that lists it. Both come with the lettering of a later data release. A 1.0
+  the drawing of a name that lists it. Both come with the lettering of `data-v1.2.0`. A 1.0
   engine reads those sets and places the names as before.
 - **A page in the frame of its own print is drawn as printed.** Where a set states where a frame
   stands on the pages of its mushaf, such a page shows the print's counts of repeats, the frame
   and the surah header have the print's places around the text, and the whole page scales as one
   piece. A layout with `fill_height` still fills its box, with the counts that fit; so do enlarged
   text, another mushaf's page, other air around the text and another `page_frame_scale` or
-  `line_spacing`. The sets of `hafs-kfgqpc-1405` and `hafs-kfgqpc-1441` state it; it arrives with a later
-  data release, and a 1.0 engine draws as before. In the 1405H mushaf the frame around this
+  `line_spacing`. The sets of `hafs-kfgqpc-1405` and `hafs-kfgqpc-1441` state it; it arrives with `data-v1.2.0`, and a 1.0 engine draws as before. In the 1405H mushaf the frame around this
   engine's text is about 1 % taller against its width than the print's own, because the text block
   is; no letter is changed.
 - **A page frame takes the height its drawing states.** The converter compares the frame's
   `viewBox` with its pieces put together at the printed counts, and the border's pieces are drawn
   that much taller or shorter wherever the counts are chosen to fit. With the drawings of
   `hafs-kfgqpc-1405` that the converter was written against, the frame is 0.34 % shorter than its
-  pieces make it, and the green one 0.54 % shorter. It arrives with a later data release. A 1.0
+  pieces make it, and the green one 0.54 % shorter. It arrives with `data-v1.2.0`. A 1.0
   engine draws the pieces as before.
 - **A dressed medallion follows the printed numeral.** Its slot goes on the numeral's centre,
   not on the centre of the printed ring's box. In the 1441H Hafs pages that box is centred 1.7 %
@@ -157,7 +154,7 @@ Both faults are in the source drawings and go with the next source version.
   down by that much; the numeral does not move.
 - **The running head names what the print names.** A page where two surahs begin named both;
   the Hafs prints name only Infitar on page 587. The names per page come with the lettering,
-  so they arrive with a later data release. A 1.0 engine keeps naming both.
+  so they arrive with `data-v1.2.0`. A 1.0 engine keeps naming both.
 
 ### Added
 
@@ -2117,7 +2114,7 @@ Flutter, React Native and iOS packages with demos. Page data published as the `v
 data release.
 
 [Unreleased]: https://github.com/quran-ws/quran-engine/compare/v1.1.0...HEAD
-[1.1.0]: https://github.com/quran-ws/quran-engine/compare/v1.0.1...v1.1.0
+[1.1.0]: https://github.com/quran-ws/quran-engine/compare/v1.0.2...v1.1.0
 [1.0.1]: https://github.com/quran-ws/quran-engine/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/quran-ws/quran-engine/compare/v0.15.0...v1.0.0
 [0.11.0]: https://github.com/quran-ws/quran-engine/compare/v0.10.0...v0.11.0
